@@ -1,0 +1,84 @@
+"""만든 파일(IM PPT·엑셀·검토 메모)을 내려받을 수 있게 내놓는다.
+
+- Vercel Blob 이 연결돼 있으면(BLOB_READ_WRITE_TOKEN 또는 Vercel 이 넣어 주는 저장소 자격) 비공개(private)로 올리고,
+  이 서버의 /files 주소에 서명(만료 시각 포함)을 붙인 내려받기 링크를 돌려준다. 저장소 자체는 공개되지 않는다.
+- 없으면 로컬 경로를 그대로 돌려준다(로컬 실행용).
+
+서명 키는 IMAGENT_TOKEN 에서 파생한다. 토큰을 바꾸면 예전 링크는 모두 무효가 된다.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import time
+import uuid
+from pathlib import Path
+from urllib.parse import quote
+
+CONTENT_TYPES = {".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                 ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                 ".md": "text/markdown; charset=utf-8", ".json": "application/json"}
+LINK_DAYS = float(os.environ.get("IMAGENT_LINK_DAYS", "7"))
+
+
+def blob_enabled() -> bool:
+    return bool(os.environ.get("BLOB_READ_WRITE_TOKEN") or os.environ.get("BLOB_STORE_ID"))
+
+
+def base_url() -> str | None:
+    u = os.environ.get("IMAGENT_PUBLIC_URL") or os.environ.get("VERCEL_PROJECT_PRODUCTION_URL") \
+        or os.environ.get("VERCEL_URL")
+    if not u:
+        return None
+    return u if u.startswith("http") else f"https://{u}"
+
+
+def _sign_key() -> bytes:
+    tok = os.environ.get("IMAGENT_TOKEN", "")
+    if not tok:
+        raise RuntimeError("IMAGENT_TOKEN 이 없어 내려받기 링크에 서명할 수 없습니다")
+    return hashlib.sha256(b"imagent-files|" + tok.encode()).digest()
+
+
+def sign(pathname: str, exp: int) -> str:
+    return hmac.new(_sign_key(), f"{pathname}|{exp}".encode(), hashlib.sha256).hexdigest()[:40]
+
+
+def verify(pathname: str, exp: str, sig: str) -> bool:
+    try:
+        e = int(exp)
+    except (TypeError, ValueError):
+        return False
+    if e < time.time() or not pathname.startswith("im/"):
+        return False
+    try:
+        return hmac.compare_digest(sign(pathname, e), sig or "")
+    except RuntimeError:
+        return False
+
+
+def publish(paths: list[Path], prefix: str | None = None) -> dict:
+    """{파일 이름: 링크 또는 로컬 경로}. Blob 이 없으면 로컬 경로."""
+    paths = [Path(p) for p in paths if p and Path(p).exists()]
+    if not blob_enabled():
+        return {p.name: str(p) for p in paths}
+    from vercel.blob.sync import put_blob
+    folder = f"im/{prefix or ''}{uuid.uuid4().hex[:12]}"
+    exp = int(time.time() + LINK_DAYS * 86400)
+    root = base_url() or ""
+    out = {}
+    for p in paths:
+        r = put_blob(f"{folder}/{p.name}", p.read_bytes(), access="private",
+                     content_type=CONTENT_TYPES.get(p.suffix), add_random_suffix=True)
+        out[p.name] = f"{root}/files?p={quote(r.pathname, safe='')}&e={exp}&s={sign(r.pathname, exp)}"
+    return out
+
+
+async def fetch(pathname: str) -> tuple[bytes, str]:
+    import inspect
+    from vercel.blob import get_blob
+    res = get_blob(pathname, access="private")
+    if inspect.isawaitable(res):
+        res = await res
+    return res.body, CONTENT_TYPES.get(Path(pathname).suffix, "application/octet-stream")

@@ -1,0 +1,119 @@
+# 추정 가정값의 근거 — 공개자료만, 값마다 출처·기준일. 전부 '확인 필요'.
+# 우선순위(사용자 규칙 2026-12-17): 시장조사는 리서치 회사 안내문·리포트가 1순위, 그다음 공공 통계, 언론 보도.
+#   rank: 1 = 리서치사 안내문·리포트 / 2 = 공공 통계·법령·고시 / 3 = 언론 보도 / 4 = 사용자 템플릿 가정치
+# 같은 항목에 여러 근거가 있으면 rank 가 낮은(우선) 것을 쓴다.
+sources:
+  HUG_PRICE_2026_11:
+    title: HUG 민간아파트 분양가격 동향 2026년 11월 기준(직전 12개월 평균, ㎡당)
+    publisher: 주택도시보증공사(보도 코리아센터 2026-12-15)
+    url: https://www.koreancenter.or.kr/news/articleView.html?idxno=1454590
+    as_of: 2026-11
+    rank: 2
+  HUG_INITIAL_2026_Q2:
+    title: HUG 민간아파트 초기분양률 2026년 2분기(분양개시 후 3개월 초과~6개월 이하)
+    publisher: 주택도시보증공사(보도 뉴시스 2026-08-07)
+    as_of: 2026-06
+    rank: 2
+  CERIK_2024_11:
+    title: 건설산업연구원 「현 정부의 주택공급확대정책 평가와 제언」(2024.11) — 인허가→착공 통상 2개월 이내(p.7)
+    publisher: 한국건설산업연구원
+    url: https://www.cerik.re.kr
+    as_of: 2024-11
+    rank: 2
+  RULE_HOUSING_SUPPLY:
+    title: 주택공급에 관한 규칙 — 계약금 20% 이내·중도금 60% 이내(제60조), 입주지정기간 60일 이상(제60조의2), 착공 시 입주자모집(제15조)
+    publisher: 국토교통부(법령)
+    url: https://www.law.go.kr/법령/주택공급에관한규칙
+    rank: 2
+  LOCAL_TAX_ACT:
+    title: 지방세법 — 토지 유상취득 4% + 농어촌특별세 0.2% + 지방교육세 0.4% = 4.6%
+    publisher: 법령
+    url: https://www.law.go.kr/법령/지방세법
+    rank: 2
+  FSC_PF_EQUITY_2025_12:
+    title: 금융위원회 PF 제도 개선(2025-12, 2026-04 후속) — PF 사업비 대비 자기자본비율 2027년부터 단계 상향(5→10→15→20%)
+    publisher: 금융위원회
+    as_of: 2026-04
+    rank: 2
+  JLL_KOREA_2026_Q2:
+    title: JLL Korea 서울 오피스 마켓 2026년 2분기 — Grade A 실질임대료·공실률(보도 2026-07-28)
+    publisher: JLL Korea
+    as_of: 2026-06
+    rank: 1
+  NEWMARK_OFFICE_2026_12:
+    title: Newmark 「2027 Korea Office Investment Outlook & 2026 Review」 — 서울 프라임 오피스 Cap rate 2026년 3분기 4.20%(2분기 4.10%, 4분기 잠정 4.25%)
+    publisher: Newmark Korea(보도자료 2026-12-07)
+    url: https://en.prnasia.com/releases/apac/newmark-releases-2027-korea-office-investment-outlook-2026-review-report-559416.shtml
+    as_of: 2026-09
+    rank: 1
+  SAVILLS_LOGI_2026_03:
+    title: Savills Korea 「2026 Korea Logistics Market Outlook」(2026.3) — 프라임 안정화 물류 Cap rate 2025년 5% 초반, 2026년 5% 내외 전망
+    publisher: Savills Korea
+    url: https://pdf.savills.asia/asia-pacific-research/korea-research/korea-spotlight/revised---2026-korea-logistics-market-outlook-en-final.pdf
+    as_of: 2026-03
+    rank: 1
+  CBRE_HOTEL_2026_11:
+    title: CBRE Korea 서울 호텔 투자 보도자료 — 서울 호텔 Cap rate 2024년 약 6.9% → 2026년 약 5.1%(2026년 3월 기준, 거래사례·투자자 의견 기반), 2025년 객실 가동률 76%
+    publisher: CBRE Korea(보도자료 2026-11-09)
+    url: https://www.cbre.com/press-releases/seoul-hotel-investment
+    as_of: 2026-03
+    rank: 1
+  CBRE_DC_2026_05:
+    title: CBRE Research 「2026 Asia Pacific Data Centre Trends & Outlook」(2026.5) — 수도권 데이터센터 Indicative Cap rate 5.25~6.00%(2026년 1분기, 하단 셸앤코어·상단 운영 자산)
+    publisher: CBRE Research
+    url: https://www.aprea.asia/wp-content/uploads/2026/05/Report-2026_Asia_Pacific_Data_Centre_.pdf
+    as_of: 2026-03
+    rank: 1
+  COST_TEMPLATE:
+    title: 사용자 제공 공사비·총사업비 산정 템플릿 v2(2026-12-02 기준)
+    publisher: 사용자 제공
+    as_of: 2026-12
+    rank: 4
+
+# 지역별 값: key = 시도 또는 권역
+values:
+  hug_price_won_m2:            # 만원/㎡ (공급면적)
+    source: HUG_PRICE_2026_11
+    unit: 만원/㎡
+    by_region: {서울: 1894.9, 수도권: 1121.5, 5대광역시·세종: 607.9, 기타지방: 440.7, 전국: 619.8}
+  hug_initial_sale_pct:
+    source: HUG_INITIAL_2026_Q2
+    unit: '%'
+    by_region: {서울: 100.0, 경기: 80.8, 인천: 48.2, 수도권: 69.9, 5대광역시·세종: 37.7, 기타지방: 58.7, 전국: 62.2}
+  office_vacancy_pct:          # 권역별 공실률(Grade A)
+    source: JLL_KOREA_2026_Q2
+    unit: '%'
+    by_region: {CBD: 12.3, GBD: 0.9, YBD: 4.8, 서울: 6.6}
+  office_eff_rent_won_py:      # Grade A 실질임대료 원/평/월 (안내문 명목 임대료가 없을 때만)
+    source: JLL_KOREA_2026_Q2
+    unit: 원/평/월
+    by_region: {CBD: 162400, GBD: 163600, YBD: 126500, 서울: 152800}
+
+  exit_cap_pct:                # 섹터·권역별 매각 Cap rate(리서치사 시장 기준값). 키: 섹터 → 권역
+    unit: '%'
+    by_sector:
+      office: {source: NEWMARK_OFFICE_2026_12, by_region: {CBD: 4.2, GBD: 4.2, YBD: 4.2},
+               note: '서울 프라임 오피스 전체값(권역 구분 없음). Savills 2026년 1분기 명목 4% 중후반과 같은 범위. 비프라임·기타 권역은 넣지 않음'}
+      logistics: {source: SAVILLS_LOGI_2026_03, by_region: {수도권: 5.0},
+                  note: '프라임 안정화 자산 2026년 전망치(5% 내외). 저온·지방·공실 자산은 더 높을 수 있음'}
+      hotel: {source: CBRE_HOTEL_2026_11, by_region: {서울: 5.1},
+              note: '서울 호텔 시장 기준(2026년 3월). 등급·운영 방식 구분 없음'}
+      datacenter: {source: CBRE_DC_2026_05, by_region: {수도권: 6.0},
+                   note: '범위 5.25~6.00% 중 운영 자산 기준인 상단. 셸앤코어 매각이면 5.25%'}
+
+constants:
+  acq_tax_pct: {value: 4.6, unit: '%', source: LOCAL_TAX_ACT, note: '토지 유상취득 표준세율 합계. PFV 중과배제·감면 여부는 세무 확인'}
+  months_permit_to_start: {value: 2, unit: 개월, source: CERIK_2024_11, note: '인허가→착공 통상 2개월 이내. 토지 취득→인허가 기간은 빠져 있음'}
+  housing_construction_months: {value: 36, unit: 개월, source: CERIK_2024_11, note: '아파트 시공 3년~3년 반(p.37). 층수·공사비를 알면 국토부 산정공식 값을 대신 씀'}
+  move_in_months: {value: 2, unit: 개월, source: RULE_HOUSING_SUPPLY, note: '입주지정기간 60일 이상(500세대 미만 45일) — 준공→청산을 입주 기간으로 봄'}
+  deposit_pct: {value: 20, unit: '%', source: RULE_HOUSING_SUPPLY, note: '법정 상한(20% 이내). 실제 모집공고는 10%가 흔함 — 확인 필요'}
+  middle_pct: {value: 60, unit: '%', source: RULE_HOUSING_SUPPLY, note: '법정 상한(60% 이내)'}
+  sale_months: {value: 6, unit: 개월, source: HUG_INITIAL_2026_Q2, note: 'HUG 초기분양률 산정 기간(분양개시 후 6개월)을 분양 기간으로 둠'}
+  pf_equity_ratio_pct: {value: 5, unit: '%', source: FSC_PF_EQUITY_2025_12, note: 'PF 자기자본비율 단계 상향의 첫 단계(5%). 2027년 이후 착공은 더 높을 수 있음'}
+  # 사용자 템플릿 '입력' 시트의 금융 가정치(근거 보도 함께 기재됨)
+  bridge_rate_pct: {value: 6.5, unit: '%', source: COST_TEMPLATE, note: '템플릿 가정치. 참고: 성수 삼표부지 연 6.15~6.50%(2026.8 보도)'}
+  bridge_fee_pct: {value: 1.5, unit: '%', source: COST_TEMPLATE, note: '템플릿 가정치'}
+  pf_rate_pct: {value: 5.5, unit: '%', source: COST_TEMPLATE, note: '템플릿 가정치. 참고: 수수료 포함 수도권 연 5~6%(2025.11 보도)'}
+  pf_fee_pct: {value: 1.5, unit: '%', source: COST_TEMPLATE, note: '템플릿 가정치(본PF 주선·취급수수료)'}
+  pf_ltc_pct: {value: 70, unit: '%', source: COST_TEMPLATE, note: '템플릿 가정치(본PF LTC, 토지+공사+부담금+취득세 대비)'}
+  bridge_ltv_pct: {value: 70, unit: '%', source: COST_TEMPLATE, note: '템플릿 가정치(브릿지론 LTV, 토지 매입가 대비)'}

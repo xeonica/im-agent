@@ -1,0 +1,33 @@
+# 합성(가상) 예시 — 실제 자산·시장 값이 아닙니다. 프로그램 동작 확인용.
+assumptions:
+  purchase_price: {value: 5500, note: '가상 값'}
+  acq_cost_pct: {value: 5.0, note: '가상 값'}
+  nla_py: {value: 20000, note: '가상 값'}
+  rent_ppy: {value: 120000, note: '가상 값'}
+  mgmt_ppy: {value: 45000, note: '가상 값'}
+  deposit_ppy: {value: 1200000, note: '가상 값'}
+  occupancy_pct: {value: 95, note: '가상 값'}
+  rent_free_months: {value: 1, note: '가상 값'}
+  opex_ppy: {value: 40000, note: '가상 값'}
+  rent_growth_pct: {value: 3.0, note: '가상 값'}
+  opex_growth_pct: {value: 2.5, note: '가상 값'}
+  capex_pct: {value: 2.0, note: '가상 값'}
+  hold_years: {value: 5, note: '가상 값'}
+  exit_cap_pct: {value: 4.75, note: '가상 값'}
+  exit_cost_pct: {value: 1.0, note: '가상 값'}
+  ltv_pct: {value: 55, note: '가상 값'}
+  loan_rate_pct: {value: 5.0, note: '가상 값'}
+  loan_fee_pct: {value: 1.0, note: '가상 값'}
+  other_income: {value: 3.0, note: '가상 값'}
+  am_fee_pct: {value: 0.3, note: '가상 값'}
+narrative:
+  thesis: (가상 예시) 도심 업무지구 프라임 오피스, 장기 임차 비중이 높은 안정형 자산
+  location: (가상 예시) 지하철역 도보 거리
+  access: null
+  market: null
+  tenancy: (가상 예시) 상위 3개 임차인이 임대면적의 절반 이상
+  exit: null
+  sensitivity: null
+  risk_1: (가상 예시) 금리 상승 시 매각 Cap 상승 위험
+  risk_2: null
+  risk_3: null

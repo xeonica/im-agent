@@ -1,0 +1,115 @@
+"""MCP 서버 — 도구 목록, make_im(수집 없이), 토큰 보호, 내려받기 링크 서명."""
+import asyncio
+import json
+import socket
+import threading
+import time
+
+import pytest
+import requests
+import yaml
+
+from imagent import mcp_server, storage
+from imagent.cli import ROOT
+
+DEMO = yaml.safe_load((ROOT.parent / "deals" / "demo_op_office" / "assumptions.yaml").read_text(encoding="utf-8"))
+
+
+def test_tools_listed():
+    names = {t.name for t in asyncio.run(mcp_server.server.list_tools())}
+    assert {"make_im", "list_sectors", "assumption_fields", "lookup_site", "office_rents",
+            "exit_cap_benchmarks", "market_rates", "company_financials", "api_keys_status"} <= names
+
+
+def test_make_im_offline(tmp_path, monkeypatch):
+    monkeypatch.setattr(mcp_server, "WORK", tmp_path)
+    r = mcp_server.make_im("서울특별시 중구 가상로 1", "op_office", name="가상 오피스",
+                           assumptions=DEMO["assumptions"], narrative=DEMO["narrative"], collect=False)
+    assert r["check"]["pass"] and r["check"]["values_checked"] > 100
+    assert set(r["files"]) == {"IM.pptx", "model.xlsx", "review.md"}
+    assert all(__import__("pathlib").Path(v).exists() for v in r["files"].values())
+    assert "로컬" in r["files_note"]
+
+
+def test_keys_status_hides_values(monkeypatch):
+    monkeypatch.setenv("DART_KEY", "very-secret-value-1234")
+    monkeypatch.setenv("VWORLD_DOMAIN", "https://x.vercel.app")
+    s = mcp_server.api_keys_status()
+    assert s["DART_KEY"] == {"set": True, "desc": s["DART_KEY"]["desc"]}
+    assert "very-secret" not in json.dumps(s, ensure_ascii=False)
+    assert s["VWORLD_DOMAIN"]["value"] == "https://x.vercel.app"
+
+
+def test_link_signature(monkeypatch):
+    monkeypatch.setenv("IMAGENT_TOKEN", "t" * 40)
+    exp = int(time.time()) + 60
+    p = "im/abc/IM-xyz.pptx"
+    sig = storage.sign(p, exp)
+    assert storage.verify(p, str(exp), sig)
+    assert not storage.verify(p, str(exp), sig[:-1] + "0")
+    assert not storage.verify("other/IM.pptx", str(exp), storage.sign("other/IM.pptx", exp))
+    assert not storage.verify(p, str(int(time.time()) - 1), storage.sign(p, int(time.time()) - 1))
+    monkeypatch.setenv("IMAGENT_TOKEN", "u" * 40)        # 토큰을 바꾸면 예전 링크 무효
+    assert not storage.verify(p, str(exp), sig)
+
+
+def _free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+@pytest.fixture
+def live(monkeypatch):
+    import uvicorn
+    monkeypatch.setenv("IMAGENT_TOKEN", "test-token-" + "x" * 30)
+    port = _free_port()
+    srv = uvicorn.Server(uvicorn.Config(mcp_server.http_app(), host="127.0.0.1", port=port, log_level="error"))
+    th = threading.Thread(target=srv.run, daemon=True)
+    th.start()
+    for _ in range(100):
+        if srv.started:
+            break
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{port}"
+    srv.should_exit = True
+    th.join(5)
+
+
+INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                   "clientInfo": {"name": "test", "version": "0"}}}
+HDR = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+
+
+def test_http_auth(live):
+    s = requests.Session()
+    s.trust_env = False
+    assert s.get(f"{live}/health").json()["token_set"] is True
+    assert s.post(f"{live}/mcp", json=INIT, headers=HDR).status_code == 401
+    assert s.post(f"{live}/mcp", json=INIT, headers={**HDR, "Authorization": "Bearer wrong"}).status_code == 401
+    ok = s.post(f"{live}/mcp", json=INIT, headers={**HDR, "Authorization": "Bearer test-token-" + "x" * 30})
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["result"]["serverInfo"]["name"] == "im-agent"
+    tl = s.post(f"{live}/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                headers={**HDR, "Authorization": "Bearer test-token-" + "x" * 30,
+                         "MCP-Protocol-Version": "2025-06-18"})
+    assert tl.status_code == 200, tl.text
+    assert "make_im" in {t["name"] for t in tl.json()["result"]["tools"]}
+    assert s.get(f"{live}/files?p=im/a/b.pptx&e=1&s=x").status_code == 403
+
+
+def test_no_token_refuses(monkeypatch):
+    monkeypatch.delenv("IMAGENT_TOKEN", raising=False)
+    sent = []
+
+    async def send(m):
+        sent.append(m)
+
+    async def recv():
+        return {"type": "http.request", "body": b""}
+
+    asyncio.run(mcp_server.BearerAuth(None)({"type": "http", "path": "/mcp", "headers": []}, recv, send))
+    assert sent[0]["status"] == 503

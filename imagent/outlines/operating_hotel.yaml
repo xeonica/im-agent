@@ -1,0 +1,286 @@
+# 실물(운용 중인 자산) 매입 IM 표준 목차 — 호텔(위탁운영형)
+# {경로} 는 deal 값으로 채워지고, 값이 없으면 빈칸 "[ ]" 로 나간다. narrative.* 는 사람이 쓰는 문장 자리.
+name: 실물 매입 IM (호텔)
+chapters:
+- 투자 요약
+- 자산·입지
+- 시장
+- 호텔 운영
+- 매입·자금
+- 투자구조
+- 수익성·리스크
+slides:
+- id: cover
+  type: cover
+  title: '{deal.name}'
+  subtitle: '{deal.sector} 실물 매입 검토 자료(IM) 초안'
+  address: '{site.address_input}'
+  date: '{deal.date}'
+  tagline: INFORMATION MEMORANDUM · DRAFT
+- id: disclaimer
+  type: disclaimer
+  text:
+  - 본 자료는 공개자료와 사람이 입력한 가정으로 자동 생성한 검토용 초안입니다.
+  - 모든 수치는 출처 장부(부록)에 기준일·방법과 함께 기록되어 있으며, 출처가 없는 값은 빈칸 "[ ]" 으로 남겼습니다.
+  - 운영 실적 등 문서에서 옮긴 값은 원문 대조 전까지 '확인 필요' 상태입니다. 투자 판단 전 반드시 원문과 대조하십시오.
+- id: toc
+  type: toc
+  title: 목차
+
+# ── 1. 투자 요약
+- id: points
+  type: points
+  chapter: 투자 요약
+  title: 투자 포인트
+  short: 투자 포인트
+  items:
+  - title: 자산 개요
+    bullets:
+    - '{deal.sector} · 객실 {model_inputs.rooms}실'
+    - '매입가 {cost.purchase_price}억원(실당 {cost.price_per_key}백만원)'
+  - title: 수익성
+    bullets:
+    - '1년차 NOI {revenue.noi_y1}억원, Going-in Cap {returns.going_in_cap_pct}%'
+    - '무차입 IRR {returns.unlevered_irr_pct}%, 자기자본 IRR {returns.levered_irr_pct}%'
+  - title: 투자 논리
+    bullets:
+    - '{narrative.thesis}'
+- id: dashboard
+  type: dashboard
+  chapter: 투자 요약
+  title: 투자 개요
+  short: 투자 개요
+  headline: 'Going-in Cap {returns.going_in_cap_pct}% · 무차입 IRR {returns.unlevered_irr_pct}% · 자기자본 IRR {returns.levered_irr_pct}%'
+  kpis:
+  - {label: 매입가(억원), value: '{cost.purchase_price}'}
+  - {label: 객실 수(실), value: '{model_inputs.rooms}'}
+  - {label: 1년차 NOI(억원), value: '{revenue.noi_y1}'}
+  - {label: Going-in Cap(%), value: '{returns.going_in_cap_pct}'}
+  - {label: 자기자본(억원), value: '{finance.equity}'}
+  - {label: 자기자본 IRR(%), value: '{returns.levered_irr_pct}'}
+  tables: [uses]
+  bullets:
+  - '선순위 대출 {finance.loan}억원(LTV {model_inputs.ltv_pct}%) · RevPAR {revenue.revpar}원'
+  - '보유 {model_inputs.hold_years}년 후 매각가 {returns.exit_value}억원(Cap {model_inputs.exit_cap_pct}%)'
+  - '자기자본 배수 {returns.equity_multiple}배 · 평균 배당수익률 {returns.avg_coc_pct}% · 최저 DSCR {returns.min_dscr}배'
+
+# ── 2. 자산·입지
+- id: site
+  type: content
+  chapter: 자산·입지
+  title: 자산 개요
+  short: 자산 개요
+  kv:
+    title: 대상 자산
+    rows:
+    - {label: 입력 주소, value: '{site.address_input}'}
+    - {label: 도로명 주소, value: '{site.road_address}'}
+    - {label: 지번 주소, value: '{site.jibun_address}'}
+    - {label: 대표 필지코드, value: '{site.pnu}'}
+    - {label: 대지면적(필지 합), value: '{site.parcels_area_m2}㎡'}
+    - {label: 객실 수, value: '{model_inputs.rooms}실'}
+  bullets:
+    title: 입지 설명
+    items:
+    - '{narrative.location}'
+- id: location
+  type: image
+  chapter: 자산·입지
+  title: 위치도
+  short: 위치도
+  image: {kind: 위치도, fact: images.location_map, caption: '배경지도: 브이월드', note: '지도 API 키(VWORLD_KEY) 설정 시 자동 삽입'}
+  bullets:
+  - '{narrative.access}'
+- id: access
+  type: content
+  chapter: 자산·입지
+  title: 교통·배후 수요
+  short: 교통·배후 수요
+  only_if: [tables.nearby_stations, location.population]
+  kv:
+    title: 대상지 주변(공공 API)
+    rows:
+    - {label: 최근접 지하철역, value: '{location.nearest_station}'}
+    - {label: 직선거리, value: '{location.nearest_station_m:,.0f}m'}
+    - {label: 행정동, value: '{location.adm_name}'}
+    - {label: 총조사 기준연도, value: '{location.stats_year}년'}
+    - {label: 인구, value: '{location.population}명'}
+    - {label: 가구, value: '{location.households}가구'}
+    - {label: 사업체, value: '{location.businesses}개'}
+    - {label: 종사자, value: '{location.workers}명'}
+  tables: [nearby_stations]
+  footnote: '지하철역은 카카오 로컬(직선거리), 인구·가구·사업체는 통계지리정보서비스 총조사(행정동). 도보 시간은 현장 확인 필요'
+- id: buildings
+  type: content
+  chapter: 자산·입지
+  title: 건축물 현황(건축물대장)
+  short: 건축물 현황
+  tables: [existing_buildings]
+- id: parcels
+  type: content
+  chapter: 자산·입지
+  title: 토지 현황
+  short: 토지 현황
+  tables: [parcels]
+
+# ── 3. 시장
+- id: comps
+  type: chart
+  chapter: 시장
+  title: 주변 매매 실거래(상업업무용)
+  short: 매매 사례
+  headline: '최근 거래 {market.comps_count}건 · 평당 중위 {market.comps_ppy_median}만원 · 상위 25% {market.comps_ppy_p75}만원 · 대상 자산 실당 {cost.price_per_key}백만원'
+  chart: {kind: barh, table: comps_by_complex, x: name, series: [ppy], number_format: '#,##0'}
+  tables: [comps_by_complex]
+- id: comps_list
+  type: content
+  chapter: 시장
+  title: 매매 사례
+  short: 매매 사례 목록
+  tables: [comps]
+  bullets:
+    title: 시장 해석
+    items:
+    - '{narrative.market}'
+
+- id: rates
+  type: chart
+  chapter: 시장
+  title: 금리 환경
+  short: 금리 환경
+  only_if: [tables.rates]
+  headline: '기준금리 {market.rate_base_pct}% · 국고채 3년 {market.rate_ktb3y_pct}% · 회사채(AA-) 3년 {market.rate_corp_aa3y_pct}%'
+  chart: {kind: line, table: rates, x: month, series: [base, ktb3y, ktb10y, corp_aa3y, cd91], number_format: '0.00'}
+  footnote: '한국은행 ECOS 월평균. 대출금리 가정은 별도(이 표에서 자동으로 정하지 않음)'
+# ── 4. 호텔 운영
+- id: tenancy
+  type: content
+  chapter: 호텔 운영
+  title: 운영 가정
+  short: 운영 가정
+  tables: [rent_roll]
+  kv:
+    title: 운영 가정
+    rows:
+    - {label: ADR, value: '{model_inputs.adr_won}원'}
+    - {label: 객실 점유율, value: '{model_inputs.occupancy_pct}%'}
+    - {label: RevPAR(1년차), value: '{revenue.revpar}원'}
+    - {label: 부대매출 비율, value: '객실매출의 {model_inputs.other_rev_pct}%'}
+    - {label: GOP 마진, value: '{model_inputs.gop_margin_pct}%'}
+    - {label: 운영사 기본보수, value: '총매출의 {model_inputs.mgmt_fee_pct}%'}
+    - {label: FF&E 적립, value: '총매출의 {model_inputs.capex_pct}%'}
+  bullets:
+    title: 운영 구조
+    items:
+    - '{narrative.tenancy}'
+
+# ── 5. 매입·자금
+- id: uses
+  type: chart
+  chapter: 매입·자금
+  title: 매입 비용
+  short: 매입 비용
+  headline: '총 매입비용 {cost.purchase_price}억원 + 부대비용 {cost.acq_cost}억원'
+  chart: {kind: pie, table: uses_items, x: item, series: [amount], number_format: '#,##0'}
+  tables: [uses]
+- id: sources_uses
+  type: content
+  chapter: 매입·자금
+  title: 자금 조달
+  short: 자금 조달
+  tables: [sources_uses]
+  kv:
+    title: 대출 조건(가정)
+    rows:
+    - {label: LTV, value: '{model_inputs.ltv_pct}%'}
+    - {label: 대출금액, value: '{finance.loan}억원'}
+    - {label: 금리(연), value: '{model_inputs.loan_rate_pct}%'}
+    - {label: 취급수수료, value: '{model_inputs.loan_fee_pct}%'}
+    - {label: 상환, value: 만기 일시상환(보유기간 동안 이자만)}
+- id: assumptions
+  type: content
+  chapter: 매입·자금
+  title: 매입·운용 가정
+  short: 가정
+  tables: [inputs]
+
+# ── 6. 투자구조
+- id: parties
+  type: content
+  chapter: 투자구조
+  title: 참여사 재무
+  short: 참여사 재무
+  only_if: [tables.party_financials]
+  tables: [party_financials]
+  footnote: 'OpenDART 사업보고서 주요계정(억원). 같은 이름 회사가 여럿이면 검토 메모 확인'
+- id: structure
+  type: structure
+  chapter: 투자구조
+  title: 투자구조
+  short: 투자구조
+  table: structure
+
+# ── 7. 수익성·리스크
+- id: cashflow
+  type: chart
+  chapter: 수익성·리스크
+  title: 연도별 운용 현금흐름
+  short: 현금흐름
+  headline: '1년차 NOI {revenue.noi_y1}억원 · 평균 배당수익률 {returns.avg_coc_pct}%'
+  chart: {kind: bar, table: annual_cf, x: year, series: [noi, eq], number_format: '#,##0'}
+  tables: [annual_cf]
+- id: exit
+  type: content
+  chapter: 수익성·리스크
+  title: 매각 가정과 수익률
+  short: 매각·수익률
+  headline: '무차입 IRR {returns.unlevered_irr_pct}% · 자기자본 IRR {returns.levered_irr_pct}% · 배수 {returns.equity_multiple}배'
+  kv:
+    title: 매각 가정
+    rows:
+    - {label: 보유기간, value: '{model_inputs.hold_years}년'}
+    - {label: 매각 Cap rate, value: '{model_inputs.exit_cap_pct}%'}
+    - {label: 매각 기준 NOI(다음 해), value: '{revenue.noi_exit_fwd}억원'}
+    - {label: 매각가, value: '{returns.exit_value}억원'}
+    - {label: 매각비용, value: '{model_inputs.exit_cost_pct}%'}
+  bullets:
+    title: 매각 논리
+    items:
+    - '{narrative.exit}'
+- id: sensitivity
+  type: content
+  chapter: 수익성·리스크
+  title: 민감도 분석
+  short: 민감도
+  tables: [sensitivity]
+  bullets:
+    title: 해석
+    items:
+    - '{narrative.sensitivity}'
+- id: risks
+  type: content
+  chapter: 수익성·리스크
+  title: 주요 리스크와 대응
+  short: 리스크
+  bullets:
+    items:
+    - '{narrative.risk_1}'
+    - '{narrative.risk_2}'
+    - '{narrative.risk_3}'
+
+# ── 부록
+- id: checks
+  type: checks
+  chapter: Appendix
+  title: 모델 검산과 숫자 대조
+  short: 검산
+- id: sources
+  type: sources
+  chapter: Appendix
+  title: 출처 장부
+  short: 출처
+- id: review
+  type: review
+  chapter: Appendix
+  title: 검토 메모(빈칸·확인 필요)
+  short: 검토 메모

@@ -1,0 +1,84 @@
+# 합성(가상) 예시 — 실제 자산·시장 값이 아닙니다. 프로그램 동작 확인용.
+assumptions:
+  site_area_m2:
+    value: 50000
+    note: 가상 값
+  far_pct:
+    value: 200
+    note: 가상 값
+  below_ratio_pct:
+    value: 0
+    note: 가상 값
+  land_cost:
+    value: 1200
+    note: 가상 값
+  acq_tax_pct: 4.6
+  land_price_krw_m2:
+    value: 2200000
+    note: 가상 값
+  land_price_growth_pct: 3
+  start_date: 2027-01
+  months_to_start: 8
+  permit_done_month: 6
+  construction_months:
+    value: 24
+    note: 가상 값
+  months_after_completion: 12
+  construction_ppy: null
+  contingency_pct: 3
+  design_ppy: null
+  permit_cost: 20
+  advisory_cost: 10
+  amc_fee_pct: 0.6
+  levies:
+    value: 20
+    note: 가상 값
+  art_cost:
+    value: 2
+    note: 가상 값
+  admin_monthly: 0.5
+  overcrowded_zone:
+    value: false
+    note: 가상 값
+  equity: null
+  equity_b: 100
+  equity_c: 100
+  profit_share_a: 50
+  profit_share_b: 30
+  profit_share_c: 20
+  trust_fee_pct: 0.1
+  bridge_senior:
+    value: 900
+    note: 가상 값
+  bridge_rate_pct: 7
+  bridge_fee_pct: 2
+  pf_a: null
+  pf_rate_pct: 6.5
+  pf_fee_pct: 2
+  pf_b_rate_pct: 8
+  nla_py:
+    value: 28000
+    note: 가상 값
+  rent_ppy:
+    value: 3.3
+    note: 가상 값(상온·저온 가중평균)
+  mgmt_ppy:
+    value: 0.3
+    note: 가상 값
+  occupancy_pct:
+    value: 95
+    note: 가상 값
+  opex_ppy:
+    value: 0.8
+    note: 가상 값
+  rent_free_months:
+    value: 3
+    note: 가상 값
+  exit_cap_pct:
+    value: 5.5
+    note: 가상 값
+  sale_cost_pct: 1
+  senior_ltv_pct: 65
+  senior_rate_pct: 5
+narrative:
+  thesis: (가상 예시) 수도권 남부 복합 물류센터 개발, 준공 후 임대 안정화 뒤 매각

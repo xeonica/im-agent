@@ -1,0 +1,23 @@
+# 합성(가상) 예시 — 실제 자산·시장 값이 아닙니다. 프로그램 동작 확인용.
+assumptions:
+  purchase_price: {value: 1800, note: '가상 값'}
+  acq_cost_pct: {value: 5.0, note: '가상 값'}
+  rooms: {value: 300, note: '가상 값'}
+  adr_won: {value: 220000, note: '가상 값'}
+  occupancy_pct: {value: 80, note: '가상 값'}
+  other_rev_pct: {value: 35, note: '가상 값(식음·연회)'}
+  gop_margin_pct: {value: 38, note: '가상 값'}
+  mgmt_fee_pct: {value: 2.5, note: '가상 값'}
+  fixed_charges: {value: 12, note: '가상 값(재산세·보험)'}
+  rent_growth_pct: {value: 3.0, note: '가상 값'}
+  opex_growth_pct: {value: 2.5, note: '가상 값'}
+  capex_pct: {value: 4.0, note: '가상 값(FF&E)'}
+  hold_years: {value: 5, note: '가상 값'}
+  exit_cap_pct: {value: 6.0, note: '가상 값'}
+  exit_cost_pct: {value: 1.0, note: '가상 값'}
+  ltv_pct: {value: 50, note: '가상 값'}
+  loan_rate_pct: {value: 5.0, note: '가상 값'}
+  loan_fee_pct: {value: 1.0, note: '가상 값'}
+  am_fee_pct: null
+narrative:
+  thesis: (가상 예시) 도심 비즈니스 호텔, 인바운드 수요 회복

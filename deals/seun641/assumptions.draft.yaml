@@ -1,0 +1,62 @@
+# 세운641 가정값 초안 (2026-12-16 작성, 12-17 새 개발 모델 키로 갱신, 공개자료만 사용) — 전부 '확인 필요'
+# 12-17: 섹터 dev_residential 이 월별 PFV 모델(housing_pfv)로 바뀌어 키 이름을 새 모델에 맞춤.
+#   resi_price_ppy → price_small_ppy·price_large_ppy(85㎡ 이하·초과를 나눔), 나머지는 같은 이름.
+# 이 파일은 계산에 쓰이지 않습니다. 검토 후 쓸 값만 assumptions.yaml 로 옮기세요.
+# 원칙: 출처가 있는 값만 넣고, 출처가 없는 항목은 null 로 두었습니다(지어낸 숫자 없음).
+# 범위(range)는 출처 값을 기준으로 한 검토 폭이며, 민감도 분석(분양가 ±5·10%, 공사비 +5·10%)과 함께 보세요.
+assumptions:
+  price_small_ppy:   # (예전 키 resi_price_ppy) 85㎡ 초과분 price_large_ppy 에도 같은 근거로 검토
+    value: 6287
+    range: [5658, 6287]   # 보수안: 서울 평균 -10% ~ 서울 평균
+    note: >-
+      확인 필요. HUG 민간아파트 분양가격 동향 2026년 8월 말 기준 서울 평균 3.3㎡당 6,287만원
+      (직전 12개월 분양보증 발급 사업장 평균, SBS Biz 2026-09-17 보도). 도심 초고층 입지 프리미엄과
+      분양가상한제 적용 여부는 반영 안 됨. 최신 월 발표로 갱신 필요.
+  construction_ppy:
+    value: 899
+    range: [899, null]    # 하한만 근거 있음. 초고층(최고 180m) 할증 근거 없음
+    note: >-
+      확인 필요. 서울 송파구 마천4구역(1,254세대) 공사비 3.3㎡당 899만원 합의(MTN 2026-10-13 보도).
+      일반 아파트 기준이라 180m급 초고층 주상복합인 세운641에는 하한으로만 쓰고 상향 검토 필요.
+  acq_tax_pct:
+    value: 4.6
+    range: [4.6, 4.6]
+    note: '확인 필요. 지방세법상 토지(주택 외) 유상취득 세율 4% + 농어촌특별세 0.2% + 지방교육세 0.4%. 감면·중과 여부 세무 확인.'
+  deposit_pct:
+    value: 10
+    range: [10, 20]
+    note: '확인 필요. 주택공급에 관한 규칙상 계약금은 분양가의 20% 이내. 10%는 업계 관행값.'
+  middle_pct:
+    value: 60
+    range: [40, 60]
+    note: '확인 필요. 주택공급에 관한 규칙상 중도금은 60% 이내. 잔금은 나머지(입주 시).'
+  # 아래는 공개자료로 근거를 찾지 못해 비워 둠
+  site_area_m2: null        # 고시 구역면적 19,418㎡는 도로·공원 포함 → 획지(대지)면적을 고시 토지이용계획표에서 옮겨야 함
+  far_pct: null             # 비워 두면 고시 용적률 상한 1,086% 를 자동 사용
+  below_ratio_pct: null     # 지하 연면적 비율: 설계안 필요
+  units_small: null         # 85㎡ 이하 세대수: 고시 계획 세대수의 평형 구성 필요
+  area_small_m2: null
+  units_large: null
+  area_large_m2: null
+  price_large_ppy: null
+  comm_area_py: null        # 근생·비주거 분양면적: 설계안 필요
+  comm_price_ppy: null      # 도심 상가 분양가: 근거 자료 미확보
+  land_cost: null           # 토지비: 공개자료 없음(PFV 내부 자료)
+  land_price_krw_m2: null   # 공시지가: 수집되는 필지별 공시지가 표(parcels)의 면적 가중평균을 검토 후 입력
+  months_to_start: null
+  construction_months: null
+  months_after_completion: null
+  design_ppy: null
+  permit_cost: null
+  sale_start_month: null
+  sale_months: null
+  sale_rate_pct: null
+  equity: null
+  pf_a: null
+  pf_rate_pct: null         # 본PF 금리: 신뢰할 공개 기준 미확보
+  pf_fee_pct: null
+  start_date: null
+sources:
+  - 'HUG 민간아파트 분양가격 동향 2026-08 (SBS Biz 2026-09-17): https://biz.sbs.co.kr/amp/article/20000335281'
+  - '마천4구역 공사비 3.3㎡당 899만원 합의 (MTN 2026-10-13): https://news.mtn.co.kr/news-detail/2026101313521453957'
+  - '지방세법 취득세율, 주택공급에 관한 규칙(계약금·중도금 한도): 법령 원문 확인 필요'

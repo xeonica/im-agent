@@ -1,0 +1,393 @@
+"""빈 가정값 추정 — 공개자료·법령·사용자 공사비 템플릿으로 '추정값'을 만들어 estimates.* 에 쓴다.
+
+원칙
+- 사용자가 넣은 값(assumptions.*)과 수집·고시값이 늘 먼저다. 추정값은 모델 입력의 마지막 대체 경로.
+- 추정값은 모두 출처가 있고 status="review", 메모 첫머리가 "추정 — 확인 필요".
+- 출처가 없는 항목(토지비, 지하 연면적 비율, 평형 구성 등)은 추정하지 않고 빈칸 사유만 남긴다.
+- 시장조사 값은 리서치 회사 안내문·리포트가 1순위(사용자 규칙 2026-12-17). benchmarks.yaml 의 rank 참조.
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+import yaml
+
+from ..facts import Fact, Source
+from ..cost import costcalc
+from .. import sectors
+
+HERE = Path(__file__).resolve().parent
+NOTE = "추정 — 확인 필요: "
+
+# 섹터 → 공사비 산정 방식(사용자 템플릿 산출방식 1·2)
+COST_METHOD = {
+    "housing": ("rough", "아파트", "res", "주택(신축)"),
+    "office": ("detailed", "업무시설 통합(일반청사+대형청사)", "nonres", "주택 외 건축"),
+    "datacenter": ("detailed", "첨단연구시설", "nonres", "주택 외 건축"),
+    "logistics": ("rough", "창고", "nonres", "주택 외 건축"),
+}
+COST_METHOD_NOTE = {
+    "housing": "조달청 DB에 공동주택 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '아파트' × 주거용 공사비지수 보정)를 씀. "
+               "초고층·주상복합 할증은 없음",
+    "office": "템플릿 산출방식 1(조달청 DB '업무시설 통합' 세부공종 원가계산). 프라임급 사양은 공통 보정계수로 조정 필요",
+    "datacenter": "템플릿 산출방식 1(조달청 DB '첨단연구시설'). 수변전·UPS·냉각 등 데이터센터 전용 설비는 별도공사로 넣어야 함",
+    "logistics": "조달청 DB에 물류창고 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '창고' × 비주거 공사비지수)를 씀. "
+                 "저온 냉동·냉장 설비, 램프·도크 특수 사양은 별도공사로 넣어야 함",
+}
+OFFICE_GU = {"CBD": ("중구", "종로구"), "GBD": ("강남구", "서초구"), "YBD": ("영등포구", "마포구")}
+
+
+@lru_cache(maxsize=1)
+def bench() -> dict:
+    return yaml.safe_load((HERE / "benchmarks.yaml").read_text(encoding="utf-8"))
+
+
+def region_of(address: str | None) -> dict:
+    a = address or ""
+    sido = None
+    for k, names in {"서울": ("서울",), "경기": ("경기",), "인천": ("인천",),
+                     "5대광역시·세종": ("부산", "대구", "광주", "대전", "울산", "세종")}.items():
+        if any(n in a for n in names):
+            sido = k
+            break
+    big = {"서울": "서울", "경기": "수도권", "인천": "수도권"}.get(sido, sido or "기타지방")
+    office = next((k for k, gus in OFFICE_GU.items() if any(g in a for g in gus)), "ETC") if sido == "서울" else None
+    return {"sido": sido, "price_region": big, "initial_region": sido or "기타지방", "office": office,
+            "known": bool(address)}
+
+
+class Estimator:
+    def __init__(self, deal, spec: dict, kind: str | None, cost_kind: str | None = None):
+        self.deal, self.spec, self.kind = deal, spec, kind
+        self.cost_kind = cost_kind or kind      # 공사비 산정 방식(물류 개발은 엔진은 오피스, 공사비는 창고)
+        self.rows: list[dict] = []
+        self.sources_added: set[str] = set()
+
+    # ---------------------------------------------------------------- 공통
+    def known(self, name):
+        """사용자·수집값(추정 제외) 중 첫 값."""
+        if name not in self.spec:
+            return None
+        for p in self.spec[name][0]:
+            if p.startswith("estimates."):
+                continue
+            f = self.deal.get(p)
+            if not f.is_blank:
+                return f.value
+        return None
+
+    def value(self, name):
+        v = self.known(name)
+        if v is not None:
+            return v
+        f = self.deal.get(f"estimates.{name}")
+        return None if f.is_blank else f.value
+
+    def _src(self, sid):
+        if sid in self.sources_added:
+            return sid
+        s = bench()["sources"].get(sid)
+        if sid == costcalc.SOURCE_ID:
+            s = {"title": costcalc.SOURCE_TITLE, "publisher": "사용자 제공", "as_of": "2026-12"}
+        self.deal.add_source(Source(id=sid, title=s["title"], publisher=s.get("publisher"), url=s.get("url"),
+                                    as_of=str(s.get("as_of")) if s.get("as_of") else None, method="document",
+                                    note=f"추정값 근거(우선순위 {s.get('rank', '-')})"))
+        self.sources_added.add(sid)
+        return sid
+
+    def put(self, name, value, unit, sid, basis, inputs=()):
+        """name 이 비어 있을 때만 추정값을 쓴다."""
+        if name not in self.spec or self.known(name) is not None or value is None:
+            return False
+        if sid == "MODEL":
+            f = Fact.model(value, unit, list(inputs), note=NOTE + basis)
+            f.status = "review"
+        else:
+            f = Fact(value=value, unit=unit, source_id=self._src(sid), method="document", status="review",
+                     note=NOTE + basis, as_of=str(bench()["sources"].get(sid, {}).get("as_of") or "") or None)
+        self.deal.set(f"estimates.{name}", f)
+        self.rows.append({"name": name, "desc": self.spec[name][2], "value": f, "unit": unit or "",
+                          "basis": basis, "src": sid})
+        return True
+
+    def blank_reason(self, name, reason):
+        if any(r["name"] == name for r in self.rows):
+            return
+        if name in self.spec and self.known(name) is None and self.deal.get(f"estimates.{name}").is_blank:
+            self.rows.append({"name": name, "desc": self.spec[name][2],
+                              "value": Fact.blank(unit=self.spec[name][1], note=reason),
+                              "unit": self.spec[name][1] or "", "basis": reason, "src": "빈칸"})
+
+    def const(self, name, key):
+        c = bench()["constants"][key]
+        return self.put(name, c["value"], c["unit"], c["source"], c["note"])
+
+    # ---------------------------------------------------------------- 단계
+    def run(self):
+        addr = self.deal.meta.get("address") or self.deal.get("site.address_input").value
+        rg = region_of(addr)
+        self.const("acq_tax_pct", "acq_tax_pct")
+        if self.kind == "housing":
+            self.housing_market(rg)
+        if self.kind == "office" and self.cost_kind == "office":
+            self.office_market(rg)
+        if self.deal.meta.get("sector") == "op_office":     # 실물 오피스: 단가가 원/평/월
+            self.office_market(rg, scale=1e4, unit="원/평/월")
+        self.schedule()
+        self.cost()
+        for k in ("bridge_rate_pct", "bridge_fee_pct", "pf_rate_pct", "pf_fee_pct"):
+            self.const(k, k)
+        self.exit_cap(rg)           # 자금 추정보다 먼저(자금 추정은 다른 빈칸이 없을 때만 돎)
+        self.funding()
+        for n, why in (("site_area_m2", "대지면적: 획지(순대지) 면적이 고시·대장에서 확인되지 않음(구역면적은 도로·공원 포함)"),
+                       ("land_cost", "토지비: 공개자료로 추정할 근거 없음(매매·감정가 필요)"),
+                       ("below_ratio_pct", "지하 연면적 비율: 설계안 또는 건축물대장 비교사례 필요(공개 기준값 없음)"),
+                       ("units_small", "85㎡ 이하 세대수: 평형 구성 자료 필요"),
+                       ("area_small_m2", "세대당 공급면적: 평형 구성 자료 필요"),
+                       ("capacity_mw", "수전용량: 한전 협의·설계 자료 필요"),
+                       ("price_per_mw", "MW당 매각가: 공개 거래 사례 미확보"),
+                       ("nla_py", "임대면적: 설계 면적표 필요"),
+                       ("opex_ppy", "운영비: 공개 기준값 미확보"),
+                       ("exit_cap_pct", "매각 Cap: 이 섹터·지역의 리서치사 기준값이 없음(리테일, 서울 밖 오피스 등)"),
+                       ("permit_cost", "인허가·영향평가 용역: 템플릿 값은 예시값(출처 아님)이라 쓰지 않음")):
+            self.blank_reason(n, why)
+        return self.rows
+
+    def housing_market(self, rg):
+        b = bench()["values"]
+        if rg["known"]:
+            pr = b["hug_price_won_m2"]["by_region"].get(rg["price_region"])
+            if pr:
+                v = round(pr * costcalc.M2_PER_PY, 1)
+                basis = f"HUG {rg['price_region']} 민간아파트 평균 분양가 {pr:,.1f}만원/㎡ × 3.3058(2026년 11월 기준 12개월 평균)"
+                self.put("price_small_ppy", v, "만원/평", "HUG_PRICE_2026_11", basis)
+                if self.known("units_large"):
+                    self.put("price_large_ppy", v, "만원/평", "HUG_PRICE_2026_11", basis + ", 85㎡ 초과도 같은 평균")
+            ir = b["hug_initial_sale_pct"]["by_region"].get(rg["initial_region"])
+            if ir is not None:
+                self.put("sale_rate_pct", ir, "%", "HUG_INITIAL_2026_Q2",
+                         f"HUG {rg['initial_region']} 초기분양률 {ir}%(2026년 2분기)")
+        self.const("sale_months", "sale_months")
+        self.const("deposit_pct", "deposit_pct")
+        self.const("middle_pct", "middle_pct")
+        units = self.deal.get("planning.units_planned")
+        if not units.is_blank:
+            self.blank_reason("units_small", f"85㎡ 이하 세대수: 고시 계획 세대수 {units.value:,}세대의 평형 구성 자료 필요")
+
+    def office_market(self, rg, scale=1.0, unit="만원/평"):
+        from ..collect import leasing
+        zone = rg.get("office")
+        stats = leasing.zone_stats(zone) if zone else None
+        if stats and stats.get("rent_ppy"):
+            self.put("rent_ppy", round(stats["rent_ppy"] * scale, 2), unit,
+                     "LEASING_FLYERS_2026_11" if self._lease_src() else None,
+                     f"리서치사 임대안내문 2026.11 {zone} 명목 임대료 중앙값({stats['n']}건)")
+            if stats.get("mgmt_ppy"):
+                self.put("mgmt_ppy", round(stats["mgmt_ppy"] * scale, 2), unit, "LEASING_FLYERS_2026_11",
+                         f"리서치사 임대안내문 2026.11 {zone} 관리비 중앙값({stats['n_mgmt']}건)")
+        vac = bench()["values"]["office_vacancy_pct"]["by_region"].get(zone or "", None)
+        if vac is not None:
+            self.put("occupancy_pct", round(100 - vac, 1), "%", "JLL_KOREA_2026_Q2",
+                     f"JLL {zone} Grade A 공실률 {vac}%(2026년 2분기) → 임대율 = 100 − 공실률")
+
+    # 섹터 프로필 → 매각 Cap 기준값 섹터
+    CAP_SECTOR = {"op_office": "office", "dev_office": "office", "op_logistics": "logistics",
+                  "dev_logistics": "logistics", "op_hotel": "hotel", "op_datacenter": "datacenter"}
+
+    def exit_cap(self, rg):
+        sec = self.CAP_SECTOR.get(self.deal.meta.get("sector") or "")
+        if not sec:
+            return
+        b = bench()["values"]["exit_cap_pct"]["by_sector"][sec]
+        reg = {"office": rg.get("office"),
+               "logistics": "수도권" if rg.get("sido") in ("서울", "경기", "인천") else None,
+               "hotel": "서울" if rg.get("sido") == "서울" else None,
+               "datacenter": "수도권" if rg.get("sido") in ("서울", "경기", "인천") else None}[sec]
+        v = b["by_region"].get(reg or "")
+        if v is None:
+            return
+        basis = f"{bench()['sources'][b['source']]['publisher']} {reg} 기준 {v}% — {b['note']}"
+        if self.deal.meta.get("sector", "").startswith("dev_"):
+            basis += ". 개발 딜은 준공 후 매각 시점의 금리·수급 변화를 반영하지 않은 현재 시장값"
+        user = self.known("exit_cap_pct")
+        if user is not None:                    # 사용자 값이 우선. 리서치 기준과 0.25%p 이상 다르면 검토 메모
+            if abs(float(user) - v) >= 0.25:
+                self.deal.review.append({"path": "assumptions.exit_cap_pct", "kind": "매각 Cap 대조",
+                                         "reason": f"입력 {user}% vs 리서치 기준 {v}%({basis})"})
+            return
+        self.put("exit_cap_pct", v, "%", b["source"], basis)
+
+    def _lease_src(self):
+        from ..collect import leasing
+        s = leasing.SOURCE
+        if "LEASING_FLYERS_2026_11" not in self.sources_added:
+            self.deal.add_source(Source(id="LEASING_FLYERS_2026_11", title=s["title"], publisher=s["publisher"],
+                                        as_of=s["as_of"], method="document", note="추정값 근거(우선순위 1)"))
+            self.sources_added.add("LEASING_FLYERS_2026_11")
+        return True
+
+    def schedule(self):
+        c = bench()["constants"]
+        if self.put("months_to_start", c["months_permit_to_start"]["value"], "개월", "CERIK_2024_11",
+                    c["months_permit_to_start"]["note"]):
+            pass
+        if self.kind == "housing":
+            ms = self.value("months_to_start")
+            if ms is not None:
+                self.put("sale_start_month", ms, "개월", "RULE_HOUSING_SUPPLY",
+                         "착공과 동시에 입주자모집(주택공급규칙 제15조) — 법상 가장 이른 시점",
+                         )
+            self.const("months_after_completion", "move_in_months")
+
+    # ---------------------------------------------------------------- 공사비
+    def _gfa(self):
+        tot = self.known("gfa_total_m2")
+        above = self.known("gfa_above_m2")
+        if tot:
+            return tot, above or tot
+        site, far, br = self.known("site_area_m2"), self.known("far_pct"), self.known("below_ratio_pct")
+        if None in (site, far, br):
+            return None, None
+        above = site * far / 100
+        return above * (1 + br / 100), above
+
+    def cost(self):
+        if self.cost_kind not in COST_METHOD:
+            return
+        method, typ, ixk, env = COST_METHOD[self.cost_kind]
+        tot, above = self._gfa()
+        ms = self.value("months_to_start") or 0
+        fa = self.deal.get("assumptions.floors_above").value
+        fb = self.deal.get("assumptions.floors_below").value
+        # 공사기간: 층수를 알면 국토부 산정공식, 아니면 주택은 건산연 3년
+        cm_known = self.known("construction_months")
+        res = None
+        if tot:
+            cm0 = cm_known or 36
+            res = self._calc(method, typ, ixk, env, tot, above, cm0, ms)
+            if fa is not None and cm_known is None:
+                d = costcalc.duration("housing" if self.kind == "housing" else "other", tot, fa, fb or 0,
+                                      res["est_amount_pre_esc"] / 1e8)
+                self.put("construction_months", d["months"], "개월", "MODEL",
+                         f"국토부 2026 적정 공사기간 가이드라인 부록5 {d['formula']} + 준비45·정리30일 "
+                         f"(지상 {fa}층·지하 {fb or 0}층, 공사비 {res['est_amount_pre_esc'] / 1e8:,.0f}억원)",
+                         ["assumptions.floors_above", "assumptions.floors_below"])
+                res = self._calc(method, typ, ixk, env, tot, above, d["months"], ms)
+        if self.kind == "housing":
+            self.const("construction_months", "housing_construction_months")
+        if res is None:
+            self.blank_reason("construction_ppy", "공사비: 연면적(대지면적×용적률×(1+지하비율)) 또는 연면적 입력 필요 — "
+                                                  "입력되면 사용자 공사비 템플릿으로 자동 산정")
+            self.blank_reason("design_ppy", "설계·감리비: 연면적이 정해지면 템플릿 요율(설계 3.5%·감리 2%·CM 1%)로 산정")
+            self.deal.meta["cost_estimate"] = None
+            for t, title in (("cost_estimate", "공사비 산정(사용자 템플릿)"), ("cost_trades", "공종별 직접공사비")):
+                self.deal.set_table(t, title, [{"key": "item", "label": "항목", "w": 2}, {"key": "value", "label": "값"}],
+                                    [{"item": "연면적이 정해지면 자동 산정",
+                                      "value": Fact.blank(note="대지면적·용적률·지하비율 또는 연면적 입력 필요")}])
+            return
+        cm = self.value("construction_months") or 36
+        res = self._calc(method, typ, ixk, env, tot, above, cm, ms)
+        tot_py, above_py = tot / costcalc.M2_PER_PY, above / costcalc.M2_PER_PY
+        cppy = round(res["contract"] / tot_py / 1e4, 1)
+        dppy = round((res["design"] + res["supervision"] + res["cm"]) / above_py / 1e4, 1)
+        basis = (f"사용자 공사비 템플릿 {('세부공종 원가계산' if method == 'detailed' else '용도별 단가표 개산')}, "
+                 f"연면적 {tot:,.0f}㎡, 공기 {cm}개월, 물가 보정 {res['esc_factor']:.4f}배 — {COST_METHOD_NOTE[self.cost_kind]}")
+        self.put("construction_ppy", cppy, "만원/평", "MODEL", basis, ["model.costcalc"])
+        self.put("design_ppy", dppy, "만원/평", "MODEL",
+                 "템플릿 가정치 설계 3.5%·감리 2%·CM 1% ÷ 지상 연면적(평)", ["model.costcalc"])
+        self.put("contingency_pct", costcalc.ASSUMED["contingency_pct"], "%", costcalc.SOURCE_ID,
+                 "템플릿 가정치(예비비 5%)")
+        self.cost_tables(res, method, typ, tot, cm)
+
+    def _calc(self, method, typ, ixk, env, tot, above, cm, ms):
+        if method == "detailed":
+            return costcalc.detailed(tot, typ, cm, ms, env_kind=env)
+        return costcalc.rough(above, tot - above, typ, cm, ms, index_kind=ixk)
+
+    def cost_tables(self, res, method, typ, tot, cm):
+        src = "model.costcalc"
+        mf = lambda v, u="억원", nd=2: Fact.model(None if v is None else round(v, nd), u, [src])
+        rows = []
+        for grp, item, amt, rate in res["lines"]:
+            rows.append({"grp": grp, "item": item, "amount": mf(amt / 1e8),
+                         "ppy": mf(amt / (tot / costcalc.M2_PER_PY) / 1e4, "만원/평", 1),
+                         "rate": mf(None if rate is None else rate * 100 if rate < 1.5 else None, "%", 3)})
+        self.deal.set_table("cost_estimate", f"공사비 산정({'세부공종 원가계산' if method == 'detailed' else '단가표 개산'}, {typ})", [
+            {"key": "grp", "label": "구분", "w": 1.2}, {"key": "item", "label": "항목", "w": 2.4},
+            {"key": "rate", "label": "요율(%)", "fmt": ".2f"}, {"key": "amount", "label": "금액(억원)", "fmt": ",.2f"},
+            {"key": "ppy", "label": "연면적 평당(만원)", "fmt": ",.1f"}], rows, unit="억원",
+            note=f"사용자 공사비 템플릿 v2 계산 순서. 연면적 {tot:,.0f}㎡, 공기 {cm}개월. 템플릿 가정치는 확인 필요")
+        if res.get("trades"):
+            t = [{"trade": n, "amount": mf(v / 1e8), "ppy": mf(v / (tot / costcalc.M2_PER_PY) / 1e4, "만원/평", 1)}
+                 for n, v in res["trades"]]
+            self.deal.set_table("cost_trades", "공종별 직접공사비(관급 포함, 물가 보정 전)", [
+                {"key": "trade", "label": "공종"}, {"key": "amount", "label": "금액(억원)", "fmt": ",.2f"},
+                {"key": "ppy", "label": "연면적 평당(만원)", "fmt": ",.1f"}], t, unit="억원")
+        self.deal.meta["cost_estimate"] = {"method": method, "type": typ, "gfa_m2": tot, "months": cm,
+                                           "contract_eok": res["contract"] / 1e8,
+                                           "total_ex_vat_eok": res["total_ex_vat"] / 1e8}
+        user = self.known("construction_ppy")
+        if user is not None:
+            self.deal.review.append({"path": "assumptions.construction_ppy", "kind": "공사비 대조",
+                                     "reason": f"입력 {user:,.0f}만원/평 vs 사용자 템플릿 산정 "
+                                               f"{res['contract'] / (tot / costcalc.M2_PER_PY) / 1e4:,.0f}만원/평(도급공사비, {typ})"})
+
+    # ---------------------------------------------------------------- 자금
+    def funding(self):
+        """자기자본·본PF Tr.A: 나머지 입력이 다 차 있을 때만, 한 번 계산해 비율로 산정."""
+        from ..model import pfv_runner as R, pfv_dev
+        if self.kind not in ("housing", "office", "datacenter"):
+            return
+        need = [n for n in ("equity", "pf_a") if self.known(n) is None]
+        if not need:
+            return
+        p, ins = R.read_inputs(self.deal, self.spec, self._optional())
+        if set(ins.missing) - {"equity", "pf_a"}:
+            for n in need:
+                self.blank_reason(n, "자기자본·본PF: 다른 빈칸이 채워지면 비율(자기자본 5%·LTC 70%)로 자동 산정")
+            return
+        q = dict(p)
+        q["equity"] = q.get("equity") or 0.0
+        q["pf_a"] = q.get("pf_a") or 0.0
+        r = pfv_dev.compute(q, self.kind)
+        c = bench()["constants"]
+        cats = r["cats"]
+        base = sum(x for k in ("토지비 등", "공사비", "제세공과금") for _, x in cats.get(k, []))
+        eq_r, ltc = c["pf_equity_ratio_pct"]["value"], c["pf_ltc_pct"]["value"]
+        self.put("equity", round(r["tic_ex_finance"] * eq_r / 100, 1), "억원", "MODEL",
+                 f"금융비 제외 총사업비 {r['tic_ex_finance']:,.0f}억원 × PF 자기자본비율 {eq_r}%(금융위 단계 상향 첫 단계)",
+                 ["cost.tdc_ex_finance"])
+        self.put("pf_a", round(base * ltc / 100, 1), "억원", "MODEL",
+                 f"(토지비 등+공사비+제세공과금) {base:,.0f}억원 × LTC {ltc}%(사용자 템플릿 가정치)", ["cost.tdc_ex_finance"])
+
+    def _optional(self):
+        from ..model import MODELS
+        mod = MODELS[sectors.get(self.deal.meta.get("sector")).model]
+        return getattr(mod, "OPTIONAL", set())
+
+
+def run(deal, enabled: bool = True) -> dict:
+    from ..model import MODELS
+    prof = sectors.get(deal.meta.get("sector"))
+    mod = MODELS[prof.model]
+    kind = getattr(mod, "KIND", None)
+    spec = getattr(mod, "SPEC", {})
+    if not enabled:
+        deal.meta["estimates"] = {"enabled": False}
+        return {"rows": []}
+    est = Estimator(deal, spec, kind, getattr(mod, "COST_KIND", kind))
+    rows = est.run()
+    cols = [{"key": "desc", "label": "항목", "w": 2.4}, {"key": "value", "label": "추정값", "w": 1},
+            {"key": "unit", "label": "단위", "w": 0.7}, {"key": "basis", "label": "근거", "w": 4}]
+    filled = [r for r in rows if r["src"] != "빈칸"]
+    blank = [r for r in rows if r["src"] == "빈칸"]
+    deal.set_table("estimates", "추정 가정값 — 확인 필요", cols,
+                   [{k: r[k] for k in ("desc", "value", "unit", "basis")} for r in filled],
+                   note="사용자가 넣지 않은 가정을 공개자료·법령·사용자 템플릿으로 채운 값. 값을 넣으면 그 값이 우선")
+    deal.set_table("estimates_blank", "추정하지 않은 빈칸과 사유", [
+        {"key": "desc", "label": "항목", "w": 2.4}, {"key": "basis", "label": "사유", "w": 5}],
+        [{"desc": r["desc"], "basis": r["basis"]} for r in blank])
+    deal.meta["estimates"] = {"enabled": True, "filled": [r["name"] for r in filled],
+                              "blank": [r["name"] for r in blank]}
+    return {"rows": rows}

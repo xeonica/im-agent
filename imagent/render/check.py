@@ -1,0 +1,132 @@
+"""슬라이드-모델 숫자 대조.
+
+세 가지를 본다.
+1) 사라짐: 만들 때 찍은 값(trace)이 지금 PPT 해당 쪽에 그대로 있는가 (사람이 손으로 고친 숫자 탐지)
+2) 불일치: 찍힌 값이 지금 모델·엑셀 값과 같은가 (모델을 다시 돌린 뒤 슬라이드가 낡았는지)
+3) 출처 없는 숫자: 쪽에 있는 숫자 중 어느 Fact·고정 문구에서도 오지 않은 것
+통과 기준: 1)·2)·3) 모두 0건.
+"""
+from __future__ import annotations
+
+import json
+from collections import Counter
+from pathlib import Path
+
+from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
+
+from ..fmt import numbers_in, format_value, BLANK
+
+
+def _walk(shapes):
+    for sh in shapes:
+        if sh.shape_type == MSO_SHAPE_TYPE.GROUP:
+            yield from _walk(sh.shapes)
+        else:
+            yield sh
+
+
+def slide_texts(slide, skip_nav=False) -> list[str]:
+    out = []
+    for sh in _walk(slide.shapes):
+        if skip_nav and (sh.top or 0) < 560000:
+            continue
+        if getattr(sh, "has_table", False) and sh.has_table:
+            for r in sh.table.rows:
+                for c in r.cells:
+                    out.append(c.text)
+        elif getattr(sh, "has_chart", False) and sh.has_chart:
+            for se in sh.chart.plots[0].series:
+                out.extend("" if v is None else repr(v) for v in se.values)
+        elif getattr(sh, "has_text_frame", False) and sh.has_text_frame:
+            t = sh.text_frame.text
+            if t.strip() != "‹#›":
+                out.append(t)
+    return out
+
+
+def pptx_numbers(path, skip_nav=False) -> list[str]:
+    prs = Presentation(str(path))
+    toks = []
+    for s in prs.slides:
+        for t in slide_texts(s, skip_nav):
+            toks.extend(numbers_in(t))
+    return toks
+
+
+def load_model_values(xlsx_path) -> dict[str, dict]:
+    """엑셀 'Values' 시트: path | value | unit 열."""
+    from openpyxl import load_workbook
+    wb = load_workbook(str(xlsx_path), data_only=True)
+    ws = wb["Values"]
+    out = {}
+    head = [c.value for c in ws[1]]
+    ip, iv, iu = head.index("path"), head.index("value"), head.index("unit")
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        if row[ip]:
+            out[row[ip]] = {"value": row[iv], "unit": row[iu]}
+    return out
+
+
+def check(pptx_path, trace_path=None, deal=None, xlsx_path=None) -> dict:
+    pptx_path = Path(pptx_path)
+    trace_path = Path(trace_path or pptx_path.with_suffix(".trace.json"))
+    trace = json.loads(trace_path.read_text(encoding="utf-8"))["slides"]
+    prs = Presentation(str(pptx_path))
+    model = load_model_values(xlsx_path) if xlsx_path else None
+    lost, mismatch, unexplained = [], [], []
+    n_values = 0
+    for i, slide in enumerate(prs.slides, 1):
+        tr = trace.get(str(i)) or trace.get(i) or {"values": [], "static": []}
+        texts = slide_texts(slide)
+        joined = "\n".join(texts)
+        allowed = Counter(tr.get("static", []))
+        allowed[str(i)] += 1
+        for v in tr["values"]:
+            n_values += 1
+            txt = v["text"]
+            if txt and txt != BLANK and txt not in joined:
+                lost.append({"slide": i, "path": v["path"], "expected": txt})
+            for tok in numbers_in(txt):
+                allowed[tok] += 1
+            cur = None
+            if model is not None and v["path"] in model:
+                m = model[v["path"]]
+                cur = format_value(m["value"], m["unit"], v.get("spec"))
+            elif deal is not None:
+                f = deal.get(v["path"])
+                cur = format_value(f.value, f.unit, v.get("spec"))
+            if cur is not None and cur != txt and not (txt == "" and cur in ("", BLANK)):
+                if not (isinstance(cur, str) and v["path"].startswith("imported.")) or cur != txt:
+                    mismatch.append({"slide": i, "path": v["path"], "slide_text": txt, "model_text": cur})
+        found = Counter(t for s in texts for t in numbers_in(s))
+        for tok, cnt in found.items():
+            if cnt > allowed.get(tok, 0):
+                unexplained.append({"slide": i, "number": tok, "count": cnt - allowed.get(tok, 0)})
+    ok = not lost and not mismatch and not unexplained
+    return {"pptx": str(pptx_path), "values_checked": n_values, "lost": lost, "mismatch": mismatch,
+            "unexplained": unexplained, "pass": ok}
+
+
+def summary_items(report: dict, deal=None) -> list[dict]:
+    """부록 '모델 검산' 쪽에 올릴 표 행."""
+    items = [
+        {"item": "슬라이드 값 보존(사라짐)", "value": str(len(report["lost"])),
+         "verdict": "PASS" if not report["lost"] else "FAIL", "basis": f"대조 값 {report['values_checked']}개"},
+        {"item": "슬라이드-모델 불일치", "value": str(len(report["mismatch"])),
+         "verdict": "PASS" if not report["mismatch"] else "FAIL", "basis": "사업수지 엑셀 Values 시트와 대조"},
+        {"item": "출처 없는 숫자", "value": str(len(report["unexplained"])),
+         "verdict": "PASS" if not report["unexplained"] else "FAIL", "basis": "모든 숫자는 Fact 또는 고정 문구에서 와야 함"},
+    ]
+    if deal is not None:
+        errs = deal.validate()
+        items.append({"item": "출처 장부 원칙 위반", "value": str(len(errs)),
+                      "verdict": "PASS" if not errs else "FAIL", "basis": "값마다 출처·방법 필수"})
+        blanks = len([1 for p, _ in deal.blanks() if not p.startswith("tables.__")])
+        items.append({"item": "빈칸(자료·가정 필요)", "value": str(blanks),
+                      "verdict": "REVIEW" if blanks else "PASS", "basis": "검토 메모 참조"})
+        for r in (deal.tables.get("model_checks") or {}).get("rows", []):
+            items.append({"item": r["item"], "value": format_value(getattr(r["value"], "value", r["value"]), None, ".6f")
+                          if hasattr(r["value"], "value") else str(r["value"]),
+                          "verdict": r["verdict"], "basis": r.get("basis", "")})
+    return items

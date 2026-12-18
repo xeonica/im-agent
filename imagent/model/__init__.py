@@ -1,0 +1,35 @@
+"""모델링 모듈. 딜의 섹터 프로필(imagent.sectors)에 맞는 수지 모델을 고르고 결과를 model Fact 로 쓴다."""
+from __future__ import annotations
+
+from . import residential_sale, office_lease, operating_hold, housing_pfv, datacenter_dev, office_dev
+from . import hotel_hold, dc_hold, logistics_dev
+from .. import sectors
+
+MODELS = {
+    "residential_sale": residential_sale,
+    "office_lease": office_lease,
+    "operating_hold": operating_hold,
+    "housing_pfv": housing_pfv,
+    "datacenter_dev": datacenter_dev,
+    "office_dev": office_dev,
+    "hotel_hold": hotel_hold,
+    "dc_hold": dc_hold,
+    "logistics_dev": logistics_dev,
+}
+
+
+def model_for(deal):
+    return MODELS[sectors.get(deal.meta.get("sector")).model]
+
+
+def spec_for(deal) -> dict:
+    return model_for(deal).SPEC
+
+
+def run_model(deal) -> dict:
+    prof = sectors.get(deal.meta.get("sector"))
+    mod = MODELS[prof.model]
+    res = mod.run(deal)
+    if hasattr(mod, "sensitivity"):
+        mod.sensitivity(deal, res)
+    return res

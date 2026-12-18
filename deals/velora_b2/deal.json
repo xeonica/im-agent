@@ -1,0 +1,229 @@
+{
+ "meta": {
+  "deal_id": "velora_b2",
+  "name": "VELORA OFFICE B-2",
+  "sector": "office_lease",
+  "model": {
+   "name": "office_lease",
+   "missing_inputs": [],
+   "inputs_used": {
+    "tdc": "cost.tdc",
+    "noi_stabilized": "revenue.noi_stabilized"
+   }
+  }
+ },
+ "sources": [
+  {
+   "id": "MODEL",
+   "title": "사업수지 모델 계산값",
+   "method": "human",
+   "note": "imagent.model 계산. 입력 경로는 각 Fact.inputs 참조"
+  },
+  {
+   "id": "DOC_VELORA_IM",
+   "title": "VELORA OFFICE IM B-2 (사용자 제공 IM)",
+   "method": "document",
+   "note": "Google Drive 사용자 파일"
+  }
+ ],
+ "facts": {
+  "cost": {
+   "tdc": {
+    "value": 6859.51,
+    "unit": "억원",
+    "source_id": "DOC_VELORA_IM",
+    "method": "document",
+    "status": "filled",
+    "note": "사업비 표 합계"
+   }
+  },
+  "revenue": {
+   "noi_stabilized": {
+    "value": 353.07,
+    "unit": "억원",
+    "source_id": "DOC_VELORA_IM",
+    "method": "document",
+    "status": "filled",
+    "note": "안정화 NOI"
+   }
+  },
+  "returns": {
+   "yoc_pct": {
+    "value": 5.15,
+    "unit": "%",
+    "source_id": "DOC_VELORA_IM",
+    "method": "document",
+    "status": "filled",
+    "note": "원본 모델 YoC"
+   },
+   "project_net_xirr_pct": {
+    "value": 6.02,
+    "unit": "%",
+    "source_id": "DOC_VELORA_IM",
+    "method": "document",
+    "status": "filled",
+    "note": "원본 모델 Project Net XIRR"
+   },
+   "yoc_model_pct": {
+    "value": 5.15,
+    "unit": "%",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "cost.tdc",
+     "revenue.noi_stabilized"
+    ]
+   },
+   "direct_cap_value": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "Exit Cap 가정 필요",
+    "inputs": [
+     "revenue.noi_stabilized"
+    ],
+    "value": null
+   }
+  }
+ },
+ "tables": {
+  "cost_breakdown": {
+   "title": "총사업비 구성",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목"
+    },
+    {
+     "key": "amount",
+     "label": "금액(억원)",
+     "fmt": ",.2f"
+    }
+   ],
+   "rows": [
+    {
+     "item": "토지",
+     "amount": {
+      "value": 3328.85,
+      "unit": "억원",
+      "source_id": "DOC_VELORA_IM",
+      "method": "document",
+      "status": "filled"
+     }
+    },
+    {
+     "item": "기본 도급",
+     "amount": {
+      "value": 2667.72,
+      "unit": "억원",
+      "source_id": "DOC_VELORA_IM",
+      "method": "document",
+      "status": "filled"
+     }
+    },
+    {
+     "item": "설계·제세·제경비·예비",
+     "amount": {
+      "value": 528.36,
+      "unit": "억원",
+      "source_id": "DOC_VELORA_IM",
+      "method": "document",
+      "status": "filled"
+     }
+    },
+    {
+     "item": "특수·TI·관련비",
+     "amount": {
+      "value": 314.57,
+      "unit": "억원",
+      "source_id": "DOC_VELORA_IM",
+      "method": "document",
+      "status": "filled"
+     }
+    },
+    {
+     "item": "B-2 순증",
+     "amount": {
+      "value": 20.0,
+      "unit": "억원",
+      "source_id": "DOC_VELORA_IM",
+      "method": "document",
+      "status": "filled"
+     }
+    },
+    {
+     "item": "합계",
+     "amount": {
+      "value": 6859.51,
+      "unit": "억원",
+      "source_id": "DOC_VELORA_IM",
+      "method": "document",
+      "status": "filled"
+     }
+    }
+   ],
+   "source_id": "DOC_VELORA_IM",
+   "note": null
+  },
+  "model_checks": {
+   "title": "모델 검산",
+   "unit": null,
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목"
+    },
+    {
+     "key": "value",
+     "label": "검산값"
+    },
+    {
+     "key": "verdict",
+     "label": "판정"
+    },
+    {
+     "key": "basis",
+     "label": "근거"
+    }
+   ],
+   "rows": [
+    {
+     "item": "YoC 재계산 = 원본 모델",
+     "value": {
+      "value": 0.0,
+      "unit": "%p",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "returns.yoc_model_pct",
+       "returns.yoc_pct"
+      ]
+     },
+     "verdict": "PASS",
+     "basis": "NOI ÷ 총사업비, 반올림 0.01%p"
+    },
+    {
+     "item": "사업비 항목 합계 = 총사업비",
+     "value": {
+      "value": -0.01,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "tables.cost_breakdown",
+       "cost.tdc"
+      ]
+     },
+     "verdict": "PASS",
+     "basis": "표 항목 합산(반올림 허용 0.01억)"
+    }
+   ],
+   "source_id": null,
+   "note": null
+  }
+ },
+ "review": []
+}

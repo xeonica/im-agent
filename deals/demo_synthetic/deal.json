@@ -1,0 +1,2726 @@
+{
+ "meta": {
+  "deal_id": "demo_synthetic",
+  "sector": "dev_residential_simple",
+  "name": "합성 시험 딜(가상)",
+  "address": "서울특별시 시험구 시험동 1-1(가상 주소)",
+  "model": {
+   "name": "residential_sale",
+   "missing_inputs": [],
+   "inputs_used": {
+    "site_area_m2": "assumptions.site_area_m2",
+    "far_pct": "assumptions.far_pct",
+    "below_ratio_pct": "assumptions.below_ratio_pct",
+    "resi_share_pct": "assumptions.resi_share_pct",
+    "resi_sale_ratio_pct": "assumptions.resi_sale_ratio_pct",
+    "comm_sale_ratio_pct": "assumptions.comm_sale_ratio_pct",
+    "resi_price_ppy": "assumptions.resi_price_ppy",
+    "comm_price_ppy": "assumptions.comm_price_ppy",
+    "land_cost": "assumptions.land_cost",
+    "acq_tax_pct": "assumptions.acq_tax_pct",
+    "construction_ppy": "assumptions.construction_ppy",
+    "design_pct": "assumptions.design_pct",
+    "other_soft_pct": "assumptions.other_soft_pct",
+    "sales_cost_pct": "assumptions.sales_cost_pct",
+    "equity": "assumptions.equity",
+    "pf_loan": "assumptions.pf_loan",
+    "pf_rate_pct": "assumptions.pf_rate_pct",
+    "pf_fee_pct": "assumptions.pf_fee_pct",
+    "construction_months": "assumptions.construction_months",
+    "sale_start_month": "assumptions.sale_start_month",
+    "initial_sale_pct": "assumptions.initial_sale_pct",
+    "deposit_pct": "assumptions.deposit_pct",
+    "middle_pct": "assumptions.middle_pct"
+   }
+  }
+ },
+ "sources": [
+  {
+   "id": "MODEL",
+   "title": "사업수지 모델 계산값",
+   "method": "human",
+   "note": "imagent.model 계산. 입력 경로는 각 Fact.inputs 참조"
+  },
+  {
+   "id": "USER_INPUT",
+   "title": "사용자 입력(주소·가정값)",
+   "method": "human"
+  },
+  {
+   "id": "USER_ASSUMPTION",
+   "title": "검토자 가정값(assumptions.yaml)",
+   "method": "human",
+   "note": "사람이 입력한 가정. 근거는 각 값의 note 참조"
+  },
+  {
+   "id": "USER_NARRATIVE",
+   "title": "검토자 작성 문장(assumptions.yaml)",
+   "method": "human"
+  }
+ ],
+ "facts": {
+  "deal": {
+   "name": {
+    "value": "합성 시험 딜(가상)",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled"
+   },
+   "date": {
+    "value": "2026. 12.",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled",
+    "note": "작성일"
+   },
+   "sector": {
+    "value": "주거(분양형 복합)",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled",
+    "note": "섹터 프로필"
+   },
+   "track": {
+    "value": "개발",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled"
+   }
+  },
+  "assumptions": {
+   "site_area_m2": {
+    "value": 10000,
+    "unit": "㎡",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "far_pct": {
+    "value": 800,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "below_ratio_pct": {
+    "value": 60,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "resi_share_pct": {
+    "value": 60,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "resi_sale_ratio_pct": {
+    "value": 130,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "comm_sale_ratio_pct": {
+    "value": 180,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "resi_price_ppy": {
+    "value": 6000,
+    "unit": "만원/평",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "comm_price_ppy": {
+    "value": 3500,
+    "unit": "만원/평",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "land_cost": {
+    "value": 3000,
+    "unit": "억원",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "acq_tax_pct": {
+    "value": 4.6,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "construction_ppy": {
+    "value": 1100,
+    "unit": "만원/평",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "design_pct": {
+    "value": 4,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "other_soft_pct": {
+    "value": 6,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "sales_cost_pct": {
+    "value": 3,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "equity": {
+    "value": 1000,
+    "unit": "억원",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "pf_loan": {
+    "value": 5000,
+    "unit": "억원",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "pf_rate_pct": {
+    "value": 6.5,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "pf_fee_pct": {
+    "value": 2,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "construction_months": {
+    "value": 48,
+    "unit": "개월",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "sale_start_month": {
+    "value": 6,
+    "unit": "개월",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "initial_sale_pct": {
+    "value": 60,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "deposit_pct": {
+    "value": 10,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "middle_pct": {
+    "value": 60,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "start_date": {
+    "status": "missing",
+    "note": "가정 입력 필요: 착공·PF 기표 예정월(YYYY-MM)",
+    "value": null
+   }
+  },
+  "narrative": {
+   "thesis": {
+    "value": "합성 시험 데이터(실제 딜 아님)",
+    "source_id": "USER_NARRATIVE",
+    "method": "human",
+    "status": "filled"
+   },
+   "location": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "access": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "planning": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "pricing": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "sensitivity": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "risk_1": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "risk_2": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "risk_3": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   }
+  },
+  "site": {
+   "address_input": {
+    "value": "서울특별시 시험구 시험동 1-1(가상 주소)",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled"
+   }
+  },
+  "building": {
+   "gfa_above_m2": {
+    "value": 80000.0,
+    "unit": "㎡",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "gfa_below_m2": {
+    "value": 48000.0,
+    "unit": "㎡",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "gfa_total_m2": {
+    "value": 128000.0,
+    "unit": "㎡",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "resi_sale_py": {
+    "value": 18876.0,
+    "unit": "평",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "comm_sale_py": {
+    "value": 17424.0,
+    "unit": "평",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   }
+  },
+  "revenue": {
+   "resi": {
+    "value": 11325.6,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "comm": {
+    "value": 6098.4,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "total": {
+    "value": 17424.0,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   }
+  },
+  "cost": {
+   "land": {
+    "value": 3000,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "acq_tax": {
+    "value": 138.0,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "construction": {
+    "value": 4259.2,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "design": {
+    "value": 170.37,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "other_soft": {
+    "value": 255.55,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "sales": {
+    "value": 522.72,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "finance": {
+    "value": 322.82,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "tdc": {
+    "value": 8668.67,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   }
+  },
+  "returns": {
+   "profit": {
+    "value": 8755.34,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "margin_pct": {
+    "value": 50.25,
+    "unit": "%",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "project_irr_pct": {
+    "value": 56.53,
+    "unit": "%",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "equity_irr_pct": {
+    "value": 75.79,
+    "unit": "%",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "equity_multiple": {
+    "value": 7.084,
+    "unit": "배",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   },
+   "peak_shortfall": {
+    "value": 109.75,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.site_area_m2",
+     "assumptions.far_pct",
+     "assumptions.below_ratio_pct",
+     "assumptions.resi_share_pct",
+     "assumptions.resi_sale_ratio_pct",
+     "assumptions.comm_sale_ratio_pct",
+     "assumptions.resi_price_ppy",
+     "assumptions.comm_price_ppy",
+     "assumptions.land_cost",
+     "assumptions.acq_tax_pct",
+     "assumptions.construction_ppy",
+     "assumptions.design_pct",
+     "assumptions.other_soft_pct",
+     "assumptions.sales_cost_pct",
+     "assumptions.equity",
+     "assumptions.pf_loan",
+     "assumptions.pf_rate_pct",
+     "assumptions.pf_fee_pct",
+     "assumptions.construction_months",
+     "assumptions.sale_start_month",
+     "assumptions.initial_sale_pct",
+     "assumptions.deposit_pct",
+     "assumptions.middle_pct"
+    ]
+   }
+  },
+  "model_inputs": {
+   "site_area_m2": {
+    "value": 10000,
+    "unit": "㎡",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "far_pct": {
+    "value": 800,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "below_ratio_pct": {
+    "value": 60,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "resi_share_pct": {
+    "value": 60,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "resi_sale_ratio_pct": {
+    "value": 130,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "comm_sale_ratio_pct": {
+    "value": 180,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "resi_price_ppy": {
+    "value": 6000,
+    "unit": "만원/평",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "comm_price_ppy": {
+    "value": 3500,
+    "unit": "만원/평",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "land_cost": {
+    "value": 3000,
+    "unit": "억원",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "acq_tax_pct": {
+    "value": 4.6,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "construction_ppy": {
+    "value": 1100,
+    "unit": "만원/평",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "design_pct": {
+    "value": 4,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "other_soft_pct": {
+    "value": 6,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "sales_cost_pct": {
+    "value": 3,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "equity": {
+    "value": 1000,
+    "unit": "억원",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "pf_loan": {
+    "value": 5000,
+    "unit": "억원",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "pf_rate_pct": {
+    "value": 6.5,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "pf_fee_pct": {
+    "value": 2,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "construction_months": {
+    "value": 48,
+    "unit": "개월",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "sale_start_month": {
+    "value": 6,
+    "unit": "개월",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "initial_sale_pct": {
+    "value": 60,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "deposit_pct": {
+    "value": 10,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "middle_pct": {
+    "value": 60,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled"
+   },
+   "start_date": {
+    "status": "missing",
+    "note": "가정 입력 필요: 착공·PF 기표 예정월(YYYY-MM) (assumptions.start_date)",
+    "value": null
+   }
+  }
+ },
+ "tables": {
+  "cost_breakdown": {
+   "title": "총사업비 구성",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목",
+     "w": 2
+    },
+    {
+     "key": "amount",
+     "label": "금액(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "share",
+     "label": "비중(%)",
+     "fmt": ".1f"
+    }
+   ],
+   "rows": [
+    {
+     "item": "토지비",
+     "amount": {
+      "value": 3000,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 34.61,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "취득세 등",
+     "amount": {
+      "value": 138.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 1.59,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "공사비",
+     "amount": {
+      "value": 4259.2,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 49.13,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "설계·감리",
+     "amount": {
+      "value": 170.37,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 1.97,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "기타 제경비",
+     "amount": {
+      "value": 255.55,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 2.95,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "분양경비",
+     "amount": {
+      "value": 522.72,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 6.03,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "금융비용",
+     "amount": {
+      "value": 322.82,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 3.72,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "합계",
+     "amount": {
+      "value": 8668.67,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 100.0,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "sources_uses": {
+   "title": "자금 조달(Sources)",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "item",
+     "label": "조달원",
+     "w": 2
+    },
+    {
+     "key": "amount",
+     "label": "금액(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "share",
+     "label": "비중(%)",
+     "fmt": ".1f"
+    }
+   ],
+   "rows": [
+    {
+     "item": "자기자본(출자)",
+     "amount": {
+      "value": 1000,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 11.54,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "본PF 대출",
+     "amount": {
+      "value": 5000,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 57.68,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "추가 출자(부족분)",
+     "amount": {
+      "value": 438.99,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 5.06,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "분양대금 재투입",
+     "amount": {
+      "value": 3107.66,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 35.85,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "annual_cf": {
+   "title": "연도별 현금흐름",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "year",
+     "label": "연차"
+    },
+    {
+     "key": "inflow",
+     "label": "분양수입",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "cost",
+     "label": "사업비",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "finance",
+     "label": "금융비용",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "net",
+     "label": "순현금흐름",
+     "fmt": ",.1f"
+    }
+   ],
+   "rows": [
+    {
+     "year": "1년차",
+     "inflow": {
+      "value": 1921.56,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "cost": {
+      "value": -4430.81,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "finance": {
+      "value": -265.42,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "net": {
+      "value": -2774.68,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "year": "2년차",
+     "inflow": {
+      "value": 2415.36,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "cost": {
+      "value": -1222.44,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "finance": {
+      "value": -55.91,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "net": {
+      "value": 1137.01,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "year": "3년차",
+     "inflow": {
+      "value": 3055.55,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "cost": {
+      "value": -1241.65,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "finance": {
+      "value": -1.49,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "net": {
+      "value": 1812.4,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "year": "4년차",
+     "inflow": {
+      "value": 4702.34,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "cost": {
+      "value": -1291.05,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "finance": {
+      "value": -0.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "net": {
+      "value": 3411.28,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "year": "5년차",
+     "inflow": {
+      "value": 5329.19,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "cost": {
+      "value": -159.88,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "finance": {
+      "value": -0.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "net": {
+      "value": 5169.32,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "model_checks": {
+   "title": "모델 검산",
+   "unit": null,
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목"
+    },
+    {
+     "key": "value",
+     "label": "검산값"
+    },
+    {
+     "key": "verdict",
+     "label": "판정"
+    },
+    {
+     "key": "basis",
+     "label": "근거"
+    }
+   ],
+   "rows": [
+    {
+     "item": "수금 합계 = 분양수입",
+     "value": {
+      "value": 0.0,
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "verdict": "PASS",
+     "basis": "월별 원장 합산"
+    },
+    {
+     "item": "월별 비용 합계 = 사업비(금융비 제외)",
+     "value": {
+      "value": 0.0,
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "verdict": "PASS",
+     "basis": "월별 원장 합산"
+    },
+    {
+     "item": "본PF 잔액(최종)",
+     "value": {
+      "value": 0.0,
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "verdict": "PASS",
+     "basis": "월별 원장 합산"
+    },
+    {
+     "item": "자금 균형(출자+대출+수입 = 사용+상환+분배)",
+     "value": {
+      "value": 0.0,
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "verdict": "PASS",
+     "basis": "월별 원장 합산"
+    },
+    {
+     "item": "자금 부족(추가 출자 필요액)",
+     "value": {
+      "value": 109.75,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "verdict": "REVIEW",
+     "basis": "자기자본+PF로 부족한 달의 최대액"
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "cost_breakdown_items": {
+   "title": "총사업비 구성(합계 제외)",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목",
+     "w": 2
+    },
+    {
+     "key": "amount",
+     "label": "금액(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "share",
+     "label": "비중(%)",
+     "fmt": ".1f"
+    }
+   ],
+   "rows": [
+    {
+     "item": "토지비",
+     "amount": {
+      "value": 3000,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 34.61,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "취득세 등",
+     "amount": {
+      "value": 138.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 1.59,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "공사비",
+     "amount": {
+      "value": 4259.2,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 49.13,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "설계·감리",
+     "amount": {
+      "value": 170.37,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 1.97,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "기타 제경비",
+     "amount": {
+      "value": 255.55,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 2.95,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "분양경비",
+     "amount": {
+      "value": 522.72,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 6.03,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    },
+    {
+     "item": "금융비용",
+     "amount": {
+      "value": 322.82,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     },
+     "share": {
+      "value": 3.72,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "cost.tdc"
+      ]
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "inputs": {
+   "title": "사업수지 가정",
+   "unit": null,
+   "columns": [
+    {
+     "key": "desc",
+     "label": "항목",
+     "w": 3
+    },
+    {
+     "key": "value",
+     "label": "값",
+     "w": 1.2
+    },
+    {
+     "key": "unit",
+     "label": "단위",
+     "w": 0.8
+    },
+    {
+     "key": "src",
+     "label": "출처",
+     "w": 1.4
+    }
+   ],
+   "rows": [
+    {
+     "desc": "사업 대지면적(획지·순대지 기준)",
+     "value": {
+      "value": 10000,
+      "unit": "㎡",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "㎡",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "적용 용적률(없으면 고시 상한)",
+     "value": {
+      "value": 800,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "지하 연면적 ÷ 지상 연면적",
+     "value": {
+      "value": 60,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "지상 연면적 중 주거 비율",
+     "value": {
+      "value": 60,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "주거 분양면적 ÷ 주거 지상연면적",
+     "value": {
+      "value": 130,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "비주거 분양면적 ÷ 비주거 지상연면적",
+     "value": {
+      "value": 180,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "주거 분양가(공급평당)",
+     "value": {
+      "value": 6000,
+      "unit": "만원/평",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "만원/평",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "비주거 분양가(분양평당)",
+     "value": {
+      "value": 3500,
+      "unit": "만원/평",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "만원/평",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "토지비(보상·매입)",
+     "value": {
+      "value": 3000,
+      "unit": "억원",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "억원",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "토지 취득세 등 비율",
+     "value": {
+      "value": 4.6,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "공사비(연면적 평당)",
+     "value": {
+      "value": 1100,
+      "unit": "만원/평",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "만원/평",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "설계·감리 ÷ 공사비",
+     "value": {
+      "value": 4,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "인허가·부담금·제경비 ÷ 공사비",
+     "value": {
+      "value": 6,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "분양경비 ÷ 분양수입",
+     "value": {
+      "value": 3,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "자기자본(PFV 출자)",
+     "value": {
+      "value": 1000,
+      "unit": "억원",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "억원",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "본PF 대출 약정액",
+     "value": {
+      "value": 5000,
+      "unit": "억원",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "억원",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "본PF 금리(연)",
+     "value": {
+      "value": 6.5,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "본PF 취급수수료 ÷ 대출액",
+     "value": {
+      "value": 2,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "공사기간",
+     "value": {
+      "value": 48,
+      "unit": "개월",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "개월",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "착공 후 분양 시작 월",
+     "value": {
+      "value": 6,
+      "unit": "개월",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "개월",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "분양 시작 달 계약률",
+     "value": {
+      "value": 60,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "계약금 비율",
+     "value": {
+      "value": 10,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "중도금 비율",
+     "value": {
+      "value": 60,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "착공·PF 기표 예정월(YYYY-MM)",
+     "value": {
+      "status": "missing",
+      "note": "가정 입력 필요: 착공·PF 기표 예정월(YYYY-MM) (assumptions.start_date)",
+      "value": null
+     },
+     "unit": "",
+     "src": "빈칸"
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "structure": {
+   "title": "투자구조",
+   "unit": null,
+   "columns": [
+    {
+     "key": "layer",
+     "label": "구분"
+    },
+    {
+     "key": "name",
+     "label": "주체"
+    },
+    {
+     "key": "detail",
+     "label": "내용"
+    }
+   ],
+   "rows": [
+    {
+     "layer": "조달",
+     "name": "자기자본(출자)",
+     "detail": {
+      "value": 1000,
+      "unit": "억원",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     }
+    },
+    {
+     "layer": "조달",
+     "name": "본PF 대주",
+     "detail": {
+      "value": 5000,
+      "unit": "억원",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled"
+     }
+    },
+    {
+     "layer": "사업주체",
+     "name": "PFV(프로젝트금융투자회사)",
+     "detail": "총사업비 {cost.tdc}억원",
+     "emphasis": true
+    },
+    {
+     "layer": "사업",
+     "name": "주거 분양",
+     "detail": "분양수입 {revenue.resi}억원"
+    },
+    {
+     "layer": "사업",
+     "name": "비주거 분양",
+     "detail": "분양수입 {revenue.comm}억원"
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "sensitivity": {
+   "title": "민감도 분석",
+   "unit": "억원, %",
+   "columns": [
+    {
+     "key": "case",
+     "label": "시나리오",
+     "w": 1.6
+    },
+    {
+     "key": "profit",
+     "label": "사업이익(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "margin",
+     "label": "이익률(%)",
+     "fmt": ".2f"
+    },
+    {
+     "key": "eq_irr",
+     "label": "자기자본 IRR(%)",
+     "fmt": ".2f"
+    }
+   ],
+   "rows": [
+    {
+     "case": "기본안",
+     "profit": {
+      "value": 8755.34,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "margin": {
+      "value": 50.25,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "eq_irr": {
+      "value": 75.79,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     }
+    },
+    {
+     "case": "분양가 -10%",
+     "profit": {
+      "value": 7030.97,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "margin": {
+      "value": 44.84,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "eq_irr": {
+      "value": 63.36,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     }
+    },
+    {
+     "case": "분양가 -5%",
+     "profit": {
+      "value": 7894.69,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "margin": {
+      "value": 47.69,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "eq_irr": {
+      "value": 69.58,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     }
+    },
+    {
+     "case": "분양가 +5%",
+     "profit": {
+      "value": 9613.52,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "margin": {
+      "value": 52.55,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "eq_irr": {
+      "value": 82.04,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     }
+    },
+    {
+     "case": "공사비 +5%",
+     "profit": {
+      "value": 8513.75,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "margin": {
+      "value": 48.86,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "eq_irr": {
+      "value": 73.09,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     }
+    },
+    {
+     "case": "공사비 +10%",
+     "profit": {
+      "value": 8271.55,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "margin": {
+      "value": 47.47,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "eq_irr": {
+      "value": 70.47,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     }
+    },
+    {
+     "case": "공기 +6개월",
+     "profit": {
+      "value": 8743.17,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "margin": {
+      "value": 50.18,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "eq_irr": {
+      "value": 66.01,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     }
+    },
+    {
+     "case": "금리 +1%p",
+     "profit": {
+      "value": 8718.31,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "margin": {
+      "value": 50.04,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     },
+     "eq_irr": {
+      "value": 75.18,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.residential_sale"
+      ]
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  }
+ },
+ "review": []
+}

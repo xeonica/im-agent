@@ -1,0 +1,309 @@
+"""개발 PFV 엔진(pfv_dev)을 딜에 연결: 입력 읽기 → 계산 → Fact·표 쓰기 → 민감도.
+housing_pfv · datacenter_dev · office_dev 세 모듈이 이걸 쓰고, 입력 정의(SPEC)와 수익 방식(kind)만 다르다."""
+from __future__ import annotations
+
+from ..facts import Fact
+from .inputs import Inputs
+from . import pfv_dev, krtax, scurve
+
+
+def A(name, unit, desc, *fallback):
+    """입력 경로: 사용자 가정 → 수집·고시값 → 추정값(imagent.estimate, 확인 필요) 순."""
+    return name, ([f"assumptions.{name}", *fallback, f"estimates.{name}"], unit, desc)
+
+
+COMMON = dict([
+    A("site_area_m2", "㎡", "사업 대지면적", "site.parcels_area_m2"),
+    A("far_pct", "%", "적용 용적률(연면적 직접 입력 시 생략)", "planning.far_max_pct"),
+    A("below_ratio_pct", "%", "지하 연면적 ÷ 지상 연면적(연면적 직접 입력 시 생략)"),
+    A("gfa_total_m2", "㎡", "공사비 산정 연면적(지상+지하) 직접 입력"),
+    A("gfa_above_m2", "㎡", "용적률 산정 연면적(지상) 직접 입력"),
+    A("land_cost", "억원", "토지비(매입가)"),
+    A("acq_tax_pct", "%", "토지 취득세 등 세율(PFV 중과배제 4.6%, 과밀억제권역 중과 9.4% — 확인 필요)"),
+    A("acq_tax_relief_pct", "%", "취득세 감면율(예: 적격 현물출자·공원부지)"),
+    A("land_price_krw_m2", "원/㎡", "토지 공시지가(보유세·부가세 안분용)"),
+    A("land_price_growth_pct", "%", "공시지가 연 상승률"),
+    A("start_date", None, "토지 취득(사업 시작) 월 YYYY-MM — 보유세 납부월 계산용"),
+    A("months_to_start", "개월", "토지 취득 → 착공 개월 수"),
+    A("permit_done_month", "개월", "토지 취득 → 인허가 완료 개월 수(없으면 착공월)"),
+    A("construction_months", "개월", "공사기간"),
+    A("months_after_completion", "개월", "준공 → 청산(매각) 개월 수"),
+    A("floors_above", "층", "지상 층수(공사기간 산정공식용)"),
+    A("floors_below", "층", "지하 층수(공사기간 산정공식용)"),
+    A("construction_ppy", "만원/평", "공사비(연면적 평당)"),
+    A("contingency_pct", "%", "공사 예비비 ÷ 공사비"),
+    A("design_ppy", "만원/평", "설계·감리비(지상 연면적 평당)"),
+    A("permit_cost", "억원", "인허가·영향평가 용역 합계"),
+    A("advisory_cost", "억원", "타당성·법률·회계 자문 합계"),
+    A("amc_fee_pct", "%", "AMC 매입보수 ÷ 총사업비(금융비 제외)"),
+    A("levies", "억원", "각종 부담금(광역교통·상하수도·과밀 등) 합계"),
+    A("art_cost", "억원", "미술작품 설치비"),
+    A("admin_monthly", "억원", "관리운영비(월, PMC·AMC·자금관리·회계·세무)"),
+    A("overcrowded_zone", None, "과밀억제권역 여부(true/false) — 비주택 보존등기 중과"),
+    A("equity", "억원", "자기자본 — 출자자 A"),
+    A("equity_b", "억원", "자기자본 — 출자자 B"),
+    A("equity_c", "억원", "자기자본 — 출자자 C"),
+    A("profit_share_a", "%", "출자자 A 이익배분 비율"),
+    A("profit_share_b", "%", "출자자 B 이익배분 비율"),
+    A("profit_share_c", "%", "출자자 C 이익배분 비율"),
+    A("trust_fee_pct", "%", "담보신탁 수수료 ÷ 토지비"),
+    A("bridge_senior", "억원", "브릿지론 선순위(후순위는 부족분으로 자동 산정)"),
+    A("bridge_rate_pct", "%", "브릿지론 금리(연)"),
+    A("bridge_fee_pct", "%", "브릿지론 수수료(기간 전체)"),
+    A("pf_a", "억원", "본PF Tranche A(착공 시 일시 인출)"),
+    A("pf_rate_pct", "%", "본PF 금리(연)"),
+    A("pf_fee_pct", "%", "본PF 취급수수료 ÷ Tr.A"),
+    A("pf_b_limit", "억원", "본PF Tranche B 한도(부족분 인출, 비우면 한도 없음)"),
+    A("pf_b_rate_pct", "%", "본PF Tranche B 금리(비우면 Tr.A 금리)"),
+])
+COMMON_OPTIONAL = {"floors_above", "floors_below", "permit_cost", "far_pct", "below_ratio_pct", "gfa_total_m2", "gfa_above_m2", "acq_tax_relief_pct", "land_price_krw_m2",
+                   "land_price_growth_pct", "start_date", "permit_done_month", "contingency_pct", "advisory_cost",
+                   "amc_fee_pct", "levies", "art_cost", "admin_monthly", "overcrowded_zone", "equity_b", "equity_c",
+                   "profit_share_a", "profit_share_b", "profit_share_c", "trust_fee_pct", "bridge_senior",
+                   "bridge_rate_pct", "bridge_fee_pct", "pf_b_limit", "pf_b_rate_pct"}
+
+KIND_LABEL = {"housing": "분양수입", "datacenter": "매각수입", "office": "매각·운영수입"}
+
+
+def read_inputs(deal, spec, optional):
+    ins = Inputs(deal)
+    p = {n: ins.get(n, *paths, required=n not in optional) for n, (paths, _, _) in spec.items()}
+    # 연면적: 직접 입력 또는 (용적률 + 지하비율) 둘 중 하나는 있어야 함
+    if p.get("gfa_total_m2") is None and (p.get("far_pct") is None or p.get("below_ratio_pct") is None):
+        for n in ("far_pct", "below_ratio_pct"):
+            if p.get(n) is None and n not in ins.missing:
+                ins.missing.append(n)
+    return p, ins
+
+
+def _mf(v, unit="억원", nd=2, src="model.pfv_dev"):
+    return Fact.model(None if v is None else round(v, nd), unit, [src])
+
+
+OUTPUTS = [
+    ("gfa_above_m2", "building.gfa_above_m2", "㎡", 2),
+    ("gfa_total_m2", "building.gfa_total_m2", "㎡", 2),
+    ("revenue", "revenue.total", "억원", 2),
+    ("land", "cost.land", "억원", 2),
+    ("acq", "cost.acq_tax", "억원", 2),
+    ("constr", "cost.construction", "억원", 2),
+    ("design", "cost.design", "억원", 2),
+    ("finance", "cost.finance", "억원", 2),
+    ("tic_ex_finance", "cost.tdc_ex_finance", "억원", 2),
+    ("tdc", "cost.tdc", "억원", 2),
+    ("corp_tax", "cost.corp_tax", "억원", 2),
+    ("profit", "returns.profit", "억원", 2),
+    ("margin_pct", "returns.margin_pct", "%", 2),
+    ("margin_on_cost_pct", "returns.margin_on_cost_pct", "%", 2),
+    ("project_irr_pct", "returns.project_irr_pct", "%", 2),
+    ("equity_irr_pct", "returns.equity_irr_pct", "%", 2),
+    ("equity_multiple", "returns.equity_multiple", "배", 3),
+    ("peak_shortfall", "returns.peak_shortfall", "억원", 2),
+    ("equity", "funding.equity", "억원", 2),
+    ("bridge_senior", "funding.bridge_senior", "억원", 2),
+    ("bridge_sub", "funding.bridge_sub", "억원", 2),
+    ("pf_a", "funding.pf_a", "억원", 2),
+    ("pf_b_total", "funding.pf_b", "억원", 2),
+    ("senior", "funding.senior", "억원", 2),
+    ("shortfall_total", "funding.extra_equity", "억원", 2),
+]
+
+
+def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None):
+    p, ins = read_inputs(deal, spec, optional)
+    used_paths = ins.paths(*spec.keys())
+    res = None
+    if not ins.missing:
+        res = pfv_dev.compute(p, kind)
+    miss_note = ("입력 빈칸: " + ", ".join(ins.missing)) if ins.missing else None
+    src = f"model.{name}"
+    for key_, path, unit, nd in OUTPUTS + list(extra_outputs):
+        v = None if res is None else (res[key_] if key_ in res else res["rv"].get(key_))
+        v = None if v is None else round(v, nd)
+        deal.set(path, Fact.model(v, unit, used_paths, miss_note if res is None else None))
+
+    def mf(v, unit="억원", nd=2):
+        return _mf(v, unit, nd, src)
+    tdc = res["tdc"] if res else None
+    # 총투자비 6개 분류
+    cat_order = ["토지비 등", "공사비", "용역비 및 부대비용", "제세공과금", "판매비 및 관리비", "금융비용"]
+    rows, detail = [], []
+    for c in cat_order:
+        items = res["cats"].get(c, []) if res else []
+        v = sum(x for _, x in items) if res else None
+        rows.append({"item": c, "amount": mf(v), "share": mf(None if v is None or not tdc else v / tdc * 100, "%")})
+        for n, x in items:
+            if res and abs(x) < 1e-9:
+                continue
+            detail.append({"cat": c, "item": n, "amount": mf(x),
+                           "share": mf(None if not tdc else x / tdc * 100, "%")})
+    rows.append({"item": "합계", "amount": mf(tdc), "share": mf(100.0 if tdc else None, "%")})
+    cols = [{"key": "item", "label": "항목", "w": 2}, {"key": "amount", "label": "금액(억원)", "fmt": ",.2f"},
+            {"key": "share", "label": "비중(%)", "fmt": ".1f"}]
+    deal.set_table("cost_breakdown", "총투자비 구성", cols, rows, unit="억원")
+    deal.set_table("cost_breakdown_items", "총투자비 구성(합계 제외)", cols, rows[:-1], unit="억원")
+    dcols = [{"key": "cat", "label": "구분", "w": 1.6}, {"key": "item", "label": "항목", "w": 2.2},
+             {"key": "amount", "label": "금액(억원)", "fmt": ",.2f"}, {"key": "share", "label": "비중(%)", "fmt": ".1f"}]
+    first = {"토지비 등", "공사비", "용역비 및 부대비용"}
+    deal.set_table("tic_detail", "총투자비 세부(토지·공사·용역)", dcols, [r for r in detail if r["cat"] in first], unit="억원")
+    deal.set_table("tic_detail_2", "총투자비 세부(제세공과·판매관리·금융)", dcols,
+                   [r for r in detail if r["cat"] not in first], unit="억원")
+    # 자금조달
+    if res:
+        fund = [("자기자본", res["equity"]), ("추가 출자(부족분)", res["shortfall_total"]),
+                ("브릿지론 선순위", res["bridge_senior"]), ("브릿지론 후순위", res["bridge_sub"]),
+                ("본PF Tr.A", res["pf_a"]), ("본PF Tr.B(부족분 인출)", res["pf_b_total"])]
+        if res["senior"]:
+            fund.append(("준공 후 선순위 대출", res["senior"]))
+        if kind == "housing":
+            fund.append(("시공사 분양불", res["deferred"]))
+    else:
+        fund = [("자기자본", None), ("브릿지론", None), ("본PF", None)]
+    deal.set_table("funding", "자금조달", [
+        {"key": "item", "label": "조달원", "w": 2}, {"key": "amount", "label": "금액(억원)", "fmt": ",.2f"},
+        {"key": "note", "label": "비고", "w": 2}],
+        [{"item": a, "amount": mf(b), "note": {"브릿지론 선순위": "토지 취득 시 인출, 착공 시 본PF로 상환",
+                                               "브릿지론 후순위": "토지비·착공 전 비용 부족분(이자 선취 포함)",
+                                               "본PF Tr.A": "착공 시 일시 인출, 청산 시 상환",
+                                               "본PF Tr.B(부족분 인출)": "착공~청산 사이 월별 부족분",
+                                               "시공사 분양불": "공사비 중 분양대금으로 지급하는 몫"}.get(a, "")}
+         for a, b in fund], unit="억원")
+    # 출자자별
+    eq_rows = []
+    for e in (res["eq_rows"] if res else []):
+        eq_rows.append({"name": e["name"], "equity": mf(e["equity"]), "share": mf(e["profit_share"], "%"),
+                        "profit": mf(e["profit"]), "multiple": mf(e["multiple"], "배", 3), "irr": mf(e["irr_pct"], "%")})
+    deal.set_table("equity_returns", "출자자별 배당", [
+        {"key": "name", "label": "출자자"}, {"key": "equity", "label": "출자액(억원)", "fmt": ",.2f"},
+        {"key": "share", "label": "이익배분(%)", "fmt": ".1f"}, {"key": "profit", "label": "시행이익(억원)", "fmt": ",.2f"},
+        {"key": "multiple", "label": "Multiple(배)", "fmt": ".2f"}, {"key": "irr", "label": "IRR(%)", "fmt": ".2f"}],
+        eq_rows, unit="억원, %")
+    # 연도별
+    ann = []
+    for a in (res["annual"] if res else []):
+        ann.append({"year": f"{a['year']}년차", "inflow": mf(a["inflow"]), "cost": mf(-a["cost"]),
+                    "finance": mf(-a["finance"]), "net": mf(a["net"])})
+    deal.set_table("annual_cf", "연도별 현금흐름", [
+        {"key": "year", "label": "연차"}, {"key": "inflow", "label": KIND_LABEL[kind], "fmt": ",.1f"},
+        {"key": "cost", "label": "사업비", "fmt": ",.1f"}, {"key": "finance", "label": "금융비용", "fmt": ",.1f"},
+        {"key": "net", "label": "순현금흐름", "fmt": ",.1f"}], ann, unit="억원")
+    # 검산
+    chk = []
+    if res:
+        for k, v in res["checks"].items():
+            if v is None:
+                chk.append({"item": k, "value": Fact.blank(note="원금 미회수라 비교 생략"), "verdict": "REVIEW",
+                            "basis": "월별 원장 합산"})
+                continue
+            chk.append({"item": k, "value": Fact.model(v, None, [src]),
+                        "verdict": "PASS" if abs(v) < 1e-4 else "FAIL", "basis": "월별 원장 합산"})
+        _, in_table = scurve.curve(p["construction_months"])
+        chk.append({"item": "표준공정률 적용", "value": "표 적용" if in_table else "균등 대체",
+                    "verdict": "PASS" if in_table else "REVIEW", "basis": "표준공정률 표 10~52개월"})
+        chk.append({"item": "추가 출자 필요액(최대 월)", "value": Fact.model(round(res["peak_shortfall"], 2), "억원", [src]),
+                    "verdict": "PASS" if res["peak_shortfall"] < 1e-6 else "REVIEW",
+                    "basis": "자기자본·브릿지·PF로 부족한 달의 최대액"})
+    deal.set_table("model_checks", "모델 검산", [
+        {"key": "item", "label": "항목"}, {"key": "value", "label": "검산값"},
+        {"key": "verdict", "label": "판정"}, {"key": "basis", "label": "근거"}], chk)
+    # 입력 표
+    in_rows = []
+    for nm, (paths, unit, desc) in spec.items():
+        path = ins.used.get(nm)
+        if path:
+            f = deal.get(path)
+        elif nm in optional:
+            f = Fact.blank(unit=unit, note=f"선택 입력(미반영): {desc}")
+        else:
+            f = Fact.blank(unit=unit, note=f"가정 입력 필요: {desc} ({paths[0]})")
+        deal.set(f"model_inputs.{nm}", Fact(**{**f.__dict__, "inputs": list(f.inputs)}))
+        if path or nm not in optional:
+            src_label = ("추정·확인 필요" if path and path.startswith("estimates.") else f.source_id) or "빈칸"
+            in_rows.append({"desc": desc, "value": deal.get(f"model_inputs.{nm}"), "unit": unit or "",
+                            "src": src_label})
+    deal.set_table("inputs", "사업수지 가정", [
+        {"key": "desc", "label": "항목", "w": 3}, {"key": "value", "label": "값", "w": 1.2},
+        {"key": "unit", "label": "단위", "w": 0.8}, {"key": "src", "label": "출처", "w": 1.4}], in_rows)
+    # 수익 요약(수익 방식별)
+    I = lambda n: deal.get(f"model_inputs.{n}")
+    rv = res["rv"] if res else {}
+    if kind == "housing":
+        rev_rows = [("공동주택 분양수입(VAT 차감)", mf(rv.get("resi_rev")), "세대수×공급면적×평당 분양가×분양률"),
+                    ("근생 분양수입(VAT 차감)", mf(rv.get("comm_rev")), "계약면적×평당 분양가"),
+                    ("건물분 VAT 차감액", mf(rv.get("vat_collected")), "85㎡ 초과·근생 분양가×10%×건물 비율"),
+                    ("최종 분양률(%)", I("sale_rate_pct"), "가정"), ("분양 기간(개월)", I("sale_months"), "가정"),
+                    ("계약금(%)", I("deposit_pct"), "분양 계약 월에 납부"),
+                    ("중도금(%)", I("middle_pct"), "분양 시작 다음 달~준공 전월 사이 회차별 납부, 잔금은 준공 월")]
+    elif kind == "datacenter":
+        rev_rows = [("수전용량(MW)", I("capacity_mw"), "가정"), ("MW당 매각가(억원)", I("price_per_mw"), "가정"),
+                    ("매각가(억원)", mf(rv.get("sale_value")), "수전용량×MW당 매각가, 청산월 일시 유입")]
+    else:
+        rev_rows = [("임대면적(평)", I("nla_py"), "가정"), ("월 임대료(만원/평)", I("rent_ppy"), "가정"),
+                    ("임대율(%)", I("occupancy_pct"), "가정"),
+                    ("안정화 NOI(억원/년)", mf(rv.get("noi_fwd")), "임대료+관리비 수입−운영비, 12개월"),
+                    ("매각 Cap(%)", I("exit_cap_pct"), "가정"),
+                    ("매각가(억원)", mf(rv.get("sale_value")), "안정화 NOI ÷ 매각 Cap"),
+                    ("준공 후 운영 NOI 합계(억원)", mf(res and res["op_income"]), "준공~청산, 렌트프리 반영")]
+    deal.set_table("revenue_summary", "수익 구조", [
+        {"key": "item", "label": "항목", "w": 2.2}, {"key": "value", "label": "값", "fmt": ",.2f"},
+        {"key": "basis", "label": "산정", "w": 2.6}],
+        [{"item": a, "value": b, "basis": c} for a, b, c in rev_rows])
+    deal.set_table("structure", "투자구조", [
+        {"key": "layer", "label": "구분"}, {"key": "name", "label": "주체"}, {"key": "detail", "label": "내용"}],
+        [{"layer": "조달", "name": "자기자본(출자자)", "detail": "출자 {funding.equity}억원"},
+         {"layer": "조달", "name": "브릿지론 대주", "detail": "선순위 {funding.bridge_senior}억원 · 후순위 {funding.bridge_sub}억원"},
+         {"layer": "조달", "name": "본PF 대주", "detail": "Tr.A {funding.pf_a}억원 · Tr.B {funding.pf_b}억원"},
+         {"layer": "사업주체", "name": "PFV(프로젝트금융투자회사)", "detail": "총투자비 {cost.tdc}억원", "emphasis": True}]
+        + (structure_rows or []))
+    notes = list(res["notes"]) if res else []
+    if res and res["shortfall_total"] > 1e-6:
+        notes.append(f"자기자본·브릿지·PF로 모자란 {res['shortfall_total']:,.1f}억원을 추가 출자로 가정함")
+    deal.meta["model"] = {"name": name, "missing_inputs": ins.missing, "inputs_used": ins.used,
+                          "not_included": [n for n in optional if n not in ins.used and n not in
+                                           ("far_pct", "below_ratio_pct", "gfa_total_m2", "gfa_above_m2")],
+                          "notes": notes, "constants_source": krtax.SOURCE}
+    return {"result": res, "params": p, "missing": ins.missing, "kind": kind}
+
+
+def scale(p, chg):
+    q = dict(p)
+    for k, v in chg.items():
+        if q.get(k) is None:
+            continue
+        q[k] = q[k] + v[1] if isinstance(v, tuple) else q[k] * v
+    return q
+
+
+def sensitivity(deal, base, name, cases, grid=None):
+    """1차원 시나리오 표 + (선택) 2차원 격자(엑셀 '민감도분석' 시트처럼 수익 단가 × 수익 비율)."""
+    src = f"model.{name}"
+    ok = base.get("result") is not None
+    rows = []
+    for label, chg in cases:
+        r = pfv_dev.compute(scale(base["params"], chg), base["kind"]) if ok else None
+        rows.append({"case": label, "profit": _mf(r and r["profit"], src=src),
+                     "margin": _mf(r and r["margin_pct"], "%", src=src),
+                     "eq_irr": _mf(r and r["equity_irr_pct"], "%", src=src)})
+    deal.set_table("sensitivity", "민감도 분석", [
+        {"key": "case", "label": "시나리오", "w": 1.6}, {"key": "profit", "label": "사업이익(억원)", "fmt": ",.2f"},
+        {"key": "margin", "label": "이익률(%)", "fmt": ".2f"}, {"key": "eq_irr", "label": "자기자본 IRR(%)", "fmt": ".2f"}],
+        rows, unit="억원, %")
+    if grid:
+        (rlabel, rkeys, rsteps), (clabel, ckeys, csteps) = grid
+        g_rows = []
+        for rs in rsteps:
+            row = {"row": f"{rlabel} {rs:+.0%}" if rs else f"{rlabel} 기본"}
+            for j, cs in enumerate(csteps):
+                if ok:
+                    chg = {k: 1 + rs for k in rkeys}
+                    chg.update({k: 1 + cs for k in ckeys})
+                    r = pfv_dev.compute(scale(base["params"], chg), base["kind"])
+                    v = r["profit"]
+                else:
+                    v = None
+                row[f"c{j}"] = _mf(v, src=src)
+            g_rows.append(row)
+        cols = [{"key": "row", "label": f"{rlabel} \\ {clabel}", "w": 1.6}] + [
+            {"key": f"c{j}", "label": f"{clabel} {cs:+.0%}" if cs else f"{clabel} 기본", "fmt": ",.0f"}
+            for j, cs in enumerate(csteps)]
+        deal.set_table("sensitivity_grid", f"사업이익 민감도({rlabel} × {clabel})", cols, g_rows, unit="억원")

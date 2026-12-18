@@ -1,0 +1,14 @@
+# 합성(가상) 예시 문서값 — 실제 문서가 아닙니다.
+sources:
+- {id: DOC_SYNTH_RENTROLL, title: '합성 예시 임차인 현황(가상)', publisher: '예시', as_of: '2026-12-01'}
+facts: {}
+tables:
+  rent_roll:
+    title: 임차인 현황(가상)
+    source_id: DOC_SYNTH_RENTROLL
+    columns: [{key: tenant, label: 임차인, w: 2}, {key: area, label: 임대면적(평), unit: 평, fmt: ',.0f'},
+              {key: share, label: 비중(%), unit: '%', fmt: '.1f'}, {key: expiry, label: 만기}]
+    rows:
+    - {tenant: 가상임차인 A, area: 6000, share: 30.0, expiry: '2029-12'}
+    - {tenant: 가상임차인 B, area: 4000, share: 20.0, expiry: '2028-06'}
+    - {tenant: 가상임차인 C, area: 2000, share: 10.0, expiry: '2027-09'}

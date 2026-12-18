@@ -1,0 +1,75 @@
+"""슬라이드 유형 카탈로그.
+
+VELORA OFFICE IM B-2(52장)를 기준으로 뽑은 유형이다. 모든 슬라이드는 공통 틀
+(상단 장 탭, 제목, 헤드라인 1~2줄, 본문, 출처 줄, 쪽 번호)을 쓰고 본문만 유형별로 다르다.
+
+공통 필드(아웃라인 YAML)
+  id, type, chapter, title, headline(템플릿), footnote(템플릿), sources(추가 출처 id 목록)
+
+유형별 필드
+  cover      : subtitle, address, date, tagline
+  disclaimer : text
+  toc        : (자동)  아웃라인의 chapters/소제목에서 목차 생성
+  points     : items: [{title, bullets: [..]}]          투자 포인트 (VELORA 4p)
+  dashboard  : kpis: [{label, value}], table, bullets     투자 개요 (VELORA 5p)
+  content    : tables: [이름..], kv: [{label, value}], bullets, image   범용 표·문단 (대부분 장)
+  chart      : chart: {kind, table, x, series, unit}, tables, bullets   표+차트 (임대료 비교, 사업비)
+  image      : image: {kind, caption, note}, bullets      지도·사진·도면 자리
+  structure  : table(행: layer, name, detail)              투자구조도
+  checks     : (자동) 슬라이드-모델 숫자 대조와 모델 검산 결과   부록 A-1
+  sources    : (자동) 출처 장부                           부록 A-3
+  review     : (자동) 빈칸·확인 필요 목록                  검토 메모
+템플릿 안의 {경로} 는 deal.facts 값으로 채워지고, 값이 없으면 빈칸 표시로 나간다.
+"""
+from __future__ import annotations
+
+SLIDE_TYPES: dict[str, dict] = {
+    "cover": {"fields": ["subtitle", "address", "date", "tagline"], "velora": [1]},
+    "disclaimer": {"fields": ["text"], "velora": [2]},
+    "toc": {"fields": [], "velora": [3]},
+    "points": {"fields": ["items"], "velora": [4]},
+    "dashboard": {"fields": ["kpis", "table", "tables", "bullets"], "velora": [5]},
+    "content": {"fields": ["tables", "kv", "bullets", "image"],
+                "velora": [6, 7, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 27, 28,
+                           29, 30, 31, 32, 33, 34, 35, 37, 38, 39, 41, 42, 44, 45, 46, 47, 48, 49, 51]},
+    "chart": {"fields": ["chart", "tables", "bullets"], "velora": [20, 26, 40, 43]},
+    "image": {"fields": ["image", "bullets"], "velora": [8, 13]},
+    "structure": {"fields": ["table"], "velora": [36]},
+    "checks": {"fields": [], "velora": [50]},
+    "sources": {"fields": [], "velora": [52]},
+    "review": {"fields": [], "velora": []},
+}
+
+COMMON_FIELDS = ["id", "type", "chapter", "title", "short", "headline", "footnote", "sources", "only_if"]
+
+
+def validate_outline(outline: dict) -> list[str]:
+    errs = []
+    chapters = outline.get("chapters", [])
+    seen = set()
+    for i, s in enumerate(outline.get("slides", []), 1):
+        t = s.get("type")
+        sid = s.get("id", f"#{i}")
+        if t not in SLIDE_TYPES:
+            errs.append(f"{sid}: 알 수 없는 유형 {t}")
+            continue
+        if sid in seen:
+            errs.append(f"{sid}: id 중복")
+        seen.add(sid)
+        if s.get("chapter") and chapters and s["chapter"] not in chapters and s["chapter"] != "Appendix":
+            errs.append(f"{sid}: 목차에 없는 장 {s['chapter']}")
+        allowed = set(COMMON_FIELDS) | set(SLIDE_TYPES[t]["fields"])
+        extra = set(s) - allowed
+        if extra:
+            errs.append(f"{sid}: {t} 유형에 없는 필드 {sorted(extra)}")
+    return errs
+
+
+def load_outline(path) -> dict:
+    import yaml
+    from pathlib import Path
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    errs = validate_outline(data)
+    if errs:
+        raise ValueError("아웃라인 오류:\n" + "\n".join(errs))
+    return data

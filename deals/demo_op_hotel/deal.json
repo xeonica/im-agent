@@ -1,0 +1,2416 @@
+{
+ "meta": {
+  "deal_id": "demo_op_hotel",
+  "sector": "op_hotel",
+  "address": "서울특별시 중구 가상로 2",
+  "estimates": {
+   "enabled": true,
+   "filled": [],
+   "blank": []
+  },
+  "model": {
+   "name": "hotel_hold",
+   "missing_inputs": [],
+   "inputs_used": {
+    "purchase_price": "assumptions.purchase_price",
+    "acq_cost_pct": "assumptions.acq_cost_pct",
+    "rooms": "assumptions.rooms",
+    "adr_won": "assumptions.adr_won",
+    "occupancy_pct": "assumptions.occupancy_pct",
+    "other_rev_pct": "assumptions.other_rev_pct",
+    "gop_margin_pct": "assumptions.gop_margin_pct",
+    "mgmt_fee_pct": "assumptions.mgmt_fee_pct",
+    "fixed_charges": "assumptions.fixed_charges",
+    "rent_growth_pct": "assumptions.rent_growth_pct",
+    "opex_growth_pct": "assumptions.opex_growth_pct",
+    "capex_pct": "assumptions.capex_pct",
+    "hold_years": "assumptions.hold_years",
+    "exit_cap_pct": "assumptions.exit_cap_pct",
+    "exit_cost_pct": "assumptions.exit_cost_pct",
+    "ltv_pct": "assumptions.ltv_pct",
+    "loan_rate_pct": "assumptions.loan_rate_pct",
+    "loan_fee_pct": "assumptions.loan_fee_pct"
+   },
+   "not_included": [
+    "am_fee_pct"
+   ]
+  }
+ },
+ "sources": [
+  {
+   "id": "MODEL",
+   "title": "사업수지 모델 계산값",
+   "method": "human",
+   "note": "imagent.model 계산. 입력 경로는 각 Fact.inputs 참조"
+  },
+  {
+   "id": "USER_INPUT",
+   "title": "사용자 입력(주소·가정값)",
+   "method": "human"
+  },
+  {
+   "id": "USER_ASSUMPTION",
+   "title": "검토자 가정값(assumptions.yaml)",
+   "method": "human",
+   "note": "사람이 입력한 가정. 근거는 각 값의 note 참조"
+  },
+  {
+   "id": "USER_NARRATIVE",
+   "title": "검토자 작성 문장(assumptions.yaml)",
+   "method": "human"
+  }
+ ],
+ "facts": {
+  "deal": {
+   "name": {
+    "value": "demo_op_hotel",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled"
+   },
+   "sector": {
+    "value": "호텔",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled",
+    "note": "섹터 프로필"
+   },
+   "track": {
+    "value": "실물(운용 자산)",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled"
+   },
+   "date": {
+    "value": "2026. 12.",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled",
+    "note": "작성일"
+   }
+  },
+  "assumptions": {
+   "purchase_price": {
+    "value": 1800,
+    "unit": "억원",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "acq_cost_pct": {
+    "value": 5.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "rooms": {
+    "value": 300,
+    "unit": "실",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "adr_won": {
+    "value": 220000,
+    "unit": "원",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "occupancy_pct": {
+    "value": 80,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "other_rev_pct": {
+    "value": 35,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값(식음·연회)"
+   },
+   "gop_margin_pct": {
+    "value": 38,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "mgmt_fee_pct": {
+    "value": 2.5,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "fixed_charges": {
+    "value": 12,
+    "unit": "억원",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값(재산세·보험)"
+   },
+   "rent_growth_pct": {
+    "value": 3.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "opex_growth_pct": {
+    "value": 2.5,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "capex_pct": {
+    "value": 4.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값(FF&E)"
+   },
+   "hold_years": {
+    "value": 5,
+    "unit": "년",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "exit_cap_pct": {
+    "value": 6.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "exit_cost_pct": {
+    "value": 1.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "ltv_pct": {
+    "value": 50,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "loan_rate_pct": {
+    "value": 5.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "loan_fee_pct": {
+    "value": 1.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "am_fee_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 운용보수 ÷ 매입가(연, 없으면 빈칸)",
+    "value": null
+   }
+  },
+  "narrative": {
+   "thesis": {
+    "value": "(가상 예시) 도심 비즈니스 호텔, 인바운드 수요 회복",
+    "source_id": "USER_NARRATIVE",
+    "method": "human",
+    "status": "filled"
+   },
+   "location": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "access": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "market": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "tenancy": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "exit": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "sensitivity": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "risk_1": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "risk_2": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "risk_3": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   }
+  },
+  "site": {
+   "address_input": {
+    "value": "서울특별시 중구 가상로 2",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled"
+   }
+  },
+  "cost": {
+   "purchase_price": {
+    "value": 1800,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "acq_cost": {
+    "value": 90.0,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "price_ppy": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "입력값 빈칸으로 계산 불가",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ],
+    "value": null
+   },
+   "price_per_key": {
+    "value": 600.0,
+    "unit": "백만원/실",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   }
+  },
+  "finance": {
+   "loan": {
+    "value": 900.0,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "loan_fee": {
+    "value": 9.0,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "deposits": {
+    "value": 0.0,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "equity": {
+    "value": 999.0,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   }
+  },
+  "revenue": {
+   "egi_y1": {
+    "value": 260.17,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "noi_y1": {
+    "value": 80.36,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "noi_exit_fwd": {
+    "value": 93.49,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "revpar": {
+    "value": 176000.0,
+    "unit": "원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "rooms_rev_y1": {
+    "value": 192.72,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   }
+  },
+  "returns": {
+   "going_in_cap_pct": {
+    "value": 4.46,
+    "unit": "%",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "exit_value": {
+    "value": 1558.25,
+    "unit": "억원",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "unlevered_irr_pct": {
+    "value": 0.28,
+    "unit": "%",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "levered_irr_pct": {
+    "value": -4.9,
+    "unit": "%",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "equity_multiple": {
+    "value": 0.79,
+    "unit": "배",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "avg_coc_pct": {
+    "value": 2.94,
+    "unit": "%",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   },
+   "min_dscr": {
+    "value": 1.79,
+    "unit": "배",
+    "source_id": "MODEL",
+    "method": "model",
+    "status": "filled",
+    "inputs": [
+     "assumptions.purchase_price",
+     "assumptions.acq_cost_pct",
+     "assumptions.rooms",
+     "assumptions.adr_won",
+     "assumptions.occupancy_pct",
+     "assumptions.other_rev_pct",
+     "assumptions.gop_margin_pct",
+     "assumptions.mgmt_fee_pct",
+     "assumptions.fixed_charges",
+     "assumptions.rent_growth_pct",
+     "assumptions.opex_growth_pct",
+     "assumptions.capex_pct",
+     "assumptions.hold_years",
+     "assumptions.exit_cap_pct",
+     "assumptions.exit_cost_pct",
+     "assumptions.ltv_pct",
+     "assumptions.loan_rate_pct",
+     "assumptions.loan_fee_pct"
+    ]
+   }
+  },
+  "model_inputs": {
+   "purchase_price": {
+    "value": 1800,
+    "unit": "억원",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "acq_cost_pct": {
+    "value": 5.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "rooms": {
+    "value": 300,
+    "unit": "실",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "adr_won": {
+    "value": 220000,
+    "unit": "원",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "occupancy_pct": {
+    "value": 80,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "other_rev_pct": {
+    "value": 35,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값(식음·연회)"
+   },
+   "gop_margin_pct": {
+    "value": 38,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "mgmt_fee_pct": {
+    "value": 2.5,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "fixed_charges": {
+    "value": 12,
+    "unit": "억원",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값(재산세·보험)"
+   },
+   "rent_growth_pct": {
+    "value": 3.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "opex_growth_pct": {
+    "value": 2.5,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "capex_pct": {
+    "value": 4.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값(FF&E)"
+   },
+   "hold_years": {
+    "value": 5,
+    "unit": "년",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "exit_cap_pct": {
+    "value": 6.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "exit_cost_pct": {
+    "value": 1.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "ltv_pct": {
+    "value": 50,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "loan_rate_pct": {
+    "value": 5.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "loan_fee_pct": {
+    "value": 1.0,
+    "unit": "%",
+    "source_id": "USER_ASSUMPTION",
+    "method": "human",
+    "status": "filled",
+    "note": "가상 값"
+   },
+   "am_fee_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "미반영(빈칸): 운용보수 ÷ 매입가(연, 없으면 빈칸)",
+    "value": null
+   }
+  }
+ },
+ "tables": {
+  "estimates": {
+   "title": "추정 가정값 — 확인 필요",
+   "unit": null,
+   "columns": [
+    {
+     "key": "desc",
+     "label": "항목",
+     "w": 2.4
+    },
+    {
+     "key": "value",
+     "label": "추정값",
+     "w": 1
+    },
+    {
+     "key": "unit",
+     "label": "단위",
+     "w": 0.7
+    },
+    {
+     "key": "basis",
+     "label": "근거",
+     "w": 4
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": "사용자가 넣지 않은 가정을 공개자료·법령·사용자 템플릿으로 채운 값. 값을 넣으면 그 값이 우선"
+  },
+  "estimates_blank": {
+   "title": "추정하지 않은 빈칸과 사유",
+   "unit": null,
+   "columns": [
+    {
+     "key": "desc",
+     "label": "항목",
+     "w": 2.4
+    },
+    {
+     "key": "basis",
+     "label": "사유",
+     "w": 5
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "uses_items": {
+   "title": "자금 사용(합계 제외)",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목",
+     "w": 2
+    },
+    {
+     "key": "amount",
+     "label": "금액(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "share",
+     "label": "비중(%)",
+     "fmt": ".1f"
+    }
+   ],
+   "rows": [
+    {
+     "item": "매입가",
+     "amount": {
+      "value": 1800,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "share": {
+      "value": 94.79,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "item": "취득부대비용",
+     "amount": {
+      "value": 90.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "share": {
+      "value": 4.74,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "item": "대출 수수료",
+     "amount": {
+      "value": 9.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "share": {
+      "value": 0.47,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "uses": {
+   "title": "자금 사용(Uses)",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목",
+     "w": 2
+    },
+    {
+     "key": "amount",
+     "label": "금액(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "share",
+     "label": "비중(%)",
+     "fmt": ".1f"
+    }
+   ],
+   "rows": [
+    {
+     "item": "매입가",
+     "amount": {
+      "value": 1800,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "share": {
+      "value": 94.79,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "item": "취득부대비용",
+     "amount": {
+      "value": 90.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "share": {
+      "value": 4.74,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "item": "대출 수수료",
+     "amount": {
+      "value": 9.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "share": {
+      "value": 0.47,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "item": "합계",
+     "amount": {
+      "value": 1899.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "share": {
+      "value": 100.0,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "sources_uses": {
+   "title": "자금 조달(Sources)",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목",
+     "w": 2
+    },
+    {
+     "key": "amount",
+     "label": "금액(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "share",
+     "label": "비중(%)",
+     "fmt": ".1f"
+    }
+   ],
+   "rows": [
+    {
+     "item": "자기자본",
+     "amount": {
+      "value": 999.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "share": {
+      "value": 52.61,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "item": "선순위 대출",
+     "amount": {
+      "value": 900.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "share": {
+      "value": 47.39,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "item": "임대보증금 승계",
+     "amount": {
+      "value": 0.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "share": {
+      "value": 0.0,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "item": "합계",
+     "amount": {
+      "value": 1899.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "share": {
+      "value": 100.0,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "annual_cf": {
+   "title": "연도별 운용 현금흐름(매각 제외)",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "year",
+     "label": "연차"
+    },
+    {
+     "key": "egi",
+     "label": "총수입",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "opex",
+     "label": "운영비",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "noi",
+     "label": "NOI",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "capex",
+     "label": "CapEx·보수",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "interest",
+     "label": "이자",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "eq",
+     "label": "배당가능",
+     "fmt": ",.1f"
+    }
+   ],
+   "rows": [
+    {
+     "year": "1년차",
+     "egi": {
+      "value": 260.17,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "opex": {
+      "value": -179.81,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "noi": {
+      "value": 80.36,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "capex": {
+      "value": -10.41,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "interest": {
+      "value": -45.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "eq": {
+      "value": 24.95,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "year": "2년차",
+     "egi": {
+      "value": 267.98,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "opex": {
+      "value": -185.15,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "noi": {
+      "value": 82.83,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "capex": {
+      "value": -10.72,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "interest": {
+      "value": -45.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "eq": {
+      "value": 27.11,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "year": "3년차",
+     "egi": {
+      "value": 276.02,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "opex": {
+      "value": -190.64,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "noi": {
+      "value": 85.38,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "capex": {
+      "value": -11.04,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "interest": {
+      "value": -45.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "eq": {
+      "value": 29.34,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "year": "4년차",
+     "egi": {
+      "value": 284.3,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "opex": {
+      "value": -196.29,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "noi": {
+      "value": 88.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "capex": {
+      "value": -11.37,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "interest": {
+      "value": -45.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "eq": {
+      "value": 31.63,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "year": "5년차",
+     "egi": {
+      "value": 292.83,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "opex": {
+      "value": -202.12,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "noi": {
+      "value": 90.71,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "capex": {
+      "value": -11.71,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "interest": {
+      "value": -45.0,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "eq": {
+      "value": 33.99,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "model_checks": {
+   "title": "모델 검산",
+   "unit": null,
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목"
+    },
+    {
+     "key": "value",
+     "label": "검산값"
+    },
+    {
+     "key": "verdict",
+     "label": "판정"
+    },
+    {
+     "key": "basis",
+     "label": "근거"
+    }
+   ],
+   "rows": [
+    {
+     "item": "조달 합계 = 사용 합계(매입 시점)",
+     "value": {
+      "value": 0.0,
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.hotel_hold"
+      ]
+     },
+     "verdict": "PASS",
+     "basis": "연도별 원장 합산"
+    },
+    {
+     "item": "NOI = 총수입 − 운영비(보유기간 합)",
+     "value": {
+      "value": 0.0,
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.hotel_hold"
+      ]
+     },
+     "verdict": "PASS",
+     "basis": "연도별 원장 합산"
+    },
+    {
+     "item": "자기자본 현금흐름 합 = 무차입 합 − 대출·보증금 효과",
+     "value": {
+      "value": 0.0,
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.hotel_hold"
+      ]
+     },
+     "verdict": "PASS",
+     "basis": "연도별 원장 합산"
+    },
+    {
+     "item": "최저 DSCR(NOI ÷ 이자)",
+     "value": {
+      "value": 1.79,
+      "unit": "배",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "verdict": "PASS",
+     "basis": "1.2배 미만이면 검토 표시(내부 점검 기준)"
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "inputs": {
+   "title": "매입·운용 가정",
+   "unit": null,
+   "columns": [
+    {
+     "key": "desc",
+     "label": "항목",
+     "w": 3
+    },
+    {
+     "key": "value",
+     "label": "값",
+     "w": 1.2
+    },
+    {
+     "key": "unit",
+     "label": "단위",
+     "w": 0.8
+    },
+    {
+     "key": "src",
+     "label": "출처",
+     "w": 1.4
+    }
+   ],
+   "rows": [
+    {
+     "desc": "매입가(부가세 제외)",
+     "value": {
+      "value": 1800,
+      "unit": "억원",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "억원",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "취득부대비용 ÷ 매입가",
+     "value": {
+      "value": 5.0,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "객실 수",
+     "value": {
+      "value": 300,
+      "unit": "실",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "실",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "객실 평균 판매가(ADR)",
+     "value": {
+      "value": 220000,
+      "unit": "원",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "원",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "객실 점유율(안정화)",
+     "value": {
+      "value": 80,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "부대매출 ÷ 객실매출(식음·연회 등)",
+     "value": {
+      "value": 35,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값(식음·연회)"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "GOP 마진(영업총이익 ÷ 총매출)",
+     "value": {
+      "value": 38,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "운영사 기본보수 ÷ 총매출",
+     "value": {
+      "value": 2.5,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "고정비(재산세·보험 등, 연)",
+     "value": {
+      "value": 12,
+      "unit": "억원",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값(재산세·보험)"
+     },
+     "unit": "억원",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "ADR 상승률(연)",
+     "value": {
+      "value": 3.0,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "고정비 상승률(연)",
+     "value": {
+      "value": 2.5,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "FF&E 적립 ÷ 총매출",
+     "value": {
+      "value": 4.0,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값(FF&E)"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "보유기간",
+     "value": {
+      "value": 5,
+      "unit": "년",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "년",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "매각 Cap rate",
+     "value": {
+      "value": 6.0,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "매각비용 ÷ 매각가",
+     "value": {
+      "value": 1.0,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "선순위 대출 ÷ 매입가",
+     "value": {
+      "value": 50,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "대출 금리(연, 이자만 지급)",
+     "value": {
+      "value": 5.0,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "대출 취급수수료 ÷ 대출액",
+     "value": {
+      "value": 1.0,
+      "unit": "%",
+      "source_id": "USER_ASSUMPTION",
+      "method": "human",
+      "status": "filled",
+      "note": "가상 값"
+     },
+     "unit": "%",
+     "src": "USER_ASSUMPTION"
+    },
+    {
+     "desc": "운용보수 ÷ 매입가(연, 없으면 빈칸)",
+     "value": {
+      "unit": "%",
+      "status": "missing",
+      "note": "미반영(빈칸): 운용보수 ÷ 매입가(연, 없으면 빈칸)",
+      "value": null
+     },
+     "unit": "%",
+     "src": "미반영"
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "structure": {
+   "title": "투자구조",
+   "unit": null,
+   "columns": [
+    {
+     "key": "layer",
+     "label": "구분"
+    },
+    {
+     "key": "name",
+     "label": "주체"
+    },
+    {
+     "key": "detail",
+     "label": "내용"
+    }
+   ],
+   "rows": [
+    {
+     "layer": "조달",
+     "name": "투자자(자기자본)",
+     "detail": "출자 {finance.equity}억원"
+    },
+    {
+     "layer": "조달",
+     "name": "선순위 대주",
+     "detail": "대출 {finance.loan}억원 · 금리 {model_inputs.loan_rate_pct}%"
+    },
+    {
+     "layer": "투자기구",
+     "name": "부동산펀드·리츠",
+     "detail": "매입가 {cost.purchase_price}억원",
+     "emphasis": true
+    },
+    {
+     "layer": "자산",
+     "name": "호텔",
+     "detail": "객실 {model_inputs.rooms}실 · 실당 {cost.price_per_key}백만원"
+    },
+    {
+     "layer": "운영",
+     "name": "호텔 운영사(위탁)",
+     "detail": "기본보수 총매출의 {model_inputs.mgmt_fee_pct}%"
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "sensitivity": {
+   "title": "민감도 분석",
+   "unit": "억원, %",
+   "columns": [
+    {
+     "key": "case",
+     "label": "시나리오",
+     "w": 1.6
+    },
+    {
+     "key": "exit",
+     "label": "매각가(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "u_irr",
+     "label": "무차입 IRR(%)",
+     "fmt": ".2f"
+    },
+    {
+     "key": "l_irr",
+     "label": "자기자본 IRR(%)",
+     "fmt": ".2f"
+    }
+   ],
+   "rows": [
+    {
+     "case": "기본안",
+     "exit": {
+      "value": 1558.25,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "u_irr": {
+      "value": 0.28,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "l_irr": {
+      "value": -4.9,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "case": "매각 Cap +0.5%p",
+     "exit": {
+      "value": 1438.38,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "u_irr": {
+      "value": -1.1,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "l_irr": {
+      "value": -8.23,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "case": "매각 Cap −0.5%p",
+     "exit": {
+      "value": 1699.91,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "u_irr": {
+      "value": 1.82,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "l_irr": {
+      "value": -1.51,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "case": "ADR −10%",
+     "exit": {
+      "value": 1379.8,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "u_irr": {
+      "value": -2.33,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "l_irr": {
+      "value": -11.23,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "case": "점유율 −5%p",
+     "exit": {
+      "value": 1446.71,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "u_irr": {
+      "value": -1.32,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "l_irr": {
+      "value": -8.68,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "case": "GOP 마진 −3%p",
+     "exit": {
+      "value": 1407.44,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "u_irr": {
+      "value": -1.96,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "l_irr": {
+      "value": -10.27,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    },
+    {
+     "case": "금리 +1%p",
+     "exit": {
+      "value": 1558.25,
+      "unit": "억원",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "u_irr": {
+      "value": 0.28,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     },
+     "l_irr": {
+      "value": -5.97,
+      "unit": "%",
+      "source_id": "MODEL",
+      "method": "model",
+      "status": "filled",
+      "inputs": [
+       "model.operating_hold"
+      ]
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  }
+ },
+ "review": [
+  {
+   "path": "assumptions.exit_cap_pct",
+   "kind": "매각 Cap 대조",
+   "reason": "입력 6.0% vs 리서치 기준 5.1%(CBRE Korea(보도자료 2026-11-09) 서울 기준 5.1% — 서울 호텔 시장 기준(2026년 3월). 등급·운영 방식 구분 없음)"
+  }
+ ]
+}

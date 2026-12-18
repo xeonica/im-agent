@@ -1,0 +1,4211 @@
+{
+ "meta": {
+  "deal_id": "seun641",
+  "sector": "dev_residential",
+  "name": "세운6-4-1구역 PFV",
+  "address": "서울특별시 중구 인현동2가 181-22",
+  "collect_status": {
+   "juso": "환경변수 JUSO_KEY 가 없습니다 (도로명주소(business.juso.go.kr) 검색 API 승인키)",
+   "geocode": "환경변수 VWORLD_KEY 가 없습니다 (브이월드(vworld.kr) 오픈API 인증키)"
+  },
+  "model": {
+   "name": "housing_pfv",
+   "missing_inputs": [
+    "site_area_m2",
+    "land_cost",
+    "construction_ppy",
+    "design_ppy",
+    "equity",
+    "pf_a",
+    "units_small",
+    "area_small_m2",
+    "below_ratio_pct"
+   ],
+   "inputs_used": {
+    "far_pct": "planning.far_max_pct",
+    "acq_tax_pct": "estimates.acq_tax_pct",
+    "months_to_start": "estimates.months_to_start",
+    "construction_months": "estimates.construction_months",
+    "months_after_completion": "estimates.months_after_completion",
+    "bridge_rate_pct": "estimates.bridge_rate_pct",
+    "bridge_fee_pct": "estimates.bridge_fee_pct",
+    "pf_rate_pct": "estimates.pf_rate_pct",
+    "pf_fee_pct": "estimates.pf_fee_pct",
+    "price_small_ppy": "estimates.price_small_ppy",
+    "sale_start_month": "estimates.sale_start_month",
+    "sale_months": "estimates.sale_months",
+    "sale_rate_pct": "estimates.sale_rate_pct",
+    "deposit_pct": "estimates.deposit_pct",
+    "middle_pct": "estimates.middle_pct"
+   },
+   "not_included": [
+    "middle_count",
+    "mid_loan_rate_pct",
+    "amc_fee_pct",
+    "floors_below",
+    "permit_cost",
+    "bridge_senior",
+    "start_date",
+    "land_price_growth_pct",
+    "area_large_m2",
+    "equity_c",
+    "profit_share_b",
+    "units_large",
+    "mh_cost",
+    "art_cost",
+    "contingency_pct",
+    "equity_b",
+    "acq_tax_relief_pct",
+    "admin_monthly",
+    "pf_b_limit",
+    "comm_area_py",
+    "comm_price_ppy",
+    "profit_share_c",
+    "floors_above",
+    "price_large_ppy",
+    "contractor_deferred_pct",
+    "comm_sale_months",
+    "ad_pct",
+    "trust_fee_pct",
+    "advisory_cost",
+    "profit_share_a",
+    "agency_pct",
+    "overcrowded_zone",
+    "land_price_krw_m2",
+    "levies",
+    "comm_sale_start_month",
+    "pf_b_rate_pct",
+    "permit_done_month"
+   ],
+   "notes": [],
+   "constants_source": "사용자 제공 개발 엑셀(총투자비·보유세·배당 시트) 기준표"
+  },
+  "cost_estimate": null,
+  "estimates": {
+   "enabled": true,
+   "filled": [
+    "acq_tax_pct",
+    "price_small_ppy",
+    "sale_rate_pct",
+    "sale_months",
+    "deposit_pct",
+    "middle_pct",
+    "months_to_start",
+    "sale_start_month",
+    "months_after_completion",
+    "construction_months",
+    "bridge_rate_pct",
+    "bridge_fee_pct",
+    "pf_rate_pct",
+    "pf_fee_pct"
+   ],
+   "blank": [
+    "units_small",
+    "construction_ppy",
+    "design_ppy",
+    "equity",
+    "pf_a",
+    "site_area_m2",
+    "land_cost",
+    "below_ratio_pct",
+    "area_small_m2",
+    "permit_cost"
+   ]
+  }
+ },
+ "sources": [
+  {
+   "id": "MODEL",
+   "title": "사업수지 모델 계산값",
+   "method": "human",
+   "note": "imagent.model 계산. 입력 경로는 각 Fact.inputs 참조"
+  },
+  {
+   "id": "USER_INPUT",
+   "title": "사용자 입력(주소·가정값)",
+   "method": "human"
+  },
+  {
+   "id": "USER_ASSUMPTION",
+   "title": "검토자 가정값(assumptions.yaml)",
+   "method": "human",
+   "note": "사람이 입력한 가정. 근거는 각 값의 note 참조"
+  },
+  {
+   "id": "USER_NARRATIVE",
+   "title": "검토자 작성 문장(assumptions.yaml)",
+   "method": "human"
+  },
+  {
+   "id": "DOC_SEOUL_2026_530",
+   "title": "서울특별시 고시 제2026-530호 세운6-4-1구역 재정비촉진계획 변경",
+   "publisher": "서울특별시",
+   "url": "https://urban.seoul.go.kr/UpisArchive/DATA/PM/pdf/11140TTC202609210003/%EC%84%B8%EC%9A%B46-4-1%EA%B5%AC%EC%97%AD%20%EA%B3%A0%EC%8B%9C%20%EC%9E%90%EB%A3%8C%20%EC%84%9C%EA%B3%A0%EC%8B%9C%282026-530%ED%98%B8%29.pdf",
+   "as_of": "2026-09-17",
+   "method": "document"
+  },
+  {
+   "id": "LOCAL_TAX_ACT",
+   "title": "지방세법 — 토지 유상취득 4% + 농어촌특별세 0.2% + 지방교육세 0.4% = 4.6%",
+   "publisher": "법령",
+   "url": "https://www.law.go.kr/법령/지방세법",
+   "method": "document",
+   "note": "추정값 근거(우선순위 2)"
+  },
+  {
+   "id": "HUG_PRICE_2026_11",
+   "title": "HUG 민간아파트 분양가격 동향 2026년 11월 기준(직전 12개월 평균, ㎡당)",
+   "publisher": "주택도시보증공사(보도 코리아센터 2026-12-15)",
+   "url": "https://www.koreancenter.or.kr/news/articleView.html?idxno=1454590",
+   "as_of": "2026-11",
+   "method": "document",
+   "note": "추정값 근거(우선순위 2)"
+  },
+  {
+   "id": "HUG_INITIAL_2026_Q2",
+   "title": "HUG 민간아파트 초기분양률 2026년 2분기(분양개시 후 3개월 초과~6개월 이하)",
+   "publisher": "주택도시보증공사(보도 뉴시스 2026-08-07)",
+   "as_of": "2026-06",
+   "method": "document",
+   "note": "추정값 근거(우선순위 2)"
+  },
+  {
+   "id": "RULE_HOUSING_SUPPLY",
+   "title": "주택공급에 관한 규칙 — 계약금 20% 이내·중도금 60% 이내(제60조), 입주지정기간 60일 이상(제60조의2), 착공 시 입주자모집(제15조)",
+   "publisher": "국토교통부(법령)",
+   "url": "https://www.law.go.kr/법령/주택공급에관한규칙",
+   "method": "document",
+   "note": "추정값 근거(우선순위 2)"
+  },
+  {
+   "id": "CERIK_2024_11",
+   "title": "건설산업연구원 「현 정부의 주택공급확대정책 평가와 제언」(2024.11) — 인허가→착공 통상 2개월 이내(p.7)",
+   "publisher": "한국건설산업연구원",
+   "url": "https://www.cerik.re.kr",
+   "as_of": "2024-11",
+   "method": "document",
+   "note": "추정값 근거(우선순위 2)"
+  },
+  {
+   "id": "COST_TEMPLATE",
+   "title": "사용자 제공 공사비·총사업비 산정 템플릿 v2(2026-12-02 기준)",
+   "publisher": "사용자 제공",
+   "as_of": "2026-12",
+   "method": "document",
+   "note": "추정값 근거(우선순위 -)"
+  }
+ ],
+ "facts": {
+  "deal": {
+   "name": {
+    "value": "세운6-4-1구역 PFV",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled"
+   },
+   "date": {
+    "value": "2026. 12.",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled",
+    "note": "작성일"
+   },
+   "sector": {
+    "value": "주거(공동주택·근생 분양)",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled",
+    "note": "섹터 프로필"
+   },
+   "track": {
+    "value": "개발",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled"
+   }
+  },
+  "assumptions": {
+   "site_area_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "가정 입력 필요: 사업 대지면적",
+    "value": null
+   },
+   "far_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 적용 용적률(연면적 직접 입력 시 생략)",
+    "value": null
+   },
+   "below_ratio_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 지하 연면적 ÷ 지상 연면적(연면적 직접 입력 시 생략)",
+    "value": null
+   },
+   "resi_share_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 지상 연면적 중 주거 비율",
+    "value": null
+   },
+   "resi_sale_ratio_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 주거 분양면적 ÷ 주거 지상연면적",
+    "value": null
+   },
+   "comm_sale_ratio_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 비주거 분양면적 ÷ 비주거 지상연면적",
+    "value": null
+   },
+   "resi_price_ppy": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "가정 입력 필요: 주거 분양가(공급평당)",
+    "value": null
+   },
+   "comm_price_ppy": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "가정 입력 필요: 근생 분양가(계약평당, VAT 포함)",
+    "value": null
+   },
+   "land_cost": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 토지비(매입가)",
+    "value": null
+   },
+   "acq_tax_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 토지 취득세 등 세율(PFV 중과배제 4.6%, 과밀억제권역 중과 9.4% — 확인 필요)",
+    "value": null
+   },
+   "construction_ppy": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "가정 입력 필요: 공사비(연면적 평당)",
+    "value": null
+   },
+   "design_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 설계·감리 ÷ 공사비",
+    "value": null
+   },
+   "other_soft_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 인허가·부담금·제경비 ÷ 공사비",
+    "value": null
+   },
+   "sales_cost_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 분양경비 ÷ 분양수입",
+    "value": null
+   },
+   "equity": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 자기자본 — 출자자 A",
+    "value": null
+   },
+   "pf_loan": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 본PF 대출 약정액",
+    "value": null
+   },
+   "pf_rate_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 본PF 금리(연)",
+    "value": null
+   },
+   "pf_fee_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 본PF 취급수수료 ÷ Tr.A",
+    "value": null
+   },
+   "construction_months": {
+    "unit": "개월",
+    "status": "missing",
+    "note": "가정 입력 필요: 공사기간",
+    "value": null
+   },
+   "sale_start_month": {
+    "unit": "개월",
+    "status": "missing",
+    "note": "가정 입력 필요: 토지 취득 → 공동주택 분양 시작 개월 수",
+    "value": null
+   },
+   "initial_sale_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 분양 시작 달 계약률",
+    "value": null
+   },
+   "deposit_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 계약금 비율",
+    "value": null
+   },
+   "middle_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 중도금 비율(합계)",
+    "value": null
+   },
+   "start_date": {
+    "status": "missing",
+    "note": "가정 입력 필요: 토지 취득(사업 시작) 월 YYYY-MM — 보유세 납부월 계산용",
+    "value": null
+   },
+   "gfa_total_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "가정 입력 필요: 공사비 산정 연면적(지상+지하) 직접 입력",
+    "value": null
+   },
+   "gfa_above_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "가정 입력 필요: 용적률 산정 연면적(지상) 직접 입력",
+    "value": null
+   },
+   "acq_tax_relief_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 취득세 감면율(예: 적격 현물출자·공원부지)",
+    "value": null
+   },
+   "land_price_krw_m2": {
+    "unit": "원/㎡",
+    "status": "missing",
+    "note": "가정 입력 필요: 토지 공시지가(보유세·부가세 안분용)",
+    "value": null
+   },
+   "land_price_growth_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 공시지가 연 상승률",
+    "value": null
+   },
+   "months_to_start": {
+    "unit": "개월",
+    "status": "missing",
+    "note": "가정 입력 필요: 토지 취득 → 착공 개월 수",
+    "value": null
+   },
+   "permit_done_month": {
+    "unit": "개월",
+    "status": "missing",
+    "note": "가정 입력 필요: 토지 취득 → 인허가 완료 개월 수(없으면 착공월)",
+    "value": null
+   },
+   "months_after_completion": {
+    "unit": "개월",
+    "status": "missing",
+    "note": "가정 입력 필요: 준공 → 청산(매각) 개월 수",
+    "value": null
+   },
+   "contingency_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 공사 예비비 ÷ 공사비",
+    "value": null
+   },
+   "design_ppy": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "가정 입력 필요: 설계·감리비(지상 연면적 평당)",
+    "value": null
+   },
+   "permit_cost": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 인허가·영향평가 용역 합계",
+    "value": null
+   },
+   "advisory_cost": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 타당성·법률·회계 자문 합계",
+    "value": null
+   },
+   "amc_fee_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: AMC 매입보수 ÷ 총사업비(금융비 제외)",
+    "value": null
+   },
+   "levies": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 각종 부담금(광역교통·상하수도·과밀 등) 합계",
+    "value": null
+   },
+   "art_cost": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 미술작품 설치비",
+    "value": null
+   },
+   "admin_monthly": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 관리운영비(월, PMC·AMC·자금관리·회계·세무)",
+    "value": null
+   },
+   "overcrowded_zone": {
+    "status": "missing",
+    "note": "가정 입력 필요: 과밀억제권역 여부(true/false) — 비주택 보존등기 중과",
+    "value": null
+   },
+   "equity_b": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 자기자본 — 출자자 B",
+    "value": null
+   },
+   "equity_c": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 자기자본 — 출자자 C",
+    "value": null
+   },
+   "profit_share_a": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 출자자 A 이익배분 비율",
+    "value": null
+   },
+   "profit_share_b": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 출자자 B 이익배분 비율",
+    "value": null
+   },
+   "profit_share_c": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 출자자 C 이익배분 비율",
+    "value": null
+   },
+   "trust_fee_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 담보신탁 수수료 ÷ 토지비",
+    "value": null
+   },
+   "bridge_senior": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 브릿지론 선순위(후순위는 부족분으로 자동 산정)",
+    "value": null
+   },
+   "bridge_rate_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 브릿지론 금리(연)",
+    "value": null
+   },
+   "bridge_fee_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 브릿지론 수수료(기간 전체)",
+    "value": null
+   },
+   "pf_a": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 본PF Tranche A(착공 시 일시 인출)",
+    "value": null
+   },
+   "pf_b_limit": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 본PF Tranche B 한도(부족분 인출, 비우면 한도 없음)",
+    "value": null
+   },
+   "pf_b_rate_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 본PF Tranche B 금리(비우면 Tr.A 금리)",
+    "value": null
+   },
+   "units_small": {
+    "unit": "세대",
+    "status": "missing",
+    "note": "가정 입력 필요: 85㎡ 이하 세대수",
+    "value": null
+   },
+   "area_small_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "가정 입력 필요: 85㎡ 이하 세대당 공급면적",
+    "value": null
+   },
+   "price_small_ppy": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "가정 입력 필요: 85㎡ 이하 분양가(공급평당)",
+    "value": null
+   },
+   "units_large": {
+    "unit": "세대",
+    "status": "missing",
+    "note": "가정 입력 필요: 85㎡ 초과 세대수",
+    "value": null
+   },
+   "area_large_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "가정 입력 필요: 85㎡ 초과 세대당 공급면적",
+    "value": null
+   },
+   "price_large_ppy": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "가정 입력 필요: 85㎡ 초과 분양가(공급평당, VAT 포함)",
+    "value": null
+   },
+   "comm_area_py": {
+    "unit": "평",
+    "status": "missing",
+    "note": "가정 입력 필요: 근린생활시설 분양(계약)면적",
+    "value": null
+   },
+   "sale_months": {
+    "unit": "개월",
+    "status": "missing",
+    "note": "가정 입력 필요: 공동주택 분양 기간",
+    "value": null
+   },
+   "sale_rate_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 최종 분양률",
+    "value": null
+   },
+   "comm_sale_start_month": {
+    "unit": "개월",
+    "status": "missing",
+    "note": "가정 입력 필요: 토지 취득 → 근생 분양 시작(비우면 준공 3개월 전)",
+    "value": null
+   },
+   "comm_sale_months": {
+    "unit": "개월",
+    "status": "missing",
+    "note": "가정 입력 필요: 근생 분양 기간(비우면 4개월)",
+    "value": null
+   },
+   "middle_count": {
+    "unit": "회",
+    "status": "missing",
+    "note": "가정 입력 필요: 중도금 회차 수",
+    "value": null
+   },
+   "contractor_deferred_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 공사비 중 시공사 분양불 비율",
+    "value": null
+   },
+   "ad_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 광고선전비 ÷ 분양수입",
+    "value": null
+   },
+   "agency_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 분양대행 수수료 ÷ 공동주택 분양수입",
+    "value": null
+   },
+   "mh_cost": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 모델하우스 임차·건설·운영 합계",
+    "value": null
+   },
+   "mid_loan_rate_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 중도금 대출 금리(이자후불제, 시행사 부담)",
+    "value": null
+   },
+   "floors_above": {
+    "unit": "층",
+    "status": "missing",
+    "note": "가정 입력 필요: 지상 층수(공사기간 산정공식용)",
+    "value": null
+   },
+   "floors_below": {
+    "unit": "층",
+    "status": "missing",
+    "note": "가정 입력 필요: 지하 층수(공사기간 산정공식용)",
+    "value": null
+   }
+  },
+  "narrative": {
+   "thesis": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "location": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "access": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "planning": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "pricing": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "sensitivity": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "risk_1": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "risk_2": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   },
+   "risk_3": {
+    "status": "missing",
+    "note": "검토자 작성 문장 자리",
+    "value": null
+   }
+  },
+  "planning": {
+   "notice_no": {
+    "value": "서울특별시 고시 제2026-530호",
+    "source_id": "DOC_SEOUL_2026_530",
+    "method": "document",
+    "status": "review"
+   },
+   "notice_date": {
+    "value": "2026. 9. 17.",
+    "source_id": "DOC_SEOUL_2026_530",
+    "method": "document",
+    "status": "review"
+   },
+   "zone_area_m2": {
+    "value": 19418,
+    "unit": "㎡",
+    "source_id": "DOC_SEOUL_2026_530",
+    "method": "document",
+    "status": "review",
+    "note": "구역면적(인현동2가 181-22번지 일대)"
+   },
+   "units_planned": {
+    "value": 999,
+    "unit": "세대",
+    "source_id": "DOC_SEOUL_2026_530",
+    "method": "document",
+    "status": "review",
+    "note": "공동주택 세대수"
+   },
+   "far_max_pct": {
+    "value": 1086,
+    "unit": "%",
+    "source_id": "DOC_SEOUL_2026_530",
+    "method": "document",
+    "status": "review",
+    "note": "용적률 상한"
+   },
+   "height_max_m": {
+    "value": 180,
+    "unit": "m",
+    "source_id": "DOC_SEOUL_2026_530",
+    "method": "document",
+    "status": "review",
+    "note": "최고높이 이하"
+   },
+   "residential_ratio_min_pct": {
+    "value": 50,
+    "unit": "%",
+    "source_id": "DOC_SEOUL_2026_530",
+    "method": "document",
+    "status": "review",
+    "note": "지상 연면적의 50% 이상 주거"
+   }
+  },
+  "site": {
+   "address_input": {
+    "value": "서울특별시 중구 인현동2가 181-22",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled"
+   },
+   "road_address": {
+    "status": "missing",
+    "note": "JUSO_KEY 필요",
+    "value": null
+   },
+   "jibun_address": {
+    "status": "missing",
+    "note": "JUSO_KEY 필요",
+    "value": null
+   },
+   "legal_dong_code": {
+    "status": "missing",
+    "note": "JUSO_KEY 필요",
+    "value": null
+   },
+   "pnu": {
+    "status": "missing",
+    "note": "JUSO_KEY 필요",
+    "value": null
+   },
+   "dong": {
+    "value": "인현동2가",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled",
+    "note": "입력 주소에서 읽음"
+   },
+   "lon": {
+    "status": "missing",
+    "value": null
+   },
+   "lat": {
+    "status": "missing",
+    "value": null
+   },
+   "parcels_area_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "필지 면적 일부 빈칸",
+    "value": null
+   }
+  },
+  "images": {
+   "location_map": {
+    "status": "missing",
+    "note": "VWORLD_KEY 로 위치도 자동 생성, 또는 사람이 이미지 지정",
+    "value": null
+   }
+  },
+  "market": {
+   "comps_count": {
+    "unit": "건",
+    "status": "missing",
+    "note": "실거래 미수집",
+    "value": null
+   },
+   "comps_ppy_median": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "실거래 미수집(DATA_GO_KR_KEY 필요)",
+    "value": null
+   },
+   "comps_ppy_p75": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "실거래 미수집",
+    "value": null
+   }
+  },
+  "building": {
+   "gfa_above_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "gfa_below_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, below_ratio_pct, resi_sale_ratio_pct, comm_sale_ratio_pct, resi_price_ppy, comm_price_ppy, land_cost, acq_tax_pct, construction_ppy, design_pct, other_soft_pct, sales_cost_pct, equity, pf_loan, pf_rate_pct, pf_fee_pct, construction_months, sale_start_month, initial_sale_pct, deposit_pct, middle_pct",
+    "inputs": [
+     "planning.far_max_pct"
+    ],
+    "value": null
+   },
+   "gfa_total_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "resi_sale_py": {
+    "unit": "평",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, below_ratio_pct, resi_sale_ratio_pct, comm_sale_ratio_pct, resi_price_ppy, comm_price_ppy, land_cost, acq_tax_pct, construction_ppy, design_pct, other_soft_pct, sales_cost_pct, equity, pf_loan, pf_rate_pct, pf_fee_pct, construction_months, sale_start_month, initial_sale_pct, deposit_pct, middle_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "planning.residential_ratio_min_pct"
+    ],
+    "value": null
+   },
+   "comm_sale_py": {
+    "unit": "평",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, below_ratio_pct, resi_sale_ratio_pct, comm_sale_ratio_pct, resi_price_ppy, comm_price_ppy, land_cost, acq_tax_pct, construction_ppy, design_pct, other_soft_pct, sales_cost_pct, equity, pf_loan, pf_rate_pct, pf_fee_pct, construction_months, sale_start_month, initial_sale_pct, deposit_pct, middle_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "planning.residential_ratio_min_pct"
+    ],
+    "value": null
+   }
+  },
+  "revenue": {
+   "resi": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "comm": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "total": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "vat_deducted": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   }
+  },
+  "cost": {
+   "land": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "acq_tax": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "construction": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "design": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "other_soft": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, below_ratio_pct, resi_sale_ratio_pct, comm_sale_ratio_pct, resi_price_ppy, comm_price_ppy, land_cost, acq_tax_pct, construction_ppy, design_pct, other_soft_pct, sales_cost_pct, equity, pf_loan, pf_rate_pct, pf_fee_pct, construction_months, sale_start_month, initial_sale_pct, deposit_pct, middle_pct",
+    "value": null
+   },
+   "sales": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, below_ratio_pct, resi_sale_ratio_pct, comm_sale_ratio_pct, resi_price_ppy, comm_price_ppy, land_cost, acq_tax_pct, construction_ppy, design_pct, other_soft_pct, sales_cost_pct, equity, pf_loan, pf_rate_pct, pf_fee_pct, construction_months, sale_start_month, initial_sale_pct, deposit_pct, middle_pct",
+    "value": null
+   },
+   "finance": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "tdc": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "tdc_ex_finance": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "corp_tax": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   }
+  },
+  "returns": {
+   "profit": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "margin_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "project_irr_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "equity_irr_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "equity_multiple": {
+    "unit": "배",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "peak_shortfall": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "margin_on_cost_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   }
+  },
+  "model_inputs": {
+   "site_area_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "가정 입력 필요: 사업 대지면적 (assumptions.site_area_m2)",
+    "value": null
+   },
+   "far_pct": {
+    "value": 1086,
+    "unit": "%",
+    "source_id": "DOC_SEOUL_2026_530",
+    "method": "document",
+    "status": "review",
+    "note": "용적률 상한"
+   },
+   "below_ratio_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): 지하 연면적 ÷ 지상 연면적(연면적 직접 입력 시 생략)",
+    "value": null
+   },
+   "resi_share_pct": {
+    "value": 50,
+    "unit": "%",
+    "source_id": "DOC_SEOUL_2026_530",
+    "method": "document",
+    "status": "review",
+    "note": "지상 연면적의 50% 이상 주거"
+   },
+   "resi_sale_ratio_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 주거 분양면적 ÷ 주거 지상연면적 (assumptions.resi_sale_ratio_pct)",
+    "value": null
+   },
+   "comm_sale_ratio_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 비주거 분양면적 ÷ 비주거 지상연면적 (assumptions.comm_sale_ratio_pct)",
+    "value": null
+   },
+   "resi_price_ppy": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "가정 입력 필요: 주거 분양가(공급평당) (assumptions.resi_price_ppy)",
+    "value": null
+   },
+   "comm_price_ppy": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "선택 입력(미반영): 근생 분양가(계약평당, VAT 포함)",
+    "value": null
+   },
+   "land_cost": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 토지비(매입가) (assumptions.land_cost)",
+    "value": null
+   },
+   "acq_tax_pct": {
+    "value": 4.6,
+    "unit": "%",
+    "source_id": "LOCAL_TAX_ACT",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 토지 유상취득 표준세율 합계. PFV 중과배제·감면 여부는 세무 확인"
+   },
+   "construction_ppy": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "가정 입력 필요: 공사비(연면적 평당) (assumptions.construction_ppy)",
+    "value": null
+   },
+   "design_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 설계·감리 ÷ 공사비 (assumptions.design_pct)",
+    "value": null
+   },
+   "other_soft_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 인허가·부담금·제경비 ÷ 공사비 (assumptions.other_soft_pct)",
+    "value": null
+   },
+   "sales_cost_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 분양경비 ÷ 분양수입 (assumptions.sales_cost_pct)",
+    "value": null
+   },
+   "equity": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 자기자본 — 출자자 A (assumptions.equity)",
+    "value": null
+   },
+   "pf_loan": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 본PF 대출 약정액 (assumptions.pf_loan)",
+    "value": null
+   },
+   "pf_rate_pct": {
+    "value": 5.5,
+    "unit": "%",
+    "source_id": "COST_TEMPLATE",
+    "as_of": "2026-12",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 템플릿 가정치. 참고: 수수료 포함 수도권 연 5~6%(2025.11 보도)"
+   },
+   "pf_fee_pct": {
+    "value": 1.5,
+    "unit": "%",
+    "source_id": "COST_TEMPLATE",
+    "as_of": "2026-12",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 템플릿 가정치(본PF 주선·취급수수료)"
+   },
+   "construction_months": {
+    "value": 36,
+    "unit": "개월",
+    "source_id": "CERIK_2024_11",
+    "as_of": "2024-11",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 아파트 시공 3년~3년 반(p.37). 층수·공사비를 알면 국토부 산정공식 값을 대신 씀"
+   },
+   "sale_start_month": {
+    "value": 2,
+    "unit": "개월",
+    "source_id": "RULE_HOUSING_SUPPLY",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 착공과 동시에 입주자모집(주택공급규칙 제15조) — 법상 가장 이른 시점"
+   },
+   "initial_sale_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "가정 입력 필요: 분양 시작 달 계약률 (assumptions.initial_sale_pct)",
+    "value": null
+   },
+   "deposit_pct": {
+    "value": 20,
+    "unit": "%",
+    "source_id": "RULE_HOUSING_SUPPLY",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 법정 상한(20% 이내). 실제 모집공고는 10%가 흔함 — 확인 필요"
+   },
+   "middle_pct": {
+    "value": 60,
+    "unit": "%",
+    "source_id": "RULE_HOUSING_SUPPLY",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 법정 상한(60% 이내)"
+   },
+   "start_date": {
+    "status": "missing",
+    "note": "선택 입력(미반영): 토지 취득(사업 시작) 월 YYYY-MM — 보유세 납부월 계산용",
+    "value": null
+   },
+   "gfa_total_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "선택 입력(미반영): 공사비 산정 연면적(지상+지하) 직접 입력",
+    "value": null
+   },
+   "gfa_above_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "선택 입력(미반영): 용적률 산정 연면적(지상) 직접 입력",
+    "value": null
+   },
+   "acq_tax_relief_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): 취득세 감면율(예: 적격 현물출자·공원부지)",
+    "value": null
+   },
+   "land_price_krw_m2": {
+    "unit": "원/㎡",
+    "status": "missing",
+    "note": "선택 입력(미반영): 토지 공시지가(보유세·부가세 안분용)",
+    "value": null
+   },
+   "land_price_growth_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): 공시지가 연 상승률",
+    "value": null
+   },
+   "months_to_start": {
+    "value": 2,
+    "unit": "개월",
+    "source_id": "CERIK_2024_11",
+    "as_of": "2024-11",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 인허가→착공 통상 2개월 이내. 토지 취득→인허가 기간은 빠져 있음"
+   },
+   "permit_done_month": {
+    "unit": "개월",
+    "status": "missing",
+    "note": "선택 입력(미반영): 토지 취득 → 인허가 완료 개월 수(없으면 착공월)",
+    "value": null
+   },
+   "months_after_completion": {
+    "value": 2,
+    "unit": "개월",
+    "source_id": "RULE_HOUSING_SUPPLY",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 입주지정기간 60일 이상(500세대 미만 45일) — 준공→청산을 입주 기간으로 봄"
+   },
+   "contingency_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): 공사 예비비 ÷ 공사비",
+    "value": null
+   },
+   "design_ppy": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "가정 입력 필요: 설계·감리비(지상 연면적 평당) (assumptions.design_ppy)",
+    "value": null
+   },
+   "permit_cost": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "선택 입력(미반영): 인허가·영향평가 용역 합계",
+    "value": null
+   },
+   "advisory_cost": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "선택 입력(미반영): 타당성·법률·회계 자문 합계",
+    "value": null
+   },
+   "amc_fee_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): AMC 매입보수 ÷ 총사업비(금융비 제외)",
+    "value": null
+   },
+   "levies": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "선택 입력(미반영): 각종 부담금(광역교통·상하수도·과밀 등) 합계",
+    "value": null
+   },
+   "art_cost": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "선택 입력(미반영): 미술작품 설치비",
+    "value": null
+   },
+   "admin_monthly": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "선택 입력(미반영): 관리운영비(월, PMC·AMC·자금관리·회계·세무)",
+    "value": null
+   },
+   "overcrowded_zone": {
+    "status": "missing",
+    "note": "선택 입력(미반영): 과밀억제권역 여부(true/false) — 비주택 보존등기 중과",
+    "value": null
+   },
+   "equity_b": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "선택 입력(미반영): 자기자본 — 출자자 B",
+    "value": null
+   },
+   "equity_c": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "선택 입력(미반영): 자기자본 — 출자자 C",
+    "value": null
+   },
+   "profit_share_a": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): 출자자 A 이익배분 비율",
+    "value": null
+   },
+   "profit_share_b": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): 출자자 B 이익배분 비율",
+    "value": null
+   },
+   "profit_share_c": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): 출자자 C 이익배분 비율",
+    "value": null
+   },
+   "trust_fee_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): 담보신탁 수수료 ÷ 토지비",
+    "value": null
+   },
+   "bridge_senior": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "선택 입력(미반영): 브릿지론 선순위(후순위는 부족분으로 자동 산정)",
+    "value": null
+   },
+   "bridge_rate_pct": {
+    "value": 6.5,
+    "unit": "%",
+    "source_id": "COST_TEMPLATE",
+    "as_of": "2026-12",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 템플릿 가정치. 참고: 성수 삼표부지 연 6.15~6.50%(2026.8 보도)"
+   },
+   "bridge_fee_pct": {
+    "value": 1.5,
+    "unit": "%",
+    "source_id": "COST_TEMPLATE",
+    "as_of": "2026-12",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 템플릿 가정치"
+   },
+   "pf_a": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "가정 입력 필요: 본PF Tranche A(착공 시 일시 인출) (assumptions.pf_a)",
+    "value": null
+   },
+   "pf_b_limit": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "선택 입력(미반영): 본PF Tranche B 한도(부족분 인출, 비우면 한도 없음)",
+    "value": null
+   },
+   "pf_b_rate_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): 본PF Tranche B 금리(비우면 Tr.A 금리)",
+    "value": null
+   },
+   "units_small": {
+    "unit": "세대",
+    "status": "missing",
+    "note": "가정 입력 필요: 85㎡ 이하 세대수 (assumptions.units_small)",
+    "value": null
+   },
+   "area_small_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "가정 입력 필요: 85㎡ 이하 세대당 공급면적 (assumptions.area_small_m2)",
+    "value": null
+   },
+   "price_small_ppy": {
+    "value": 6264.2,
+    "unit": "만원/평",
+    "source_id": "HUG_PRICE_2026_11",
+    "as_of": "2026-11",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: HUG 서울 민간아파트 평균 분양가 1,894.9만원/㎡ × 3.3058(2026년 11월 기준 12개월 평균)"
+   },
+   "units_large": {
+    "unit": "세대",
+    "status": "missing",
+    "note": "선택 입력(미반영): 85㎡ 초과 세대수",
+    "value": null
+   },
+   "area_large_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "선택 입력(미반영): 85㎡ 초과 세대당 공급면적",
+    "value": null
+   },
+   "price_large_ppy": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "선택 입력(미반영): 85㎡ 초과 분양가(공급평당, VAT 포함)",
+    "value": null
+   },
+   "comm_area_py": {
+    "unit": "평",
+    "status": "missing",
+    "note": "선택 입력(미반영): 근린생활시설 분양(계약)면적",
+    "value": null
+   },
+   "sale_months": {
+    "value": 6,
+    "unit": "개월",
+    "source_id": "HUG_INITIAL_2026_Q2",
+    "as_of": "2026-06",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: HUG 초기분양률 산정 기간(분양개시 후 6개월)을 분양 기간으로 둠"
+   },
+   "sale_rate_pct": {
+    "value": 100.0,
+    "unit": "%",
+    "source_id": "HUG_INITIAL_2026_Q2",
+    "as_of": "2026-06",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: HUG 서울 초기분양률 100.0%(2026년 2분기)"
+   },
+   "comm_sale_start_month": {
+    "unit": "개월",
+    "status": "missing",
+    "note": "선택 입력(미반영): 토지 취득 → 근생 분양 시작(비우면 준공 3개월 전)",
+    "value": null
+   },
+   "comm_sale_months": {
+    "unit": "개월",
+    "status": "missing",
+    "note": "선택 입력(미반영): 근생 분양 기간(비우면 4개월)",
+    "value": null
+   },
+   "middle_count": {
+    "unit": "회",
+    "status": "missing",
+    "note": "선택 입력(미반영): 중도금 회차 수",
+    "value": null
+   },
+   "contractor_deferred_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): 공사비 중 시공사 분양불 비율",
+    "value": null
+   },
+   "ad_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): 광고선전비 ÷ 분양수입",
+    "value": null
+   },
+   "agency_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): 분양대행 수수료 ÷ 공동주택 분양수입",
+    "value": null
+   },
+   "mh_cost": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "선택 입력(미반영): 모델하우스 임차·건설·운영 합계",
+    "value": null
+   },
+   "mid_loan_rate_pct": {
+    "unit": "%",
+    "status": "missing",
+    "note": "선택 입력(미반영): 중도금 대출 금리(이자후불제, 시행사 부담)",
+    "value": null
+   },
+   "floors_above": {
+    "unit": "층",
+    "status": "missing",
+    "note": "선택 입력(미반영): 지상 층수(공사기간 산정공식용)",
+    "value": null
+   },
+   "floors_below": {
+    "unit": "층",
+    "status": "missing",
+    "note": "선택 입력(미반영): 지하 층수(공사기간 산정공식용)",
+    "value": null
+   }
+  },
+  "funding": {
+   "equity": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "bridge_senior": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "bridge_sub": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "pf_a": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "pf_b": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "senior": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   },
+   "extra_equity": {
+    "unit": "억원",
+    "status": "missing",
+    "note": "입력 빈칸: site_area_m2, land_cost, construction_ppy, design_ppy, equity, pf_a, units_small, area_small_m2, below_ratio_pct",
+    "inputs": [
+     "planning.far_max_pct",
+     "estimates.acq_tax_pct",
+     "estimates.months_to_start",
+     "estimates.construction_months",
+     "estimates.months_after_completion",
+     "estimates.bridge_rate_pct",
+     "estimates.bridge_fee_pct",
+     "estimates.pf_rate_pct",
+     "estimates.pf_fee_pct",
+     "estimates.price_small_ppy",
+     "estimates.sale_start_month",
+     "estimates.sale_months",
+     "estimates.sale_rate_pct",
+     "estimates.deposit_pct",
+     "estimates.middle_pct"
+    ],
+    "value": null
+   }
+  },
+  "estimates": {
+   "acq_tax_pct": {
+    "value": 4.6,
+    "unit": "%",
+    "source_id": "LOCAL_TAX_ACT",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 토지 유상취득 표준세율 합계. PFV 중과배제·감면 여부는 세무 확인"
+   },
+   "price_small_ppy": {
+    "value": 6264.2,
+    "unit": "만원/평",
+    "source_id": "HUG_PRICE_2026_11",
+    "as_of": "2026-11",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: HUG 서울 민간아파트 평균 분양가 1,894.9만원/㎡ × 3.3058(2026년 11월 기준 12개월 평균)"
+   },
+   "sale_rate_pct": {
+    "value": 100.0,
+    "unit": "%",
+    "source_id": "HUG_INITIAL_2026_Q2",
+    "as_of": "2026-06",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: HUG 서울 초기분양률 100.0%(2026년 2분기)"
+   },
+   "sale_months": {
+    "value": 6,
+    "unit": "개월",
+    "source_id": "HUG_INITIAL_2026_Q2",
+    "as_of": "2026-06",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: HUG 초기분양률 산정 기간(분양개시 후 6개월)을 분양 기간으로 둠"
+   },
+   "deposit_pct": {
+    "value": 20,
+    "unit": "%",
+    "source_id": "RULE_HOUSING_SUPPLY",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 법정 상한(20% 이내). 실제 모집공고는 10%가 흔함 — 확인 필요"
+   },
+   "middle_pct": {
+    "value": 60,
+    "unit": "%",
+    "source_id": "RULE_HOUSING_SUPPLY",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 법정 상한(60% 이내)"
+   },
+   "months_to_start": {
+    "value": 2,
+    "unit": "개월",
+    "source_id": "CERIK_2024_11",
+    "as_of": "2024-11",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 인허가→착공 통상 2개월 이내. 토지 취득→인허가 기간은 빠져 있음"
+   },
+   "sale_start_month": {
+    "value": 2,
+    "unit": "개월",
+    "source_id": "RULE_HOUSING_SUPPLY",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 착공과 동시에 입주자모집(주택공급규칙 제15조) — 법상 가장 이른 시점"
+   },
+   "months_after_completion": {
+    "value": 2,
+    "unit": "개월",
+    "source_id": "RULE_HOUSING_SUPPLY",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 입주지정기간 60일 이상(500세대 미만 45일) — 준공→청산을 입주 기간으로 봄"
+   },
+   "construction_months": {
+    "value": 36,
+    "unit": "개월",
+    "source_id": "CERIK_2024_11",
+    "as_of": "2024-11",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 아파트 시공 3년~3년 반(p.37). 층수·공사비를 알면 국토부 산정공식 값을 대신 씀"
+   },
+   "bridge_rate_pct": {
+    "value": 6.5,
+    "unit": "%",
+    "source_id": "COST_TEMPLATE",
+    "as_of": "2026-12",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 템플릿 가정치. 참고: 성수 삼표부지 연 6.15~6.50%(2026.8 보도)"
+   },
+   "bridge_fee_pct": {
+    "value": 1.5,
+    "unit": "%",
+    "source_id": "COST_TEMPLATE",
+    "as_of": "2026-12",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 템플릿 가정치"
+   },
+   "pf_rate_pct": {
+    "value": 5.5,
+    "unit": "%",
+    "source_id": "COST_TEMPLATE",
+    "as_of": "2026-12",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 템플릿 가정치. 참고: 수수료 포함 수도권 연 5~6%(2025.11 보도)"
+   },
+   "pf_fee_pct": {
+    "value": 1.5,
+    "unit": "%",
+    "source_id": "COST_TEMPLATE",
+    "as_of": "2026-12",
+    "method": "document",
+    "status": "review",
+    "note": "추정 — 확인 필요: 템플릿 가정치(본PF 주선·취급수수료)"
+   }
+  }
+ },
+ "tables": {
+  "parcels": {
+   "title": "대상 필지",
+   "unit": "㎡, 원/㎡",
+   "columns": [
+    {
+     "key": "jibun",
+     "label": "지번"
+    },
+    {
+     "key": "area",
+     "label": "면적(㎡)",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "category",
+     "label": "지목"
+    },
+    {
+     "key": "zoning",
+     "label": "용도지역"
+    },
+    {
+     "key": "land_use",
+     "label": "이용상황"
+    },
+    {
+     "key": "price",
+     "label": "공시지가(원/㎡)"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "land_use_plan": {
+   "title": "토지이용계획(용도지역·지구)",
+   "unit": null,
+   "columns": [
+    {
+     "key": "pnu",
+     "label": "필지"
+    },
+    {
+     "key": "name",
+     "label": "지역·지구",
+     "w": 3
+    },
+    {
+     "key": "relation",
+     "label": "저촉"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "existing_buildings": {
+   "title": "기존 건축물(건축물대장)",
+   "unit": null,
+   "columns": [
+    {
+     "key": "name",
+     "label": "건물"
+    },
+    {
+     "key": "use",
+     "label": "주용도"
+    },
+    {
+     "key": "tot_area",
+     "label": "연면적(㎡)",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "floors",
+     "label": "층수"
+    },
+    {
+     "key": "approved",
+     "label": "사용승인"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "comps": {
+   "title": "주변 실거래 비교사례",
+   "unit": null,
+   "columns": [
+    {
+     "key": "name",
+     "label": "단지·건물",
+     "w": 2
+    },
+    {
+     "key": "date",
+     "label": "계약일"
+    },
+    {
+     "key": "area",
+     "label": "전용(㎡)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "amount",
+     "label": "거래금액(만원)",
+     "fmt": ",.0f"
+    },
+    {
+     "key": "ppy",
+     "label": "전용평당(만원)",
+     "fmt": ",.0f"
+    },
+    {
+     "key": "built",
+     "label": "준공"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "comps_by_complex": {
+   "title": "단지·건물별 전용평당가(중앙값)",
+   "unit": "만원/전용평",
+   "columns": [
+    {
+     "key": "name",
+     "label": "단지·건물",
+     "w": 2
+    },
+    {
+     "key": "ppy",
+     "label": "전용평당(만원)"
+    },
+    {
+     "key": "n",
+     "label": "거래 수"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "cost_breakdown": {
+   "title": "총투자비 구성",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목",
+     "w": 2
+    },
+    {
+     "key": "amount",
+     "label": "금액(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "share",
+     "label": "비중(%)",
+     "fmt": ".1f"
+    }
+   ],
+   "rows": [
+    {
+     "item": "토지비 등",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "공사비",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "용역비 및 부대비용",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "제세공과금",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "판매비 및 관리비",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "금융비용",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "합계",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "sources_uses": {
+   "title": "자금 조달(Sources)",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "item",
+     "label": "조달원",
+     "w": 2
+    },
+    {
+     "key": "amount",
+     "label": "금액(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "share",
+     "label": "비중(%)",
+     "fmt": ".1f"
+    }
+   ],
+   "rows": [
+    {
+     "item": "자기자본(출자)",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "cost.tdc"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "cost.tdc"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "본PF 대출",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "cost.tdc"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "cost.tdc"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "추가 출자(부족분)",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "cost.tdc"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "cost.tdc"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "분양대금 재투입",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "cost.tdc"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "cost.tdc"
+      ],
+      "value": null
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "annual_cf": {
+   "title": "연도별 현금흐름",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "year",
+     "label": "연차"
+    },
+    {
+     "key": "inflow",
+     "label": "분양수입",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "cost",
+     "label": "사업비",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "finance",
+     "label": "금융비용",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "net",
+     "label": "순현금흐름",
+     "fmt": ",.1f"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "model_checks": {
+   "title": "모델 검산",
+   "unit": null,
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목"
+    },
+    {
+     "key": "value",
+     "label": "검산값"
+    },
+    {
+     "key": "verdict",
+     "label": "판정"
+    },
+    {
+     "key": "basis",
+     "label": "근거"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "cost_breakdown_items": {
+   "title": "총투자비 구성(합계 제외)",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목",
+     "w": 2
+    },
+    {
+     "key": "amount",
+     "label": "금액(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "share",
+     "label": "비중(%)",
+     "fmt": ".1f"
+    }
+   ],
+   "rows": [
+    {
+     "item": "토지비 등",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "공사비",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "용역비 및 부대비용",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "제세공과금",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "판매비 및 관리비",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "item": "금융비용",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "share": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "inputs": {
+   "title": "사업수지 가정",
+   "unit": null,
+   "columns": [
+    {
+     "key": "desc",
+     "label": "항목",
+     "w": 3
+    },
+    {
+     "key": "value",
+     "label": "값",
+     "w": 1.2
+    },
+    {
+     "key": "unit",
+     "label": "단위",
+     "w": 0.8
+    },
+    {
+     "key": "src",
+     "label": "출처",
+     "w": 1.4
+    }
+   ],
+   "rows": [
+    {
+     "desc": "사업 대지면적",
+     "value": {
+      "unit": "㎡",
+      "status": "missing",
+      "note": "가정 입력 필요: 사업 대지면적 (assumptions.site_area_m2)",
+      "value": null
+     },
+     "unit": "㎡",
+     "src": "빈칸"
+    },
+    {
+     "desc": "적용 용적률(연면적 직접 입력 시 생략)",
+     "value": {
+      "value": 1086,
+      "unit": "%",
+      "source_id": "DOC_SEOUL_2026_530",
+      "method": "document",
+      "status": "review",
+      "note": "용적률 상한"
+     },
+     "unit": "%",
+     "src": "DOC_SEOUL_2026_530"
+    },
+    {
+     "desc": "토지비(매입가)",
+     "value": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "가정 입력 필요: 토지비(매입가) (assumptions.land_cost)",
+      "value": null
+     },
+     "unit": "억원",
+     "src": "빈칸"
+    },
+    {
+     "desc": "토지 취득세 등 세율(PFV 중과배제 4.6%, 과밀억제권역 중과 9.4% — 확인 필요)",
+     "value": {
+      "value": 4.6,
+      "unit": "%",
+      "source_id": "LOCAL_TAX_ACT",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 토지 유상취득 표준세율 합계. PFV 중과배제·감면 여부는 세무 확인"
+     },
+     "unit": "%",
+     "src": "추정·확인 필요"
+    },
+    {
+     "desc": "토지 취득 → 착공 개월 수",
+     "value": {
+      "value": 2,
+      "unit": "개월",
+      "source_id": "CERIK_2024_11",
+      "as_of": "2024-11",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 인허가→착공 통상 2개월 이내. 토지 취득→인허가 기간은 빠져 있음"
+     },
+     "unit": "개월",
+     "src": "추정·확인 필요"
+    },
+    {
+     "desc": "공사기간",
+     "value": {
+      "value": 36,
+      "unit": "개월",
+      "source_id": "CERIK_2024_11",
+      "as_of": "2024-11",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 아파트 시공 3년~3년 반(p.37). 층수·공사비를 알면 국토부 산정공식 값을 대신 씀"
+     },
+     "unit": "개월",
+     "src": "추정·확인 필요"
+    },
+    {
+     "desc": "준공 → 청산(매각) 개월 수",
+     "value": {
+      "value": 2,
+      "unit": "개월",
+      "source_id": "RULE_HOUSING_SUPPLY",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 입주지정기간 60일 이상(500세대 미만 45일) — 준공→청산을 입주 기간으로 봄"
+     },
+     "unit": "개월",
+     "src": "추정·확인 필요"
+    },
+    {
+     "desc": "공사비(연면적 평당)",
+     "value": {
+      "unit": "만원/평",
+      "status": "missing",
+      "note": "가정 입력 필요: 공사비(연면적 평당) (assumptions.construction_ppy)",
+      "value": null
+     },
+     "unit": "만원/평",
+     "src": "빈칸"
+    },
+    {
+     "desc": "설계·감리비(지상 연면적 평당)",
+     "value": {
+      "unit": "만원/평",
+      "status": "missing",
+      "note": "가정 입력 필요: 설계·감리비(지상 연면적 평당) (assumptions.design_ppy)",
+      "value": null
+     },
+     "unit": "만원/평",
+     "src": "빈칸"
+    },
+    {
+     "desc": "자기자본 — 출자자 A",
+     "value": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "가정 입력 필요: 자기자본 — 출자자 A (assumptions.equity)",
+      "value": null
+     },
+     "unit": "억원",
+     "src": "빈칸"
+    },
+    {
+     "desc": "브릿지론 금리(연)",
+     "value": {
+      "value": 6.5,
+      "unit": "%",
+      "source_id": "COST_TEMPLATE",
+      "as_of": "2026-12",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 템플릿 가정치. 참고: 성수 삼표부지 연 6.15~6.50%(2026.8 보도)"
+     },
+     "unit": "%",
+     "src": "추정·확인 필요"
+    },
+    {
+     "desc": "브릿지론 수수료(기간 전체)",
+     "value": {
+      "value": 1.5,
+      "unit": "%",
+      "source_id": "COST_TEMPLATE",
+      "as_of": "2026-12",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 템플릿 가정치"
+     },
+     "unit": "%",
+     "src": "추정·확인 필요"
+    },
+    {
+     "desc": "본PF Tranche A(착공 시 일시 인출)",
+     "value": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "가정 입력 필요: 본PF Tranche A(착공 시 일시 인출) (assumptions.pf_a)",
+      "value": null
+     },
+     "unit": "억원",
+     "src": "빈칸"
+    },
+    {
+     "desc": "본PF 금리(연)",
+     "value": {
+      "value": 5.5,
+      "unit": "%",
+      "source_id": "COST_TEMPLATE",
+      "as_of": "2026-12",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 템플릿 가정치. 참고: 수수료 포함 수도권 연 5~6%(2025.11 보도)"
+     },
+     "unit": "%",
+     "src": "추정·확인 필요"
+    },
+    {
+     "desc": "본PF 취급수수료 ÷ Tr.A",
+     "value": {
+      "value": 1.5,
+      "unit": "%",
+      "source_id": "COST_TEMPLATE",
+      "as_of": "2026-12",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 템플릿 가정치(본PF 주선·취급수수료)"
+     },
+     "unit": "%",
+     "src": "추정·확인 필요"
+    },
+    {
+     "desc": "85㎡ 이하 세대수",
+     "value": {
+      "unit": "세대",
+      "status": "missing",
+      "note": "가정 입력 필요: 85㎡ 이하 세대수 (assumptions.units_small)",
+      "value": null
+     },
+     "unit": "세대",
+     "src": "빈칸"
+    },
+    {
+     "desc": "85㎡ 이하 세대당 공급면적",
+     "value": {
+      "unit": "㎡",
+      "status": "missing",
+      "note": "가정 입력 필요: 85㎡ 이하 세대당 공급면적 (assumptions.area_small_m2)",
+      "value": null
+     },
+     "unit": "㎡",
+     "src": "빈칸"
+    },
+    {
+     "desc": "85㎡ 이하 분양가(공급평당)",
+     "value": {
+      "value": 6264.2,
+      "unit": "만원/평",
+      "source_id": "HUG_PRICE_2026_11",
+      "as_of": "2026-11",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: HUG 서울 민간아파트 평균 분양가 1,894.9만원/㎡ × 3.3058(2026년 11월 기준 12개월 평균)"
+     },
+     "unit": "만원/평",
+     "src": "추정·확인 필요"
+    },
+    {
+     "desc": "토지 취득 → 공동주택 분양 시작 개월 수",
+     "value": {
+      "value": 2,
+      "unit": "개월",
+      "source_id": "RULE_HOUSING_SUPPLY",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 착공과 동시에 입주자모집(주택공급규칙 제15조) — 법상 가장 이른 시점"
+     },
+     "unit": "개월",
+     "src": "추정·확인 필요"
+    },
+    {
+     "desc": "공동주택 분양 기간",
+     "value": {
+      "value": 6,
+      "unit": "개월",
+      "source_id": "HUG_INITIAL_2026_Q2",
+      "as_of": "2026-06",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: HUG 초기분양률 산정 기간(분양개시 후 6개월)을 분양 기간으로 둠"
+     },
+     "unit": "개월",
+     "src": "추정·확인 필요"
+    },
+    {
+     "desc": "최종 분양률",
+     "value": {
+      "value": 100.0,
+      "unit": "%",
+      "source_id": "HUG_INITIAL_2026_Q2",
+      "as_of": "2026-06",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: HUG 서울 초기분양률 100.0%(2026년 2분기)"
+     },
+     "unit": "%",
+     "src": "추정·확인 필요"
+    },
+    {
+     "desc": "계약금 비율",
+     "value": {
+      "value": 20,
+      "unit": "%",
+      "source_id": "RULE_HOUSING_SUPPLY",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 법정 상한(20% 이내). 실제 모집공고는 10%가 흔함 — 확인 필요"
+     },
+     "unit": "%",
+     "src": "추정·확인 필요"
+    },
+    {
+     "desc": "중도금 비율(합계)",
+     "value": {
+      "value": 60,
+      "unit": "%",
+      "source_id": "RULE_HOUSING_SUPPLY",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 법정 상한(60% 이내)"
+     },
+     "unit": "%",
+     "src": "추정·확인 필요"
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "structure": {
+   "title": "투자구조",
+   "unit": null,
+   "columns": [
+    {
+     "key": "layer",
+     "label": "구분"
+    },
+    {
+     "key": "name",
+     "label": "주체"
+    },
+    {
+     "key": "detail",
+     "label": "내용"
+    }
+   ],
+   "rows": [
+    {
+     "layer": "조달",
+     "name": "자기자본(출자자)",
+     "detail": "출자 {funding.equity}억원"
+    },
+    {
+     "layer": "조달",
+     "name": "브릿지론 대주",
+     "detail": "선순위 {funding.bridge_senior}억원 · 후순위 {funding.bridge_sub}억원"
+    },
+    {
+     "layer": "조달",
+     "name": "본PF 대주",
+     "detail": "Tr.A {funding.pf_a}억원 · Tr.B {funding.pf_b}억원"
+    },
+    {
+     "layer": "사업주체",
+     "name": "PFV(프로젝트금융투자회사)",
+     "detail": "총투자비 {cost.tdc}억원",
+     "emphasis": true
+    },
+    {
+     "layer": "사업",
+     "name": "공동주택 분양",
+     "detail": "분양수입 {revenue.resi}억원"
+    },
+    {
+     "layer": "사업",
+     "name": "근린생활시설 분양",
+     "detail": "분양수입 {revenue.comm}억원"
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "sensitivity": {
+   "title": "민감도 분석",
+   "unit": "억원, %",
+   "columns": [
+    {
+     "key": "case",
+     "label": "시나리오",
+     "w": 1.6
+    },
+    {
+     "key": "profit",
+     "label": "사업이익(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "margin",
+     "label": "이익률(%)",
+     "fmt": ".2f"
+    },
+    {
+     "key": "eq_irr",
+     "label": "자기자본 IRR(%)",
+     "fmt": ".2f"
+    }
+   ],
+   "rows": [
+    {
+     "case": "기본안",
+     "profit": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "margin": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "eq_irr": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "case": "분양가 -10%",
+     "profit": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "margin": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "eq_irr": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "case": "분양가 -5%",
+     "profit": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "margin": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "eq_irr": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "case": "분양률 -10%p",
+     "profit": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "margin": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "eq_irr": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "case": "공사비 +5%",
+     "profit": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "margin": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "eq_irr": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "case": "공사비 +10%",
+     "profit": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "margin": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "eq_irr": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "case": "공기 +6개월",
+     "profit": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "margin": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "eq_irr": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "case": "금리 +1%p",
+     "profit": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "margin": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "eq_irr": {
+      "unit": "%",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "tic_detail": {
+   "title": "총투자비 세부(토지·공사·용역)",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "cat",
+     "label": "구분",
+     "w": 1.6
+    },
+    {
+     "key": "item",
+     "label": "항목",
+     "w": 2.2
+    },
+    {
+     "key": "amount",
+     "label": "금액(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "share",
+     "label": "비중(%)",
+     "fmt": ".1f"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "funding": {
+   "title": "자금조달",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "item",
+     "label": "조달원",
+     "w": 2
+    },
+    {
+     "key": "amount",
+     "label": "금액(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "note",
+     "label": "비고",
+     "w": 2
+    }
+   ],
+   "rows": [
+    {
+     "item": "자기자본",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "note": ""
+    },
+    {
+     "item": "브릿지론",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "note": ""
+    },
+    {
+     "item": "본PF",
+     "amount": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "note": ""
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "equity_returns": {
+   "title": "출자자별 배당",
+   "unit": "억원, %",
+   "columns": [
+    {
+     "key": "name",
+     "label": "출자자"
+    },
+    {
+     "key": "equity",
+     "label": "출자액(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "share",
+     "label": "이익배분(%)",
+     "fmt": ".1f"
+    },
+    {
+     "key": "profit",
+     "label": "시행이익(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "multiple",
+     "label": "Multiple(배)",
+     "fmt": ".2f"
+    },
+    {
+     "key": "irr",
+     "label": "IRR(%)",
+     "fmt": ".2f"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "revenue_summary": {
+   "title": "수익 구조",
+   "unit": null,
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목",
+     "w": 2.2
+    },
+    {
+     "key": "value",
+     "label": "값",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "basis",
+     "label": "산정",
+     "w": 2.6
+    }
+   ],
+   "rows": [
+    {
+     "item": "공동주택 분양수입(VAT 차감)",
+     "value": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "basis": "세대수×공급면적×평당 분양가×분양률"
+    },
+    {
+     "item": "근생 분양수입(VAT 차감)",
+     "value": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "basis": "계약면적×평당 분양가"
+    },
+    {
+     "item": "건물분 VAT 차감액",
+     "value": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "basis": "85㎡ 초과·근생 분양가×10%×건물 비율"
+    },
+    {
+     "item": "최종 분양률(%)",
+     "value": {
+      "value": 100.0,
+      "unit": "%",
+      "source_id": "HUG_INITIAL_2026_Q2",
+      "as_of": "2026-06",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: HUG 서울 초기분양률 100.0%(2026년 2분기)"
+     },
+     "basis": "가정"
+    },
+    {
+     "item": "분양 기간(개월)",
+     "value": {
+      "value": 6,
+      "unit": "개월",
+      "source_id": "HUG_INITIAL_2026_Q2",
+      "as_of": "2026-06",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: HUG 초기분양률 산정 기간(분양개시 후 6개월)을 분양 기간으로 둠"
+     },
+     "basis": "가정"
+    },
+    {
+     "item": "계약금(%)",
+     "value": {
+      "value": 20,
+      "unit": "%",
+      "source_id": "RULE_HOUSING_SUPPLY",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 법정 상한(20% 이내). 실제 모집공고는 10%가 흔함 — 확인 필요"
+     },
+     "basis": "분양 계약 월에 납부"
+    },
+    {
+     "item": "중도금(%)",
+     "value": {
+      "value": 60,
+      "unit": "%",
+      "source_id": "RULE_HOUSING_SUPPLY",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 법정 상한(60% 이내)"
+     },
+     "basis": "분양 시작 다음 달~준공 전월 사이 회차별 납부, 잔금은 준공 월"
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "sensitivity_grid": {
+   "title": "사업이익 민감도(분양가 × 분양률)",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "row",
+     "label": "분양가 \\ 분양률",
+     "w": 1.6
+    },
+    {
+     "key": "c0",
+     "label": "분양률 기본",
+     "fmt": ",.0f"
+    },
+    {
+     "key": "c1",
+     "label": "분양률 -5%",
+     "fmt": ",.0f"
+    },
+    {
+     "key": "c2",
+     "label": "분양률 -10%",
+     "fmt": ",.0f"
+    },
+    {
+     "key": "c3",
+     "label": "분양률 -20%",
+     "fmt": ",.0f"
+    }
+   ],
+   "rows": [
+    {
+     "row": "분양가 기본",
+     "c0": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "c1": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "c2": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "c3": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "row": "분양가 -5%",
+     "c0": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "c1": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "c2": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "c3": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "row": "분양가 -10%",
+     "c0": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "c1": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "c2": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "c3": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    },
+    {
+     "row": "분양가 -15%",
+     "c0": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "c1": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "c2": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     },
+     "c3": {
+      "unit": "억원",
+      "status": "missing",
+      "note": "입력값 빈칸으로 계산 불가",
+      "inputs": [
+       "model.housing_pfv"
+      ],
+      "value": null
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "tic_detail_2": {
+   "title": "총투자비 세부(제세공과·판매관리·금융)",
+   "unit": "억원",
+   "columns": [
+    {
+     "key": "cat",
+     "label": "구분",
+     "w": 1.6
+    },
+    {
+     "key": "item",
+     "label": "항목",
+     "w": 2.2
+    },
+    {
+     "key": "amount",
+     "label": "금액(억원)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "share",
+     "label": "비중(%)",
+     "fmt": ".1f"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "estimates": {
+   "title": "추정 가정값 — 확인 필요",
+   "unit": null,
+   "columns": [
+    {
+     "key": "desc",
+     "label": "항목",
+     "w": 2.4
+    },
+    {
+     "key": "value",
+     "label": "추정값",
+     "w": 1
+    },
+    {
+     "key": "unit",
+     "label": "단위",
+     "w": 0.7
+    },
+    {
+     "key": "basis",
+     "label": "근거",
+     "w": 4
+    }
+   ],
+   "rows": [
+    {
+     "desc": "토지 취득세 등 세율(PFV 중과배제 4.6%, 과밀억제권역 중과 9.4% — 확인 필요)",
+     "value": {
+      "value": 4.6,
+      "unit": "%",
+      "source_id": "LOCAL_TAX_ACT",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 토지 유상취득 표준세율 합계. PFV 중과배제·감면 여부는 세무 확인"
+     },
+     "unit": "%",
+     "basis": "토지 유상취득 표준세율 합계. PFV 중과배제·감면 여부는 세무 확인"
+    },
+    {
+     "desc": "85㎡ 이하 분양가(공급평당)",
+     "value": {
+      "value": 6264.2,
+      "unit": "만원/평",
+      "source_id": "HUG_PRICE_2026_11",
+      "as_of": "2026-11",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: HUG 서울 민간아파트 평균 분양가 1,894.9만원/㎡ × 3.3058(2026년 11월 기준 12개월 평균)"
+     },
+     "unit": "만원/평",
+     "basis": "HUG 서울 민간아파트 평균 분양가 1,894.9만원/㎡ × 3.3058(2026년 11월 기준 12개월 평균)"
+    },
+    {
+     "desc": "최종 분양률",
+     "value": {
+      "value": 100.0,
+      "unit": "%",
+      "source_id": "HUG_INITIAL_2026_Q2",
+      "as_of": "2026-06",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: HUG 서울 초기분양률 100.0%(2026년 2분기)"
+     },
+     "unit": "%",
+     "basis": "HUG 서울 초기분양률 100.0%(2026년 2분기)"
+    },
+    {
+     "desc": "공동주택 분양 기간",
+     "value": {
+      "value": 6,
+      "unit": "개월",
+      "source_id": "HUG_INITIAL_2026_Q2",
+      "as_of": "2026-06",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: HUG 초기분양률 산정 기간(분양개시 후 6개월)을 분양 기간으로 둠"
+     },
+     "unit": "개월",
+     "basis": "HUG 초기분양률 산정 기간(분양개시 후 6개월)을 분양 기간으로 둠"
+    },
+    {
+     "desc": "계약금 비율",
+     "value": {
+      "value": 20,
+      "unit": "%",
+      "source_id": "RULE_HOUSING_SUPPLY",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 법정 상한(20% 이내). 실제 모집공고는 10%가 흔함 — 확인 필요"
+     },
+     "unit": "%",
+     "basis": "법정 상한(20% 이내). 실제 모집공고는 10%가 흔함 — 확인 필요"
+    },
+    {
+     "desc": "중도금 비율(합계)",
+     "value": {
+      "value": 60,
+      "unit": "%",
+      "source_id": "RULE_HOUSING_SUPPLY",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 법정 상한(60% 이내)"
+     },
+     "unit": "%",
+     "basis": "법정 상한(60% 이내)"
+    },
+    {
+     "desc": "토지 취득 → 착공 개월 수",
+     "value": {
+      "value": 2,
+      "unit": "개월",
+      "source_id": "CERIK_2024_11",
+      "as_of": "2024-11",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 인허가→착공 통상 2개월 이내. 토지 취득→인허가 기간은 빠져 있음"
+     },
+     "unit": "개월",
+     "basis": "인허가→착공 통상 2개월 이내. 토지 취득→인허가 기간은 빠져 있음"
+    },
+    {
+     "desc": "토지 취득 → 공동주택 분양 시작 개월 수",
+     "value": {
+      "value": 2,
+      "unit": "개월",
+      "source_id": "RULE_HOUSING_SUPPLY",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 착공과 동시에 입주자모집(주택공급규칙 제15조) — 법상 가장 이른 시점"
+     },
+     "unit": "개월",
+     "basis": "착공과 동시에 입주자모집(주택공급규칙 제15조) — 법상 가장 이른 시점"
+    },
+    {
+     "desc": "준공 → 청산(매각) 개월 수",
+     "value": {
+      "value": 2,
+      "unit": "개월",
+      "source_id": "RULE_HOUSING_SUPPLY",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 입주지정기간 60일 이상(500세대 미만 45일) — 준공→청산을 입주 기간으로 봄"
+     },
+     "unit": "개월",
+     "basis": "입주지정기간 60일 이상(500세대 미만 45일) — 준공→청산을 입주 기간으로 봄"
+    },
+    {
+     "desc": "공사기간",
+     "value": {
+      "value": 36,
+      "unit": "개월",
+      "source_id": "CERIK_2024_11",
+      "as_of": "2024-11",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 아파트 시공 3년~3년 반(p.37). 층수·공사비를 알면 국토부 산정공식 값을 대신 씀"
+     },
+     "unit": "개월",
+     "basis": "아파트 시공 3년~3년 반(p.37). 층수·공사비를 알면 국토부 산정공식 값을 대신 씀"
+    },
+    {
+     "desc": "브릿지론 금리(연)",
+     "value": {
+      "value": 6.5,
+      "unit": "%",
+      "source_id": "COST_TEMPLATE",
+      "as_of": "2026-12",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 템플릿 가정치. 참고: 성수 삼표부지 연 6.15~6.50%(2026.8 보도)"
+     },
+     "unit": "%",
+     "basis": "템플릿 가정치. 참고: 성수 삼표부지 연 6.15~6.50%(2026.8 보도)"
+    },
+    {
+     "desc": "브릿지론 수수료(기간 전체)",
+     "value": {
+      "value": 1.5,
+      "unit": "%",
+      "source_id": "COST_TEMPLATE",
+      "as_of": "2026-12",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 템플릿 가정치"
+     },
+     "unit": "%",
+     "basis": "템플릿 가정치"
+    },
+    {
+     "desc": "본PF 금리(연)",
+     "value": {
+      "value": 5.5,
+      "unit": "%",
+      "source_id": "COST_TEMPLATE",
+      "as_of": "2026-12",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 템플릿 가정치. 참고: 수수료 포함 수도권 연 5~6%(2025.11 보도)"
+     },
+     "unit": "%",
+     "basis": "템플릿 가정치. 참고: 수수료 포함 수도권 연 5~6%(2025.11 보도)"
+    },
+    {
+     "desc": "본PF 취급수수료 ÷ Tr.A",
+     "value": {
+      "value": 1.5,
+      "unit": "%",
+      "source_id": "COST_TEMPLATE",
+      "as_of": "2026-12",
+      "method": "document",
+      "status": "review",
+      "note": "추정 — 확인 필요: 템플릿 가정치(본PF 주선·취급수수료)"
+     },
+     "unit": "%",
+     "basis": "템플릿 가정치(본PF 주선·취급수수료)"
+    }
+   ],
+   "source_id": null,
+   "note": "사용자가 넣지 않은 가정을 공개자료·법령·사용자 템플릿으로 채운 값. 값을 넣으면 그 값이 우선"
+  },
+  "estimates_blank": {
+   "title": "추정하지 않은 빈칸과 사유",
+   "unit": null,
+   "columns": [
+    {
+     "key": "desc",
+     "label": "항목",
+     "w": 2.4
+    },
+    {
+     "key": "basis",
+     "label": "사유",
+     "w": 5
+    }
+   ],
+   "rows": [
+    {
+     "desc": "85㎡ 이하 세대수",
+     "basis": "85㎡ 이하 세대수: 고시 계획 세대수 999세대의 평형 구성 자료 필요"
+    },
+    {
+     "desc": "공사비(연면적 평당)",
+     "basis": "공사비: 연면적(대지면적×용적률×(1+지하비율)) 또는 연면적 입력 필요 — 입력되면 사용자 공사비 템플릿으로 자동 산정"
+    },
+    {
+     "desc": "설계·감리비(지상 연면적 평당)",
+     "basis": "설계·감리비: 연면적이 정해지면 템플릿 요율(설계 3.5%·감리 2%·CM 1%)로 산정"
+    },
+    {
+     "desc": "자기자본 — 출자자 A",
+     "basis": "자기자본·본PF: 다른 빈칸이 채워지면 비율(자기자본 5%·LTC 70%)로 자동 산정"
+    },
+    {
+     "desc": "본PF Tranche A(착공 시 일시 인출)",
+     "basis": "자기자본·본PF: 다른 빈칸이 채워지면 비율(자기자본 5%·LTC 70%)로 자동 산정"
+    },
+    {
+     "desc": "사업 대지면적",
+     "basis": "대지면적: 획지(순대지) 면적이 고시·대장에서 확인되지 않음(구역면적은 도로·공원 포함)"
+    },
+    {
+     "desc": "토지비(매입가)",
+     "basis": "토지비: 공개자료로 추정할 근거 없음(매매·감정가 필요)"
+    },
+    {
+     "desc": "지하 연면적 ÷ 지상 연면적(연면적 직접 입력 시 생략)",
+     "basis": "지하 연면적 비율: 설계안 또는 건축물대장 비교사례 필요(공개 기준값 없음)"
+    },
+    {
+     "desc": "85㎡ 이하 세대당 공급면적",
+     "basis": "세대당 공급면적: 평형 구성 자료 필요"
+    },
+    {
+     "desc": "인허가·영향평가 용역 합계",
+     "basis": "인허가·영향평가 용역: 템플릿 값은 예시값(출처 아님)이라 쓰지 않음"
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "cost_estimate": {
+   "title": "공사비 산정(사용자 템플릿)",
+   "unit": null,
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목",
+     "w": 2
+    },
+    {
+     "key": "value",
+     "label": "값"
+    }
+   ],
+   "rows": [
+    {
+     "item": "연면적이 정해지면 자동 산정",
+     "value": {
+      "status": "missing",
+      "note": "대지면적·용적률·지하비율 또는 연면적 입력 필요",
+      "value": null
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  },
+  "cost_trades": {
+   "title": "공종별 직접공사비",
+   "unit": null,
+   "columns": [
+    {
+     "key": "item",
+     "label": "항목",
+     "w": 2
+    },
+    {
+     "key": "value",
+     "label": "값"
+    }
+   ],
+   "rows": [
+    {
+     "item": "연면적이 정해지면 자동 산정",
+     "value": {
+      "status": "missing",
+      "note": "대지면적·용적률·지하비율 또는 연면적 입력 필요",
+      "value": null
+     }
+    }
+   ],
+   "source_id": null,
+   "note": null
+  }
+ },
+ "review": []
+}

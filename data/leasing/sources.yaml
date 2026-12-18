@@ -1,0 +1,40 @@
+# 임대차·시장 자료 수집 출처 — rank 순서대로 수집. rank 1 = 리서치 회사(사용자 규칙 2026-12-17: 최우선)
+# 각 항목: url(목록 페이지), link_pattern(받을 문서 링크 정규식), follow_detail(상세 페이지 안의 PDF까지 따라갈지)
+# 새 출처를 넣을 때는 공개 페이지만, 로그인·구독·개인정보 입력이 필요한 곳은 넣지 마세요.
+sources:
+  - id: genstarmate_research
+    name: 젠스타메이트 리서치
+    rank: 1
+    url: https://www.genstarmate.com/insights/research
+    link_pattern: '\.pdf($|\?)'
+    follow_detail: true
+    max_docs: 20
+    note: 사용자 지정(2026-12-17)
+  - id: savills_kr_research
+    name: 세빌스 코리아 리서치
+    rank: 1
+    url: https://www.savills.co.kr/insight-and-opinion/research.aspx?rc=Korea&p=&t=&f=date&q=&page=1
+    link_pattern: '\.pdf($|\?)'
+    follow_detail: true
+    max_docs: 20
+    extra_hosts: []          # 리포트 PDF가 다른 도메인에 있으면 첫 실행 보고서(crawl_report.json) 확인 후 추가
+    note: 사용자 지정(2026-12-17)
+  - id: cbre_korea_insights
+    name: CBRE 코리아 인사이트
+    rank: 1
+    url: https://www.cbrekorea.com/insights
+    link_pattern: '\.pdf($|\?)'
+    follow_detail: true
+    max_docs: 20
+    extra_hosts: []          # 리포트 PDF가 다른 도메인에 있으면 첫 실행 보고서(crawl_report.json) 확인 후 추가
+    note: 사용자 지정(2026-12-17)
+  - id: rsquare_market_reporting
+    name: 알스퀘어 시장 리포트
+    rank: 1
+    url: https://www.rsquare.co.kr/cre-market-reporting
+    link_pattern: '\.pdf($|\?)'
+    follow_detail: true
+    max_docs: 20
+    extra_hosts: []          # 리포트 PDF가 다른 도메인에 있으면 첫 실행 보고서(crawl_report.json) 확인 후 추가
+    note: 사용자 지정(2026-12-17)
+# 다른 리서치사(CBRE·JLL·C&W·교보리얼코·알스퀘어 등)는 공개 목록 페이지 주소를 확인한 뒤 같은 형식으로 추가

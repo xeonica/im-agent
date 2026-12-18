@@ -1,0 +1,272 @@
+"""im-agent MCP 서버 — 주소 하나로 IM 초안(PPT·엑셀)을 만드는 도구를 MCP 로 내놓는다.
+
+실행
+  로컬(Claude Desktop·Claude Code, stdio):  python -m imagent serve --stdio
+  로컬(HTTP):                               IMAGENT_TOKEN=... python -m imagent serve --port 8000
+  Vercel:                                   저장소 맨 위 app.py 가 `app` 을 내놓는다(엔드포인트 /mcp)
+
+보안
+  - HTTP 로 열 때는 IMAGENT_TOKEN 이 반드시 있어야 한다(없으면 503). 요청 헤더 `Authorization: Bearer <토큰>`.
+    헤더를 넣을 수 없는 클라이언트용으로 `/mcp?token=<토큰>` 도 받지만, 주소에 토큰이 남으니 헤더를 우선 쓴다.
+  - 공공 API 키는 모두 환경변수(.env.example 참고). 도구 결과·오류에는 키 값이 나가지 않는다.
+  - 만든 파일은 비공개 Blob 저장소에 두고, 서명·만료가 붙은 /files 링크로만 내려받는다(storage.py).
+"""
+from __future__ import annotations
+
+import datetime as dt
+import hmac
+import io
+import os
+import re
+import tempfile
+from pathlib import Path
+
+import yaml
+from mcp.server.mcpserver import MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
+
+from . import sectors, storage
+from .collect import apis_ext, leasing
+from .collect.http import KEYS, NOT_SECRET, Client, CollectError, load_dotenv
+from .deal import Deal
+from .estimate.estimator import bench
+
+load_dotenv()
+
+server = MCPServer(
+    "im-agent",
+    instructions=(
+        "태성자산운용용 IM(투자설명서) 초안 생성기. 공개자료만 쓴다. 숫자를 지어내지 않으며, 출처가 없는 값은 빈칸, "
+        "추정값은 '추정 — 확인 필요'로 표시된다. make_im 결과의 review(검토 메모)를 사용자에게 꼭 같이 보여 줄 것."),
+)
+
+WORK = Path(os.environ.get("IMAGENT_WORK_DIR") or Path(tempfile.gettempdir()) / "imagent")
+
+
+def _slug(s: str) -> str:
+    s = re.sub(r"[^0-9A-Za-z가-힣_-]+", "_", s or "deal").strip("_")
+    return s[:40] or "deal"
+
+
+def _fact_list(deal: Deal, prefix: str) -> dict:
+    out = {}
+    for path, f in deal.iter_facts():
+        if path.startswith(prefix) and not f.is_blank:
+            out[path] = {"value": f.value, "unit": f.unit, "source": f.source_id, "as_of": f.as_of,
+                         **({"note": f.note} if f.note else {})}
+    return out
+
+
+# ------------------------------------------------------------------ 도구
+@server.tool()
+def list_sectors() -> list[dict]:
+    """IM 을 만들 수 있는 섹터 프로필 목록(개발·실물). make_im 의 sector 값으로 id 를 쓴다."""
+    return [{"id": p.id, "track": sectors.TRACKS[p.track], "sector": p.sector, "status": p.status,
+             "ready": p.status != "planned" and bool(p.outline), "note": p.note}
+            for p in sectors.PROFILES.values()]
+
+
+@server.tool()
+def assumption_fields(sector: str) -> dict:
+    """섹터별 가정값 입력 항목(이름·단위·설명). make_im 의 assumptions 에 이 이름으로 넣는다. 비워 두면 추정 또는 빈칸."""
+    from .model import MODELS
+    prof = sectors.get(sector)
+    spec = MODELS[prof.model].SPEC
+    return {"sector": prof.id, "model": prof.model,
+            "assumptions": {n: {"unit": u, "desc": d} for n, (_p, u, d) in spec.items()},
+            "narrative": list(prof.narrative),
+            "parties": ["contractor(시공사)", "developer(시행사)", "sponsor(스폰서)", "tenant(주요 임차인)"]}
+
+
+@server.tool()
+def make_im(address: str, sector: str, name: str | None = None, assumptions: dict | None = None,
+            parties: dict | None = None, narrative: dict | None = None, collect: bool = True,
+            estimate: bool = True) -> dict:
+    """주소 → 공개자료 수집 → 빈칸 추정 → 사업수지 모델 → IM PPT·엑셀·검토 메모.
+
+    address: 지번 주소 권장(예: 서울특별시 중구 인현동2가 181-22)
+    sector: list_sectors 의 id(예: dev_office, op_office, dev_residential)
+    assumptions: {가정 이름: 값 또는 {value, note}} — assumption_fields 참고. 넣은 값이 추정보다 우선.
+    parties: {contractor: '회사명', ...} — 넣으면 DART 재무를 붙임
+    narrative: 문장 자리(사람이 쓰는 문장). 에이전트가 지어 넣지 않는다.
+    collect: False 면 공공 API 를 부르지 않고 넣은 값만으로 만든다.
+    """
+    prof = sectors.get(sector)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    folder = WORK / f"{_slug(name or address)}-{stamp}"
+    folder.mkdir(parents=True, exist_ok=True)
+    body = {"assumptions": assumptions or {}, "parties": parties or {}, "narrative": narrative or {}}
+    (folder / "assumptions.yaml").write_text(yaml.safe_dump(body, allow_unicode=True, sort_keys=False),
+                                             encoding="utf-8")
+    log = io.StringIO()
+    from .cli import run
+    res = run(folder, address, name, prof.id, collect_data=collect, estimate=estimate,
+              log=lambda m: print(m, file=log))
+    deal = Deal.load(folder / "deal.json")
+    links = storage.publish([res["pptx"], res["xlsx"], folder / "out" / "review.md"],
+                            prefix=f"{_slug(name or 'deal')}-")
+    rep = res["check"]
+    est = deal.meta.get("estimates") or {}
+    blanks = [p for p, _ in deal.blanks() if not p.startswith("tables.")]
+    return {
+        "files": links,
+        "files_note": (f"링크는 {storage.LINK_DAYS:g}일 뒤 만료" if storage.blob_enabled()
+                       else "Blob 저장소가 없어 서버 로컬 경로로 저장됨"),
+        "check": {"pass": rep["pass"], "values_checked": rep["values_checked"], "lost": len(rep["lost"]),
+                  "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"])},
+        "collect_status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in (res["status"] or {}).items()},
+        "estimated": {p: {"value": deal.val(p), "note": deal.get(p).note} for p in est.get("filled", [])},
+        "blanks": blanks[:40], "blank_count": len(blanks),
+        "review": [f"{r.get('path', '')}: {r.get('reason', '')}" for r in deal.review][:30],
+        "review_count": len(deal.review),
+        "log": log.getvalue()[-3000:],
+    }
+
+
+@server.tool()
+def lookup_site(address: str) -> dict:
+    """주소 하나로 대상지 공개자료만 모은다(PPT 없음): 지번·PNU·좌표, 토지특성·이용계획, 기존 건물,
+    주변 지하철역, 행정동 인구·가구·사업체, 금리. 키가 없는 항목은 빈칸과 이유로 돌려준다."""
+    from .collect.orchestrator import collect
+    folder = WORK / f"site-{_slug(address)}-{dt.datetime.now():%Y%m%d%H%M%S}"
+    folder.mkdir(parents=True, exist_ok=True)
+    d = Deal({"meta": {"deal_id": "lookup"}}, path=folder / "deal.json")
+    st = collect(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None)
+    tables = {n: {"title": t["title"], "rows": [{k: (v.value if hasattr(v, "value") else v) for k, v in r.items()}
+                                               for r in t["rows"]][:20]}
+              for n, t in d.tables.items() if t.get("rows")}
+    return {"status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in st.items()},
+            "site": _fact_list(d, "site."), "location": _fact_list(d, "location."),
+            "market": _fact_list(d, "market."), "tables": tables,
+            "review": [f"{r.get('path', '')}: {r.get('reason', '')}" for r in d.review]}
+
+
+@server.tool()
+def office_rents() -> dict:
+    """리서치사 임대 안내문에서 모은 권역별 오피스 임대료 중위값(만원/평/월). 사용자 규칙상 시장조사 1순위 자료."""
+    return {"source": "리서치사·중개법인 임대 안내문(2026-11 수집, 중개인 연락처 제거)",
+            "zones": leasing.all_zone_stats()}
+
+
+@server.tool()
+def exit_cap_benchmarks() -> dict:
+    """섹터·권역별 매각 Cap rate 기준값(리서치사 리포트)과 출처."""
+    b = bench()
+    caps = b["values"]["exit_cap_pct"]["by_sector"]
+    return {sec: {"by_region": v["by_region"], "note": v.get("note"),
+                  "source": {k: b["sources"][v["source"]].get(k) for k in ("title", "publisher", "as_of", "url")}}
+            for sec, v in caps.items()}
+
+
+@server.tool()
+def market_rates() -> dict:
+    """한국은행 ECOS 최근 월평균 금리(기준금리·국고채 3/10년·회사채 AA- 3년·CD 91일). BOK_ECOS_KEY 필요."""
+    res = apis_ext.rates(Client(cache_dir=WORK / "cache"))
+    out = {}
+    for k, v in res.items():
+        label = apis_ext.RATE_SERIES[k][3]
+        if isinstance(v, Exception):
+            out[label] = {"error": str(v)}
+        else:
+            rows, src = v
+            last = [r for r in rows if r["value"] is not None][-1:]
+            out[label] = {"value": last[0]["value"] if last else None, "month": apis_ext._ym(last[0]["time"]) if last else None,
+                          "unit": "%", "source": src.title}
+    return out
+
+
+@server.tool()
+def company_financials(name: str) -> dict:
+    """회사 이름 → DART 사업보고서 주요계정(억원)과 부채비율. 같은 이름 후보도 함께 돌려준다. DART_KEY 필요."""
+    c = Client(cache_dir=WORK / "cache")
+    try:
+        cands = apis_ext.dart_find(c, name)
+        if not cands:
+            return {"error": f"DART 에 '{name}' 회사가 없음"}
+        fin, src = apis_ext.dart_financials(c, cands[0]["code"])
+    except CollectError as e:
+        return {"error": str(e)}
+    eok = {k: (round(fin[k] / 1e8, 1) if fin.get(k) is not None else None)
+           for k in ("revenue", "op_income", "net_income", "assets", "liabilities", "equity")}
+    ratio = (round(fin["liabilities"] / fin["equity"] * 100, 1)
+             if fin.get("liabilities") is not None and fin.get("equity") else None)
+    return {"company": fin.get("corp_name") or cands[0]["name"], "corp_code": cands[0]["code"],
+            "year": fin["year"], "basis": fin["basis"], "unit": "억원", **eok, "debt_ratio_pct": ratio,
+            "source": src.title, "candidates": [c_["name"] for c_ in cands]}
+
+
+@server.tool()
+def api_keys_status() -> dict:
+    """어떤 공공 API 키가 서버에 설정돼 있는지(값은 보여 주지 않음)."""
+    return {k: {"set": bool(os.environ.get(k)), "desc": d,
+                **({"value": os.environ.get(k)} if k in NOT_SECRET and os.environ.get(k) else {})}
+            for k, d in KEYS.items()} | {"BLOB 저장소": {"set": storage.blob_enabled()}}
+
+
+# ------------------------------------------------------------------ HTTP 앱
+@server.custom_route("/files", methods=["GET"])
+async def files(request):
+    from starlette.responses import PlainTextResponse, Response
+    q = request.query_params
+    p = q.get("p", "")
+    if not storage.verify(p, q.get("e"), q.get("s")):
+        return PlainTextResponse("링크가 맞지 않거나 만료됐습니다", status_code=403)
+    body, ctype = await storage.fetch(p)
+    fname = re.sub(r"-[A-Za-z0-9]{20,}(?=\.)", "", Path(p).name)
+    return Response(body, media_type=ctype, headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{__import__('urllib.parse').parse.quote(fname)}",
+        "Cache-Control": "private, no-store"})
+
+
+@server.custom_route("/health", methods=["GET"])
+async def health(request):
+    from starlette.responses import JSONResponse
+    return JSONResponse({"ok": True, "token_set": bool(os.environ.get("IMAGENT_TOKEN"))})
+
+
+OPEN_PATHS = ("/files", "/health")
+
+
+class BearerAuth:
+    """IMAGENT_TOKEN 으로 /mcp 를 막는 ASGI 래퍼. lifespan 등 http 아닌 이벤트는 그대로 넘긴다."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope.get("path", "") in OPEN_PATHS:
+            return await self.app(scope, receive, send)
+        token = os.environ.get("IMAGENT_TOKEN", "")
+        if not token:
+            if os.environ.get("IMAGENT_ALLOW_NO_TOKEN") == "1":
+                return await self.app(scope, receive, send)
+            return await _plain(send, 503, "서버에 IMAGENT_TOKEN 이 설정되지 않았습니다")
+        hdr = dict(scope.get("headers") or []).get(b"authorization", b"").decode("latin-1")
+        from urllib.parse import parse_qs
+        qtok = (parse_qs((scope.get("query_string") or b"").decode()).get("token") or [""])[0]
+        if hmac.compare_digest(hdr, f"Bearer {token}") or (qtok and hmac.compare_digest(qtok, token)):
+            return await self.app(scope, receive, send)
+        return await _plain(send, 401, "인증 실패", {b"www-authenticate": b'Bearer realm="im-agent"'})
+
+
+async def _plain(send, status, text, headers=None):
+    body = text.encode()
+    hs = [(b"content-type", b"text/plain; charset=utf-8"), (b"content-length", str(len(body)).encode())]
+    hs += list((headers or {}).items())
+    await send({"type": "http.response.start", "status": status, "headers": hs})
+    await send({"type": "http.response.body", "body": body})
+
+
+def http_app():
+    inner = server.streamable_http_app(
+        streamable_http_path="/mcp", stateless_http=True, json_response=True,
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
+    return BearerAuth(inner)
+
+
+def serve(stdio: bool = False, host: str = "127.0.0.1", port: int = 8000):
+    if stdio:
+        server.run("stdio")
+        return
+    import uvicorn
+    uvicorn.run(http_app(), host=host, port=port)

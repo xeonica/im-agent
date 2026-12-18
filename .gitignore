@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.*
+!.env.example
+.vercel/
+deals/*/cache/
+deals/*/out/
+deals/*/assets/
+out/
+# 리서치사 안내문 원본(저작권·중개인 연락처) — 집계 CSV 만 올린다
+data/leasing/*/pdf/
+data/leasing/*/text/
+data/leasing/*/raw/

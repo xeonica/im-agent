@@ -1,0 +1,533 @@
+"""개발 PFV 월별 사업수지 엔진 — 올려 주신 개발 엑셀 3개의 계산 순서를 옮긴 것.
+
+  주택개발(공동주택+근생 분양) · 데이터센터 개발(준공 후 MW당 매각) · 성수 오피스 개발(준공 후 NOI÷Cap 매각)
+  세 엑셀은 같은 뼈대(A&R → 총투자비 → 현금흐름 → 재원조달 → 배당 → 민감도)를 쓰고 수익 부분만 다르다.
+  여기서도 하나의 엔진에 수익 방식(kind)만 바꿔 끼운다.
+
+월 0 = 토지 취득·PFV 설립(엑셀의 Est). 착공 = months_to_start, 준공 = 착공 + 공사기간 − 1, 청산 = 준공 + n.
+
+총투자비(엑셀 '총투자비' 시트 순서)
+  1 토지비 등   : 토지비, 토지취득 부대비용(0.1%), 취득세(감면 반영), 등기 법무사 보수, PFV 설립비
+  2 공사비      : 연면적 × 평당 공사비, 표준공정률(S-curve)로 월별 기성. 예비비는 공사비 비율
+  3 용역비 등   : 설계(용적률 연면적 × 평당), 인허가·영향평가(인허가 기간 균등), 자문, AMC 매입보수, 감정평가
+  4 제세공과금  : 부담금, 인입공사분담금, 학교용지부담금(주택), 토지 보유세(6/1 기준·9월/12월 납부),
+                  건물 보존등기 취득세(준공), 매입 VAT 불공제분(주택 면세분)
+  5 판매·관리비 : 광고·분양대행·M/H·분양보증·중도금 이자(주택), 관리운영비(월), 매각수수료(DC·오피스)
+  6 금융비용    : 담보신탁, 브릿지 선·후순위(인출 시 이자 선취), 본PF Tr.A(착공 일시 인출), Tr.B(부족분 Capital-call)
+
+자금(엑셀 '현금흐름'·'재원조달')
+  - Phase1(토지~착공 전): 자기자본 + 브릿지 선순위(입력) + 브릿지 후순위(부족분 자동 산정, 이자 선취 포함)
+  - 착공: 본PF Tr.A 인출 → 브릿지 상환. 이후 월별 부족분은 Tr.B 인출(한도 입력 시 한도까지, 넘으면 자금 부족으로 기록)
+  - 주택: 시공사 분양불 — 공사비 중 일정 비율은 분양대금으로 먼저 지급(엑셀 '시공사 공사비 충당')
+  - 오피스: 준공 시 선순위(Senior) 대출로 본PF 차환(선택)
+  - 청산: 대출 만기 일시 상환 → 법인세 미공제분 → 자기자본 원금 → 시행이익 배분(출자자별 이익배분 비율)
+금액 억원, 면적 ㎡·평, 단가 만원/평, 요율 %
+"""
+from __future__ import annotations
+
+import datetime as dt
+
+from . import krtax, scurve
+from .finance import irr, annualize_monthly
+
+M2_PER_PY = 3.305785
+MIL = 100.0            # 억원 → 백만원
+
+
+def _months_between(m0: int, m1: int) -> list[int]:
+    return list(range(m0, m1 + 1))
+
+
+def _spread(arr, amount, months):
+    months = [m for m in months if 0 <= m < len(arr)]
+    if not months or not amount:
+        return
+    for m in months:
+        arr[m] += amount / len(months)
+
+
+def _date_of(start: str | None, m: int) -> dt.date | None:
+    if not start:
+        return None
+    y, mo = (int(x) for x in str(start)[:7].split("-"))
+    k = (y * 12 + mo - 1) + m
+    return dt.date(k // 12, k % 12 + 1, 1)
+
+
+# ───────────────────────── 수익 방식별 매출 일정
+def _housing_revenue(p, T, S, comp, X, area):
+    """주택: 분양률 일정 × 계약금·중도금·잔금 일정 (엑셀 '분양매출' 시트 산식)."""
+    vat = krtax.RATES["vat"]
+    sale_rate = p["sale_rate_pct"] / 100
+    # 공동주택 분양가(VAT 포함) — 85㎡ 이하 면세, 초과분은 건물분 VAT 차감
+    small = p["units_small"] * p["area_small_m2"] / M2_PER_PY * p["price_small_ppy"] / 1e4
+    large_gross = (p.get("units_large") or 0) * (p.get("area_large_m2") or 0) / M2_PER_PY * (p.get("price_large_ppy") or 0) / 1e4
+    comm_gross = (p.get("comm_area_py") or 0) * (p.get("comm_price_ppy") or 0) / 1e4
+    bldg_ratio = area["bldg_ratio"]
+    large_vat = large_gross * vat * bldg_ratio
+    comm_vat = comm_gross * vat * bldg_ratio
+    resi_rev = (small + large_gross - large_vat) * sale_rate
+    comm_rev = comm_gross - comm_vat            # 근생 분양률은 엑셀처럼 100%(입력 없음)
+    dep = p["deposit_pct"] / 100
+    mid = p["middle_pct"] / 100
+    n_mid = int(p.get("middle_count") or 0)
+    bal = 1 - dep - mid
+    if bal < -1e-9:
+        raise ValueError("계약금+중도금이 100%를 넘음")
+
+    def schedule(total, start, months, mids):
+        """분양률 균등(엑셀: 1/분양기간), 납부일 이전 계약분은 납부일에 누적 일괄, 이후 계약분은 계약 월에 납부."""
+        rate = [0.0] * T
+        months = max(int(months), 1)
+        for m in range(start, start + months):
+            if 0 <= m < T:
+                rate[m] = 1.0 / months
+        cum = [0.0] * T
+        c = 0.0
+        for m in range(T):
+            c += rate[m]
+            cum[m] = c
+        inst = [("계약금", dep, start)]
+        if mids:
+            # 중도금 회차: 분양 시작 다음 달 ~ 준공 전월 사이 균등 간격(엑셀은 회차별 개월 수를 직접 입력)
+            last = max(comp - 1, start + 1)
+            for i in range(mids):
+                inst.append((f"중도금{i + 1}", mid / mids, start + max(1, round((last - start) * (i + 1) / mids))))
+        elif mid:
+            inst.append(("중도금", mid, max(comp - 1, start)))
+        inst.append(("잔금", bal, comp))
+        coll = [0.0] * T
+        rows = []
+        for name, share, due in inst:
+            due = min(max(due, 0), T - 1)
+            amt_row = [0.0] * T
+            for m in range(T):
+                if name == "계약금":
+                    amt_row[m] = total * rate[m] * share
+                elif m == due:
+                    amt_row[m] = total * cum[m] * share
+                elif m > due:
+                    amt_row[m] = total * rate[m] * share
+            rows.append((name, share, due, amt_row))
+            for m in range(T):
+                coll[m] += amt_row[m]
+        return coll, rate, rows
+
+    s0 = int(p["sale_start_month"])
+    resi_coll, resi_rate, resi_rows = schedule(resi_rev, s0, p["sale_months"], n_mid)
+    comm_coll = [0.0] * T
+    comm_rows = []
+    if comm_rev:
+        cs = int(p.get("comm_sale_start_month") if p.get("comm_sale_start_month") is not None else max(comp - 3, s0))
+        cm = int(p.get("comm_sale_months") or 4)
+        comm_coll, _, comm_rows = schedule(comm_rev, cs, cm, 0)
+    inflow = [a + b for a, b in zip(resi_coll, comm_coll)]
+    # 분양보증 대상: 공동주택 계약금+중도금
+    guarantee_base = sum(sum(r[3]) for r in resi_rows if r[0] != "잔금")
+    sale_end = min(s0 + int(p["sale_months"]) - 1, T - 1)
+    return {
+        "revenue": resi_rev + comm_rev, "resi_rev": resi_rev, "comm_rev": comm_rev,
+        "vat_collected": (large_vat * sale_rate + comm_vat),
+        "inflow": inflow, "resi_inflow": resi_coll, "comm_inflow": comm_coll,
+        "contract_rate": resi_rate, "resi_rows": resi_rows, "comm_rows": comm_rows,
+        "guarantee_base": guarantee_base, "sale_start": s0, "sale_end": sale_end,
+        "resi_rev_gross": (small + large_gross) * sale_rate,
+        "op_income": [0.0] * T,
+    }
+
+
+def _dc_revenue(p, T, S, comp, X, area):
+    """데이터센터: 청산일에 수전용량(MW) × MW당 매각가로 매각(엑셀 A&R Y25·Y26, 현금흐름 '매각수입')."""
+    sale = p["capacity_mw"] * p["price_per_mw"]
+    inflow = [0.0] * T
+    inflow[X] = sale
+    return {"revenue": sale, "inflow": inflow, "op_income": [0.0] * T, "sale_value": sale,
+            "sale_start": X, "sale_end": X}
+
+
+def _office_revenue(p, T, S, comp, X, area):
+    """오피스: 준공 후 운영(NOI) → 청산 시 다음 12개월 NOI ÷ 매각 Cap 으로 매각(엑셀 NOI_오피스·A&R 준공/매각가치)."""
+    nla = p["nla_py"]
+    occ = p["occupancy_pct"] / 100
+    rf = int(p.get("rent_free_months") or 0)
+
+    def month_noi(k):            # 운영 k번째 달(0부터)
+        rent = nla * occ * p["rent_ppy"] / 1e4 * (0 if k < rf else 1)
+        mgmt = nla * occ * (p.get("mgmt_ppy") or 0) / 1e4
+        opex = nla * p["opex_ppy"] / 1e4
+        return rent + mgmt - opex
+    op = [0.0] * T
+    for m in range(comp + 1, X + 1):
+        op[m] = month_noi(m - comp - 1)
+    fwd_noi = sum(nla * occ * p["rent_ppy"] / 1e4 + nla * occ * (p.get("mgmt_ppy") or 0) / 1e4
+                  - nla * p["opex_ppy"] / 1e4 for _ in range(12))
+    value = fwd_noi / (p["exit_cap_pct"] / 100)
+    inflow = [0.0] * T
+    inflow[X] = value
+    return {"revenue": value, "inflow": inflow, "op_income": op, "sale_value": value, "noi_fwd": fwd_noi,
+            "completion_value": fwd_noi / (p["exit_cap_pct"] / 100), "sale_start": X, "sale_end": X}
+
+
+REVENUE = {"housing": _housing_revenue, "datacenter": _dc_revenue, "office": _office_revenue}
+
+
+# ───────────────────────── 본 계산
+def compute(p: dict, kind: str) -> dict:
+    S = int(p["months_to_start"])
+    C = int(p["construction_months"])
+    comp = S + C - 1
+    X = comp + int(p["months_after_completion"])
+    T = X + 1
+    P = int(p["permit_done_month"]) if p.get("permit_done_month") is not None else S
+    notes: list[str] = []
+
+    # 면적
+    if p.get("gfa_total_m2"):
+        gfa_total = p["gfa_total_m2"]
+        gfa_above = p.get("gfa_above_m2") or gfa_total
+    else:
+        gfa_above = p["site_area_m2"] * p["far_pct"] / 100
+        gfa_total = gfa_above * (1 + p["below_ratio_pct"] / 100)
+    gfa_total_py, gfa_above_py = gfa_total / M2_PER_PY, gfa_above / M2_PER_PY
+
+    # 건물/토지 가액 비율(부가세 안분: 건물 기준시가 vs 토지 공시지가)
+    land_price = p.get("land_price_krw_m2")
+    bldg_ratio = None
+    if land_price:
+        bstd = p.get("bldg_std_price_krw_m2") or krtax.RATES["bldg_std_price_won_m2"]
+        b = gfa_total * bstd
+        l = p["site_area_m2"] * land_price
+        bldg_ratio = b / (b + l)
+    area = {"bldg_ratio": bldg_ratio if bldg_ratio is not None else 1.0}
+    if kind == "housing" and bldg_ratio is None and ((p.get("units_large") or 0) or (p.get("comm_area_py") or 0)):
+        notes.append("공시지가가 없어 85㎡ 초과·근생 분양가의 건물분 VAT를 분양가 전체 기준으로 차감(과대 차감 가능)")
+
+    rv = REVENUE[kind](p, T, S, comp, X, area)
+    revenue = rv["revenue"]
+
+    rows: dict[str, list[float]] = {}
+
+    def line(cat, name, arr=None):
+        key = f"{cat}|{name}"
+        rows[key] = arr if arr is not None else [0.0] * T
+        return rows[key]
+
+    # 1 토지비 등
+    land = p["land_cost"]
+    a = line("토지비 등", "토지비"); a[0] = land
+    a = line("토지비 등", "토지취득 부대비용"); a[0] = land * krtax.RATES["land_misc_pct"]
+    relief = (p.get("acq_tax_relief_pct") or 0) / 100
+    acq = land * p["acq_tax_pct"] / 100 * (1 - relief)
+    a = line("토지비 등", "취득세 등"); a[0] = acq
+    a = line("토지비 등", "등기 법무사 보수"); a[0] = krtax.registry_fee(land * MIL) / MIL
+    equity_total = p["equity"] + (p.get("equity_b") or 0) + (p.get("equity_c") or 0)
+    a = line("토지비 등", "PFV 설립비"); a[0] = krtax.pfv_setup_cost(equity_total * MIL) / MIL
+
+    # 2 공사비 (표준공정률)
+    constr = gfa_total_py * p["construction_ppy"] / 1e4
+    curve, in_table = scurve.curve(C)
+    if not in_table:
+        notes.append(f"공사기간 {C}개월은 표준공정률 표(10~52개월)에 없어 균등 기성으로 계산")
+    a = line("공사비", "공사비")
+    for i, w in enumerate(curve):
+        a[S + i] += constr * w
+    cont = constr * (p.get("contingency_pct") or 0) / 100
+    a = line("공사비", "공사 예비비")
+    for i, w in enumerate(curve):
+        a[S + i] += cont * w
+
+    # 3 용역비 및 부대비용
+    design = gfa_above_py * p["design_ppy"] / 1e4
+    a = line("용역비 및 부대비용", "설계비")
+    _spread(a, design * 0.7, _months_between(0, S - 1) or [0])         # 설계 계약~인허가·착공 전
+    _spread(a, design * 0.3, _months_between(S, comp))                 # 감리·후속 설계
+    a = line("용역비 및 부대비용", "인허가·영향평가"); _spread(a, p.get("permit_cost") or 0, _months_between(0, max(P - 1, 0)))
+    adv = p.get("advisory_cost") or 0
+    a = line("용역비 및 부대비용", "사업타당성·법률 자문"); a[0] += adv / 2; a[min(S, T - 1)] += adv / 2
+    a = line("용역비 및 부대비용", "감정평가"); a[0] = krtax.appraisal_fee(land * MIL) / MIL
+    art = p.get("art_cost") or 0
+    a = line("용역비 및 부대비용", "미술작품 설치비"); a[comp] += art
+
+    # 4 제세공과금
+    levies = p.get("levies") or 0
+    a = line("제세공과금", "각종 부담금"); a[min(S, T - 1)] += levies
+    a = line("제세공과금", "인입공사분담금"); a[comp] += gfa_above_py * krtax.RATES["utility_connection_won_per_py"] / 1e8
+    if kind == "housing":
+        school = rv["resi_rev"] * krtax.RATES["school_levy"] if (p.get("units_small") or 0) + (p.get("units_large") or 0) >= 100 else 0.0
+        a = line("제세공과금", "학교용지부담금")
+        tot_in = sum(rv["resi_inflow"]) or 1
+        for m in range(T):
+            a[m] = school * rv["resi_inflow"][m] / tot_in
+    # 토지 보유세: 6/1 기준, 재산세 9월 · 종부세 12월 납부. 착공 전 별도합산(종부세 포함), 인허가 후 분리과세
+    a_prop = line("제세공과금", "토지 재산세")
+    a_crt = line("제세공과금", "토지 종부세")
+    if land_price and p.get("start_date"):
+        growth = (p.get("land_price_growth_pct") or 0) / 100
+        for m in range(T):
+            d = _date_of(p["start_date"], m)
+            if d.month != 6 or m > comp:
+                continue
+            yrs = m / 12
+            val_mil = p["site_area_m2"] * land_price * (1 + growth) ** yrs / 1e6
+            separate = m >= P
+            a_prop[min(m + 3, T - 1)] += krtax.land_property_tax(val_mil, separate) / MIL
+            if not separate:
+                a_crt[min(m + 6, T - 1)] += krtax.land_comprehensive_tax(val_mil) / MIL
+    else:
+        notes.append("토지 보유세는 공시지가·사업 시작월(start_date)이 있어야 계산 — 빈칸이라 0으로 둠")
+    # 보존등기(건물 취득세): 준공 시 공사비+설계비 기준
+    bldg_base = constr + cont + design
+    if kind == "housing":
+        resi_area = (p["units_small"] * p["area_small_m2"] + (p.get("units_large") or 0) * (p.get("area_large_m2") or 0))
+        comm_area = (p.get("comm_area_py") or 0) * M2_PER_PY
+        resi_share = resi_area / (resi_area + comm_area) if resi_area + comm_area else 1.0
+    else:
+        resi_share = 0.0
+    nonres_rate = krtax.RATES["bldg_acq_nonhousing_overcrowded"] if p.get("overcrowded_zone") else krtax.RATES["bldg_acq_nonhousing"]
+    bldg_tax = bldg_base * (resi_share * krtax.RATES["bldg_acq_housing"] + (1 - resi_share) * nonres_rate)
+    a = line("제세공과금", "보존등기 취득세"); a[comp] += bldg_tax
+    a = line("제세공과금", "보존등기 법무사 보수"); a[comp] += krtax.registry_fee(bldg_base * MIL) / MIL
+    if p.get("overcrowded_zone") is None:
+        notes.append("과밀억제권역 여부가 빈칸이라 비주택 보존등기 취득세를 중과 없이(3.16%) 계산")
+
+    # 5 판매비 및 관리비
+    if kind == "housing":
+        s0, s1 = rv["sale_start"], rv["sale_end"]
+        sale_months = _months_between(s0, s1)
+        a = line("판매비 및 관리비", "광고선전비"); _spread(a, revenue * (p.get("ad_pct") or 0) / 100, sale_months)
+        a = line("판매비 및 관리비", "분양대행 수수료")
+        tot = sum(rv["contract_rate"]) or 1
+        for m in range(T):
+            a[m] = rv["resi_rev"] * (p.get("agency_pct") or 0) / 100 * rv["contract_rate"][m] / tot
+        a = line("판매비 및 관리비", "M/H 건설·운영"); _spread(a, p.get("mh_cost") or 0, sale_months)
+        # 분양보증(HUG): (계약금+중도금) × [대지비율 × 0.133% + 건물비율 × 0.189%] × 보증일수/365, 보증서 발급 시 납부
+        days = max((comp + 1 - s0) * 30.4167, 0)
+        g = rv["guarantee_base"]
+        br = area["bldg_ratio"]
+        hug = g * ((1 - br) * krtax.RATES["hug_land_rate"] + br * krtax.RATES["hug_bldg_rate"]) * days / 365
+        a = line("판매비 및 관리비", "분양보증 수수료"); a[min(s0, T - 1)] += hug
+        # 중도금 이자후불(엑셀 총투자비 7) 중도금 이자비용): 공동주택·근생 중도금 누적액의 (기초+기말)/2 × 금리/12,
+        # 잔금일(준공월)까지 매월 시행사가 부담
+        a = line("판매비 및 관리비", "중도금 이자")
+        if p.get("mid_loan_rate_pct"):
+            mids = [r for r in rv["resi_rows"] + rv["comm_rows"] if r[0].startswith("중도금")]
+            bal_mid = 0.0
+            for m in range(0, comp + 1):
+                opening = bal_mid
+                bal_mid += sum(r[3][m] for r in mids)
+                a[m] += (opening + bal_mid) / 2 * p["mid_loan_rate_pct"] / 100 / 12
+    else:
+        a = line("판매비 및 관리비", "매각 수수료"); a[X] += revenue * (p.get("sale_cost_pct") or 0) / 100
+    a = line("판매비 및 관리비", "관리운영비"); _spread(a, (p.get("admin_monthly") or 0) * T, _months_between(0, X))
+
+    # AMC 매입보수: 총사업비(금융비 제외)의 % — 자기 자신을 포함하므로 닫힌 식으로 품
+    base_ex_amc = sum(sum(v) for v in rows.values())
+    amc_pct = (p.get("amc_fee_pct") or 0) / 100
+    amc = base_ex_amc * amc_pct / (1 - amc_pct) if amc_pct < 1 else 0.0
+    a = line("용역비 및 부대비용", "AMC 매입보수"); a[0] += amc / 2; a[min(S, T - 1)] += amc / 2
+
+    # 매입 VAT 불공제(주택 면세분): 과세 용역·판매비 × 10% × 면세 비율
+    if kind == "housing":
+        taxable = ["용역비 및 부대비용|설계비", "용역비 및 부대비용|인허가·영향평가", "용역비 및 부대비용|사업타당성·법률 자문",
+                   "용역비 및 부대비용|AMC 매입보수", "용역비 및 부대비용|미술작품 설치비", "제세공과금|인입공사분담금",
+                   "판매비 및 관리비|광고선전비", "판매비 및 관리비|분양대행 수수료", "판매비 및 관리비|M/H 건설·운영",
+                   "판매비 및 관리비|분양보증 수수료", "판매비 및 관리비|관리운영비", "제세공과금|보존등기 법무사 보수"]
+        small_area = p["units_small"] * p["area_small_m2"]
+        exempt = small_area / (resi_area + comm_area) if resi_area + comm_area else 0.0
+        a = line("제세공과금", "매입 VAT 불공제")
+        for m in range(T):
+            a[m] = sum(rows[k][m] for k in taxable) * krtax.RATES["vat"] * exempt
+    cost_m = [sum(v[m] for v in rows.values()) for m in range(T)]
+    tic_ex_fin = sum(cost_m)
+
+    # 6 금융 — 자금 흐름(Phase1 → 착공 PF → 월별 Tr.B → 청산)
+    trust = land * (p.get("trust_fee_pct") or 0) / 100
+    sb = p.get("bridge_senior") or 0.0
+    b_rate = (p.get("bridge_rate_pct") or 0) / 100
+    b_fee = (p.get("bridge_fee_pct") or 0) / 100
+    term = max(S, 1)
+    k = (b_rate + b_fee * 12 / term) * term / 12             # 엑셀: All-in = 금리 + 수수료×12/기간, 이자 = 원금×All-in×기간/12
+    phase1_cost = sum(cost_m[:S]) + trust
+    E = equity_total
+    sub = max((phase1_cost + sb * k - E - sb) / (1 - k), 0.0) if k < 1 else 0.0
+    if sb + sub == 0:
+        k = 0.0
+    bridge_int = (sb + sub) * k
+
+    A = p["pf_a"]
+    r_a = p["pf_rate_pct"] / 100 / 12
+    r_b = (p.get("pf_b_rate_pct") if p.get("pf_b_rate_pct") is not None else p["pf_rate_pct"]) / 100 / 12
+    pf_fee = A * (p.get("pf_fee_pct") or 0) / 100
+    b_limit = p.get("pf_b_limit")
+    deferred_total = constr * (p.get("contractor_deferred_pct") or 0) / 100 if kind == "housing" else 0.0
+
+    senior_ltv = (p.get("senior_ltv_pct") or 0) / 100 if kind == "office" else 0.0
+    senior_amt = rv.get("completion_value", 0) * senior_ltv
+    r_s = (p.get("senior_rate_pct") or p["pf_rate_pct"]) / 100 / 12
+
+    cash = 0.0
+    bal_a = bal_b = bal_s = 0.0
+    paid_contractor = 0.0
+    sales_cum = 0.0
+    shortfall, peak_short = 0.0, 0.0
+    led = {k2: [0.0] * T for k2 in ("equity_in", "bridge_in", "bridge_out", "bridge_int", "trust", "pf_a_in", "pf_fee",
+                                      "pf_b_in", "pf_out", "int_a", "int_b", "senior_in", "senior_out", "int_s",
+                                      "deferred_pay", "own_constr_relief", "inflow", "op_income", "cost", "tax",
+                                      "eq_principal", "eq_profit", "cash_end")}
+    eq_principal_paid = False
+    sale_end = rv["sale_end"]
+    min_cash = 0.0
+    for m in range(T):
+        c_m = cost_m[m]
+        # 시공사 분양불: 공사비 중 분양불 비율만큼은 PFV가 직접 내지 않음(분양대금에서 지급)
+        relief_m = rows["공사비|공사비"][m] * (p.get("contractor_deferred_pct") or 0) / 100 if deferred_total else 0.0
+        led["own_constr_relief"][m] = relief_m
+        led["cost"][m] = c_m
+        inflow = rv["inflow"][m]
+        op = rv["op_income"][m]
+        led["inflow"][m], led["op_income"][m] = inflow, op
+        if m == 0:
+            cash += E + sb + sub
+            led["equity_in"][0], led["bridge_in"][0] = E, sb + sub
+            cash -= bridge_int + trust
+            led["bridge_int"][0], led["trust"][0] = bridge_int, trust
+        if m == S:
+            cash += A - pf_fee
+            bal_a = A
+            led["pf_a_in"][m], led["pf_fee"][m] = A, pf_fee
+            cash -= sb + sub
+            led["bridge_out"][m] = sb + sub
+        # 분양대금 → 시공사 분양불 우선 지급(엑셀 '시공사 공사비 충당')
+        pay_contr = 0.0
+        if deferred_total and inflow:
+            pay_contr = min(inflow, max(deferred_total - paid_contractor, 0.0))
+            paid_contractor += pay_contr
+        led["deferred_pay"][m] = pay_contr
+        sales_cum += inflow
+        int_a, int_b, int_s = bal_a * r_a, bal_b * r_b, bal_s * r_s
+        led["int_a"][m], led["int_b"][m], led["int_s"][m] = int_a, int_b, int_s
+        cash += inflow + op - pay_contr - (c_m - relief_m) - int_a - int_b - int_s
+        # 오피스 준공 시 선순위 차환
+        if senior_amt and m == comp + 1:
+            cash += senior_amt
+            bal_s = senior_amt
+            led["senior_in"][m] = senior_amt
+            rep = bal_a + bal_b
+            cash -= rep
+            led["pf_out"][m] += rep
+            bal_a = bal_b = 0.0
+        # 청산: 대출 상환
+        if m == X:
+            rep = bal_a + bal_b
+            cash -= rep
+            led["pf_out"][m] += rep
+            bal_a = bal_b = 0.0
+            cash -= bal_s
+            led["senior_out"][m] = bal_s
+            bal_s = 0.0
+        # 부족분: 착공~청산 전에는 Tr.B, 그 밖에는 추가 출자(부족)로 기록
+        if cash < -1e-12:
+            need = -cash
+            if S <= m < X and senior_amt == 0 or (S <= m <= comp):
+                room = need if b_limit is None else max(b_limit - bal_b, 0.0)
+                draw = min(need, room)
+                bal_b += draw
+                led["pf_b_in"][m] += draw
+                cash += draw
+                need -= draw
+            if need > 1e-12:
+                shortfall += need
+                peak_short = max(peak_short, need)
+                led["equity_in"][m] += need
+                cash += need
+        led["cash_end"][m] = cash
+        min_cash = min(min_cash, cash)
+
+    # 청산: 법인세 미공제분 → 원금 → 이익
+    cit = krtax.corporate_tax(E * MIL * krtax.RATES["cit_base_of_equity"]) / MIL
+    led["tax"][X] = cit
+    cash -= cit
+    dist = cash
+    principal = E + shortfall
+    led["eq_principal"][X] = min(principal, max(dist, 0.0))
+    led["eq_profit"][X] = dist - led["eq_principal"][X]
+    led["cash_end"][X] = 0.0
+
+    finance_cost = trust + bridge_int + pf_fee + sum(led["int_a"]) + sum(led["int_b"]) + sum(led["int_s"])
+    tic = tic_ex_fin + finance_cost
+    op_total = sum(rv["op_income"])
+    profit = revenue + op_total - tic - cit
+    # 사업 FCFF(엑셀 '사업현금흐름' = 매출 + 총사업비, 금융비 제외)
+    fcff = [rv["inflow"][m] + rv["op_income"][m] - cost_m[m] for m in range(T)]
+    proj = annualize_monthly(irr(fcff))
+
+    # 출자자별(엑셀 '배당' 시트): 출자 비율대로 원금, 이익배분 비율대로 이익
+    holders = [("출자자 A", p["equity"], p.get("profit_share_a")),
+               ("출자자 B", p.get("equity_b") or 0, p.get("profit_share_b")),
+               ("출자자 C", p.get("equity_c") or 0, p.get("profit_share_c"))]
+    holders = [h for h in holders if h[1]]
+    if any(h[2] is None for h in holders) or abs(sum(h[2] or 0 for h in holders) - 100) > 1e-6:
+        holders = [(n, e, e / E * 100) for n, e, _ in holders]       # 이익배분 비율 없으면 출자 비율
+    eq_rows = []
+    eq_cf_total = [-led["equity_in"][m] + led["eq_principal"][m] + led["eq_profit"][m] for m in range(T)]
+    for n, e, sh in holders:
+        w = e / E
+        cf = [-(led["equity_in"][m] * w) + led["eq_principal"][m] * w + led["eq_profit"][m] * sh / 100 for m in range(T)]
+        r = annualize_monthly(irr(cf))
+        inn = -sum(c for c in cf if c < 0)
+        eq_rows.append({"name": n, "equity": e, "profit_share": sh, "principal": led["eq_principal"][X] * w,
+                        "profit": led["eq_profit"][X] * sh / 100, "multiple": (sum(c for c in cf if c > 0) / inn) if inn else None,
+                        "irr_pct": None if r is None else r * 100})
+    eq_irr = annualize_monthly(irr(eq_cf_total))
+    eq_in = -sum(c for c in eq_cf_total if c < 0)
+    eq_out = sum(c for c in eq_cf_total if c > 0)
+
+    cats = {}
+    for key, arr in rows.items():
+        cat, name = key.split("|")
+        cats.setdefault(cat, []).append((name, sum(arr)))
+    fin_items = [("담보신탁 수수료", trust), ("브릿지론 이자·수수료(선취)", bridge_int), ("본PF 취급수수료", pf_fee),
+                 ("본PF Tr.A 이자", sum(led["int_a"])), ("본PF Tr.B 이자", sum(led["int_b"]))]
+    if senior_amt:
+        fin_items.append(("선순위(준공 후) 이자", sum(led["int_s"])))
+    cats["금융비용"] = fin_items
+
+    # 검산
+    sources = E + shortfall + sb + sub + A + sum(led["pf_b_in"]) + senior_amt + sum(rv["inflow"]) + op_total
+    uses = (tic_ex_fin - sum(led["own_constr_relief"]) + sum(led["deferred_pay"]) + finance_cost + (sb + sub)
+            + sum(led["pf_out"]) + sum(led["senior_out"]) + cit + led["eq_principal"][X] + led["eq_profit"][X])
+    checks = {
+        "총투자비 = 항목 합계": round(tic - (sum(v for c in cats.values() for _, v in c)), 6),
+        "공사비 기성 합계 = 공사비": round(sum(rows["공사비|공사비"]) - constr, 6),
+        "자금원천 = 자금사용(청산까지)": round(sources - uses, 6),
+        "대출 잔액(청산 후)": round(bal_a + bal_b + bal_s, 6),
+        "시공사 분양불 미지급액": round(deferred_total - paid_contractor, 6) if deferred_total else 0.0,
+        "사업이익 = 배분 이익(원금 초과분)": round(profit - led["eq_profit"][X], 6) if dist >= principal else None,
+    }
+    annual = []
+    for y in range((T + 11) // 12):
+        sl = slice(y * 12, min((y + 1) * 12, T))
+        fin_y = (sum(led["int_a"][sl]) + sum(led["int_b"][sl]) + sum(led["int_s"][sl]) + sum(led["pf_fee"][sl])
+                 + sum(led["bridge_int"][sl]) + sum(led["trust"][sl]))
+        annual.append({"year": y + 1, "inflow": sum(rv["inflow"][sl]) + sum(rv["op_income"][sl]),
+                       "cost": sum(cost_m[sl]), "finance": fin_y,
+                       "net": sum(fcff[sl]) - fin_y})
+    return {
+        "kind": kind, "months": T, "S": S, "comp": comp, "X": X, "P": P,
+        "gfa_total_m2": gfa_total, "gfa_above_m2": gfa_above, "gfa_total_py": gfa_total_py,
+        "bldg_ratio": bldg_ratio, "revenue": revenue, "rv": rv, "op_income": op_total,
+        "land": land, "acq": acq, "constr": constr, "design": design,
+        "tic_ex_finance": tic_ex_fin, "finance": finance_cost, "tdc": tic, "cats": cats,
+        "rows": rows, "cost_m": cost_m, "corp_tax": cit, "profit": profit,
+        "margin_pct": profit / revenue * 100 if revenue else None,
+        "margin_on_cost_pct": profit / tic * 100 if tic else None,
+        "project_irr_pct": None if proj is None else proj * 100,
+        "equity_irr_pct": None if eq_irr is None else eq_irr * 100,
+        "equity_multiple": eq_out / eq_in if eq_in else None,
+        "equity": E, "bridge_senior": sb, "bridge_sub": sub, "bridge_int": bridge_int, "pf_a": A, "pf_fee": pf_fee,
+        "pf_b_max": sum(led["pf_b_in"]),
+        "pf_b_total": sum(led["pf_b_in"]), "senior": senior_amt, "deferred": deferred_total,
+        "shortfall_total": shortfall, "peak_shortfall": peak_short, "min_cash": min_cash,
+        "led": led, "fcff": fcff, "eq_rows": eq_rows, "annual": annual, "checks": checks, "notes": notes,
+    }
+

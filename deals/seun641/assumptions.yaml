@@ -1,0 +1,75 @@
+# 섹터: 주거(공동주택·근생 분양) (개발) — 모델 housing_pfv
+# 가정값 입력 틀 — 비워 두면(null) 그 값과 그 값에 기대는 계산은 빈칸으로 나갑니다.
+# 숫자를 넣을 때는 근거를 note 에 적어 두세요. 예) resi_price_ppy: {value: 5500, note: '인근 신축 분양가 참고'}
+assumptions:
+  site_area_m2: null    # 사업 대지면적 [㎡]
+  far_pct: null    # 적용 용적률(연면적 직접 입력 시 생략) [%]
+  below_ratio_pct: null    # 지하 연면적 ÷ 지상 연면적(연면적 직접 입력 시 생략) [%]
+  gfa_total_m2: null    # 공사비 산정 연면적(지상+지하) 직접 입력 [㎡]
+  gfa_above_m2: null    # 용적률 산정 연면적(지상) 직접 입력 [㎡]
+  land_cost: null    # 토지비(매입가) [억원]
+  acq_tax_pct: null    # 토지 취득세 등 세율(PFV 중과배제 4.6%, 과밀억제권역 중과 9.4% — 확인 필요) [%]
+  acq_tax_relief_pct: null    # 취득세 감면율(예: 적격 현물출자·공원부지) [%]
+  land_price_krw_m2: null    # 토지 공시지가(보유세·부가세 안분용) [원/㎡]
+  land_price_growth_pct: null    # 공시지가 연 상승률 [%]
+  start_date: null    # 토지 취득(사업 시작) 월 YYYY-MM — 보유세 납부월 계산용 [-]
+  months_to_start: null    # 토지 취득 → 착공 개월 수 [개월]
+  permit_done_month: null    # 토지 취득 → 인허가 완료 개월 수(없으면 착공월) [개월]
+  construction_months: null    # 공사기간 [개월]
+  months_after_completion: null    # 준공 → 청산(매각) 개월 수 [개월]
+  construction_ppy: null    # 공사비(연면적 평당) [만원/평]
+  contingency_pct: null    # 공사 예비비 ÷ 공사비 [%]
+  design_ppy: null    # 설계·감리비(지상 연면적 평당) [만원/평]
+  permit_cost: null    # 인허가·영향평가 용역 합계 [억원]
+  advisory_cost: null    # 타당성·법률·회계 자문 합계 [억원]
+  amc_fee_pct: null    # AMC 매입보수 ÷ 총사업비(금융비 제외) [%]
+  levies: null    # 각종 부담금(광역교통·상하수도·과밀 등) 합계 [억원]
+  art_cost: null    # 미술작품 설치비 [억원]
+  admin_monthly: null    # 관리운영비(월, PMC·AMC·자금관리·회계·세무) [억원]
+  overcrowded_zone: null    # 과밀억제권역 여부(true/false) — 비주택 보존등기 중과 [-]
+  equity: null    # 자기자본 — 출자자 A [억원]
+  equity_b: null    # 자기자본 — 출자자 B [억원]
+  equity_c: null    # 자기자본 — 출자자 C [억원]
+  profit_share_a: null    # 출자자 A 이익배분 비율 [%]
+  profit_share_b: null    # 출자자 B 이익배분 비율 [%]
+  profit_share_c: null    # 출자자 C 이익배분 비율 [%]
+  trust_fee_pct: null    # 담보신탁 수수료 ÷ 토지비 [%]
+  bridge_senior: null    # 브릿지론 선순위(후순위는 부족분으로 자동 산정) [억원]
+  bridge_rate_pct: null    # 브릿지론 금리(연) [%]
+  bridge_fee_pct: null    # 브릿지론 수수료(기간 전체) [%]
+  pf_a: null    # 본PF Tranche A(착공 시 일시 인출) [억원]
+  pf_rate_pct: null    # 본PF 금리(연) [%]
+  pf_fee_pct: null    # 본PF 취급수수료 ÷ Tr.A [%]
+  pf_b_limit: null    # 본PF Tranche B 한도(부족분 인출, 비우면 한도 없음) [억원]
+  pf_b_rate_pct: null    # 본PF Tranche B 금리(비우면 Tr.A 금리) [%]
+  units_small: null    # 85㎡ 이하 세대수 [세대]
+  area_small_m2: null    # 85㎡ 이하 세대당 공급면적 [㎡]
+  price_small_ppy: null    # 85㎡ 이하 분양가(공급평당) [만원/평]
+  units_large: null    # 85㎡ 초과 세대수 [세대]
+  area_large_m2: null    # 85㎡ 초과 세대당 공급면적 [㎡]
+  price_large_ppy: null    # 85㎡ 초과 분양가(공급평당, VAT 포함) [만원/평]
+  comm_area_py: null    # 근린생활시설 분양(계약)면적 [평]
+  comm_price_ppy: null    # 근생 분양가(계약평당, VAT 포함) [만원/평]
+  sale_start_month: null    # 토지 취득 → 공동주택 분양 시작 개월 수 [개월]
+  sale_months: null    # 공동주택 분양 기간 [개월]
+  sale_rate_pct: null    # 최종 분양률 [%]
+  comm_sale_start_month: null    # 토지 취득 → 근생 분양 시작(비우면 준공 3개월 전) [개월]
+  comm_sale_months: null    # 근생 분양 기간(비우면 4개월) [개월]
+  deposit_pct: null    # 계약금 비율 [%]
+  middle_pct: null    # 중도금 비율(합계) [%]
+  middle_count: null    # 중도금 회차 수 [회]
+  contractor_deferred_pct: null    # 공사비 중 시공사 분양불 비율 [%]
+  ad_pct: null    # 광고선전비 ÷ 분양수입 [%]
+  agency_pct: null    # 분양대행 수수료 ÷ 공동주택 분양수입 [%]
+  mh_cost: null    # 모델하우스 임차·건설·운영 합계 [억원]
+  mid_loan_rate_pct: null    # 중도금 대출 금리(이자후불제, 시행사 부담) [%]
+narrative:   # IM 문장 자리. 사람이 씁니다(에이전트가 지어 넣지 않음)
+  thesis: null
+  location: null
+  access: null
+  planning: null
+  pricing: null
+  sensitivity: null
+  risk_1: null
+  risk_2: null
+  risk_3: null

@@ -1,0 +1,24 @@
+# 합성(가상) 예시 — 실제 자산·시장 값이 아닙니다. 프로그램 동작 확인용.
+assumptions:
+  purchase_price: {value: 2400, note: '가상 값'}
+  acq_cost_pct: {value: 5.0, note: '가상 값'}
+  nla_py: {value: 40000, note: '가상 값'}
+  rent_ppy: {value: 33000, note: '가상 값(상온·저온 가중평균)'}
+  mgmt_ppy: {value: 3000, note: '가상 값'}
+  deposit_ppy: {value: 330000, note: '가상 값'}
+  occupancy_pct: {value: 97, note: '가상 값'}
+  rent_free_months: {value: 0.5, note: '가상 값'}
+  opex_ppy: {value: 8000, note: '가상 값'}
+  rent_growth_pct: {value: 2.5, note: '가상 값'}
+  opex_growth_pct: {value: 2.5, note: '가상 값'}
+  capex_pct: {value: 1.5, note: '가상 값'}
+  hold_years: {value: 5, note: '가상 값'}
+  exit_cap_pct: {value: 5.5, note: '가상 값'}
+  exit_cost_pct: {value: 1.0, note: '가상 값'}
+  ltv_pct: {value: 50, note: '가상 값'}
+  loan_rate_pct: {value: 5.0, note: '가상 값'}
+  loan_fee_pct: {value: 1.0, note: '가상 값'}
+  other_income: null
+  am_fee_pct: null
+narrative:
+  thesis: (가상 예시) 수도권 물류 거점, 단일 임차인 장기 계약

@@ -1,0 +1,6 @@
+# 문서에서 사람이 옮긴 값. 출처(sources)를 먼저 적고, 값마다 source_id 를 붙입니다.
+# status: review 는 '원문 대조 필요', filled 는 '대조 완료'.
+sources: []
+#  - {id: DOC_EXAMPLE, title: '문서 제목', publisher: '발행 기관', url: 'https://...', as_of: '2026-01-01'}
+facts: {}
+#  planning.far_max_pct: {value: 800, unit: '%', source_id: DOC_EXAMPLE, status: review, note: '3쪽 표 2'}

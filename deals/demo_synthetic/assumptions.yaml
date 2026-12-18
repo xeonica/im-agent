@@ -1,0 +1,28 @@
+# 합성 시험 데이터 — 실제 딜 값이 아님. 파이프라인 전체 동작 확인용.
+assumptions:
+  site_area_m2: 10000
+  far_pct: 800
+  below_ratio_pct: 60
+  resi_share_pct: 60
+  resi_sale_ratio_pct: 130
+  comm_sale_ratio_pct: 180
+  resi_price_ppy: 6000
+  comm_price_ppy: 3500
+  land_cost: 3000
+  acq_tax_pct: 4.6
+  construction_ppy: 1100
+  design_pct: 4
+  other_soft_pct: 6
+  sales_cost_pct: 3
+  equity: 1000
+  pf_loan: 5000
+  pf_rate_pct: 6.5
+  pf_fee_pct: 2
+  construction_months: 48
+  sale_start_month: 6
+  initial_sale_pct: 60
+  deposit_pct: 10
+  middle_pct: 60
+  start_date: null
+narrative:
+  thesis: 합성 시험 데이터(실제 딜 아님)

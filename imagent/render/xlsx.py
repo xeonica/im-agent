@@ -5,8 +5,9 @@
 - Values      : deal 의 모든 값 (path | value | unit | source_id | method | status | note)
                 → render.check 가 슬라이드 숫자를 이 시트와 대조한다
 - Assumptions : 모델 입력(가정) 목록과 실제 쓴 경로. 빈칸이면 노란색
-- Cashflow    : 월별 현금흐름(분양·개발 PFV 모델) / 연도별(실물 모델)
-- TIC_M       : 개발 PFV 총투자비 항목별 월별 집행
+- Results·Inputs·Calc·Monthly·RefTables : 주택개발 PFV 수식 모델(xlsx_model) — 가정을 바꾸면 IRR까지 엑셀에서 다시 계산
+- Cashflow    : 월별 현금흐름(분양·개발 PFV 모델, 주택 제외) / 연도별(실물 모델)
+- TIC_M       : 개발 PFV 총투자비 항목별 월별 집행(주택 제외 — 주택은 Monthly 시트가 대신함)
 - Tables      : deal 의 표 전부
 - Sources     : 출처 장부
 - Review      : 빈칸·검토 필요 항목
@@ -116,7 +117,12 @@ def export(deal, out_path, model_result: dict | None = None) -> Path:
             for c in row:
                 c.number_format = "#,##0.00"
 
-    if res and "led" in res:      # 개발 PFV 월별 원장(pfv_dev)
+    formula_model = bool(model_result and model_result.get("kind") == "housing" and model_result.get("params") is not None)
+    if formula_model:             # 주택개발 PFV: 수식으로 이어진 모델러식 시트
+        from .xlsx_model import add_housing_model
+        add_housing_model(wb, model_result["params"], res, deal.meta.get("name") or deal.meta.get("deal_id") or "")
+
+    if res and "led" in res and not formula_model:      # 개발 PFV 월별 원장(pfv_dev) — 값 붙여넣기
         L = res["led"]
         hdr = ["월", "수입", "운영 NOI", "사업비", "자기자본 투입", "브릿지 인출", "브릿지 상환", "브릿지 이자", "본PF A 인출",
                "본PF B 인출", "본PF·선순위 상환", "대출 이자·수수료", "시공사 분양불", "법인세", "원금 반환", "이익 배분",

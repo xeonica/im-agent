@@ -111,4 +111,8 @@ def test_dev_pipeline_pass(tmp_path, deal, sector):
     out = cli.run(f, "서울특별시 시험구 시험동 1-1", "합성 딜", sector, collect_data=False, log=lambda *a: None)
     assert out["check"]["pass"], out["check"]
     from openpyxl import load_workbook
-    assert {"Cashflow", "TIC_M"} <= set(load_workbook(out["xlsx"]).sheetnames)
+    names = set(load_workbook(out["xlsx"]).sheetnames)
+    if deal == "demo_housing":
+        assert {"Results", "Inputs", "Calc", "Monthly", "RefTables", "Values"} <= names
+    else:
+        assert {"Cashflow", "TIC_M"} <= names

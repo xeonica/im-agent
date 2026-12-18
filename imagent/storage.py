@@ -35,9 +35,11 @@ def base_url() -> str | None:
 
 
 def _sign_key() -> bytes:
-    tok = os.environ.get("IMAGENT_TOKEN", "")
+    # 토큰 없이 연 서버(IMAGENT_ALLOW_NO_TOKEN=1)도 링크에 서명할 수 있게, 서버에만 있는 다른 비밀값으로 대신한다.
+    tok = (os.environ.get("IMAGENT_TOKEN") or os.environ.get("IMAGENT_SIGN_KEY")
+           or os.environ.get("BLOB_READ_WRITE_TOKEN") or "")
     if not tok:
-        raise RuntimeError("IMAGENT_TOKEN 이 없어 내려받기 링크에 서명할 수 없습니다")
+        raise RuntimeError("IMAGENT_TOKEN·IMAGENT_SIGN_KEY·BLOB_READ_WRITE_TOKEN 이 모두 없어 내려받기 링크에 서명할 수 없습니다")
     return hashlib.sha256(b"imagent-files|" + tok.encode()).digest()
 
 

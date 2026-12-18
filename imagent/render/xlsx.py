@@ -122,6 +122,13 @@ def export(deal, out_path, model_result: dict | None = None) -> Path:
         from .xlsx_model import add_housing_model
         add_housing_model(wb, model_result["params"], res, deal.meta.get("name") or deal.meta.get("deal_id") or "")
 
+    hold_model = bool(model_result and model_result.get("kind") == "lease" and model_result.get("params") is not None)
+    if hold_model:                # 실물 임대형: 수식으로 이어진 매입·보유·매각 시트
+        from .xlsx_hold import add_hold_model
+        rr = model_result.get("rent_roll") or {}
+        add_hold_model(wb, model_result["params"], res, deal.meta.get("name") or deal.meta.get("deal_id") or "",
+                       leases=model_result.get("leases"), as_of=rr.get("as_of"), grid=model_result.get("grid"))
+
     if res and "led" in res and not formula_model:      # 개발 PFV 월별 원장(pfv_dev) — 값 붙여넣기
         L = res["led"]
         hdr = ["월", "수입", "운영 NOI", "사업비", "자기자본 투입", "브릿지 인출", "브릿지 상환", "브릿지 이자", "본PF A 인출",
@@ -148,7 +155,7 @@ def export(deal, out_path, model_result: dict | None = None) -> Path:
             ws2.append([key.replace("|", " · ")] + [round(x, 6) for x in arr] +
                        [f"=SUM(B{ws2.max_row + 1}:{get_column_letter(res['months'] + 1)}{ws2.max_row + 1})"])
 
-    if res and "years" in res:
+    if res and "years" in res and not hold_model:
         ws = _sheet(wb, "Cashflow", ["연차", "총수입", "운영비", "NOI", "CapEx·보수", "이자", "배당가능", "무차입 CF", "자기자본 CF"],
                     [8] + [13] * 8)
         ws.append([0, None, None, None, None, None, None, res["unlevered_cf"][0], res["levered_cf"][0]])

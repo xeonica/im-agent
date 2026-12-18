@@ -33,7 +33,8 @@ SPEC = {
     "loan_fee_pct": (["assumptions.loan_fee_pct"], "%", "대출 취급수수료 ÷ 대출액"),
     "am_fee_pct": (["assumptions.am_fee_pct"], "%", "운용보수 ÷ 매입가(연, 없으면 빈칸)"),
 }
-OPTIONAL = {"am_fee_pct"}
+SPEC.update(O.DEBT_SPEC)
+OPTIONAL = {"am_fee_pct", *O.DEBT_SPEC}
 
 
 def revenue(p: dict, y: int) -> dict:
@@ -63,11 +64,11 @@ STRUCTURE = [
 
 
 def run(deal):
-    return O.run(deal, NAME, SPEC, OPTIONAL, revenue, None, STRUCTURE, EXTRA, post)
+    return O.run(deal, NAME, SPEC, OPTIONAL, revenue, None, STRUCTURE, EXTRA, post, opex_fixed=False, use_rent_roll=False)
 
 
 def sensitivity(deal, base):
     O.sensitivity(deal, base, [
         ("기본안", {}), ("매각 Cap +0.5%p", {"exit_cap_pct": ("+", 0.5)}), ("매각 Cap −0.5%p", {"exit_cap_pct": ("+", -0.5)}),
         ("ADR −10%", {"adr_won": 0.90}), ("점유율 −5%p", {"occupancy_pct": ("+", -5)}),
-        ("GOP 마진 −3%p", {"gop_margin_pct": ("+", -3)}), ("금리 +1%p", {"loan_rate_pct": ("+", 1.0)})])
+        ("GOP 마진 −3%p", {"gop_margin_pct": ("+", -3)}), ("금리 +1%p", {"loan_rate_pct": ("+", 1.0)})], occ_label="객실 점유율")

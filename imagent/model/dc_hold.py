@@ -30,7 +30,8 @@ SPEC = {
     "other_income": (["assumptions.other_income"], "억원", "기타수입(연, 크로스커넥트 등, 없으면 빈칸)"),
     "am_fee_pct": (["assumptions.am_fee_pct"], "%", "운용보수 ÷ 매입가(연, 없으면 빈칸)"),
 }
-OPTIONAL = {"other_income", "am_fee_pct"}
+SPEC.update(O.DEBT_SPEC)
+OPTIONAL = {"other_income", "am_fee_pct", *O.DEBT_SPEC}
 
 
 def revenue(p: dict, y: int) -> dict:
@@ -55,7 +56,7 @@ STRUCTURE = [
 
 
 def run(deal):
-    return O.run(deal, NAME, SPEC, OPTIONAL, revenue, None, STRUCTURE, EXTRA, post)
+    return O.run(deal, NAME, SPEC, OPTIONAL, revenue, None, STRUCTURE, EXTRA, post, use_rent_roll=False)
 
 
 def sensitivity(deal, base):

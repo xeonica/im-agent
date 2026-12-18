@@ -250,6 +250,29 @@ slides:
   heights:
   - 2.3
   - 0.7
+- id: expiry
+  chapter: 임대 현황
+  title: 임차인 만기 구조
+  short: 만기 구조
+  only_if:
+  - tables.expiry_profile
+  type: content
+  heights:
+  - 0.9
+  - 2
+  rows:
+  - - kind: kpis
+      items:
+      - label: WALE(면적)
+        value: '{tenancy.wale_area_yr:.1f}년'
+      - label: WALE(임대료)
+        value: '{tenancy.wale_rent_yr:.1f}년'
+      - label: 한 해 최대 만기 비중
+        value: '{tenancy.max_expiry_share_pct}%'
+      - label: 최대 임차인 비중
+        value: '{tenancy.top_tenant_share_pct}%'
+  - - kind: table
+      name: expiry_profile
 - id: uses
   chapter: 매입·자금
   title: 매입 비용
@@ -288,7 +311,7 @@ slides:
       - label: 취급수수료
         value: '{model_inputs.loan_fee_pct}%'
       - label: 상환
-        value: 만기 일시상환(보유기간 동안 이자만)
+        value: '{finance.repayment}'
     - kind: table
       name: sources_uses
       w: 1.4
@@ -378,11 +401,71 @@ slides:
       title: 매각 논리
       items:
       - '{narrative.exit}'
+- id: hold_returns
+  chapter: 수익성·리스크
+  title: 보유기간별 수익률(A&R)
+  short: A&R
+  headline: 보유 {model_inputs.hold_years}년 기준 자기자본 IRR {returns.levered_irr_pct}% · 보유기간을 3~10년으로 바꿔 본 값
+  type: content
+  heights:
+  - 1.3
+  - 1
+  rows:
+  - - kind: chart
+      panel: 보유기간별 자기자본 IRR(%)
+      w: 1.3
+      kind_: bar
+      table: hold_returns
+      x: hold
+      series:
+      - l
+      number_format: '0.0'
+  - - kind: table
+      name: hold_returns
+- id: judgement
+  chapter: 수익성·리스크
+  title: 판정 지표와 주의 항목
+  short: 판정 지표
+  headline: 손익분기 매각 Cap {returns.breakeven_exit_cap_pct}% · 손익분기 공실률 {returns.breakeven_vacancy_pct}%
+  type: content
+  heights:
+  - 0.9
+  - 2
+  rows:
+  - - kind: kpis
+      items:
+      - label: 1년차 Cash-on-Cash
+        value: '{returns.coc_y1_pct}%'
+      - label: 최소 DSCR
+        value: '{returns.min_dscr}배'
+      - label: Debt yield
+        value: '{returns.debt_yield_pct}%'
+      - label: 목표 IRR 최대 매입가
+        value: '{returns.max_price_at_target}억원'
+  - - kind: kv
+      title: 손익분기·스프레드
+      rows:
+      - label: 손익분기 매각 Cap(자기자본 IRR 0%)
+        value: '{returns.breakeven_exit_cap_pct}%'
+      - label: 손익분기 공실률(1년차 NOI = 원리금)
+        value: '{returns.breakeven_vacancy_pct}%'
+      - label: 매각 Cap − 매입 Cap
+        value: '{returns.exit_spread_pct}%p'
+      - label: 대출 상수(연 원리금 ÷ 대출)
+        value: '{finance.debt_constant_pct}%'
+      - label: 자기자본 ÷ 매입가
+        value: '{finance.equity_share_pct}%'
+    - kind: table
+      name: model_flags
+      w: 1.4
 - id: sensitivity
   chapter: 수익성·리스크
   title: 민감도 분석
   short: 민감도
   type: content
+  heights:
+  - 1.2
+  - 1
   rows:
   - - kind: table
       name: sensitivity
@@ -391,6 +474,8 @@ slides:
       title: 해석
       items:
       - '{narrative.sensitivity}'
+  - - kind: table
+      name: sensitivity_grid
 - id: risks
   chapter: 수익성·리스크
   title: 주요 리스크와 대응

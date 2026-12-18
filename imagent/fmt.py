@@ -59,6 +59,7 @@ class Segment:
     path: str | None = None        # 이 조각이 온 facts 경로 (숫자 대조용)
     blank: bool = False
     spec: str | None = None
+    color: str | None = None       # 꾸밈 글자색(예: 골드 ▪). 값 조각에는 쓰지 않음
 
     @property
     def is_value(self):

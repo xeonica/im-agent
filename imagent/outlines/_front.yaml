@@ -1,0 +1,45 @@
+# 태성자산운용 IM 공통 앞·뒤 장(표지 · 면책 8항목 · 목차 · 연락처).
+# 모든 목차 YAML 에 자동으로 붙는다(load_outline). 각 목차는 im_kind(예: 개발사업, 실물자산)와
+# scale(규모 한 줄 템플릿)만 정하면 된다. {{kind}} · {{scale}} 은 그 값으로 바뀐다.
+cover:
+  id: cover
+  type: cover
+  asset_type: '{deal.track} · {deal.sector}'
+  title: '{deal.name}'
+  subtitle: '{{kind}} 투자제안서'
+  address: '{site.address_input}'
+  scale: '{{scale}}'
+  dept: '{deal.dept}'
+  date: '{deal.date}'
+disclaimer:
+  id: disclaimer
+  type: disclaimer
+  title: 면책 조항
+  lead: 본 자료는 투자 검토를 위한 참고자료이며, 투자 권유나 청약 권유를 구성하지 않습니다
+  items:
+  - title: 자료의 성격
+    text: '태성자산운용(주)가 {deal.name}에 대한 투자 검토를 위해 공개자료로 자동 작성한 초안이며, 사람 검토 전 자료입니다.'
+  - title: 대상지와 토지
+    text: '대상지({site.address_input})의 필지·면적은 공공 API 조회값이며, 소유관계·권리관계·매도 의사는 이 자료에서 확인하지 않았습니다.'
+  - title: 인허가 수치
+    text: 용적률·건폐율·높이 등 인허가 수치는 고시·계획 기준의 검토값이며, 관계기관의 승인을 의미하지 않습니다.
+  - title: 사업비와 수익률
+    text: 총사업비와 예상 수익률은 작성 시점의 가정에 기초한 추정치로, 장래 성과를 보장하지 않습니다.
+  - title: 자금 조달
+    text: 대출·출자 비율과 조건은 가정 기준이며, 해당 기관의 확약이나 승인을 의미하지 않습니다.
+  - title: 시장 자료
+    text: 임대료·거래가·금리는 리서치사 안내문, 실거래 공개자료, 한국은행 통계를 인용한 값으로, 대상 자산의 계약조건이나 미래 성과를 보장하지 않습니다.
+  - title: 지도·이미지
+    text: 지도·사진은 공공 지도 등 참고 이미지이며, 인허가·구조·피난·설비 등 설계 검증 전 자료입니다.
+  - title: 수치의 기준 시점
+    text: '모든 수치는 {deal.date} 기준 사업수지 모델에서 산출했고 출처·기준일은 부록 출처 장부에 있습니다. 출처가 없는 값은 빈칸 [ ]으로 남겼습니다.'
+toc:
+  id: toc
+  type: toc
+  title: 목차
+contact:
+  id: contact
+  type: contact
+  date: '{deal.date}'
+  people:
+  - {name: '{deal.contact_name}', role: '{deal.contact_role}', contact: '{deal.contact_email}'}

@@ -34,6 +34,12 @@
    "not_included": [
     "am_fee_pct"
    ]
+  },
+  "collect_status": {
+   "juso": "환경변수 JUSO_KEY 가 없습니다 (도로명주소 검색 API(선택, 없으면 카카오로 대신))",
+   "kakao_addr": "환경변수 KAKAO_REST_KEY 가 없습니다 (카카오 REST API 키 — 주소 → 법정동코드·지번·좌표)",
+   "geocode": "환경변수 VWORLD_KEY 가 없습니다 (브이월드 — 토지이용계획·지적도·공시지가·좌표·위치도)",
+   "rates": "환경변수 BOK_ECOS_KEY 가 없습니다 (한국은행 ECOS — 기준금리·국고채·회사채·CD)"
   }
  },
  "sources": [
@@ -300,6 +306,47 @@
     "source_id": "USER_INPUT",
     "method": "human",
     "status": "filled"
+   },
+   "road_address": {
+    "status": "missing",
+    "note": "KAKAO_REST_KEY 또는 JUSO_KEY 필요",
+    "value": null
+   },
+   "jibun_address": {
+    "status": "missing",
+    "note": "KAKAO_REST_KEY 또는 JUSO_KEY 필요",
+    "value": null
+   },
+   "legal_dong_code": {
+    "status": "missing",
+    "note": "KAKAO_REST_KEY 또는 JUSO_KEY 필요",
+    "value": null
+   },
+   "pnu": {
+    "status": "missing",
+    "note": "KAKAO_REST_KEY 또는 JUSO_KEY 필요",
+    "value": null
+   },
+   "dong": {
+    "value": "가상로",
+    "source_id": "USER_INPUT",
+    "method": "human",
+    "status": "filled",
+    "note": "입력 주소에서 읽음"
+   },
+   "lon": {
+    "status": "missing",
+    "value": null
+   },
+   "lat": {
+    "status": "missing",
+    "value": null
+   },
+   "parcels_area_m2": {
+    "unit": "㎡",
+    "status": "missing",
+    "note": "필지 면적 일부 빈칸",
+    "value": null
    }
   },
   "cost": {
@@ -998,6 +1045,33 @@
     "unit": "%",
     "status": "missing",
     "note": "미반영(빈칸): 운용보수 ÷ 매입가(연, 없으면 빈칸)",
+    "value": null
+   }
+  },
+  "images": {
+   "location_map": {
+    "status": "missing",
+    "note": "VWORLD_KEY 로 위치도 자동 생성, 또는 사람이 이미지 지정",
+    "value": null
+   }
+  },
+  "market": {
+   "comps_count": {
+    "unit": "건",
+    "status": "missing",
+    "note": "실거래 미수집",
+    "value": null
+   },
+   "comps_ppy_median": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "실거래 미수집(DATA_GO_KR_KEY 필요)",
+    "value": null
+   },
+   "comps_ppy_p75": {
+    "unit": "만원/평",
+    "status": "missing",
+    "note": "실거래 미수집",
     "value": null
    }
   }
@@ -2404,9 +2478,174 @@
    ],
    "source_id": null,
    "note": null
+  },
+  "parcels": {
+   "title": "대상 필지",
+   "unit": "㎡, 원/㎡",
+   "columns": [
+    {
+     "key": "jibun",
+     "label": "지번"
+    },
+    {
+     "key": "area",
+     "label": "면적(㎡)",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "category",
+     "label": "지목"
+    },
+    {
+     "key": "zoning",
+     "label": "용도지역"
+    },
+    {
+     "key": "land_use",
+     "label": "이용상황"
+    },
+    {
+     "key": "price",
+     "label": "공시지가(원/㎡)"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "land_use_plan": {
+   "title": "토지이용계획(용도지역·지구)",
+   "unit": null,
+   "columns": [
+    {
+     "key": "pnu",
+     "label": "필지"
+    },
+    {
+     "key": "name",
+     "label": "지역·지구",
+     "w": 3
+    },
+    {
+     "key": "relation",
+     "label": "저촉"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "existing_buildings": {
+   "title": "기존 건축물(건축물대장)",
+   "unit": null,
+   "columns": [
+    {
+     "key": "name",
+     "label": "건물"
+    },
+    {
+     "key": "use",
+     "label": "주용도"
+    },
+    {
+     "key": "tot_area",
+     "label": "연면적(㎡)",
+     "fmt": ",.1f"
+    },
+    {
+     "key": "floors",
+     "label": "층수"
+    },
+    {
+     "key": "approved",
+     "label": "사용승인"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "comps": {
+   "title": "주변 실거래 비교사례",
+   "unit": null,
+   "columns": [
+    {
+     "key": "name",
+     "label": "단지·건물",
+     "w": 2
+    },
+    {
+     "key": "date",
+     "label": "계약일"
+    },
+    {
+     "key": "area",
+     "label": "연면적(㎡)",
+     "fmt": ",.2f"
+    },
+    {
+     "key": "amount",
+     "label": "거래금액(만원)",
+     "fmt": ",.0f"
+    },
+    {
+     "key": "ppy",
+     "label": "연면적평당(만원)",
+     "fmt": ",.0f"
+    },
+    {
+     "key": "built",
+     "label": "준공"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
+  },
+  "comps_by_complex": {
+   "title": "단지·건물별 연면적평당가(중앙값)",
+   "unit": "만원/연면적평",
+   "columns": [
+    {
+     "key": "name",
+     "label": "단지·건물",
+     "w": 2
+    },
+    {
+     "key": "ppy",
+     "label": "연면적평당(만원)"
+    },
+    {
+     "key": "n",
+     "label": "거래 수"
+    }
+   ],
+   "rows": [],
+   "source_id": null,
+   "note": null
   }
  },
  "review": [
+  {
+   "path": "site.pnu",
+   "kind": "수집",
+   "reason": "주소→지번코드(카카오): [키 없음] 환경변수 KAKAO_REST_KEY 가 없습니다 (카카오 REST API 키 — 주소 → 법정동코드·지번·좌표)"
+  },
+  {
+   "path": "site.lon",
+   "kind": "수집",
+   "reason": "좌표: [키 없음] 환경변수 VWORLD_KEY 가 없습니다 (브이월드 — 토지이용계획·지적도·공시지가·좌표·위치도)"
+  },
+  {
+   "path": "tables.parcels",
+   "kind": "수집",
+   "reason": "필지: 필지 목록 없음 — JUSO_KEY 로 대표 필지를 찾거나 --pnu/필지 CSV 를 넣어야 함"
+  },
+  {
+   "path": "tables.comps",
+   "kind": "수집",
+   "reason": "실거래가: 법정동코드 없음 — 주소 API(JUSO_KEY) 필요"
+  },
   {
    "path": "assumptions.exit_cap_pct",
    "kind": "매각 Cap 대조",

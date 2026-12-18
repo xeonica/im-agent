@@ -5,8 +5,10 @@
   "name": "세운6-4-1구역 PFV",
   "address": "서울특별시 중구 인현동2가 181-22",
   "collect_status": {
-   "juso": "환경변수 JUSO_KEY 가 없습니다 (도로명주소(business.juso.go.kr) 검색 API 승인키)",
-   "geocode": "환경변수 VWORLD_KEY 가 없습니다 (브이월드(vworld.kr) 오픈API 인증키)"
+   "juso": "환경변수 JUSO_KEY 가 없습니다 (도로명주소 검색 API(선택, 없으면 카카오로 대신))",
+   "kakao_addr": "환경변수 KAKAO_REST_KEY 가 없습니다 (카카오 REST API 키 — 주소 → 법정동코드·지번·좌표)",
+   "geocode": "환경변수 VWORLD_KEY 가 없습니다 (브이월드 — 토지이용계획·지적도·공시지가·좌표·위치도)",
+   "rates": "환경변수 BOK_ECOS_KEY 가 없습니다 (한국은행 ECOS — 기준금리·국고채·회사채·CD)"
   },
   "model": {
    "name": "housing_pfv",
@@ -39,43 +41,43 @@
     "middle_pct": "estimates.middle_pct"
    },
    "not_included": [
-    "middle_count",
-    "mid_loan_rate_pct",
-    "amc_fee_pct",
-    "floors_below",
-    "permit_cost",
-    "bridge_senior",
-    "start_date",
-    "land_price_growth_pct",
-    "area_large_m2",
-    "equity_c",
-    "profit_share_b",
-    "units_large",
-    "mh_cost",
-    "art_cost",
-    "contingency_pct",
-    "equity_b",
-    "acq_tax_relief_pct",
-    "admin_monthly",
-    "pf_b_limit",
-    "comm_area_py",
-    "comm_price_ppy",
-    "profit_share_c",
-    "floors_above",
-    "price_large_ppy",
-    "contractor_deferred_pct",
-    "comm_sale_months",
-    "ad_pct",
-    "trust_fee_pct",
-    "advisory_cost",
-    "profit_share_a",
     "agency_pct",
-    "overcrowded_zone",
-    "land_price_krw_m2",
-    "levies",
+    "comm_area_py",
+    "pf_b_limit",
+    "contingency_pct",
+    "profit_share_b",
+    "admin_monthly",
+    "units_large",
     "comm_sale_start_month",
+    "comm_sale_months",
+    "middle_count",
+    "permit_cost",
+    "equity_c",
+    "area_large_m2",
+    "mid_loan_rate_pct",
+    "acq_tax_relief_pct",
+    "ad_pct",
+    "price_large_ppy",
+    "profit_share_a",
+    "contractor_deferred_pct",
+    "levies",
+    "bridge_senior",
+    "equity_b",
+    "comm_price_ppy",
+    "land_price_krw_m2",
+    "advisory_cost",
+    "overcrowded_zone",
+    "trust_fee_pct",
     "pf_b_rate_pct",
-    "permit_done_month"
+    "art_cost",
+    "permit_done_month",
+    "land_price_growth_pct",
+    "start_date",
+    "mh_cost",
+    "floors_above",
+    "profit_share_c",
+    "floors_below",
+    "amc_fee_pct"
    ],
    "notes": [],
    "constants_source": "사용자 제공 개발 엑셀(총투자비·보유세·배당 시트) 기준표"
@@ -766,22 +768,22 @@
    },
    "road_address": {
     "status": "missing",
-    "note": "JUSO_KEY 필요",
+    "note": "KAKAO_REST_KEY 또는 JUSO_KEY 필요",
     "value": null
    },
    "jibun_address": {
     "status": "missing",
-    "note": "JUSO_KEY 필요",
+    "note": "KAKAO_REST_KEY 또는 JUSO_KEY 필요",
     "value": null
    },
    "legal_dong_code": {
     "status": "missing",
-    "note": "JUSO_KEY 필요",
+    "note": "KAKAO_REST_KEY 또는 JUSO_KEY 필요",
     "value": null
    },
    "pnu": {
     "status": "missing",
-    "note": "JUSO_KEY 필요",
+    "note": "KAKAO_REST_KEY 또는 JUSO_KEY 필요",
     "value": null
    },
    "dong": {
@@ -4207,5 +4209,26 @@
    "note": null
   }
  },
- "review": []
+ "review": [
+  {
+   "path": "site.pnu",
+   "kind": "수집",
+   "reason": "주소→지번코드(카카오): [키 없음] 환경변수 KAKAO_REST_KEY 가 없습니다 (카카오 REST API 키 — 주소 → 법정동코드·지번·좌표)"
+  },
+  {
+   "path": "site.lon",
+   "kind": "수집",
+   "reason": "좌표: [키 없음] 환경변수 VWORLD_KEY 가 없습니다 (브이월드 — 토지이용계획·지적도·공시지가·좌표·위치도)"
+  },
+  {
+   "path": "tables.parcels",
+   "kind": "수집",
+   "reason": "필지: 필지 목록 없음 — JUSO_KEY 로 대표 필지를 찾거나 --pnu/필지 CSV 를 넣어야 함"
+  },
+  {
+   "path": "tables.comps",
+   "kind": "수집",
+   "reason": "실거래가: 법정동코드 없음 — 주소 API(JUSO_KEY) 필요"
+  }
+ ]
 }

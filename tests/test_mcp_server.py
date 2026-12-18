@@ -46,7 +46,7 @@ def test_link_signature(monkeypatch):
     p = "im/abc/IM-xyz.pptx"
     sig = storage.sign(p, exp)
     assert storage.verify(p, str(exp), sig)
-    assert not storage.verify(p, str(exp), sig[:-1] + "0")
+    assert not storage.verify(p, str(exp), sig[:-1] + ("1" if sig[-1] == "0" else "0"))
     assert not storage.verify("other/IM.pptx", str(exp), storage.sign("other/IM.pptx", exp))
     assert not storage.verify(p, str(int(time.time()) - 1), storage.sign(p, int(time.time()) - 1))
     monkeypatch.setenv("IMAGENT_TOKEN", "u" * 40)        # 토큰을 바꾸면 예전 링크 무효

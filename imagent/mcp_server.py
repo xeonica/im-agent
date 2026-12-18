@@ -115,7 +115,9 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
         "check": {"pass": rep["pass"], "values_checked": rep["values_checked"], "lost": len(rep["lost"]),
                   "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"])},
         "collect_status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in (res["status"] or {}).items()},
-        "estimated": {p: {"value": deal.val(p), "note": deal.get(p).note} for p in est.get("filled", [])},
+        # est["filled"] 는 가정 이름(acq_tax_pct 등) — 값은 estimates.<이름> 에 있다
+        "estimated": {p: {"value": deal.val(f"estimates.{p}"), "unit": deal.get(f"estimates.{p}").unit,
+                          "note": deal.get(f"estimates.{p}").note} for p in est.get("filled", [])},
         "blanks": blanks[:40], "blank_count": len(blanks),
         "review": [f"{r.get('path', '')}: {r.get('reason', '')}" for r in deal.review][:30],
         "review_count": len(deal.review),
@@ -183,14 +185,14 @@ def company_financials(name: str) -> dict:
         cands = apis_ext.dart_find(c, name)
         if not cands:
             return {"error": f"DART 에 '{name}' 회사가 없음"}
-        fin, src = apis_ext.dart_financials(c, cands[0]["code"])
+        fin, src, corp = apis_ext.dart_financials_by_name(c, name)
     except CollectError as e:
-        return {"error": str(e)}
+        return {"error": str(e), "candidates": [f"{c_['name']}({c_['code']})" for c_ in (locals().get("cands") or [])]}
     eok = {k: (round(fin[k] / 1e8, 1) if fin.get(k) is not None else None)
            for k in ("revenue", "op_income", "net_income", "assets", "liabilities", "equity")}
     ratio = (round(fin["liabilities"] / fin["equity"] * 100, 1)
              if fin.get("liabilities") is not None and fin.get("equity") else None)
-    return {"company": fin.get("corp_name") or cands[0]["name"], "corp_code": cands[0]["code"],
+    return {"company": fin.get("corp_name") or corp["name"], "corp_code": corp["code"],
             "year": fin["year"], "basis": fin["basis"], "unit": "억원", **eok, "debt_ratio_pct": ratio,
             "source": src.title, "candidates": [c_["name"] for c_ in cands]}
 

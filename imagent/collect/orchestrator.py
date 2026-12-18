@@ -341,10 +341,7 @@ def collect_parties(deal, c, status):
     for role, name in names:
         try:
             cands = apis_ext.dart_find(c, str(name))
-            if not cands:
-                raise CollectError(f"DART 에 '{name}' 회사가 없음")
-            corp = cands[0]
-            fin, src = apis_ext.dart_financials(c, corp["code"])
+            fin, src, corp = apis_ext.dart_financials_by_name(c, str(name))
         except CollectError as e:
             status[f"dart_{role}"] = str(e)
             _note(deal, "tables.party_financials", e, f"{PARTY_ROLES[role]} 재무(DART)")
@@ -366,7 +363,8 @@ def collect_parties(deal, c, status):
                      "assets": eok(fin.get("assets")), "liabilities": eok(fin.get("liabilities")),
                      "equity": eok(fin.get("equity")),
                      "debt_ratio": d_ratio})
-        if len(cands) > 1 and cands[1]["name"] != corp["name"]:
+        others = [x for x in cands if x["code"] != corp["code"]]
+        if others:
             deal.review.append({"path": "tables.party_financials", "kind": "확인",
                                 "reason": f"'{name}' 이름이 맞는 회사가 여럿 — {corp['name']}({corp['code']}) 로 골랐음, 맞는지 확인"})
     if rows:

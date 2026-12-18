@@ -227,7 +227,9 @@ def dart_financials(c: Client, corp_code: str, years: list[int] | None = None) -
     k = key("DART_KEY")
     this = dt.date.today().year
     last = None
-    for yr in (years or [this - 1, this - 2]):
+    tried = []
+    for yr in (years or [this - 1, this - 2, this - 3]):
+        tried.append(yr)
         data, ts = c.get(f"{DART}/fnlttSinglAcnt.json", {"crtfc_key": k, "corp_code": corp_code,
                                                          "bsns_year": yr, "reprt_code": "11011"})
         try:
@@ -250,7 +252,22 @@ def dart_financials(c: Client, corp_code: str, years: list[int] | None = None) -
                      publisher="금융감독원", url=f"{DART}/fnlttSinglAcnt.json", retrieved_at=ts,
                      as_of=f"{yr}-12-31", method="api")
         return out, src
-    raise ApiError(f"DART 재무 없음({corp_code}): {last or ''}")
+    raise ApiError(f"DART 재무 없음({corp_code}, {'·'.join(str(y) for y in tried)}년 사업보고서): {last or ''}")
+
+
+def dart_financials_by_name(c: Client, name: str, max_candidates: int = 5) -> tuple[dict, Source, dict]:
+    """회사 이름 → 재무. 같은 이름의 법인(휴면·청산 법인 포함)이 여럿일 수 있어 후보를 차례로 시도한다."""
+    cands = dart_find(c, name, limit=max_candidates)
+    if not cands:
+        raise ApiError(f"DART 에 '{name}' 회사가 없음")
+    errs = []
+    for corp in cands:
+        try:
+            fin, src = dart_financials(c, corp["code"])
+            return fin, src, corp
+        except ApiError as e:
+            errs.append(f"{corp['name']}({corp['code']}): {e}")
+    raise ApiError(f"DART 재무 없음 — 후보 {len(cands)}곳 모두 사업보고서 재무 없음: " + " / ".join(errs))
 
 
 def dart_company(c: Client, corp_code: str) -> tuple[dict, Source]:

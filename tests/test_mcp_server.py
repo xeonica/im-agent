@@ -31,6 +31,17 @@ def test_make_im_offline(tmp_path, monkeypatch):
     assert "로컬" in r["files_note"]
 
 
+def test_make_im_reports_estimate_values(tmp_path, monkeypatch):
+    """추정한 가정값이 '경로 없음' 빈칸이 아니라 실제 값으로 돌아와야 한다."""
+    monkeypatch.setattr(mcp_server, "WORK", tmp_path)
+    r = mcp_server.make_im("서울특별시 종로구 가상로 1", "dev_office", name="가상 개발",
+                           assumptions={"gfa_total_m2": 143000, "construction_months": 40}, collect=False)
+    est = r["estimated"]
+    assert est and "acq_tax_pct" in est
+    assert all(v["value"] is not None for v in est.values())
+    assert not any("경로 없음" in (v["note"] or "") for v in est.values())
+
+
 def test_keys_status_hides_values(monkeypatch):
     monkeypatch.setenv("DART_KEY", "very-secret-value-1234")
     monkeypatch.setenv("VWORLD_DOMAIN", "https://x.vercel.app")

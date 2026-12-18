@@ -228,3 +228,35 @@ def test_new_slides_render_and_check(tmp_path, ext_keys, monkeypatch):
 def yaml_load(p):
     import yaml
     return yaml.safe_load(p.read_text(encoding="utf-8"))
+
+
+def test_dart_tries_next_same_name_company(ext_keys, monkeypatch):
+    """같은 이름의 휴면 법인이 먼저 잡혀도 다음 후보에서 재무를 찾는다(시공사 '재무 없음' 오류 재현)."""
+    monkeypatch.setattr(apis_ext, "dart_corp_codes", lambda c: [
+        {"code": "01229727", "name": "시험건설", "stock": ""},
+        {"code": "00000009", "name": "시험건설", "stock": ""}])
+
+    class OnlySecond(Fake):
+        def get(self, url, params, **kw):
+            if "fnlttSinglAcnt" in url and params["corp_code"] != "00000009":
+                self.calls.append({"url": url, "params": params})
+                return {"status": "013", "message": "조회된 데이타가 없습니다."}, TS
+            return super().get(url, params, **kw)
+    f = OnlySecond()
+    fin, src, corp = apis_ext.dart_financials_by_name(f, "시험건설")
+    assert corp["code"] == "00000009" and fin["revenue"] == 1234500000000
+    tried = [c["params"]["bsns_year"] for c in f.calls if c["params"].get("corp_code") == "01229727"]
+    this = dt.date.today().year
+    assert tried == [this - 1, this - 2, this - 3]
+
+
+def test_dart_error_lists_years(ext_keys, monkeypatch):
+    class NoData(Fake):
+        def get(self, url, params, **kw):
+            if "fnlttSinglAcnt" in url:
+                return {"status": "013", "message": "조회된 데이타가 없습니다."}, TS
+            return super().get(url, params, **kw)
+    with pytest.raises(ApiError) as e:
+        apis_ext.dart_financials_by_name(NoData(), "시험건설")
+    this = dt.date.today().year
+    assert f"{this - 1}·{this - 2}·{this - 3}년" in str(e.value) and "후보" in str(e.value)

@@ -99,7 +99,7 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     (folder / "assumptions.yaml").write_text(yaml.safe_dump(body, allow_unicode=True, sort_keys=False),
                                              encoding="utf-8")
     log = io.StringIO()
-    from .cli import run
+    from .cli import check_failures, run
     res = run(folder, address, name, prof.id, collect_data=collect, estimate=estimate,
               log=lambda m: print(m, file=log))
     deal = Deal.load(folder / "deal.json")
@@ -113,7 +113,8 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
         "files_note": (f"링크는 {storage.LINK_DAYS:g}일 뒤 만료" if storage.blob_enabled()
                        else "Blob 저장소가 없어 서버 로컬 경로로 저장됨"),
         "check": {"pass": rep["pass"], "values_checked": rep["values_checked"], "lost": len(rep["lost"]),
-                  "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"])},
+                  "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"]),
+                  "failures": check_failures(rep)[:30]},
         "collect_status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in (res["status"] or {}).items()},
         # est["filled"] 는 가정 이름(acq_tax_pct 등) — 값은 estimates.<이름> 에 있다
         "estimated": {p: {"value": deal.val(f"estimates.{p}"), "unit": deal.get(f"estimates.{p}").unit,

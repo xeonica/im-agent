@@ -133,6 +133,11 @@ def land_use_plan(c: Client, pnu: str) -> tuple[list[dict], Source]:
     return out, src
 
 
+def _txt(v) -> str:
+    """건축물대장은 빈 항목을 공백 한 칸(" ")으로 보낸다 → 빈 문자열로."""
+    return str(v).strip() if v is not None else ""
+
+
 def building_titles(c: Client, pnu: str) -> tuple[list[dict], Source]:
     sigungu, bjdong = pnu[:5], pnu[5:10]
     plat = "1" if pnu[10] == "2" else "0"
@@ -148,12 +153,12 @@ def building_titles(c: Client, pnu: str) -> tuple[list[dict], Source]:
     items = items or []
     if isinstance(items, dict):
         items = [items]
-    out = [{"pnu": pnu, "name": i.get("bldNm") or i.get("dongNm") or "", "use": i.get("mainPurpsCdNm"),
+    out = [{"pnu": pnu, "name": _txt(i.get("bldNm")) or _txt(i.get("dongNm")), "use": i.get("mainPurpsCdNm"),
             "structure": i.get("strctCdNm"), "plat_area": to_num(i.get("platArea")),
             "arch_area": to_num(i.get("archArea")), "tot_area": to_num(i.get("totArea")),
             "bcr": to_num(i.get("bcRat")), "far": to_num(i.get("vlRat")),
             "floors_above": to_num(i.get("grndFlrCnt")), "floors_below": to_num(i.get("ugrndFlrCnt")),
-            "height": to_num(i.get("heit")), "approved": i.get("useAprDay")} for i in items]
+            "height": to_num(i.get("heit")), "approved": _txt(i.get("useAprDay"))} for i in items]
     src = Source(id="API_BLD_TITLE", title="건축HUB 건축물대장 표제부", publisher="국토교통부",
                  url=BLD_TITLE_URL, retrieved_at=ts, as_of=ts[:10], method="api")
     return out, src

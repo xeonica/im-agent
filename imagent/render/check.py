@@ -85,6 +85,10 @@ def check(pptx_path, trace_path=None, deal=None, xlsx_path=None) -> dict:
         for v in tr["values"]:
             n_values += 1
             txt = v["text"]
+            if v.get("kind") == "image":       # 값이 파일 경로라 글자로 대조하지 않고, 그림이 남아 있는지만 본다
+                if not any(sh.shape_type == MSO_SHAPE_TYPE.PICTURE for sh in _walk(slide.shapes)):
+                    lost.append({"slide": i, "path": v["path"], "expected": "그림"})
+                continue
             if txt and txt != BLANK and txt not in joined:
                 lost.append({"slide": i, "path": v["path"], "expected": txt})
             for tok in numbers_in(txt):

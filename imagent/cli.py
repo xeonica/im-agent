@@ -208,6 +208,13 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
     return {"pptx": pptx, "xlsx": xlsx, "check": rep, "status": status, "model": res}
 
 
+def check_failures(rep: dict) -> list[str]:
+    """숫자 대조에서 걸린 곳을 사람이 찾을 수 있게 쪽·경로·값으로."""
+    return ([f"{x['slide']}쪽 `{x['path']}`: PPT에서 사라짐(원래 값 {x['expected']})" for x in rep["lost"]]
+            + [f"{x['slide']}쪽 `{x['path']}`: PPT '{x['slide_text']}' ≠ 모델 '{x['model_text']}'" for x in rep["mismatch"]]
+            + [f"{x['slide']}쪽: 출처 없는 숫자 {x['number']} ({x['count']}개)" for x in rep["unexplained"]])
+
+
 def review_memo(deal: Deal, rep: dict, status: dict) -> str:
     L = [f"# 검토 메모 — {deal.meta.get('name', '')}", "",
          f"- 주소: {deal.meta.get('address', '')}",
@@ -215,6 +222,8 @@ def review_memo(deal: Deal, rep: dict, status: dict) -> str:
          f"- 숫자 대조: {'통과' if rep['pass'] else '실패'} (값 {rep['values_checked']}개, 사라짐 {len(rep['lost'])}, "
          f"불일치 {len(rep['mismatch'])}, 출처 없는 숫자 {len(rep['unexplained'])})",
          f"- 출처 장부 원칙 위반: {len(deal.validate())}건", ""]
+    if not rep["pass"]:
+        L += ["## 숫자 대조 실패 위치", ""] + [f"- {x}" for x in check_failures(rep)] + [""]
     if status:
         L += ["## 자료 수집 결과", ""]
         for k, v in status.items():

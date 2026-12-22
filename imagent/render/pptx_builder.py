@@ -451,6 +451,7 @@ class Builder:
         if p:
             s.shapes.add_picture(str(p), Emu(x), Emu(y), Emu(w), Emu(h - 228600))
             self._log_value(path_key, "", f)
+            self.trace[self._slide_no]["values"][-1]["kind"] = "image"     # 숫자 대조 대상이 아님
         else:
             sh = self._box(s, x, y, w, h - 228600, fill=t.light2, line=t.rule)
             note = img.get("note") or "이미지 자리"

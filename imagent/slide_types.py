@@ -72,6 +72,30 @@ def validate_outline(outline: dict) -> list[str]:
     return errs
 
 
+def _apply_extras(data: dict) -> dict:
+    """공통 추가 장(_extras.yaml)을 기준 장 앞뒤에 끼운다. 기준 장이 없으면 넣지 않는다. extras: false 면 그대로."""
+    import copy
+    import yaml
+    from pathlib import Path
+    if data.get("extras") is False:
+        return data
+    extras = yaml.safe_load((Path(__file__).parent / "outlines" / "_extras.yaml").read_text(encoding="utf-8"))
+    slides = data.get("slides", [])
+    for ex in extras:
+        sl = copy.deepcopy(ex["slide"])
+        if any(s.get("id") == sl["id"] for s in slides):
+            continue
+        ids = [s.get("id") for s in slides]
+        for anchor in ex.get("after", []) + ex.get("before", []):
+            if anchor in ids:
+                i = ids.index(anchor)
+                sl.setdefault("chapter", slides[i].get("chapter"))
+                slides.insert(i + 1 if anchor in ex.get("after", []) else i, sl)
+                break
+    data["slides"] = slides
+    return data
+
+
 def _apply_front(data: dict) -> dict:
     """태성 공통 표지·면책·목차·연락처를 붙인다(_front.yaml). taesung_front: false 면 그대로."""
     import yaml
@@ -97,7 +121,7 @@ def _apply_front(data: dict) -> dict:
 def load_outline(path) -> dict:
     import yaml
     from pathlib import Path
-    data = _apply_front(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+    data = _apply_extras(_apply_front(yaml.safe_load(Path(path).read_text(encoding="utf-8"))))
     errs = validate_outline(data)
     if errs:
         raise ValueError("아웃라인 오류:\n" + "\n".join(errs))

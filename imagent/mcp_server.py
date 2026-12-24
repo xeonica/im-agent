@@ -88,7 +88,8 @@ def assumption_fields(sector: str) -> dict:
 @server.tool()
 def make_im(address: str, sector: str, name: str | None = None, assumptions: dict | None = None,
             parties: dict | None = None, narrative: dict | None = None, collect: bool = True,
-            estimate: bool = True, theme: str | None = None) -> dict:
+            estimate: bool = True, theme: str | None = None, audience: str | None = None,
+            summary: bool = False) -> dict:
     """주소 → 공개자료 수집 → 빈칸 추정 → 사업수지 모델 → IM PPT·엑셀·검토 메모.
 
     address: 지번 주소 권장(예: 서울특별시 중구 인현동2가 181-22)
@@ -98,6 +99,8 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     narrative: 검토자 문장(입력하면 자동 문장보다 우선). 비우면 수집·모델 값으로만 자동 작성.
     collect: False 면 공공 API 를 부르지 않고 넣은 값만으로 만든다.
     theme: 디자인 테마 id(list_themes). 비우면 velora(태성 IM 템플릿 모양).
+    audience: 읽는 사람별 장 순서 — full(기본) · equity(출자자) · lender(대주·PF) · ic(투자심의). 숫자는 같다.
+    summary: True 면 IC 보고용 5~6장 요약본(IM_IC요약.pptx)도 만든다(audience=ic 면 자동).
     """
     prof = sectors.get(sector)
     get_theme(theme)
@@ -110,9 +113,10 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     log = io.StringIO()
     from .cli import run
     res = run(folder, address, name, prof.id, collect_data=collect, estimate=estimate,
-              log=lambda m: print(m, file=log), theme=theme)
+              log=lambda m: print(m, file=log), theme=theme, audience=audience, summary=summary)
     deal = Deal.load(folder / "deal.json")
-    links = storage.publish([res["pptx"], res["xlsx"], folder / "out" / "review.md"],
+    links = storage.publish([res["pptx"], res["xlsx"], folder / "out" / "review.md"]
+                            + ([res["summary_pptx"]] if res.get("summary_pptx") else []),
                             prefix=f"{_slug(name or 'deal')}-")
     rep = res["check"]
     est = deal.meta.get("estimates") or {}
@@ -123,6 +127,9 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
                        else "Blob 저장소가 없어 서버 로컬 경로로 저장됨"),
         "check": {"pass": rep["pass"], "values_checked": rep["values_checked"], "lost": len(rep["lost"]),
                   "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"])},
+        "summary_check": ({k: (len(v) if isinstance(v, list) else v) for k, v in rep["summary"].items()
+                           if k in ("pass", "values_checked", "lost", "mismatch", "unexplained")}
+                          if rep.get("summary") else None),
         # 대조 실패 시 무엇이 틀렸는지(앞 10개씩)
         "check_detail": {k: rep[k][:10] for k in ("lost", "mismatch", "unexplained") if rep[k]},
         "collect_status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in (res["status"] or {}).items()},

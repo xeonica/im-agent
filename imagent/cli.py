@@ -36,6 +36,7 @@ from .render.themes import THEMES, get_theme
 from .render.check import check, summary_items
 from .render.xlsx import export
 from .render import versions
+from .render import audience as audience_mod
 from .slide_types import load_outline
 
 ROOT = Path(__file__).resolve().parent
@@ -137,8 +138,9 @@ def apply_inputs(deal: Deal, folder: Path, log=print):
 def run(folder: Path, address: str | None, name: str | None, sector: str | None,
         notice: str | None = None, offline: bool = False, collect_data: bool = True,
         outline_path: str | None = None, rtms_months: int = 12, estimate: bool = True, log=print,
-        theme: str | None = None) -> dict:
-    th = get_theme(theme)                    # 잘못된 테마 이름이면 수집 전에 멈춤
+        theme: str | None = None, audience: str | None = None, summary: bool = False) -> dict:
+    th = get_theme(theme)
+    audience_mod.apply({"chapters": [], "slides": []}, audience)      # 잘못된 audience 면 수집 전에 멈춤                    # 잘못된 테마 이름이면 수집 전에 멈춤
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     dpath = folder / "deal.json"
@@ -197,7 +199,8 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
     out = folder / "out"
     log("[4/5] 엑셀·PPT 생성")
     xlsx = export(deal, out / "model.xlsx", res)
-    outline = load_outline(outline_path or ROOT / "outlines" / f"{prof.outline}.yaml")
+    outline = audience_mod.apply(load_outline(outline_path or ROOT / "outlines" / f"{prof.outline}.yaml"), audience)
+    deal.meta["audience"] = audience or "full"
     pptx = out / "IM.pptx"
     prev = versions.keep_previous(pptx)
     build_pptx(deal, outline, pptx, theme=th)
@@ -208,6 +211,16 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
     rep = check(pptx, deal=deal, xlsx_path=xlsx)
     (out / "check.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
     extra = []
+    summ = None
+    if summary or (audience or "").lower() == "ic":   # IC 보고용 5~6장 요약본
+        summ = out / "IM_IC요약.pptx"
+        so = audience_mod.summary_outline(outline)
+        build_pptx(deal, so, summ, theme=th)
+        srep = check(summ, deal=deal, xlsx_path=xlsx)
+        extra += ["## IC 요약본", "", f"- {summ.name}: {len(so['slides'])}장, 숫자 대조 {'통과' if srep['pass'] else '실패'} "
+                  f"(값 {srep['values_checked']}개, 사라짐 {len(srep['lost'])}, 불일치 {len(srep['mismatch'])}, "
+                  f"출처 없는 숫자 {len(srep['unexplained'])})", ""]
+        rep = dict(rep, summary=srep)
     if prev:                                   # 이전 버전과 달라진 숫자·문장
         ch = versions.diff(prev, pptx)
         (out / "changes.md").write_text(versions.changes_md(ch, f"이전 버전({prev.name})과 달라진 곳"), encoding="utf-8")
@@ -223,7 +236,7 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
     log(f"  대조 {'통과' if rep['pass'] else '실패'}: 값 {rep['values_checked']}개, 사라짐 {len(rep['lost'])}, "
         f"불일치 {len(rep['mismatch'])}, 출처 없는 숫자 {len(rep['unexplained'])}")
     log(f"  결과: {pptx}, {xlsx}, {out / 'review.md'}")
-    return {"pptx": pptx, "xlsx": xlsx, "check": rep, "status": status, "model": res}
+    return {"pptx": pptx, "xlsx": xlsx, "check": rep, "status": status, "model": res, "summary_pptx": summ}
 
 
 def review_memo(deal: Deal, rep: dict, status: dict) -> str:
@@ -307,6 +320,9 @@ def main(argv=None):
     r.add_argument("--months", type=int, default=12, help="실거래 조회 개월 수")
     r.add_argument("--no-estimate", action="store_true", help="빈 가정값을 공개자료 추정값으로 채우지 않음")
     r.add_argument("--theme", choices=list(THEMES), default=None, help="디자인 테마(기본 velora)")
+    r.add_argument("--audience", choices=["full", "equity", "lender", "ic"], default=None,
+                   help="읽는 사람별 장 순서(equity 출자자 · lender 대주 · ic 투자심의)")
+    r.add_argument("--summary", action="store_true", help="IC 보고용 5~6장 요약본도 만들기(out/IM_IC요약.pptx)")
     le = sub.add_parser("leasing", help="임대안내문 데이터셋 만들기(폴더 가져오기 또는 리서치사 웹 수집)")
     le.add_argument("--import", dest="imp", help="안내문 PDF·txt 폴더 → data/leasing/office_leasing_*.csv")
     le.add_argument("--crawl", help="리서치사 웹 수집 결과를 둘 폴더(data/leasing/sources.yaml 순서)")
@@ -335,7 +351,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "run":
         res = run(Path(a.deal), a.address, a.name, a.sector, a.notice, a.offline, not a.no_collect,
-                  a.outline, a.months, estimate=not a.no_estimate, theme=a.theme)
+                  a.outline, a.months, estimate=not a.no_estimate, theme=a.theme,
+                  audience=a.audience, summary=a.summary)
         return 0 if res["check"]["pass"] else 1
     if a.cmd == "init":
         f = Path(a.deal)

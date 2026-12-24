@@ -304,15 +304,24 @@ def dart_company(c: Client, corp_code: str) -> tuple[dict, Source]:
 KOSIS_URL = "https://kosis.kr/openapi/Param/statisticsParameterData.do"
 
 
+def kosis_key() -> str:
+    """KOSIS 인증키. 따옴표로 감싸 붙였거나 주소창에서 URL 인코딩된 채(%3D 등) 복사한 값도 원래 키로 되돌린다."""
+    from urllib.parse import unquote
+    k = key("KOSIS_KEY").strip().strip("'\"").strip()
+    return unquote(k) if "%" in k else k
+
+
 def kosis(c: Client, org_id: str, tbl_id: str, itm_id: str = "ALL", obj_l1: str = "ALL",
           prd_se: str = "Y", recent: int = 1, **more) -> tuple[list[dict], Source]:
     """KOSIS 통계표 조회. 통계표·항목·분류 코드는 KOSIS 화면의 'OpenAPI' 버튼에서 확인한다."""
-    p = {"method": "getList", "apiKey": key("KOSIS_KEY"), "orgId": org_id, "tblId": tbl_id,
+    p = {"method": "getList", "apiKey": kosis_key(), "orgId": org_id, "tblId": tbl_id,
          "itmId": itm_id, "objL1": obj_l1, "prdSe": prd_se, "newEstPrdCnt": recent,
          "format": "json", "jsonVD": "Y", **more}
     data, ts = c.get(KOSIS_URL, p)
     if isinstance(data, dict) and data.get("err"):
-        raise ApiError(f"KOSIS {tbl_id}: {data.get('err')} {data.get('errMsg')}")
+        hint = (" — Vercel KOSIS_KEY 값(앞뒤 공백·따옴표 없이, KOSIS 공유서비스 OpenAPI 인증키) 확인"
+                if str(data.get("err")) == "11" else "")
+        raise ApiError(f"KOSIS {tbl_id}: {data.get('err')} {data.get('errMsg')}{hint}")
     rows = data if isinstance(data, list) else []
     out = [{"region": r.get("C1_NM"), "item": r.get("ITM_NM"), "period": r.get("PRD_DE"),
             "value": to_num(r.get("DT")), "unit": r.get("UNIT_NM"), "table": r.get("TBL_NM")} for r in rows]

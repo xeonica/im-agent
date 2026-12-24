@@ -260,3 +260,11 @@ def test_dart_error_lists_years(ext_keys, monkeypatch):
         apis_ext.dart_financials_by_name(NoData(), "시험건설")
     this = dt.date.today().year
     assert f"{this - 1}·{this - 2}·{this - 3}년" in str(e.value) and "후보" in str(e.value)
+
+
+def test_kosis_key_tolerates_quotes_and_url_encoding(monkeypatch):
+    from imagent.collect import apis_ext
+    monkeypatch.setenv("KOSIS_KEY", ' "abcDEF123%3D" ')
+    assert apis_ext.kosis_key() == "abcDEF123="
+    monkeypatch.setenv("KOSIS_KEY", "plainKey=")
+    assert apis_ext.kosis_key() == "plainKey="

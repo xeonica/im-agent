@@ -89,7 +89,7 @@ def assumption_fields(sector: str) -> dict:
 def make_im(address: str, sector: str, name: str | None = None, assumptions: dict | None = None,
             parties: dict | None = None, narrative: dict | None = None, collect: bool = True,
             estimate: bool = True, theme: str | None = None, audience: str | None = None,
-            summary: bool = False) -> dict:
+            summary: bool = False, lang: str | None = None) -> dict:
     """주소 → 공개자료 수집 → 빈칸 추정 → 사업수지 모델 → IM PPT·엑셀·검토 메모.
 
     address: 지번 주소 권장(예: 서울특별시 중구 인현동2가 181-22)
@@ -101,6 +101,7 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     theme: 디자인 테마 id(list_themes). 비우면 velora(태성 IM 템플릿 모양).
     audience: 읽는 사람별 장 순서 — full(기본) · equity(출자자) · lender(대주·PF) · ic(투자심의). 숫자는 같다.
     summary: True 면 IC 보고용 5~6장 요약본(IM_IC요약.pptx)도 만든다(audience=ic 면 자동).
+    lang: 'en' 이면 같은 숫자로 영문판(IM_EN.pptx)도 만든다. 용어집에 없는 문구는 한국어로 남는다.
     """
     prof = sectors.get(sector)
     get_theme(theme)
@@ -113,15 +114,18 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     log = io.StringIO()
     from .cli import run
     res = run(folder, address, name, prof.id, collect_data=collect, estimate=estimate,
-              log=lambda m: print(m, file=log), theme=theme, audience=audience, summary=summary)
+              log=lambda m: print(m, file=log), theme=theme, audience=audience, summary=summary,
+              lang=lang)
     deal = Deal.load(folder / "deal.json")
     links = storage.publish([res["pptx"], res["xlsx"], folder / "out" / "review.md"]
-                            + ([res["summary_pptx"]] if res.get("summary_pptx") else []),
+                            + ([res["summary_pptx"]] if res.get("summary_pptx") else [])
+                            + ([res["english_pptx"]] if res.get("english_pptx") else []),
                             prefix=f"{_slug(name or 'deal')}-")
     rep = res["check"]
     est = deal.meta.get("estimates") or {}
     blanks = [p for p, _ in deal.blanks() if not p.startswith("tables.")]
     return {
+        "deal": deal.meta.get("name") or address,
         "files": links,
         "files_note": (f"링크는 {storage.LINK_DAYS:g}일 뒤 만료" if storage.blob_enabled()
                        else "Blob 저장소가 없어 서버 로컬 경로로 저장됨"),
@@ -130,6 +134,9 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
         "summary_check": ({k: (len(v) if isinstance(v, list) else v) for k, v in rep["summary"].items()
                            if k in ("pass", "values_checked", "lost", "mismatch", "unexplained")}
                           if rep.get("summary") else None),
+        "english_check": ({**{k: (len(v) if isinstance(v, list) else v) for k, v in rep["english"].items()
+                              if k in ("pass", "values_checked", "lost", "mismatch", "unexplained")},
+                           "untranslated": rep.get("english_untranslated")} if rep.get("english") else None),
         # 대조 실패 시 무엇이 틀렸는지(앞 10개씩)
         "check_detail": {k: rep[k][:10] for k in ("lost", "mismatch", "unexplained") if rep[k]},
         "collect_status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in (res["status"] or {}).items()},
@@ -244,7 +251,53 @@ async def health(request):
     return JSONResponse({"ok": True, "token_set": bool(os.environ.get("IMAGENT_TOKEN"))})
 
 
-OPEN_PATHS = ("/files", "/health")
+# ------------------------------------------------------------------ IM Studio(웹 화면)
+STUDIO_HTML = Path(__file__).parent / "web" / "studio.html"
+
+
+@server.custom_route("/", methods=["GET"])
+async def root(request):
+    from starlette.responses import RedirectResponse
+    return RedirectResponse("/studio")
+
+
+@server.custom_route("/studio", methods=["GET"])
+async def studio(request):
+    from starlette.responses import HTMLResponse
+    return HTMLResponse(STUDIO_HTML.read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})
+
+
+@server.custom_route("/studio/options", methods=["GET"])
+async def studio_options(request):
+    from starlette.responses import JSONResponse
+    return JSONResponse({"sectors": list_sectors(), "themes": list_themes()})
+
+
+STUDIO_FIELDS = ("address", "sector", "name", "theme", "audience", "summary", "lang", "assumptions")
+
+
+@server.custom_route("/studio/make", methods=["POST"])
+async def studio_make(request):
+    """웹 화면의 'IM 만들기'. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
+    from anyio import to_thread
+    from starlette.responses import JSONResponse, PlainTextResponse
+    try:
+        body = await request.json()
+    except ValueError:
+        return PlainTextResponse("JSON 본문이 필요합니다", status_code=400)
+    args = {k: body.get(k) for k in STUDIO_FIELDS if body.get(k) not in (None, "")}
+    if not args.get("address") or not args.get("sector"):
+        return PlainTextResponse("주소와 섹터를 넣어 주세요", status_code=400)
+    if args.get("audience") == "full":
+        args.pop("audience")
+    try:
+        res = await to_thread.run_sync(lambda: make_im(**args))
+    except (SystemExit, ValueError, CollectError) as e:
+        return PlainTextResponse(str(e), status_code=422)
+    return JSONResponse(res)
+
+
+OPEN_PATHS = ("/files", "/health", "/", "/studio", "/studio/options")
 
 
 class BearerAuth:

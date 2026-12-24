@@ -124,3 +124,23 @@ def test_no_token_refuses(monkeypatch):
 
     asyncio.run(mcp_server.BearerAuth(None)({"type": "http", "path": "/mcp", "headers": []}, recv, send))
     assert sent[0]["status"] == 503
+
+
+def test_studio_page_and_make(live, monkeypatch):
+    s = requests.Session()
+    s.trust_env = False
+    page = s.get(f"{live}/studio")
+    assert page.status_code == 200 and "IM Studio" in page.text
+    assert s.get(f"{live}/", allow_redirects=False).status_code in (302, 307)
+    o = s.get(f"{live}/studio/options").json()
+    assert any(x["id"] == "op_office" for x in o["sectors"]) and o["themes"]
+    body = {"address": "서울특별시 중구 가상로 1", "sector": "op_office", "audience": "full"}
+    assert s.post(f"{live}/studio/make", json=body).status_code == 401          # 토큰 없으면 막힘
+    seen = {}
+    monkeypatch.setattr(mcp_server, "make_im", lambda **kw: seen.update(kw) or {"deal": "x", "check": {"pass": True}})
+    ok = s.post(f"{live}/studio/make", json=body, headers={"Authorization": "Bearer test-token-" + "x" * 30})
+    assert ok.status_code == 200 and ok.json()["deal"] == "x"
+    assert seen == {"address": body["address"], "sector": "op_office"}          # full 은 기본값이라 빠짐
+    bad = s.post(f"{live}/studio/make", json={"sector": "op_office"},
+                 headers={"Authorization": "Bearer test-token-" + "x" * 30})
+    assert bad.status_code == 400

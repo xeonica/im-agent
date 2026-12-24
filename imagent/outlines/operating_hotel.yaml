@@ -299,7 +299,14 @@ slides:
   short: 자금 조달
   type: content
   rows:
-  - - kind: kv
+  - - kind: stack
+      title: 매입 자본 구조
+      w: 0.8
+      items:
+      - {label: 선순위 대출, value: finance.loan}
+      - {label: 임대보증금 승계, value: finance.deposits}
+      - {label: 자기자본, value: finance.equity}
+    - kind: kv
       title: 대출 조건(가정)
       rows:
       - label: LTV
@@ -469,6 +476,7 @@ slides:
   rows:
   - - kind: table
       name: sensitivity
+      emph: [l_irr, eq_irr]
       w: 1.4
     - kind: bullets
       title: 해석

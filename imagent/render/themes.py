@@ -19,7 +19,7 @@ THEMES: dict[str, Theme] = {
     "velora": Theme(),
     "velora_photo": Theme(name="velora_photo", label="VELORA 사진 표지", cover="photo"),
     "navy": Theme(
-        name="navy", label="네이비(장 번호 머리 · 색 패널 표지)", header="bar", cover="panel",
+        name="navy", label="네이비(장 번호 머리 · 색 패널 표지)", header="bar", cover="panel", panel="band",
         primary="1F3A5F", dark="14243A", text="1E2733", muted="5B6B7D", note="8796A8",
         light="EEF3F8", light2="F5F8FB", band="DCE6F0", rule="D5DEE8",
         accent="2E86C1", accent_text="1F6FA8", highlight="E3EEF9", grey4="B8C4D0", grey6="C9D3DD",

@@ -25,7 +25,7 @@
     rows:
     - - {kind: chart, panel: '누적 배당과 매각 순수령(억원)', kind_: stacked, table: hold_compare, x: hold, series: [dist, sale], number_format: '#,##0', w: 1.0}
       - {kind: chart, panel: '자기자본 IRR(%)', kind_: bar, table: hold_compare, x: hold, series: [l], number_format: '0.0', w: 1.0}
-    - - {kind: table, name: hold_compare, font: 8}
+    - - {kind: table, name: hold_compare, font: 8, emph: [l]}
 - after: [buildings, stacking]
   slide:
     id: green_certs

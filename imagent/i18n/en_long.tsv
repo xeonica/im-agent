@@ -30,7 +30,7 @@
 한국은행 ECOS 월평균. 대출금리 가정은 별도(이 표에서 자동으로 정하지 않음)	Bank of Korea ECOS monthly averages. Loan rate assumptions are set separately (not derived from this table)
 총수입 {revenue.total}억원 (주거 {revenue.resi}억원 · 근생 {revenue.comm}억원)	Total revenue {revenue.total} (residential {revenue.resi} · retail {revenue.comm}) (KRW 100m)
 총투자비 {cost.tdc}억원 (금융비 제외 {cost.tdc_ex_finance}억원)	TDC {cost.tdc} (excl. finance cost {cost.tdc_ex_finance}) (KRW 100m)
-비어 있던 가정을 공개자료·법령·사용자 공사비 템플릿으로 채운 값입니다. 값을 넣으면 넣은 값이 우선합니다.	Blank assumptions filled from public data, regulations and the user cost template. Values you enter take precedence.
+비어 있던 가정을 공개자료·법령·사용자 공사비 템플릿으로 추정 · 직접 넣은 값이 있으면 그 값 우선	Blank assumptions filled from public data, regulations and the user cost template. Values you enter take precedence.
 자기자본 {funding.equity}억원 · 브릿지 {funding.bridge_senior}억원 · 본PF Tr.A {funding.pf_a}억원 · Tr.B {funding.pf_b}억원	Equity {funding.equity} · Bridge {funding.bridge_senior} · Senior PF Tr.A {funding.pf_a} · Tr.B {funding.pf_b} (KRW 100m)
 토지 취득~착공 전 · 공사기간 · 준공 후~청산 3단계로 나눈 조달과 사용(월별 원장 합산)	Sources and uses in 3 phases: land acquisition to start · construction · completion to liquidation (sum of monthly ledger)
 월별 현금흐름 원장을 단계별로 합산한 값. 대출 상환은 사용, 분양·매각·운영 수입은 조달로 표시	Monthly cash-flow ledger summed by phase. Loan repayments shown as uses; sales, exit and operating income as sources

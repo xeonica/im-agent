@@ -102,7 +102,7 @@ slides:
   short: 사업 일정
   only_if: [model_inputs.construction_months]
   headline: '토지 취득 후 {model_inputs.months_to_start}개월 착공 · 공사 {model_inputs.construction_months}개월 · 준공 후 {model_inputs.months_after_completion}개월 청산'
-  heights: [1.3, 1]
+  heights: [1, 1.35]
   rows:
   - - kind: timeline
       title: 주요 일정(모델 기준, 토지 취득 = 0개월)
@@ -112,7 +112,15 @@ slides:
       - {date: '착공 +{model_inputs.sale_start_month}개월', label: 분양 개시}
       - {date: '착공 +{model_inputs.construction_months}개월', label: 준공}
       - {date: '준공 +{model_inputs.months_after_completion}개월', label: 정산 · 청산}
-  - - kind: kv
+  - - kind: gantt
+      title: 단계별 기간(간트)
+      w: 1.7
+      items:
+      - {label: 토지 취득 → 착공, start: 0, dur: model_inputs.months_to_start, text: '{model_inputs.months_to_start}개월'}
+      - {label: 공사, start: model_inputs.months_to_start, dur: model_inputs.construction_months, text: '{model_inputs.construction_months}개월'}
+      - {label: 분양, start: [model_inputs.months_to_start, model_inputs.sale_start_month], dur: model_inputs.sale_months, text: '{model_inputs.sale_months}개월'}
+      - {label: 준공 → 청산, start: [model_inputs.months_to_start, model_inputs.construction_months], dur: model_inputs.months_after_completion, text: '{model_inputs.months_after_completion}개월'}
+    - kind: kv
       title: 일정 가정
       rows:
       - {label: 착공까지, value: '토지 취득 후 {model_inputs.months_to_start}개월'}
@@ -404,7 +412,7 @@ slides:
   chapter: 사업비
   title: 추정 가정값(확인 필요)
   short: 추정 가정값
-  headline: 비어 있던 가정을 공개자료·법령·사용자 공사비 템플릿으로 채운 값입니다. 값을 넣으면 넣은 값이 우선합니다.
+  headline: 비어 있던 가정을 공개자료·법령·사용자 공사비 템플릿으로 추정 · 직접 넣은 값이 있으면 그 값 우선
   rows:
   - - {kind: table, name: estimates, title: 추정해 채운 값, w: 1.6}
     - {kind: table, name: estimates_blank, title: 추정하지 않은 빈칸}
@@ -422,7 +430,15 @@ slides:
       - {label: 브릿지(선순위), value: '{funding.bridge_senior}억원', sub: '금리 {model_inputs.bridge_rate_pct}% · 수수료 {model_inputs.bridge_fee_pct}%'}
       - {label: 본PF Tr.A, value: '{funding.pf_a}억원', sub: '금리 {model_inputs.pf_rate_pct}% · 수수료 {model_inputs.pf_fee_pct}%'}
       - {label: 본PF Tr.B, value: '{funding.pf_b}억원', sub: '금리 {model_inputs.pf_b_rate_pct}%'}
-  - - {kind: table, name: funding, title: 조달 내역, w: 1.4}
+  - - kind: stack
+      title: 본PF 이후 자본 구조(누계)
+      w: 0.95
+      items:
+      - {label: 본PF Tr.A, value: funding.pf_a}
+      - {label: 본PF Tr.B, value: funding.pf_b}
+      - {label: 추가 출자, value: funding.extra_equity}
+      - {label: 자기자본, value: funding.equity}
+    - {kind: table, name: funding, title: 조달 내역, w: 1.4}
     - kind: kv
       title: 대출 조건(가정)
       rows:
@@ -461,7 +477,7 @@ slides:
       - {label: 자기자본 IRR, value: '{returns.equity_irr_pct}%'}
       - {label: Equity Multiple, value: '{returns.equity_multiple}x'}
       - {label: 추가 출자(최대), value: '{returns.peak_shortfall}억원'}
-  - - {kind: table, name: equity_returns, title: 출자자별 배당}
+  - - {kind: table, name: equity_returns, title: 출자자별 배당, emph: [irr]}
 - id: pref_waterfall
   type: content
   chapter: 투자구조
@@ -507,7 +523,7 @@ slides:
   short: 민감도
   headline: '{narrative.sensitivity}'
   rows:
-  - - {kind: table, name: sensitivity, title: 시나리오별 사업이익·IRR, w: 1.2}
+  - - {kind: table, name: sensitivity, title: 시나리오별 사업이익·IRR, w: 1.2, emph: [eq_irr]}
     - {kind: table, name: sensitivity_grid, title: 사업이익 민감도(2차원), heat: true}
 - id: acq_tax
   type: content

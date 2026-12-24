@@ -861,3 +861,14 @@ PM·FM	PM / FM
 돌려준 보증금(만기)	Deposits Returned (Expiries)
 기말 잔액	Closing Balance
 임대보증금	Lease Deposits
+단계별 기간(간트)	Phase Durations (Gantt)
+토지 취득 → 착공	Land Acquisition → Start
+공사	Construction
+분양	Sales
+준공 → 청산	Completion → Liquidation
+단계	Phase
+단위: 개월(토지 취득 = 0)	Unit: months (land acquisition = 0)
+본PF 이후 자본 구조(누계)	Capital Stack after Main PF (cumulative)
+추가 출자	Additional Equity
+매입 자본 구조	Acquisition Capital Stack
+핵심 요약	Key Summary

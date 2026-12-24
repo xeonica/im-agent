@@ -400,6 +400,7 @@ slides:
   rows:
   - - kind: table
       name: sensitivity
+      emph: [l_irr, eq_irr]
       w: 1.4
     - kind: bullets
       title: 해석

@@ -61,6 +61,7 @@ class Theme:
     cover: str = "dark"         # dark: 어두운 전면(도산대로173) · photo: 전면 사진 + 왼쪽 그러데이션(VELORA Ver41) · panel: 왼쪽 색 패널
     cover_note: str = "F2CE73"  # 표지 기밀 문구
     heat_hi: str = "FFE6A3"     # 민감도 표 가장 진한 칸
+    panel: str = "bar"          # bar: 템플릿 '▌[소제목]'(왼쪽 세로 막대 + 굵은 글자) · band: 회색 띠 가운데 글자
 
 
 @dataclass
@@ -331,12 +332,17 @@ class Builder:
             self._text(s, 502920, y, 11185855, 228600, src_line, 7, False, t.note)
 
     def _panel_title(self, s, x, y, w, text):
-        """[소제목] 띠: 템플릿처럼 DDD9D6 바탕에 2E2A29 글자(가운데)."""
+        """[소제목] 머리. bar(기본): 템플릿처럼 진회색 세로 막대 + 굵은 글자(왼쪽 정렬).
+        band: DDD9D6 바탕에 가운데 글자. 높이는 같아(210312) 배치가 바뀌지 않는다."""
         t = self.t
         if not text:
             return
-        self._box(s, x, y, w, 210312, fill=t.rule)
-        self._text(s, x, y, w, 210312, text, 9.5, True, t.text, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+        if t.panel == "band":
+            self._box(s, x, y, w, 210312, fill=t.rule)
+            self._text(s, x, y, w, 210312, text, 9.5, True, t.text, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+        else:
+            self._box(s, x, y + 27432, 45720, 155448, fill=t.primary)
+            self._text(s, x + 91440, y, w - 91440, 210312, text, 10, True, t.text, anchor=MSO_ANCHOR.MIDDLE)
         self._log_static(text)
 
     def _section_mark(self, s, x, y, w, text, size=12):
@@ -347,7 +353,10 @@ class Builder:
         self._log_static(text)
 
     # ============================================================ components
-    def _table(self, s, x, y, w, h, tname: str, max_font=9, show_title=True, start=0, heat=False, title=None):
+    TOTAL_LABELS = ("합계", "총계", "계", "소계", "총사업비", "총투자비", "Total")
+
+    def _table(self, s, x, y, w, h, tname: str, max_font=9, show_title=True, start=0, heat=False, title=None,
+               emph_cols=None):
         """표를 그린다. 다 못 그리면 다음 시작 행 번호를 돌려준다(이어지는 쪽에서 계속)."""
         t = self.t
         tb = self.deal.table(tname)
@@ -391,10 +400,13 @@ class Builder:
             cell = gt.cell(0, j)
             self._cell(cell, c.get("label", c["key"]), font, True, t.white, t.primary, PP_ALIGN.CENTER)
             self._log_static(c.get("label", c["key"]))
+        k0 = cols[0]["key"]
         for i, r in enumerate(shown, start=1):
+            first = r.get(k0)
+            total = r.get("_total") or (isinstance(first, str) and first.strip() in self.TOTAL_LABELS)
             for j, c in enumerate(cols):
                 bg = t.light if j == 0 else t.white
-                if r.get("_hl") or r.get("_total"):
+                if r.get("_hl") or total:
                     bg = t.highlight
                 v = r.get(c["key"])
                 cell = gt.cell(i, j)
@@ -403,12 +415,14 @@ class Builder:
                     num = isinstance(v.value, (int, float))
                     if heat_rng and num and j:
                         bg = self._heat(v.value, *heat_rng)
-                    self._cell(cell, txt, font, v.is_blank or j == 0, t.blank if v.is_blank else t.text, bg,
+                    emph = j and c["key"] in (emph_cols or ())
+                    self._cell(cell, txt, font, v.is_blank or j == 0 or total or emph,
+                               t.blank if v.is_blank else t.accent_text if emph else t.text, bg,
                                PP_ALIGN.RIGHT if num else PP_ALIGN.CENTER if j else PP_ALIGN.LEFT, raw=True)
                     self._log_value(f"tables.{tname}[{start + i - 1}].{c['key']}", txt, v, c.get("fmt"))
                 else:
                     txt = "" if v is None else str(v)
-                    self._cell(cell, txt, font, j == 0, t.text, bg, PP_ALIGN.LEFT if j == 0 else PP_ALIGN.CENTER)
+                    self._cell(cell, txt, font, j == 0 or total, t.text, bg, PP_ALIGN.LEFT if j == 0 else PP_ALIGN.CENTER)
                     self._log_static(txt)
         if len(rows) > len(shown):
             self._text(s, x, top + row_h * (len(shown) + 1), w, 200000, "다음 쪽에 계속", 7, False, t.note)
@@ -742,7 +756,7 @@ class Builder:
         kind = b.get("kind")
         if kind == "table":
             nxt = self._table(s, x, y, w, h, b["name"], max_font=b.get("font", 9), heat=b.get("heat", False),
-                              title=b.get("title"))
+                              title=b.get("title"), emph_cols=b.get("emph"))
             return (b["name"], nxt) if nxt is not None else None
         if kind == "kv":
             self._kv(s, x, y, w, h, b.get("rows", []), b.get("title"))
@@ -764,6 +778,10 @@ class Builder:
             self._timeline(s, x, y, w, h, b)
         elif kind == "numbered":
             self._numbered(s, x, y, w, h, b)
+        elif kind == "stack":
+            self._stack(s, x, y, w, h, b)
+        elif kind == "gantt":
+            self._gantt(s, x, y, w, h, b)
         else:
             raise ValueError(f"알 수 없는 블록 {kind}")
         return None
@@ -778,24 +796,26 @@ class Builder:
         return "%02X%02X%02X" % c
 
     def _kpis(self, s, x, y, w, h, kpis):
+        """핵심 지표 칸(템플릿 하단 지표표): 진회색 머리 + 흰 칸에 골드 큰 값 + 회색 보조 줄."""
         t = self.t
         n = max(len(kpis), 1)
         gap = 91440
         kw = (w - gap * (n - 1)) // n
         for i, k in enumerate(kpis):
             kx = x + i * (kw + gap)
-            head = h * 28 // 100
-            self._box(s, kx, y, kw, head, fill=t.band)
-            self._text(s, kx, y, kw, head, k.get("label", ""), 8.5, True, t.accent_text,
+            head = min(h * 30 // 100, 256032)
+            self._box(s, kx, y, kw, head, fill=t.primary)
+            self._text(s, kx, y, kw, head, k.get("label", ""), 8.5, True, t.white,
                        PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
             self._log_static(k.get("label", ""))
-            self._box(s, kx, y + head, kw, h - head, fill=t.primary)
             body = h - head
-            vh = body * 60 // 100 if k.get("sub") else body
-            self._text(s, kx, y + head, kw, vh, self.tmpl(k.get("value", "")), 15, True,
-                       t.white, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            self._box(s, kx, y + head, kw, body, fill=t.white, line=t.rule)
+            self._box(s, kx, y + h - 18288, kw, 18288, fill=t.accent)
+            vh = body * 62 // 100 if k.get("sub") else body
+            self._text(s, kx, y + head, kw, vh, self.tmpl(k.get("value", "")), 16, True,
+                       t.accent_text, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
             if k.get("sub"):
-                self._text(s, kx, y + head + vh, kw, body - vh, self.tmpl(k["sub"]), 7.5, False, t.band,
+                self._text(s, kx, y + head + vh, kw, body - vh - 18288, self.tmpl(k["sub"]), 7.5, False, t.muted,
                            PP_ALIGN.CENTER, MSO_ANCHOR.TOP)
 
     CIRCLED = "①②③④⑤⑥⑦⑧⑨"
@@ -900,6 +920,147 @@ class Builder:
             if paras:
                 self._text(s, cx + sq + 91440, cy + sq + 91440, cw - sq - 91440, ch - sq - 91440, paras, 9,
                            False, t.text)
+
+    # ------------------------------------------------ 템플릿 레이아웃 부품
+    def _num(self, ref):
+        """경로·상수·[경로, 상수…](합) → (숫자 | None, 쓴 경로 목록). 값이 하나라도 비면 None."""
+        refs = ref if isinstance(ref, list) else [ref]
+        tot, used = 0.0, []
+        for r in refs:
+            if isinstance(r, (int, float)):
+                tot += r
+                continue
+            f = self.deal.get(str(r))
+            if f is None or f.is_blank or not isinstance(f.value, (int, float)):
+                return None, used
+            tot += f.value
+            used.append(str(r))
+        return tot, used
+
+    def _summary_strip(self, s, x, y, w, h, title, items):
+        """요약 띠(템플릿 p27·p29): 왼쪽 골드 테두리 제목 칸 + 오른쪽 불릿 줄 + 아래 괘선."""
+        t = self.t
+        lw = 1463040
+        self._box(s, x, y, lw, h - 64008, fill=t.highlight, line=t.accent)
+        self._text(s, x, y, lw, h - 64008, title or "핵심 요약", 9.5, True, t.accent_text, PP_ALIGN.CENTER,
+                   MSO_ANCHOR.MIDDLE)
+        paras = [[Segment("▪  ", color=t.accent_text)] + self.tmpl(z) for z in items]
+        box = self._text(s, x + lw + 91440, y, w - lw - 91440, h - 64008, paras, 9, False, t.text,
+                         anchor=MSO_ANCHOR.MIDDLE)
+        for p in box.text_frame.paragraphs:
+            p.space_after = Pt(2)
+        self._box(s, x, y + h - 27432, w, 9144, fill=t.rule)
+
+    def _strip_height(self, items, w):
+        """불릿 글자 수로 줄 수를 어림해 요약 띠 높이를 정한다(9pt 한 줄 ≈ 0.19in)."""
+        per_line = max(int((w - 1554480) / 120000), 30)
+        lines = 0
+        for z in items:
+            txt = "".join(seg.text for seg in self.tmpl(z)) if isinstance(z, str) else str(z)
+            lines += max(1, -(-len(txt) // per_line))
+        return min(max(lines, 2) * 173736 + 118872, 1188720)
+
+    TONES = ("primary", "grey4", "accent", "note", "grey6")
+
+    def _stack(self, s, x, y, w, h, b):
+        """자본 구조 막대(템플릿 p24 가운데): 세로 누적 막대 + 오른쪽 이름·금액.
+        items: [{label, value: 경로 | [경로…]}] 위에서 아래 순서. 금액은 Fact 값 그대로 쓴다."""
+        t = self.t
+        top = y
+        if b.get("title"):
+            self._panel_title(s, x, y, w, b["title"])
+            top += 246888
+        rows = []
+        for it in b.get("items", []):
+            v, used = self._num(it.get("value"))
+            if v is None or v <= 0:
+                continue
+            rows.append((it, v, used))
+        if not rows:
+            self._image(s, x, top, w, y + h - top, {"kind": b.get("title") or "자본 구조", "note": "금액 자료 없음"})
+            return
+        tot = sum(v for _, v, _ in rows)
+        bh = y + h - top - 45720
+        bw = min(w * 42 // 100, 1645920)
+        yy = top
+        mn = min(228600, bh // len(rows))
+        for i, (it, v, used) in enumerate(rows):
+            sh = mn + int((bh - mn * len(rows)) * v / tot)
+            if i == len(rows) - 1:
+                sh = top + bh - yy
+            tone = getattr(t, it.get("tone") or self.TONES[i % len(self.TONES)])
+            dark = tone in (t.primary, t.note, t.dark)
+            self._box(s, x, yy, bw, sh, fill=tone, line=t.white)
+            self._text(s, x, yy, bw, sh, it.get("label", ""), 8.5, True, t.white if dark else t.text,
+                       PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            self._log_static(it.get("label", ""))
+            lx = x + bw + 91440
+            self._box(s, lx - 91440, yy + sh // 2, 73152, 9144, fill=t.note)
+            val = self.deal.get(used[0]) if len(used) == 1 else None
+            segs = ([Segment(format_value(val.value, val.unit), path=used[0])] if val is not None
+                    else self.tmpl(it.get("text", "")))
+            self._text(s, lx, yy, x + w - lx, sh, [Segment(it.get("label", "") + "  ", color=t.text)] + segs
+                       + [Segment(it.get("unit") or (val.unit if val is not None else "") or "")],
+                       8.5, True, t.accent_text, anchor=MSO_ANCHOR.MIDDLE)
+            yy += sh
+
+    def _gantt(self, s, x, y, w, h, b):
+        """사업 일정 간트(템플릿 p32): 왼쪽 단계 이름, 월 눈금 위 막대.
+        items: [{label, start: 경로|[경로,상수], dur: 경로|[…], text}] 월 단위."""
+        t = self.t
+        top = y
+        if b.get("title"):
+            self._panel_title(s, x, y, w, b["title"])
+            top += 246888
+        bars = []
+        for it in b.get("items", []):
+            st, _ = self._num(it.get("start", 0))
+            du, _ = self._num(it.get("dur"))
+            if st is None or du is None:
+                continue
+            bars.append((it, st, du))
+        if not bars:
+            self._image(s, x, top, w, y + h - top, {"kind": b.get("title") or "사업 일정", "note": "일정 가정 없음"})
+            return
+        end = max(st + du for _, st, du in bars) or 1
+        step = next(k for k in (3, 6, 12, 24, 36) if end / k <= 10)
+        lw = w * 22 // 100
+        gx, gw = x + lw, w - lw
+        head = 201168
+        self._box(s, x, top, w, head, fill=t.primary)
+        self._text(s, x, top, lw, head, "단계", 8, True, t.white, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+        m = 0
+        while m <= end:
+            tx = gx + int(gw * m / end)
+            self._text(s, tx - 228600, top, 457200, head, f"{m}", 7.5, True, t.white, PP_ALIGN.CENTER,
+                       MSO_ANCHOR.MIDDLE)
+            m += step
+        rh = min((y + h - top - head) // len(bars), 365760)
+        for i, (it, st, du) in enumerate(bars):
+            ry = top + head + i * rh
+            self._box(s, x, ry, w, rh, fill=t.light if i % 2 == 0 else t.white)
+            self._text(s, x, ry, lw, rh, it.get("label", ""), 8.5, True, t.text, anchor=MSO_ANCHOR.MIDDLE)
+            self._log_static(it.get("label", ""))
+            bx = gx + int(gw * st / end)
+            bwid = max(int(gw * du / end), 45720)
+            tone = getattr(t, it.get("tone") or ("accent" if i % 2 else "primary"))
+            self._box(s, bx, ry + rh // 4, bwid, rh // 2, fill=tone)
+            if it.get("text"):
+                tw = 1097280
+                if bwid >= tw:      # 막대 안 가운데
+                    tx, al, col = bx, PP_ALIGN.CENTER, t.white if tone in (t.primary, t.note) else t.text
+                    tw = bwid
+                elif bx + bwid + tw <= gx + gw:   # 막대 오른쪽
+                    tx, al, col = bx + bwid + 27432, PP_ALIGN.LEFT, t.text
+                else:                             # 막대 왼쪽
+                    tx, al, col = bx - tw - 27432, PP_ALIGN.RIGHT, t.text
+                self._text(s, tx, ry, tw, rh, self.tmpl(it["text"]), 7.5, True, col, al, MSO_ANCHOR.MIDDLE)
+        m = step
+        while m < end:
+            self._box(s, gx + int(gw * m / end), top + head, 3175, rh * len(bars), fill=t.rule)
+            m += step
+        self._text(s, x, top + head + rh * len(bars), w, 182880, "단위: 개월(토지 취득 = 0)", 7, False, t.note,
+                   PP_ALIGN.RIGHT)
 
     def _continue(self, spec, overflow):
         """넘친 표를 '(계속)' 쪽에 이어 그린다."""
@@ -1216,7 +1377,8 @@ class Builder:
     def _type_content(self, spec):
         if spec.get("rows"):
             s = self._new_slide(spec)
-            ov = self._grid(s, spec["rows"], heights=spec.get("heights"))
+            rows, heights, area = self._lift_bullets(s, spec)
+            ov = self._grid(s, rows, heights=heights, area=area)
             self._footnote(s, spec)
             self._continue(spec, ov)
             return
@@ -1235,6 +1397,30 @@ class Builder:
         ov = self._blocks(s, blocks)
         self._footnote(s, spec)
         self._continue(spec, ov)
+
+    def _lift_bullets(self, s, spec):
+        """핵심 불릿을 장 맨 위로(사용자 지시 12-25): 본문의 짧은 불릿 블록을 요약 띠로 올리고
+        나머지 블록을 그 아래에 배치한다. 불릿이 장의 주 내용이면(불릿만 있거나 5줄 이상) 그대로 둔다."""
+        rows = [r if isinstance(r, list) else [r] for r in spec["rows"] if r]
+        heights = list(spec.get("heights") or [1] * len(rows))
+        heights = (heights + [1] * len(rows))[:len(rows)]
+        lifted = [b for r in rows for b in r if b.get("kind") == "bullets" and not b.get("keep")]
+        others = [b for r in rows for b in r if b.get("kind") != "bullets" or b.get("keep")]
+        items = [z for b in lifted for z in b.get("items", [])]
+        if spec.get("keep_bullets") or not lifted or not others or len(items) > 4:
+            return rows, heights, None
+        x, y, w, h = self.BODY
+        sh = self._strip_height(items, w)
+        title = lifted[0].get("title") if len(lifted) == 1 else "핵심 요약"
+        self._summary_strip(s, x, y, w, sh, title, items)
+        nr, nh = [], []
+        for r, hf in zip(rows, heights):
+            keep = [b for b in r if b.get("kind") != "bullets" or b.get("keep")]
+            if keep:
+                nr.append(keep)
+                nh.append(hf)
+        gap = 137160
+        return nr, nh, (x, y + sh + gap, w, h - sh - gap)
 
     def _type_chart(self, spec):
         s = self._new_slide(spec)
@@ -1455,7 +1641,7 @@ class Builder:
                 {"key": "tot", "label": "계", "w": 1}]
         sp = dict(spec)
         sp["headline"] = sp.get("headline") or (
-            f"사람 확인이 필요한 항목 {len(rows)}건. 전체 목록은 함께 나가는 review.md 와 model.xlsx 에 있습니다.")
+            f"사람 확인이 필요한 항목 {len(rows)}건 · 전체 목록: 함께 나가는 review.md · model.xlsx")
         s = self._new_slide(sp)
         x, y, w, h = self.BODY
         tmp = "__review_sum"

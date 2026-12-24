@@ -2,7 +2,7 @@
 # 태성자산운용 IM 양식(도산대로173 · VELORA Ver41 빈 템플릿)의 8개 섹션 + 부록 구성을 따른다.
 # 표지·면책(8항목)·목차·연락처는 _front.yaml 에서 자동으로 붙는다.
 # {경로} 는 deal 값으로 채워지고, 값이 없으면 빈칸 "[ ]" 로 나간다.
-# narrative.* 는 사람이 쓰는 문장 자리(검토자 입력). 에이전트가 지어 넣지 않는다.
+# narrative.* 는 검토자 문장이 있으면 그대로, 없으면 수집·모델 값으로만 자동 작성(model/narrative.py, "검토 필요" 메모).
 name: 개발 PFV IM (태성 양식)
 im_kind: 개발사업
 scale: '연면적 {building.gfa_total_m2}㎡ · 대지 {model_inputs.site_area_m2}㎡'

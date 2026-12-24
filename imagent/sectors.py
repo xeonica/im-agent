@@ -30,8 +30,10 @@ class Profile:
     note: str = ""
 
 
-DEV_NARR = ("thesis", "location", "access", "planning", "pricing", "sensitivity", "risk_1", "risk_2", "risk_3")
-OP_NARR = ("thesis", "location", "access", "market", "tenancy", "exit", "sensitivity", "risk_1", "risk_2", "risk_3")
+DEV_NARR = ("thesis", "location", "access", "planning", "pricing", "schedule", "sensitivity",
+            "risk_1", "risk_2", "risk_3", "risk_4")
+OP_NARR = ("thesis", "location", "access", "market", "tenancy", "leasing", "exit", "sensitivity", "exit_sensitivity",
+           "risk_1", "risk_2", "risk_3")
 
 PROFILES: dict[str, Profile] = {p.id: p for p in [
     # ── 개발 (월별 PFV 엔진: 토지 → 인허가 → 착공 → 준공 → 청산, 사용자 제공 개발 엑셀 3종의 계산 순서)

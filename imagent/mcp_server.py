@@ -88,7 +88,7 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     sector: list_sectors 의 id(예: dev_office, op_office, dev_residential)
     assumptions: {가정 이름: 값 또는 {value, note}} — assumption_fields 참고. 넣은 값이 추정보다 우선.
     parties: {contractor: '회사명', ...} — 넣으면 DART 재무를 붙임
-    narrative: 문장 자리(사람이 쓰는 문장). 에이전트가 지어 넣지 않는다.
+    narrative: 검토자 문장(입력하면 자동 문장보다 우선). 비우면 수집·모델 값으로만 자동 작성.
     collect: False 면 공공 API 를 부르지 않고 넣은 값만으로 만든다.
     """
     prof = sectors.get(sector)

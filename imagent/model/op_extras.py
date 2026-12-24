@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from ..facts import Fact
-from .operating_hold import rent_factor, rent_step, rr_rent_by_lease, rr_revenue
+from .operating_hold import rent_factor, rent_step, rr_deposit_balance, rr_deposits, rr_rent_by_lease, rr_revenue
 
 MAX_YEARS = 10
 
@@ -60,3 +60,26 @@ def rollover(deal, p: dict, res: dict | None, rr: dict | None, leases: list[dict
             tot[f"y{y}"] = _m(rr_revenue(p, y, leases)["rent"], "억원", src, 2)
         rows += [vac, tot]
     deal.set_table("rollover", "임차인별 롤오버 현금흐름(임대료, 억원/년)", cols, rows, unit="억원")
+    # 임대보증금 증감(재무상태표 FS 시트의 기초·증가·감소·기말) — 만기 때 계약 보증금을 돌려주고 시장 보증금으로 재임대
+    dcols = [{"key": "item", "label": "구분", "w": 1.8}]
+    drows = []
+    if res is not None and leases and n:
+        src = ["tables.rent_roll", "model.operating_hold"]
+        dcols += [{"key": f"y{y}", "label": f"{y}년차", "fmt": ",.1f"} for y in range(1, n + 1)]
+        bal = [rr_deposits(p, leases)] + [rr_deposit_balance(p, y, leases) for y in range(1, n + 1)]
+        occ = p["occupancy_pct"] / 100
+        lines = {"기초 잔액": [], "받은 보증금(재임대·공실 임대)": [], "돌려준 보증금(만기)": [], "기말 잔액": []}
+        for y in range(1, n + 1):
+            back = sum(L["area"] * (p["deposit_ppy"] if L.get("deposit_ppy") is None else L["deposit_ppy"])
+                       for L in leases if y - 1 < L["rem_years"] <= y or (y == 1 and L["rem_years"] <= 0)) / 1e8
+            lines["기초 잔액"].append(bal[y - 1])
+            lines["돌려준 보증금(만기)"].append(-back)
+            lines["받은 보증금(재임대·공실 임대)"].append(bal[y] - bal[y - 1] + back)
+            lines["기말 잔액"].append(bal[y])
+        for k, vals in lines.items():
+            r = {"item": k}
+            for y, v in enumerate(vals, 1):
+                r[f"y{y}"] = _m(v, "억원", src, 2)
+            drows.append(r)
+        deal.set("tenancy.deposit_exit", _m(bal[n], "억원", src, 2))
+    deal.set_table("deposit_roll", "임대보증금 증감(억원)", dcols, drows, unit="억원")

@@ -126,6 +126,17 @@ def rr_deposits(p: dict, leases: list[dict]) -> float:
     return sum(L["area"] * (p["deposit_ppy"] if L.get("deposit_ppy") is None else L["deposit_ppy"]) for L in leases) / 1e8
 
 
+def rr_deposit_balance(p: dict, y: int, leases: list[dict]) -> float:
+    """y년 말 보증금 잔액(억원). 만기 전 임차인은 계약 보증금, 만기 뒤 재임대분과 공실 임대분은 시장 보증금 × 안정화 임대율."""
+    occ = p["occupancy_pct"] / 100
+    bal = 0.0
+    for L in leases:
+        dep = p["deposit_ppy"] if L.get("deposit_ppy") is None else L["deposit_ppy"]
+        bal += L["area"] * (dep if L["rem_years"] > y else p["deposit_ppy"] * occ)
+    vac = max(p["nla_py"] - sum(L["area"] for L in leases), 0.0)
+    return (bal + vac * p["deposit_ppy"] * occ) / 1e8
+
+
 def annuity(loan: float, r: float, n: int) -> float:
     if n <= 0:
         return 0.0
@@ -166,7 +177,9 @@ def _project(p, rev, deposits_fn, leases):
         principal = min(max(pay - interest, 0.0), bal) if (A and io < y <= io + A) else 0.0
         bal -= principal
         ds = interest + principal
-        years.append({"year": y, "rent": rent, "mgmt": mgmt, "other": other, "egi": egi, "opex": opex,
+        dep_end = rr_deposit_balance(p, y, leases) if leases is not None else deposits
+        dep_beg = years[-1]["dep_end"] if years else deposits
+        years.append({"dep_beg": dep_beg, "dep_end": dep_end, "dep_in": dep_end - dep_beg, "year": y, "rent": rent, "mgmt": mgmt, "other": other, "egi": egi, "opex": opex,
                       "noi": noi, "capex": capex, "am_fee": am, "cfbd": noi - capex - am,
                       "interest": interest, "principal": principal, "debt_service": ds, "bal_end": bal,
                       "dscr": noi / ds if ds else None})
@@ -186,8 +199,9 @@ def _exit(P, p, n):
     net = ev - ec
     unlev = [-(P["price"] + P["acq"])] + [y["cfbd"] for y in yrs[:n]]
     unlev[-1] += net
-    lev = [-P["equity"]] + [y["cfbd"] - y["debt_service"] for y in yrs[:n]]
-    lev[-1] += net - yrs[n - 1]["bal_end"] - P["deposits"]
+    # 보증금: 보유 중 증감(재임대·임대율 변화)은 자기자본 현금흐름에, 매각 때 기말 잔액은 매수자가 승계
+    lev = [-P["equity"]] + [y["cfbd"] - y["debt_service"] + y["dep_in"] for y in yrs[:n]]
+    lev[-1] += net - yrs[n - 1]["bal_end"] - yrs[n - 1]["dep_end"]
     return ev, ec, unlev, lev
 
 
@@ -210,7 +224,7 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
     exit_value, exit_cost, unlev, lev = _exit(P, p, N)
     exit_net = exit_value - exit_cost
     for i, y in enumerate(hold):
-        y["equity_cf"] = y["cfbd"] - y["debt_service"]
+        y["equity_cf"] = y["cfbd"] - y["debt_service"] + y["dep_in"]
     u_irr, l_irr = irr(unlev), irr(lev)
     coc = [y["equity_cf"] / equity * 100 for y in hold] if equity > 0 else []
     y1 = hold[0]
@@ -241,7 +255,7 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
     for n in A_R_YEARS:
         ev, _, u, lv = _exit(P, p, n)
         ui, li = irr(u), irr(lv)
-        ops = [y["cfbd"] - y["debt_service"] for y in years[:n]]
+        ops = [y["cfbd"] - y["debt_service"] + y["dep_in"] for y in years[:n]]
         hold_tbl.append({"hold": n, "exit_value": ev, "unlevered_irr_pct": _pct(ui), "levered_irr_pct": _pct(li),
                          "equity_multiple": _multiple(lv, equity), "cum_dist": sum(ops),
                          "sale_net": lv[-1] - ops[-1], "profit": sum(lv)})

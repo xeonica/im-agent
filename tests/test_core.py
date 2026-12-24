@@ -339,3 +339,31 @@ def test_taesung_theme_matches_template():
     for col in ("E3DFDC", "FFB718", "3E3A39"):
         assert col in xml
     assert "KoPubWorldDotum" in xml
+
+
+def test_deposit_roll_with_expiring_leases(tmp_path):
+    """렌트롤 만기 → 계약 보증금 반환·시장 보증금 재수령. 기말 잔액 = 기초 + 받은 − 돌려준, 대조 통과."""
+    f = tmp_path / "op"
+    f.mkdir()
+    a = {"assumptions": {**{k: v for k, v in OP.items() if v is not None}, "acq_date": "2026-12"}}
+    (f / "assumptions.yaml").write_text(json.dumps(a, ensure_ascii=False), encoding="utf-8")
+    cols = [{"key": "tenant", "label": "임차인"}, {"key": "area", "label": "면적", "unit": "평", "fmt": ",.0f"},
+            {"key": "rent_ppy", "label": "임대료", "unit": "원/평/월", "fmt": ",.0f"},
+            {"key": "deposit_ppy", "label": "보증금", "unit": "원/평", "fmt": ",.0f"},
+            {"key": "expiry", "label": "만기"}]
+    rows = [{"tenant": "가상 A", "area": 2000, "rent_ppy": 90000, "deposit_ppy": 800000, "expiry": "2028-06"},
+            {"tenant": "가상 B", "area": 2500, "rent_ppy": 110000, "deposit_ppy": 1100000, "expiry": "2031-12"}]
+    (f / "documents.yaml").write_text(json.dumps({
+        "sources": [{"id": "DOC_SYN", "title": "합성 임차인 현황", "as_of": "2026-12"}], "facts": {},
+        "tables": {"rent_roll": {"title": "임차인", "source_id": "DOC_SYN", "columns": cols, "rows": rows}}},
+        ensure_ascii=False), encoding="utf-8")
+    out = cli.run(f, "서울특별시 중구 가상로 1", "합성 실물", "op_office", collect_data=False, log=lambda *_: None)
+    assert out["check"]["pass"], out["check"]
+    d = Deal.load(f / "deal.json")
+    t = {r["item"]: r for r in d.tables["deposit_roll"]["rows"]}
+    v = lambda x: x["value"] if isinstance(x, dict) else x.value   # noqa: E731
+    ys = [k for k in t["기말 잔액"] if k.startswith("y")]
+    for k in ys:
+        s = v(t["기초 잔액"][k]) + v(t["받은 보증금(재임대·공실 임대)"][k]) + v(t["돌려준 보증금(만기)"][k])
+        assert s == pytest.approx(v(t["기말 잔액"][k]), abs=0.02)
+    assert v(t["돌려준 보증금(만기)"]["y2"]) < 0

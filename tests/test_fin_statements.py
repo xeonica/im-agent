@@ -67,3 +67,35 @@ def test_depreciation_and_tax_reference(tmp_path):
     assert out["demo_housing"].get("returns.fs_depreciation").value == 0
     for deal in out.values():
         assert 0 <= deal.get("returns.tax_deducted").value <= deal.get("returns.tax_engine").value
+
+
+SOFFICE = shutil.which("soffice") or shutil.which("libreoffice")
+
+
+@pytest.mark.skipif(not SOFFICE, reason="LibreOffice 없음")
+@pytest.mark.parametrize("name", ["demo_housing", "demo_office_dev"])
+def test_fs_formula_sheets_match_engine(tmp_path, name):
+    """엑셀 FS_M·FS_Y 수식을 다시 계산하면 검산 0, 연말 재무상태표·당기순이익이 엔진 표와 같다."""
+    import subprocess
+    from openpyxl import load_workbook
+    d = tmp_path / name
+    shutil.copytree(ROOT / "deals" / name, d, ignore=shutil.ignore_patterns("out"))
+    m = json.load(open(d / "deal.json"))["meta"]
+    res = cli.run(d, m.get("address"), m.get("name"), m.get("sector"), collect_data=False, log=lambda *a: None)
+    out = tmp_path / "re"
+    out.mkdir()
+    subprocess.run([SOFFICE, "--headless", "--calc", "--convert-to", "xlsx", "--outdir", str(out), str(res["xlsx"])],
+                   capture_output=True, timeout=300, check=True)
+    wy = load_workbook(out / Path(res["xlsx"]).name, data_only=True)["FS_Y"]
+    lines = {wy.cell(r, 1).value: [wy.cell(r, c).value for c in range(2, wy.max_column + 1)]
+             for r in range(3, wy.max_row + 1)}
+    for k, vals in lines.items():
+        if k and k.startswith("검산"):
+            assert all(abs(v) < 1e-6 for v in vals if isinstance(v, (int, float))), k
+    deal = Deal.load(d / "deal.json")
+    v = lambda x: x["value"] if isinstance(x, dict) else x.value   # noqa: E731
+    for row in deal.tables["fs_bs"]["rows"]:
+        xl = lines[row["item"]][1:]
+        eng = [v(row[f"p{i}"]) for i in range(len(xl))]
+        assert xl == pytest.approx(eng, abs=0.06), row["item"]
+    assert lines["당기순이익"][0] == pytest.approx(deal.get("returns.fs_net_income").value, abs=0.06)

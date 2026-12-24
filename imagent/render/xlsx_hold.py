@@ -257,14 +257,24 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
     line("bal1", "기말 잔액", lambda y, c: f"{ref('bal0', c)}-{ref('prin', c)}")
     line("ds", "원리금", lambda y, c: f"{ref('int', c)}+{ref('prin', c)}")
     line("dscr", "DSCR(NOI ÷ 원리금)", lambda y, c: f"IF({ref('ds', c)}>0,{ref('noi', c)}/{ref('ds', c)},\"\")", unit="배", fmt="0.00")
-    line("eqop", "자기자본 운용 현금흐름", lambda y, c: f"{ref('cfbd', c)}-{ref('ds', c)}", bold=True)
+    sec("임대보증금")
+    if leases is not None:
+        vac = "MAX(nla_py-SUM(rr_area),0)*deposit_ppy*occupancy_pct/100"
+        line("dep_bal", "보증금 기말 잔액(만기 뒤 시장 보증금으로 재임대)",
+             lambda y, c: (f"(SUMPRODUCT(rr_area*((rr_rem>{ref('year', c)})*rr_dep"
+                           f"+(rr_rem<={ref('year', c)})*deposit_ppy*occupancy_pct/100))+{vac})/1E8"))
+    else:
+        line("dep_bal", "보증금 기말 잔액", lambda y, c: "dep_amt")
+    line("dep_in", "보증금 증감(받은 보증금 − 돌려준 보증금)",
+         lambda y, c: f"{ref('dep_bal', c)}-" + ("dep_amt" if y == 1 else f"{yc(y - 1)}{R['dep_bal']}"))
+    line("eqop", "자기자본 운용 현금흐름", lambda y, c: f"{ref('cfbd', c)}-{ref('ds', c)}+{ref('dep_in', c)}", bold=True)
     sec("매각(보유기간 말)")
     line("exit_v", "매각가", lambda y, c: None if y == Y else
          f"IF({ref('year', c)}=hold_years,{yc(y + 1)}{R['noi']}/(exit_cap_pct/100),0)")
     line("exit_c", "매각비용", lambda y, c: None if y == Y else f"{ref('exit_v', c)}*exit_cost_pct/100")
     line("exit_n", "순매각대금", lambda y, c: None if y == Y else f"{ref('exit_v', c)}-{ref('exit_c', c)}")
     line("payoff", "대출 상환(잔액)", lambda y, c: f"IF({ref('year', c)}=hold_years,{ref('bal1', c)},0)")
-    line("dep_out", "보증금 승계(매수자)", lambda y, c: f"IF({ref('year', c)}=hold_years,dep_amt,0)")
+    line("dep_out", "보증금 승계(매수자, 기말 잔액)", lambda y, c: f"IF({ref('year', c)}=hold_years,{ref('dep_bal', c)},0)")
     sec("수익률용 현금흐름")
     line("ucf", "무차입 현금흐름", lambda y, c: f"IF({ref('year', c)}<=hold_years,{ref('cfbd', c)}+N({ref('exit_n', c)}),0)",
          c0="-(purchase_price+acq_amt)", bold=True)
@@ -326,7 +336,7 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
                 cc = yc(j)
                 ex = (f"CashFlow!{yc(j + 1)}{R['noi']}/(exit_cap_pct/100)*(1-exit_cost_pct/100)" if j < Y else "0")
                 wa.cell(rw, lc, f"=IF({j}<$A{rw},CashFlow!{cc}{R['eqop']},IF({j}=$A{rw},CashFlow!{cc}{R['eqop']}+{ex}"
-                                f"-CashFlow!{cc}{R['bal1']}-dep_amt,0))")
+                                f"-CashFlow!{cc}{R['bal1']}-CashFlow!{cc}{R['dep_bal']},0))")
                 wa.cell(rw, uc, f"=IF({j}<$A{rw},CashFlow!{cc}{R['cfbd']},IF({j}=$A{rw},CashFlow!{cc}{R['cfbd']}+{ex},0))")
             wa.cell(rw, lc).number_format = wa.cell(rw, uc).number_format = NUM
         L0, L1 = CL(AR_CF), CL(AR_CF + Y)

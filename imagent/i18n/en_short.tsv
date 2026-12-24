@@ -855,3 +855,9 @@ PM·FM	PM / FM
 공제 후 과세표준	Taxable Income after Deduction
 공제 적용 시 법인세	Corporate Tax with Deduction
 모델 법인세(자본금 50% 과세표준 관행)	Model Corporate Tax (50%-of-Capital Convention)
+임대보증금 증감(억원)	Lease Deposit Roll-forward (KRW 100m)
+기초 잔액	Opening Balance
+받은 보증금(재임대·공실 임대)	Deposits Received (Re-lets & Vacancy Lease-up)
+돌려준 보증금(만기)	Deposits Returned (Expiries)
+기말 잔액	Closing Balance
+임대보증금	Lease Deposits

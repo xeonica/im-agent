@@ -8,6 +8,7 @@
 - Results·Inputs·Calc·Monthly·RefTables : 주택개발 PFV 수식 모델(xlsx_model) — 가정을 바꾸면 IRR까지 엑셀에서 다시 계산
 - Cashflow    : 월별 현금흐름(분양·개발 PFV 모델, 주택 제외) / 연도별(실물 모델)
 - TIC_M       : 개발 PFV 총투자비 항목별 월별 집행(주택 제외 — 주택은 Monthly 시트가 대신함)
+- FS_M·FS_Y   : 개발 PFV 월별 회계 원장과 연도별 현금흐름표·손익계산서·재무상태표(수식, xlsx_fs)
 - Tables      : deal 의 표 전부
 - Sources     : 출처 장부
 - Review      : 빈칸·검토 필요 항목
@@ -154,6 +155,10 @@ def export(deal, out_path, model_result: dict | None = None) -> Path:
                 continue
             ws2.append([key.replace("|", " · ")] + [round(x, 6) for x in arr] +
                        [f"=SUM(B{ws2.max_row + 1}:{get_column_letter(res['months'] + 1)}{ws2.max_row + 1})"])
+
+    if res and "led" in res and res.get("months"):        # 개발 PFV 재무제표 수식 시트(월별 원장 → 연도별 3종)
+        from .xlsx_fs import add_fs_sheets
+        add_fs_sheets(wb, res, res.get("start_date"))
 
     if res and "years" in res and not hold_model:
         ws = _sheet(wb, "Cashflow", ["연차", "총수입", "운영비", "NOI", "CapEx·보수", "이자", "배당가능", "무차입 CF", "자기자본 CF"],

@@ -411,10 +411,16 @@ slides:
   - tables.rollover
   headline: 만기 전 계약 임대료, 만기 뒤 시장 임대료 × 안정화 임대율 {model_inputs.occupancy_pct}%로 재임대
   type: content
+  heights:
+  - 1.4
+  - 0.8
   rows:
   - - kind: table
       name: rollover
-  footnote: 렌트롤(임차인별 임대료·만기)과 매입·운용 가정으로 계산. 재임대 시 렌트프리 {model_inputs.rent_free_months}개월/년 반영
+  - - kind: table
+      name: deposit_roll
+      font: 8
+  footnote: 렌트롤·운용 가정 기준, 재임대 렌트프리 {model_inputs.rent_free_months}개월/년. 보증금은 만기 때 반환 후 시장 보증금으로 재수령, 증감은 자기자본 현금흐름 반영, 매각 시 기말 {tenancy.deposit_exit}억원 매수자 승계
 - id: exit
   chapter: 투자 개요
   title: 매각 가정과 수익률

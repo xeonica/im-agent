@@ -361,6 +361,11 @@ def main(argv=None):
     vd.add_argument("new")
     co = sub.add_parser("cost", help="공사비 템플릿 보조(공사비지수 자동 갱신)")
     co.add_argument("--update-index", action="store_true", help="KOSIS 건설공사비지수 최근 달을 data/cost/index_auto.yaml 에 저장")
+    cm = sub.add_parser("compare", help="이미 만든 딜 폴더 여럿을 한 장으로 비교(IRR·평당가·Cap rate)")
+    cm.add_argument("folders", nargs="+", help="딜 폴더(deal.json 이 있는 곳) 2개 이상")
+    cm.add_argument("--out", default="out/딜비교.pptx")
+    cm.add_argument("--name")
+    cm.add_argument("--theme", choices=list(THEMES), default=None)
     sub.add_parser("keys", help="API 키 설정 상태")
     sv = sub.add_parser("serve", help="MCP 서버 실행(HTTP 또는 --stdio)")
     sv.add_argument("--stdio", action="store_true", help="Claude Desktop·Claude Code 로컬 연결용")
@@ -373,6 +378,13 @@ def main(argv=None):
                   a.outline, a.months, estimate=not a.no_estimate, theme=a.theme,
                   audience=a.audience, summary=a.summary, lang=a.lang)
         return 0 if res["check"]["pass"] else 1
+    if a.cmd == "compare":
+        from .render import compare as compare_mod
+        r = compare_mod.build(a.folders, a.out, theme=a.theme, name=a.name)
+        c = r["check"]
+        print(f"{r['pptx']}: 숫자 대조 {'통과' if c['pass'] else '실패'} (값 {c['values_checked']}개, "
+              f"사라짐 {len(c['lost'])}, 불일치 {len(c['mismatch'])}, 출처 없는 숫자 {len(c['unexplained'])})")
+        return 0 if c["pass"] else 1
     if a.cmd == "init":
         f = Path(a.deal)
         f.mkdir(parents=True, exist_ok=True)

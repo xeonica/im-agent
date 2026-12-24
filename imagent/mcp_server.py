@@ -29,6 +29,7 @@ from . import sectors, storage
 from .collect import apis_ext, leasing
 from .collect.http import KEYS, NOT_SECRET, Client, CollectError, load_dotenv
 from .deal import Deal
+from .facts import Fact
 from .estimate.estimator import bench
 from .render.themes import get_theme, list_themes as _list_themes
 
@@ -148,6 +149,41 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
         "review_count": len(deal.review),
         "log": log.getvalue()[-3000:],
     }
+
+
+@server.tool()
+def compare_deals(deals: list[dict], name: str | None = None, collect: bool = True,
+                  theme: str | None = None) -> dict:
+    """여러 주소를 각각 IM 모델로 돌려 한 장에 비교(투자 규모·평당가·매입/매각 Cap·IRR·배수·이익률).
+
+    deals: [{address, sector, name?, assumptions?}] 2~3개. 각 딜은 make_im 과 같은 방식으로 계산한다.
+    결과: 비교 PPT(딜비교.pptx) 링크와 숫자 대조, 딜별 핵심 값.
+    """
+    from .cli import run
+    from .render import compare as compare_mod
+    if not 2 <= len(deals or []) <= 3:
+        raise ValueError("비교할 딜은 2~3개입니다(서버 실행 시간 한도)")
+    get_theme(theme)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    root = WORK / f"compare-{stamp}"
+    folders = []
+    for i, d in enumerate(deals):
+        prof = sectors.get(d.get("sector"))
+        f = root / f"{i + 1}-{_slug(d.get('name') or d.get('address', ''))}"
+        f.mkdir(parents=True, exist_ok=True)
+        body = {"assumptions": d.get("assumptions") or {}, "parties": {}, "narrative": {}}
+        (f / "assumptions.yaml").write_text(yaml.safe_dump(body, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        run(f, d["address"], d.get("name"), prof.id, collect_data=collect, log=lambda m: None, theme=theme)
+        folders.append(f)
+    r = compare_mod.build(folders, root / "딜비교.pptx", theme=theme, name=name)
+    rep = r["check"]
+    tb = r["deal"].table("deal_compare")
+    rows = [{c["key"]: (v.value if isinstance(v, Fact) else v) for c in tb["columns"] for v in [row.get(c["key"])]}
+            for row in tb["rows"]]
+    return {"files": storage.publish([r["pptx"]], prefix="compare-"),
+            "check": {"pass": rep["pass"], "values_checked": rep["values_checked"], "lost": len(rep["lost"]),
+                      "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"])},
+            "columns": [c["label"] for c in tb["columns"]], "rows": rows}
 
 
 @server.tool()

@@ -30,6 +30,7 @@ from .collect import apis_ext, leasing
 from .collect.http import KEYS, NOT_SECRET, Client, CollectError, load_dotenv
 from .deal import Deal
 from .estimate.estimator import bench
+from .render.themes import get_theme, list_themes as _list_themes
 
 load_dotenv()
 
@@ -59,6 +60,12 @@ def _fact_list(deal: Deal, prefix: str) -> dict:
 
 # ------------------------------------------------------------------ 도구
 @server.tool()
+def list_themes() -> list[dict]:
+    """IM 디자인 테마 목록. make_im 의 theme 값으로 id 를 쓴다(기본 velora)."""
+    return _list_themes()
+
+
+@server.tool()
 def list_sectors() -> list[dict]:
     """IM 을 만들 수 있는 섹터 프로필 목록(개발·실물). make_im 의 sector 값으로 id 를 쓴다."""
     return [{"id": p.id, "track": sectors.TRACKS[p.track], "sector": p.sector, "status": p.status,
@@ -81,7 +88,7 @@ def assumption_fields(sector: str) -> dict:
 @server.tool()
 def make_im(address: str, sector: str, name: str | None = None, assumptions: dict | None = None,
             parties: dict | None = None, narrative: dict | None = None, collect: bool = True,
-            estimate: bool = True) -> dict:
+            estimate: bool = True, theme: str | None = None) -> dict:
     """주소 → 공개자료 수집 → 빈칸 추정 → 사업수지 모델 → IM PPT·엑셀·검토 메모.
 
     address: 지번 주소 권장(예: 서울특별시 중구 인현동2가 181-22)
@@ -90,8 +97,10 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     parties: {contractor: '회사명', ...} — 넣으면 DART 재무를 붙임
     narrative: 검토자 문장(입력하면 자동 문장보다 우선). 비우면 수집·모델 값으로만 자동 작성.
     collect: False 면 공공 API 를 부르지 않고 넣은 값만으로 만든다.
+    theme: 디자인 테마 id(list_themes). 비우면 velora(태성 IM 템플릿 모양).
     """
     prof = sectors.get(sector)
+    get_theme(theme)
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     folder = WORK / f"{_slug(name or address)}-{stamp}"
     folder.mkdir(parents=True, exist_ok=True)
@@ -101,7 +110,7 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     log = io.StringIO()
     from .cli import run
     res = run(folder, address, name, prof.id, collect_data=collect, estimate=estimate,
-              log=lambda m: print(m, file=log))
+              log=lambda m: print(m, file=log), theme=theme)
     deal = Deal.load(folder / "deal.json")
     links = storage.publish([res["pptx"], res["xlsx"], folder / "out" / "review.md"],
                             prefix=f"{_slug(name or 'deal')}-")

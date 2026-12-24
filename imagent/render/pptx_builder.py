@@ -54,6 +54,22 @@ class Theme:
     font_bold: str = "KoPubWorldDotum Bold"
     font_light: str = "KoPubWorldDotum Light"
     font_ea: str = "KoPubWorldDotum Medium"
+    # 테마별 모양(디자인 값만, 원본 파일·로고 없음)
+    name: str = "velora"
+    label: str = "VELORA(기본)"
+    header: str = "tabs"        # tabs: 상단 장 탭(템플릿) · bar: 장 번호 + 제목 + 밑줄
+    cover: str = "dark"         # dark: 어두운 전면(도산대로173) · photo: 전면 사진 + 왼쪽 그러데이션(VELORA Ver41) · panel: 왼쪽 색 패널
+    cover_note: str = "F2CE73"  # 표지 기밀 문구
+    heat_hi: str = "FFE6A3"     # 민감도 표 가장 진한 칸
+
+
+@dataclass
+class Brand:
+    """작성 회사 표기. 테마(디자인)와 따로 둔다."""
+    en: str = "TAESUNG ASSET MANAGEMENT"
+    en_title: str = "Taesung Asset Management"
+    ko: str = "태성자산운용"
+    ko_corp: str = "태성자산운용(주)"
 
 
 def rgb(h: str) -> RGBColor:
@@ -61,10 +77,12 @@ def rgb(h: str) -> RGBColor:
 
 
 class Builder:
-    def __init__(self, deal, outline: dict, theme: Theme | None = None, check_summary: dict | None = None):
+    def __init__(self, deal, outline: dict, theme: Theme | None = None, check_summary: dict | None = None,
+                 brand: Brand | None = None):
         self.deal = deal
         self.outline = {**outline, "slides": [sl for sl in outline.get("slides", []) if self._wanted(deal, sl)]}
         self.t = theme or Theme()
+        self.b = brand or Brand()
         self.prs = Presentation()
         self.prs.slide_width, self.prs.slide_height = Emu(EMU_W), Emu(EMU_H)
         self.layout = self.prs.slide_layouts[6]
@@ -213,6 +231,27 @@ class Builder:
     # ================================================================ chrome
     def _chrome(self, s, spec):
         t = self.t
+        if t.header == "bar":
+            self._chrome_bar(s, spec)
+        else:
+            self._chrome_tabs(s, spec)
+        hl = self.tmpl(spec.get("headline"))
+        if hl:
+            # 제목 아래 핵심 문장: ▪ + 12pt 2E2A29 (템플릿 548640, 1188720)
+            self._text(s, 548640, 1188720, 11140135, 457200, [Segment("▪  ", color=t.primary)] + hl, 12, False,
+                       t.text, anchor=MSO_ANCHOR.MIDDLE)
+        # 바닥: 강조색 선(y=6382512) · 왼쪽 '회사 · 프로젝트명 투자제안서' · 가운데 쪽 번호
+        self._box(s, 502920, 6382512, 11185855, 9525, fill=t.accent)
+        self._text(s, 502920, 6437376, 4572000, 274320,
+                   [Segment(f"{self.b.ko}  ·  ")] + self.tmpl("{deal.name}") + [Segment(" 투자제안서")],
+                   9, False, t.text, anchor=MSO_ANCHOR.MIDDLE)
+        self._text(s, 5870448, 6437376, 457200, 274320, str(self._slide_no), 9, False, t.text,
+                   PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+        self._text(s, 7315200, 6437376, 4370832, 274320,
+                   "자동 생성 초안 · 사람 검토 전", 7, False, t.note, PP_ALIGN.RIGHT, MSO_ANCHOR.MIDDLE)
+
+    def _chrome_tabs(self, s, spec):
+        t = self.t
         # 템플릿: 탭 1097280×365760, 간격 1115568, y=91440 · 활성 탭 3E3A39 + 골드 밑줄(높이 54864, y=502920)
         x0, pitch, tab_w = 137160, 1115568, 1097280
         active = spec.get("chapter")
@@ -243,20 +282,27 @@ class Builder:
         # 제목: 템플릿 제목 자리(502920, 713232, 11185855×457200) 22pt 2E2A29
         self._text(s, 502920, 713232, 11185855, 457200, spec.get("title", ""), 22, False, t.text,
                    anchor=MSO_ANCHOR.MIDDLE)
-        hl = self.tmpl(spec.get("headline"))
-        if hl:
-            # 제목 아래 핵심 문장: ▪ + 12pt 2E2A29 (템플릿 548640, 1188720)
-            self._text(s, 548640, 1188720, 11140135, 457200, [Segment("▪  ", color=t.primary)] + hl, 12, False,
-                       t.text, anchor=MSO_ANCHOR.MIDDLE)
-        # 바닥: 골드 선(y=6382512) · 왼쪽 '태성자산운용 · 프로젝트명 투자제안서' · 가운데 쪽 번호
-        self._box(s, 502920, 6382512, 11185855, 9525, fill=t.accent)
-        self._text(s, 502920, 6437376, 4572000, 274320,
-                   [Segment("태성자산운용  ·  ")] + self.tmpl("{deal.name}") + [Segment(" 투자제안서")],
-                   9, False, t.text, anchor=MSO_ANCHOR.MIDDLE)
-        self._text(s, 5870448, 6437376, 457200, 274320, str(self._slide_no), 9, False, t.text,
-                   PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
-        self._text(s, 7315200, 6437376, 4370832, 274320,
-                   "자동 생성 초안 · 사람 검토 전", 7, False, t.note, PP_ALIGN.RIGHT, MSO_ANCHOR.MIDDLE)
+
+    def _chrome_bar(self, s, spec):
+        """탭 없는 머리: 맨 위 얇은 색 띠 · '01  장 이름' · 22pt 제목 · 제목 밑 굵은 선 · 오른쪽 위 기밀 문구."""
+        t = self.t
+        active = spec.get("chapter")
+        self._box(s, 0, 0, EMU_W, 64008, fill=t.primary)
+        if active == "Appendix":
+            label = "APPENDIX"
+        elif active in self.chapters:
+            label = f"{self.chapters.index(active) + 1:02d}   {active}"
+        else:
+            label = active or ""
+        if label:
+            self._box(s, 502920, 283464, 45720, 219456, fill=t.accent)
+            self._text(s, 594360, 256032, 6400800, 274320, label, 10, True, t.accent_text, anchor=MSO_ANCHOR.MIDDLE)
+            self._log_static(label)
+        self._text(s, 7315200, 256032, 4373575, 274320, "STRICTLY PRIVATE & CONFIDENTIAL", 8, False, t.note,
+                   PP_ALIGN.RIGHT, MSO_ANCHOR.MIDDLE)
+        self._text(s, 502920, 621792, 11185855, 502920, spec.get("title", ""), 22, True, t.primary,
+                   anchor=MSO_ANCHOR.MIDDLE)
+        self._box(s, 502920, 1143000, 11185855, 19050, fill=t.primary)
 
     def _footnote(self, s, spec):
         """태성 양식: 본문 아래 '※ 각주' 한 줄, 그 아래 '출처:' 한 줄."""
@@ -324,10 +370,11 @@ class Builder:
             top += 246888
         avail = y + h - top
         n = len(rows) + 1
-        row_h = max(min(avail // max(n, 1), 320040), 160000)
+        # 행이 적으면 행 높이를 키워 영역을 채운다(빈 여백 줄이기). 큰 행에는 글자도 반 포인트 키움.
+        row_h = max(min(avail // max(n, 1), 393192), 160000)
         max_rows = max(int(avail // row_h) - 1, 1)
         shown = rows[:max_rows]
-        font = max_font if row_h >= 240000 else max(max_font - 2, 6.5)
+        font = (max_font + 0.5 if row_h >= 347472 else max_font) if row_h >= 240000 else max(max_font - 2, 6.5)
         gt = s.shapes.add_table(len(shown) + 1, len(cols), Emu(x), Emu(top), Emu(w),
                                 Emu(row_h * (len(shown) + 1))).table
         widths = [c.get("w", 1) for c in cols]
@@ -406,8 +453,8 @@ class Builder:
             self._panel_title(s, x, y, w, title)
             top += 246888
         n = max(len(rows), 1)
-        row_h = max(min((y + h - top) // n, 340000), 170000)
-        font = 9 if row_h >= 250000 else 7.5
+        row_h = max(min((y + h - top) // n, 393192), 170000)
+        font = (9.5 if row_h >= 347472 else 9) if row_h >= 250000 else 7.5
         gt = s.shapes.add_table(n, 2, Emu(x), Emu(top), Emu(w), Emu(row_h * n)).table
         gt.columns[0].width = Emu(int(w * 0.24))
         gt.columns[1].width = Emu(w - int(w * 0.24))
@@ -637,7 +684,8 @@ class Builder:
         """값이 클수록 진한 바탕(민감도 표). 흰색 → 템플릿 강조 노랑(FFE6A3)."""
         r = (v - lo) / (hi - lo)
         a = (0xFF, 0xFF, 0xFF)
-        b_ = (0xFF, 0xE6, 0xA3)
+        hx = self.t.heat_hi
+        b_ = (int(hx[0:2], 16), int(hx[2:4], 16), int(hx[4:6], 16))
         c = tuple(int(a[i] + (b_[i] - a[i]) * r) for i in range(3))
         return "%02X%02X%02X" % c
 
@@ -794,19 +842,39 @@ class Builder:
 
     # ================================================================= types
     def _type_cover(self, spec):
+        """표지. 테마 cover 값으로 모양을 고른다(dark · photo · panel). 글자 내용은 셋 다 같다."""
+        s = self._new_slide(spec, chrome=False)
+        {"photo": self._cover_photo, "panel": self._cover_panel}.get(self.t.cover, self._cover_dark)(s, spec)
+
+    def _cover_rows(self, spec):
+        rows = []
+        for key, label in (("address", "소재지"), ("scale", "시설 구성 · 규모"), ("summary", "사업 개요")):
+            if spec.get(key):
+                rows.append([Segment(f"{label}  ", color=self.t.grey6), *self.tmpl(spec[key])])
+        return rows
+
+    def _cover_dept(self, spec):
+        return [Segment(f"{self.b.ko_corp}  ·  "),
+                *(self.tmpl(spec.get("dept", "")) or [Segment(BLANK, path="deal.dept", blank=True)])]
+
+    def _cover_legal(self):
+        return [[Segment(f"This report is solely for the use of prospective investors of {self.b.en_title} "
+                         "Co., Ltd. No part of it may be circulated, quoted, or reproduced without prior written approval.")],
+                [Segment("Draft · 공개자료로 자동 생성한 검토용 초안. 붉은 [ ] 는 사람 확인이 필요한 값.")]]
+
+    def _cover_dark(self, s, spec):
         """태성 IM 표지(도산대로173 양식): 어두운 전면 바탕 · 회사/자산유형 · 구분선 · 프로젝트명 ·
         Equity Investment Memorandum · 소재지/규모 · 작성일 · 기밀 문구(F2CE73)."""
         t = self.t
-        s = self._new_slide(spec, chrome=False)
         self._box(s, 0, 0, EMU_W, EMU_H, fill=t.dark)
         # 조감도 자리: 템플릿은 전면 사진. 사진 Fact가 있으면 오른쪽에 넣고, 없으면 비워 둔다.
         img = spec.get("image")
         if img:
             self._image(s, 6400800, 0, EMU_W - 6400800, EMU_H + 228600, {"fact": img, "kind": "조감도",
                                                                          "note": "조감도 · 투시도 자리"})
-        self._text(s, 502920, 777240, 5000000, 384048, "TAESUNG ASSET MANAGEMENT", 13, True, t.white,
+        self._text(s, 502920, 777240, 5000000, 384048, self.b.en, 13, True, t.white,
                    anchor=MSO_ANCHOR.MIDDLE)
-        kicker = [[Segment("Taesung Asset Management")]]
+        kicker = [[Segment(self.b.en_title)]]
         at = self.tmpl(spec.get("asset_type", ""))
         if at:
             kicker.append(at)
@@ -819,21 +887,94 @@ class Builder:
         if sub:
             self._text(s, 502920, 3063240, img_w, 384048, sub, 16, False, t.white, anchor=MSO_ANCHOR.MIDDLE)
         self._text(s, 502920, 3493008, 5800000, 457200, "Equity Investment Memorandum", 20, False, t.white)
-        rows = []
-        for key, label in (("address", "소재지"), ("scale", "시설 구성 · 규모"), ("summary", "사업 개요")):
-            if spec.get(key):
-                rows.append([Segment(f"{label}  ", color=t.grey6), *self.tmpl(spec[key])])
+        rows = self._cover_rows(spec)
         if rows:
             self._text(s, 502920, 4041648, 5800000, 1200000, rows, 11, False, t.light2)
         self._text(s, 502920, 5669280, 5800000, 300000,
-                   [Segment("태성자산운용(주)  ·  "), *(self.tmpl(spec.get("dept", "")) or [Segment(BLANK, path="deal.dept", blank=True)])],
+                   self._cover_dept(spec),
                    11, False, t.light2)
         self._text(s, 502920, 5989320, 5800000, 274320, self.tmpl(spec.get("date", "")), 13, True, t.white)
-        self._text(s, 502920, 6236208, 11185855, 457200,
-                   [[Segment("This report is solely for the use of prospective investors of Taesung Asset Management "
-                             "Co., Ltd. No part of it may be circulated, quoted, or reproduced without prior written approval.")],
-                    [Segment("Draft · 공개자료로 자동 생성한 검토용 초안. 붉은 [ ] 는 사람 확인이 필요한 값.")]],
-                   7.5, False, "F2CE73")
+        self._text(s, 502920, 6236208, 11185855, 457200, self._cover_legal(), 7.5, False, t.cover_note)
+
+    def _cover_photo(self, s, spec):
+        """VELORA Ver41 표지: 전면 사진 + 왼쪽에서 오른쪽으로 옅어지는 어두운 그러데이션, 왼쪽 글자 묶음.
+        사진이 없으면 어두운 바탕에 같은 그러데이션만 깐다. (원본 좌표 ÷ 1.9027)"""
+        t = self.t
+        self._box(s, 0, 0, EMU_W, EMU_H, fill=t.dark)
+        img = spec.get("image")
+        if img:
+            self._image(s, 0, 0, EMU_W, EMU_H + 228600, {"fact": img, "kind": "조감도", "note": "조감도 · 투시도 자리"})
+        g = self._box(s, 0, 0, EMU_W, EMU_H)
+        g.fill.gradient()
+        g.fill.gradient_angle = 0
+        st = g.fill.gradient_stops
+        st[0].color.rgb, st[0].position = rgb(t.dark), 0.0
+        st[1].color.rgb, st[1].position = rgb(t.dark), 1.0
+        alpha = st[1]._gs.find(qn("a:srgbClr"))
+        alpha.append(alpha.makeelement(qn("a:alpha"), {"val": "15000"}))
+        self._text(s, 685800, 685800, 5000000, 384048, self.b.en, 13, True, t.white, anchor=MSO_ANCHOR.MIDDLE)
+        kicker = [[Segment(f"{self.b.en_title}  ·  Investment Memorandum")]]
+        at = self.tmpl(spec.get("asset_type", ""))
+        if at:
+            kicker.append(at)
+        self._text(s, 685800, 1389888, 5029200, 420624, kicker, 11, False, t.light2, anchor=MSO_ANCHOR.TOP)
+        title = [self.tmpl(spec.get("title", ""))]
+        sub = self.tmpl(spec.get("subtitle", ""))
+        if sub:
+            title.append(sub)
+        tb = self._text(s, 685800, 1810512, 5120640, 1920240, title, 30, True, t.white, anchor=MSO_ANCHOR.BOTTOM)
+        if sub:
+            for r in tb.text_frame.paragraphs[1].runs:
+                r.font.size = Pt(16)
+        self._box(s, 685800, 3858768, 1600200, 22860, fill=t.accent)
+        self._text(s, 685800, 4023360, 5120640, 320040, "Equity Investment Memorandum", 14, False, t.white,
+                   anchor=MSO_ANCHOR.MIDDLE)
+        rows = self._cover_rows(spec)
+        if rows:
+            self._text(s, 685800, 4434840, 5120640, 900000, rows, 10, False, t.light2)
+        self._text(s, 685800, 5788152, 5486400, 256032, self._cover_dept(spec), 10.5, False, t.light2,
+                   anchor=MSO_ANCHOR.MIDDLE)
+        self._text(s, 685800, 6071616, 5486400, 237744, self.tmpl(spec.get("date", "")), 9.5, True, t.white,
+                   anchor=MSO_ANCHOR.MIDDLE)
+        self._text(s, 685800, 6336792, 7315200, 365760, self._cover_legal(), 6.5, False, t.cover_note)
+        if img:
+            self._text(s, 8229600, 6510528, 3749040, 201168, "※ 조감도 · 투시도는 개념 이미지", 7, False, t.light2,
+                       PP_ALIGN.RIGHT)
+
+    def _cover_panel(self, s, spec):
+        """왼쪽 색 패널(회사·문서 구분·작성일) + 오른쪽 흰 바탕(프로젝트명·소재지). 사진은 오른쪽 아래."""
+        t = self.t
+        pw = 4206240
+        self._box(s, 0, 0, EMU_W, EMU_H, fill=t.white)
+        self._box(s, 0, 0, pw, EMU_H, fill=t.primary)
+        self._box(s, pw, 0, 91440, EMU_H, fill=t.accent)
+        self._text(s, 502920, 685800, pw - 822960, 384048, self.b.en, 12, True, t.white, anchor=MSO_ANCHOR.MIDDLE)
+        kicker = [[Segment(self.b.en_title)]]
+        at = self.tmpl(spec.get("asset_type", ""))
+        if at:
+            kicker.append(at)
+        self._text(s, 502920, 1188720, pw - 822960, 640080, kicker, 10, False, t.light)
+        self._text(s, 502920, 4572000, pw - 822960, 640080, [[Segment("Equity")], [Segment("Investment Memorandum")]], 16, True, t.white)
+        self._text(s, 502920, 5669280, pw - 822960, 300000, self._cover_dept(spec), 10, False, t.light)
+        self._text(s, 502920, 5989320, pw - 822960, 274320, self.tmpl(spec.get("date", "")), 12, True, t.white)
+        x = pw + 640080
+        w = EMU_W - x - 548640
+        self._text(s, x, 1554480, w, 1188720, self.tmpl(spec.get("title", "")), 34, True, t.primary,
+                   anchor=MSO_ANCHOR.BOTTOM)
+        sub = self.tmpl(spec.get("subtitle", ""))
+        if sub:
+            self._text(s, x, 2788920, w, 384048, sub, 15, False, t.accent_text, anchor=MSO_ANCHOR.MIDDLE)
+        self._box(s, x, 3291840, 2286000, 22860, fill=t.accent)
+        rows = []
+        for key, label in (("address", "소재지"), ("scale", "시설 구성 · 규모"), ("summary", "사업 개요")):
+            if spec.get(key):
+                rows.append([Segment(f"{label}  ", color=t.note), *self.tmpl(spec[key])])
+        if rows:
+            self._text(s, x, 3474720, w, 1097280, rows, 11, False, t.text)
+        img = spec.get("image")
+        if img:
+            self._image(s, x, 4663440, w, 1463040 + 228600, {"fact": img, "kind": "조감도", "note": "조감도 · 투시도 자리"})
+        self._text(s, x, 6236208, w, 457200, self._cover_legal(), 7, False, t.note)
 
     def _dark_head(self, s, active: str, title: str):
         """면책·목차 공통 머리(도산대로173): 2E2A29 전면 · E3DFDC 상단 띠 · 탭 2개 · 기밀 배지 · 28pt 제목."""
@@ -923,9 +1064,9 @@ class Builder:
         t = self.t
         s = self._new_slide(spec, chrome=False)
         self._box(s, 0, 0, EMU_W, EMU_H, fill=t.dark)
-        self._text(s, 777240, 777240, 6000000, 384048, "TAESUNG ASSET MANAGEMENT", 13, True, t.white,
+        self._text(s, 777240, 777240, 6000000, 384048, self.b.en, 13, True, t.white,
                    anchor=MSO_ANCHOR.MIDDLE)
-        self._text(s, 777240, 1417320, 10500000, 320000, "Taesung Asset Management  ·  Investment Memorandum",
+        self._text(s, 777240, 1417320, 10500000, 320000, f"{self.b.en_title}  ·  Investment Memorandum",
                    11, True, t.light2)
         self._box(s, 777240, 2057400, 3566160, 18288, fill=t.grey4)
         self._text(s, 777240, 2212848, 10500000, 700000, "Contact", 32, True, t.white)
@@ -939,9 +1080,9 @@ class Builder:
             mail = self.tmpl(pp.get("contact", "")) or [Segment(BLANK, path=f"contacts[{i}].contact", blank=True)]
             self._text(s, 960120, yy, 9000000, 594360, [name, role, mail], 10, False, t.light2)
         self._text(s, 777240, 5989320, 10500000, 300000,
-                   [Segment("태성자산운용(주)  ·  "), *self.tmpl(spec.get("date", ""))], 11, True, t.white)
+                   [Segment(f"{self.b.ko_corp}  ·  "), *self.tmpl(spec.get("date", ""))], 11, True, t.white)
         self._text(s, 777240, 6236208, 10652760, 300000,
-                   "STRICTLY PRIVATE & CONFIDENTIAL", 7.5, False, "F2CE73")
+                   "STRICTLY PRIVATE & CONFIDENTIAL", 7.5, False, t.cover_note)
 
     def _type_points(self, spec):
         """번호 항목(도산대로173 · VELORA Ver41): 3E3A39 번호 상자 · 골드 한 줄 · 괘선 · 본문."""
@@ -1174,5 +1315,7 @@ class Builder:
         self._footnote(s, spec)
 
 
-def build_pptx(deal, outline, out_path, check_summary=None) -> Path:
-    return Builder(deal, outline, check_summary=check_summary).build(out_path)
+def build_pptx(deal, outline, out_path, check_summary=None, theme: str | Theme | None = None) -> Path:
+    from .themes import get_theme
+    th = theme if isinstance(theme, Theme) else get_theme(theme)
+    return Builder(deal, outline, theme=th, check_summary=check_summary).build(out_path)

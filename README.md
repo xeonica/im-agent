@@ -68,6 +68,9 @@ python -m imagent init --deal deals/새딜 --sector op_office
 # 실물 딜 예: 운용 중인 오피스 매입
 python -m imagent run --deal deals/새딜 --address "주소" --name "자산명" --sector op_office
 
+# 디자인 테마 고르기(기본 velora). velora · velora_photo · navy · forest · mono
+python -m imagent run --deal deals/새딜 --address "주소" --name "자산명" --sector op_office --theme navy
+
 # 3) 사람이 PPT를 고친 뒤 숫자 대조만 다시
 python -m imagent check --pptx deals/seun641/out/IM.pptx --deal deals/seun641/deal.json --xlsx deals/seun641/out/model.xlsx
 

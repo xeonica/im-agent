@@ -32,6 +32,7 @@ from . import sectors
 from .model import run_model, spec_for, MODELS
 from .estimate import estimator
 from .render.pptx_builder import build_pptx
+from .render.themes import THEMES, get_theme
 from .render.check import check, summary_items
 from .render.xlsx import export
 from .slide_types import load_outline
@@ -134,7 +135,9 @@ def apply_inputs(deal: Deal, folder: Path, log=print):
 # ------------------------------------------------------------------ 파이프라인
 def run(folder: Path, address: str | None, name: str | None, sector: str | None,
         notice: str | None = None, offline: bool = False, collect_data: bool = True,
-        outline_path: str | None = None, rtms_months: int = 12, estimate: bool = True, log=print) -> dict:
+        outline_path: str | None = None, rtms_months: int = 12, estimate: bool = True, log=print,
+        theme: str | None = None) -> dict:
+    th = get_theme(theme)                    # 잘못된 테마 이름이면 수집 전에 멈춤
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     dpath = folder / "deal.json"
@@ -186,6 +189,7 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
     res = run_model(deal)
     if res.get("missing"):
         log(f"  가정 빈칸 {len(res['missing'])}개 → 결과 빈칸: {', '.join(res['missing'])}")
+    deal.meta["theme"] = th.name
     deal.save(dpath)
 
     out = folder / "out"
@@ -193,9 +197,9 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
     xlsx = export(deal, out / "model.xlsx", res)
     outline = load_outline(outline_path or ROOT / "outlines" / f"{prof.outline}.yaml")
     pptx = out / "IM.pptx"
-    build_pptx(deal, outline, pptx)
+    build_pptx(deal, outline, pptx, theme=th)
     rep = check(pptx, deal=deal, xlsx_path=xlsx)
-    build_pptx(deal, outline, pptx, check_summary={"items": summary_items(rep, deal)})
+    build_pptx(deal, outline, pptx, check_summary={"items": summary_items(rep, deal)}, theme=th)
 
     log("[5/5] 숫자 대조")
     rep = check(pptx, deal=deal, xlsx_path=xlsx)
@@ -288,6 +292,7 @@ def main(argv=None):
     r.add_argument("--no-collect", action="store_true", help="수집 단계 건너뜀(가정·문서값만)")
     r.add_argument("--months", type=int, default=12, help="실거래 조회 개월 수")
     r.add_argument("--no-estimate", action="store_true", help="빈 가정값을 공개자료 추정값으로 채우지 않음")
+    r.add_argument("--theme", choices=list(THEMES), default=None, help="디자인 테마(기본 velora)")
     le = sub.add_parser("leasing", help="임대안내문 데이터셋 만들기(폴더 가져오기 또는 리서치사 웹 수집)")
     le.add_argument("--import", dest="imp", help="안내문 PDF·txt 폴더 → data/leasing/office_leasing_*.csv")
     le.add_argument("--crawl", help="리서치사 웹 수집 결과를 둘 폴더(data/leasing/sources.yaml 순서)")
@@ -308,7 +313,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "run":
         res = run(Path(a.deal), a.address, a.name, a.sector, a.notice, a.offline, not a.no_collect,
-                  a.outline, a.months, estimate=not a.no_estimate)
+                  a.outline, a.months, estimate=not a.no_estimate, theme=a.theme)
         return 0 if res["check"]["pass"] else 1
     if a.cmd == "init":
         f = Path(a.deal)

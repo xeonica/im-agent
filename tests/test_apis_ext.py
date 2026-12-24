@@ -295,3 +295,18 @@ def test_kosis_diag_hides_key(monkeypatch):
     sh = out["key_shape"]
     assert sh["length_after_clean"] == len(secret) and sh["edge_whitespace"] and not sh["inner_whitespace"]
     assert sh["looks_base64"] and "오류 11" in out["목록(statisticsList)"]
+
+
+def test_kosis_retries_with_missing_padding(monkeypatch):
+    monkeypatch.setenv("KOSIS_KEY", "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MDEyMzQ1Njc4OTA")  # 43자, 끝 '=' 빠짐
+    seen = []
+
+    class C:
+        def get(self, url, params, **kw):
+            seen.append(params["apiKey"])
+            if params["apiKey"].endswith("="):
+                return [{"C1_NM": "전체", "ITM_NM": "지수", "PRD_DE": "202611", "DT": "130.1"}], "2026-12-25T07:00:00+0900"
+            return {"err": "11", "errMsg": "유효하지 않은 인증KEY입니다."}, "t"
+
+    rows, _ = apis_ext.kosis(C(), "397", "DT_39701_A003", prd_se="M")
+    assert len(seen) == 2 and seen[1] == seen[0] + "=" and rows[0]["value"] == 130.1

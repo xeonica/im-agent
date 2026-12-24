@@ -311,6 +311,14 @@ def kosis_key() -> str:
     return unquote(k) if "%" in k else k
 
 
+def _kosis_padded(k: str) -> str:
+    """끝의 '='가 빠진 base64 키면 자리 채움을 붙인 값(아니면 그대로)."""
+    import re as _re
+    if _re.fullmatch(r"[A-Za-z0-9+/]+", k) and len(k) % 4:
+        return k + "=" * (-len(k) % 4)
+    return k
+
+
 def kosis(c: Client, org_id: str, tbl_id: str, itm_id: str = "ALL", obj_l1: str = "ALL",
           prd_se: str = "Y", recent: int = 1, **more) -> tuple[list[dict], Source]:
     """KOSIS 통계표 조회. 통계표·항목·분류 코드는 KOSIS 화면의 'OpenAPI' 버튼에서 확인한다."""
@@ -318,6 +326,9 @@ def kosis(c: Client, org_id: str, tbl_id: str, itm_id: str = "ALL", obj_l1: str 
          "itmId": itm_id, "objL1": obj_l1, "prdSe": prd_se, "newEstPrdCnt": recent,
          "format": "json", "jsonVD": "Y", **more}
     data, ts = c.get(KOSIS_URL, p)
+    if isinstance(data, dict) and str(data.get("err")) == "11" and _kosis_padded(p["apiKey"]) != p["apiKey"]:
+        # 화면에서 더블클릭으로 복사하면 끝의 '='가 빠진다 — base64 자리 채움을 붙여 한 번 더
+        data, ts = c.get(KOSIS_URL, {**p, "apiKey": _kosis_padded(p["apiKey"])})
     if isinstance(data, dict) and data.get("err"):
         hint = (" — Vercel KOSIS_KEY 값(앞뒤 공백·따옴표 없이, KOSIS 공유서비스 OpenAPI 인증키) 확인"
                 if str(data.get("err")) == "11" else "")
@@ -362,6 +373,10 @@ def kosis_diag(c: Client) -> dict:
                                                 "tblId": "DT_39701_A003", "itmId": "ALL", "objL1": "ALL",
                                                 "prdSe": "M", "newEstPrdCnt": 1, "format": "json", "jsonVD": "Y"}),
     }
+    if _kosis_padded(k) != k:
+        pk = _kosis_padded(k)
+        out["key_shape"]["padding_missing"] = True
+        tries["목록(끝 '=' 붙여서)"] = (KOSIS_LIST_URL, {**tries["목록(statisticsList)"][1], "apiKey": pk})
     for name, (url, p) in tries.items():
         try:
             r = c.session.get(url, params=p, timeout=c.timeout)
@@ -374,7 +389,7 @@ def kosis_diag(c: Client) -> dict:
             elif isinstance(d, list):
                 out[name] = f"HTTP {r.status_code}, ok({len(d)}행)"
             else:
-                body = r.text[:120].replace(k, "***") if k else r.text[:120]
+                body = r.text[:120].replace(k, "***")
                 out[name] = f"HTTP {r.status_code}, 형식 다름: {body}"
         except Exception as e:  # noqa: BLE001 — 진단이라 그대로 보고
             out[name] = f"연결 실패: {str(e).replace(k, '***')[:160]}"

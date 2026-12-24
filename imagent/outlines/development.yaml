@@ -265,6 +265,19 @@ slides:
       - 공사비는 전체 연면적 기준, 설계비는 지상 연면적 기준(엑셀 A&R 시트와 같은 방식)
       - 설계안이 나오면 설계 면적표로 교체
 
+- id: floor_program
+  type: content
+  chapter: 건축 계획
+  title: 층별 개발규모(개략)
+  short: 층별 규모
+  only_if: [tables.floor_program]
+  headline: '지상 {model_inputs.floors_above}층 · 지하 {model_inputs.floors_below}층 · 전체 연면적 {building.gfa_total_m2}㎡'
+  footnote: '모델 연면적을 지상·지하로 나눈 개략 규모. 층별 용도 배분은 설계안이 나오면 채움'
+  heights: [1.6, 1]
+  rows:
+  - - {kind: table, name: floor_program, title: 지상·지하 개발규모, w: 1.5}
+    - {kind: chart, panel: 지상·지하 연면적(㎡), table: floor_program, x: zone, series: [gfa], kind_: bar, number_format: '#,##0', rows: [0, 1]}
+
 # ── 5. 시장·수익 ────────────────────────────────────────────
 - id: comps
   type: content
@@ -288,6 +301,23 @@ slides:
   title: 실거래 사례
   short: 실거래 사례
   tables: [comps]
+- id: land_comps
+  type: content
+  chapter: 시장·수익
+  title: 토지 매입 사례
+  short: 토지 매입 사례
+  only_if: [tables.land_comps]
+  headline: '토지 실거래 {market.land_comps_count}건 · 평당 중앙값 {market.land_ppy_median}만원 · 본건 토지비 평당 {cost.land_ppy}만원({market.land_premium_pct}%)'
+  footnote: '국토부 토지 실거래(지분 거래·33㎡ 미만 제외). 중앙값 기준: {market.land_basis}. 개별 필지 여건(접도·형상·지장물)은 반영 안 됨'
+  heights: [0.7, 2.3]
+  rows:
+  - - kind: kpis
+      items:
+      - {label: 거래 건수, value: '{market.land_comps_count}건'}
+      - {label: 평당 중앙값, value: '{market.land_ppy_median}만원'}
+      - {label: 본건 토지비 평당, value: '{cost.land_ppy}만원'}
+      - {label: 중앙값 대비, value: '{market.land_premium_pct}%'}
+  - - {kind: table, name: land_comps, title: 최근 토지 거래}
 - id: rates
   type: content
   chapter: 시장·수익
@@ -341,8 +371,8 @@ slides:
       - {label: 설계·기타, value: '{cost.design}억원'}
       - {label: 금융비, value: '{cost.finance}억원'}
       - {label: 총투자비, value: '{cost.tdc}억원'}
-  - - {kind: chart, panel: 구성비, table: cost_breakdown_items, x: item, series: [amount], kind_: pie, number_format: '#,##0'}
-    - {kind: table, name: cost_breakdown, title: 항목별 금액, w: 1.3}
+  - - {kind: chart, panel: 총투자비 누적(폭포), table: cost_breakdown_items, x: item, series: [amount], kind_: waterfall, number_format: '#,##0', total: {label: 총투자비, fact: cost.tdc}}
+    - {kind: table, name: cost_breakdown, title: 항목별 금액, w: 1.1}
 - id: tic_detail
   type: content
   chapter: 사업비
@@ -400,6 +430,15 @@ slides:
       - {label: 본PF 금리(연), value: '{model_inputs.pf_rate_pct}%'}
       - {label: 본PF 취급수수료, value: '{model_inputs.pf_fee_pct}%'}
       - {label: 청산, value: '준공 후 {model_inputs.months_after_completion}개월'}
+- id: phase_funding
+  type: content
+  chapter: 사업비
+  title: 단계별 재원 조달·사용
+  short: 단계별 재원
+  only_if: [tables.phase_funding]
+  headline: '토지 취득~착공 전 · 공사기간 · 준공 후~청산 3단계로 나눈 조달과 사용(월별 원장 합산)'
+  footnote: '월별 현금흐름 원장을 단계별로 합산한 값. 대출 상환은 사용, 분양·매각·운영 수입은 조달로 표시'
+  tables: [phase_funding]
 
 # ── 7. 투자구조 ─────────────────────────────────────────────
 - id: structure
@@ -452,6 +491,18 @@ slides:
   rows:
   - - {kind: table, name: sensitivity, title: 시나리오별 사업이익·IRR, w: 1.2}
     - {kind: table, name: sensitivity_grid, title: 사업이익 민감도(2차원), heat: true}
+- id: acq_tax
+  type: content
+  chapter: 성과·리스크
+  title: 토지 취득세 시나리오
+  short: 취득세 시나리오
+  only_if: [tables.acq_tax_scenarios]
+  headline: '현재 가정 토지 취득세율 {model_inputs.acq_tax_pct}% 기준 사업이익 {returns.profit}억원 — 중과 적용 시 변화'
+  footnote: '세율은 지방세법 표준(일반 4.6%, 과밀억제권역 중과 9.4%, 농특세·지방교육세 포함) — 딜별 중과 배제·감면 적용 여부 확인 필요'
+  heights: [1.6, 1]
+  rows:
+  - - {kind: table, name: acq_tax_scenarios, title: 세율별 사업이익·IRR, w: 1.5}
+    - {kind: chart, panel: 시나리오별 사업이익(억원), table: acq_tax_scenarios, x: case, series: [profit], kind_: bar, number_format: '#,##0'}
 - id: risk_matrix
   type: content
   chapter: 성과·리스크

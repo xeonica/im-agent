@@ -26,7 +26,7 @@ INPUTS = [
     ("면적·임대", [("nla_py", True), ("rent_ppy", True), ("mgmt_ppy", True), ("deposit_ppy", True),
                 ("occupancy_pct", True), ("rent_free_months", True), ("other_income", False)]),
     ("비용", [("opex_ppy", True), ("capex_pct", True), ("am_fee_pct", False)]),
-    ("성장률", [("rent_growth_pct", True), ("opex_growth_pct", True)]),
+    ("성장률", [("rent_growth_pct", True), ("rent_step_years", False), ("opex_growth_pct", True)]),
     ("보유·매각", [("hold_years", True), ("exit_cap_pct", True), ("exit_cost_pct", True)]),
     ("대출", [("ltv_pct", True), ("loan_rate_pct", True), ("loan_fee_pct", True), ("amort_years", False),
             ("io_years", False)]),
@@ -169,7 +169,7 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
             return f"MIN(MAX($G{rw}-({col}$4-1),0),1)"
 
         def rent_fn(rw, col, vac):
-            g = f"(1+rent_growth_pct/100)^({col}$4-1)"
+            g = f"(1+rent_growth_pct/100)^INT(({col}$4-1)/MAX(1,ROUND(N(rent_step_years),0)))"
             if vac:
                 return f"$B{rw}*rent_ppy*12/1E8*{g}*occupancy_pct/100*(1-rent_free_months/12)"
             f = f_(rw, col)
@@ -238,7 +238,7 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
         line("mgmt", "관리비 수입", lambda y, c: rr_mgmt_tot(y))
     else:
         line("rent", "임대료 수입", lambda y, c: f"nla_py*rent_ppy*12/1E8*occupancy_pct/100*(1-rent_free_months/12)"
-                                            f"*(1+rent_growth_pct/100)^({ref('year', c)}-1)")
+                                            f"*(1+rent_growth_pct/100)^INT(({ref('year', c)}-1)/MAX(1,ROUND(N(rent_step_years),0)))")
         line("mgmt", "관리비 수입", lambda y, c: f"nla_py*mgmt_ppy*12/1E8*occupancy_pct/100*(1+opex_growth_pct/100)^({ref('year', c)}-1)")
     line("other", "기타수입", lambda y, c: f"N(other_income)*(1+rent_growth_pct/100)^({ref('year', c)}-1)")
     line("egi", "총수입(EGI)", lambda y, c: f"{ref('rent', c)}+{ref('mgmt', c)}+{ref('other', c)}", bold=True)

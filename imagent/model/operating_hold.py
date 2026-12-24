@@ -35,7 +35,8 @@ SPEC = {
     "occupancy_pct": (["assumptions.occupancy_pct"], "%", "임대율(안정화)"),
     "rent_free_months": (["assumptions.rent_free_months"], "개월/년", "렌트프리(연간)"),
     "opex_ppy": (["assumptions.opex_ppy"], "원/평/월", "운영비용(관리·보험·재산세 등, 임대면적 기준)"),
-    "rent_growth_pct": (["assumptions.rent_growth_pct"], "%", "임대료 상승률(연)"),
+    "rent_growth_pct": (["assumptions.rent_growth_pct"], "%", "임대료 상승률(인상 시점마다, 주기를 비우면 매년)"),
+    "rent_step_years": (["assumptions.rent_step_years"], "년", "임대료 인상 주기(비우면 매년 인상)"),
     "opex_growth_pct": (["assumptions.opex_growth_pct"], "%", "관리비·운영비 상승률(연)"),
     "capex_pct": (["assumptions.capex_pct"], "%", "자본적지출 ÷ 총수입"),
     "hold_years": (["assumptions.hold_years"], "년", "보유기간"),
@@ -54,11 +55,24 @@ DEBT_SPEC = {
     "target_irr_pct": (["assumptions.target_irr_pct"], "%", "목표 자기자본 IRR(최대 매입가 계산용)"),
 }
 SPEC.update(DEBT_SPEC)
-OPTIONAL = {"other_income", "am_fee_pct", *DEBT_SPEC}       # 빈칸이면 '미반영'으로 표시하고 계산에서 뺀다
+OPTIONAL = {"other_income", "am_fee_pct", "rent_step_years", *DEBT_SPEC}       # 빈칸이면 '미반영'으로 표시하고 계산에서 뺀다
 
 # 판정 기준 — 내부 점검용 참고선(회사 기준 아님, 바꿔 쓸 것)
 THRESH = {"irr_ok": 8.0, "irr_low": 5.0, "dscr_min": 1.2, "exit_spread_warn": -0.5, "equity_min_pct": 5.0}
 A_R_YEARS = range(3, 11)        # 보유기간별 수익률(A&R) 3~10년
+
+
+def rent_step(p: dict) -> int:
+    """임대료 인상 주기(년). 빈칸·1 미만이면 매년(1)."""
+    try:
+        return max(int(round(p.get("rent_step_years") or 1)), 1)
+    except (TypeError, ValueError):
+        return 1
+
+
+def rent_factor(p: dict, y: int) -> float:
+    """y년차 임대료 배수: 인상 주기마다 rent_growth_pct 만큼 올림. 주기 1년이면 (1+g)^(y-1) 과 같다."""
+    return (1 + p["rent_growth_pct"] / 100) ** ((y - 1) // rent_step(p))
 
 
 def lease_revenue(p: dict, y: int) -> dict:
@@ -67,7 +81,7 @@ def lease_revenue(p: dict, y: int) -> dict:
     rf = p["rent_free_months"] / 12
     g, go = p["rent_growth_pct"] / 100, p["opex_growth_pct"] / 100
     area = p["nla_py"]
-    return {"rent": area * p["rent_ppy"] * 12 / 1e8 * occ * (1 - rf) * (1 + g) ** (y - 1),
+    return {"rent": area * p["rent_ppy"] * 12 / 1e8 * occ * (1 - rf) * rent_factor(p, y),
             "mgmt": area * p["mgmt_ppy"] * 12 / 1e8 * occ * (1 + go) ** (y - 1),
             "other": (p.get("other_income") or 0.0) * (1 + g) ** (y - 1),
             "opex": area * p["opex_ppy"] * 12 / 1e8 * (1 + go) ** (y - 1)}
@@ -81,7 +95,7 @@ def rr_revenue(p: dict, y: int, leases: list[dict]) -> dict:
     """렌트롤 임차인별: 만기 전 계약 임대료, 만기 뒤·공실은 시장 임대료 × 안정화 임대율로 재임대."""
     occ = p["occupancy_pct"] / 100
     rf = p["rent_free_months"] / 12
-    gy, goy = (1 + p["rent_growth_pct"] / 100) ** (y - 1), (1 + p["opex_growth_pct"] / 100) ** (y - 1)
+    gy, goy = rent_factor(p, y), (1 + p["opex_growth_pct"] / 100) ** (y - 1)
     rent = mgmt = 0.0
     for L in leases:
         f = min(max(L["rem_years"] - (y - 1), 0.0), 1.0)       # 그 해 중 계약이 살아 있는 비율
@@ -91,8 +105,21 @@ def rr_revenue(p: dict, y: int, leases: list[dict]) -> dict:
     vac = max(p["nla_py"] - sum(L["area"] for L in leases), 0.0)
     rent += vac * p["rent_ppy"] * 12 / 1e8 * gy * occ * (1 - rf)
     mgmt += vac * p["mgmt_ppy"] * 12 / 1e8 * goy * occ
-    return {"rent": rent, "mgmt": mgmt, "other": (p.get("other_income") or 0.0) * gy,
+    return {"rent": rent, "mgmt": mgmt, "other": (p.get("other_income") or 0.0) * (1 + p["rent_growth_pct"] / 100) ** (y - 1),
             "opex": p["nla_py"] * p["opex_ppy"] * 12 / 1e8 * goy}
+
+
+def rr_rent_by_lease(p: dict, y: int, leases: list[dict]) -> tuple[list[float], float]:
+    """rr_revenue 의 임대료를 임차인별로 나눈 값(억원) — 롤오버 현금흐름 표용. 합계는 rr_revenue()["rent"] 와 같다."""
+    occ = p["occupancy_pct"] / 100
+    rf = p["rent_free_months"] / 12
+    gy = rent_factor(p, y)
+    per = []
+    for L in leases:
+        f = min(max(L["rem_years"] - (y - 1), 0.0), 1.0)
+        per.append(L["area"] * 12 / 1e8 * gy * (L["rent_ppy"] * f + p["rent_ppy"] * (1 - f) * occ * (1 - rf)))
+    vac = max(p["nla_py"] - sum(L["area"] for L in leases), 0.0)
+    return per, vac * p["rent_ppy"] * 12 / 1e8 * gy * occ * (1 - rf)
 
 
 def rr_deposits(p: dict, leases: list[dict]) -> float:
@@ -497,6 +524,11 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
         if rrm["top_tenant_share_pct"] is not None and rrm["top_tenant_share_pct"] > 25:
             deal.review.append({"kind": "검토", "path": "tenancy.top_tenant_share_pct",
                                 "reason": f"최대 임차인 비중 {rrm['top_tenant_share_pct']:.1f}%({rrm['top_tenant_basis']} 기준) — 25% 초과"})
+
+    if rev is lease_revenue:
+        from .op_extras import rent_path, rollover
+        rent_path(deal, p, res, used)
+        rollover(deal, p, res, rr, leases)
 
     in_rows = []
     for nm, (paths, unit, desc) in spec.items():

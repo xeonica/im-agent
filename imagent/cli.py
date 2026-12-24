@@ -175,7 +175,8 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
         log("[2/5] 공개자료 수집")
         client = Client(cache_dir=folder / "cache", offline=offline)
         status = collect(deal, address, client=client, notice_pdf=notice, rtms_months=rtms_months,
-                         rtms_kinds=prof.rtms_kinds, comps_filter=prof.comps, log=log)
+                         rtms_kinds=prof.rtms_kinds, comps_filter=prof.comps, log=log,
+                         land_comps=prof.track == "development")
         deal.meta["collect_status"] = status
     else:
         deal.meta["address"] = address

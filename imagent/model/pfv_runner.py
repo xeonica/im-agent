@@ -262,6 +262,8 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
                           "not_included": [n for n in optional if n not in ins.used and n not in
                                            ("far_pct", "below_ratio_pct", "gfa_total_m2", "gfa_above_m2")],
                           "notes": notes, "constants_source": krtax.SOURCE}
+    from . import dev_chapters
+    dev_chapters.build(deal, p, kind, res, src)
     return {"result": res, "params": p, "missing": ins.missing, "kind": kind}
 
 

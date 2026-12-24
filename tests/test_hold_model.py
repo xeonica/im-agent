@@ -92,7 +92,8 @@ def test_builds_without_soffice():
 @pytest.mark.skipif(not SOFFICE, reason="LibreOffice 없음")
 @pytest.mark.parametrize("extra,rr", [({}, False), ({"amort_years": 20, "io_years": 2, "hold_years": 7}, False),
                                       ({"ltv_pct": 0, "other_income": None, "am_fee_pct": None}, False),
-                                      ({"amort_years": 25, "io_years": 1}, True)])
+                                      ({"amort_years": 25, "io_years": 1}, True),
+                                      ({"rent_step_years": 2}, False), ({"rent_step_years": 3}, True)])
 def test_formulas_match_engine(tmp_path, extra, rr):
     p = {**OP, **extra}
     leases = LEASES if rr else None
@@ -113,3 +114,20 @@ def test_formulas_match_engine(tmp_path, extra, rr):
     wa = out["A&R"]
     for r in range(4, 12):
         assert wa.cell(r, 4).value == pytest.approx(wa.cell(r, 6).value, abs=1e-6)
+
+
+def test_rent_step_cycle():
+    """임대료 인상 주기: 비우면 매년, 2년이면 1·2년차 같고 3년차에 한 번 오름."""
+    from imagent.model.operating_hold import rent_factor
+    assert rent_factor(OP, 3) == pytest.approx(1.03 ** 2)
+    p = {**OP, "rent_step_years": 2}
+    assert [round(rent_factor(p, y), 6) for y in (1, 2, 3, 4, 5)] == [1, 1, 1.03, 1.03, round(1.03 ** 2, 6)]
+    assert O.compute(p)["noi_y1"] == pytest.approx(O.compute(OP)["noi_y1"])
+    assert O.compute(p)["years"][1]["rent"] < O.compute(OP)["years"][1]["rent"]
+
+
+def test_rollover_rows_sum_to_model_rent():
+    from imagent.model.operating_hold import rr_rent_by_lease, rr_revenue
+    for y in range(1, 7):
+        per, vac = rr_rent_by_lease(OP, y, LEASES)
+        assert sum(per) + vac == pytest.approx(rr_revenue(OP, y, LEASES)["rent"])

@@ -50,6 +50,7 @@ def months_back(n: int, today: dt.date | None = None) -> list[str]:
 def collect(deal, address: str, client: Client | None = None, pnus: list[str] | None = None,
             notice_pdf: str | Path | None = None, notice_source: Source | None = None,
             rtms_kinds=("apt_trade",), rtms_months: int = 12, comps_filter: dict | None = None,
+            land_comps: bool = False,
             log=print) -> dict:
     c = client or Client(cache_dir=(deal.path.parent / "cache") if deal.path else None)
     status = {}
@@ -219,6 +220,25 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     else:
         _note(deal, "tables.comps", "법정동코드 없음 — 주소 API(JUSO_KEY) 필요", "실거래가")
     _comps_to_deal(deal, comps, comps_filter or {})
+    _sale_comps_to_deal(deal, comps)
+
+    # 4-1) 토지 매입 사례(개발) -----------------------------------------------------
+    if land_comps:
+        lands = []
+        if lawd:
+            for ymd in months_back(rtms_months):
+                try:
+                    items, src = apis.rtms(c, "land_trade", lawd, ymd)
+                    deal.add_source(src)
+                    for it in items:
+                        it["src"] = src
+                        lands.append(it)
+                    status.setdefault("land_trade", "ok")
+                except CollectError as e:
+                    status["land_trade"] = str(e)
+                    _note(deal, "tables.land_comps", e, f"토지 실거래 {ymd}")
+                    break
+        _land_comps_to_deal(deal, lands)
 
     # 5) 고시문 ------------------------------------------------------------------
     if notice_pdf:
@@ -374,6 +394,91 @@ def collect_parties(deal, c, status):
             {"key": "net_income", "label": "순이익", "fmt": ",.0f"}, {"key": "assets", "label": "자산", "fmt": ",.0f"},
             {"key": "equity", "label": "자본", "fmt": ",.0f"}, {"key": "debt_ratio", "label": "부채비율(%)", "fmt": ",.1f"}],
             rows, unit="억원")
+
+
+LAND_MIN_M2 = 33.0      # 33㎡(10평) 미만 소규모 거래는 뺌(도로·자투리 땅)
+
+
+def _land_comps_to_deal(deal, lands: list[dict]):
+    """토지 실거래(국토부) → 토지 매입 사례 표 + 같은 용도지역 평당가 중앙값. 지분 거래·해제 거래·소규모 필지는 뺀다."""
+    zs = [r.get("zoning").value for r in ((deal.table("parcels") or {}).get("rows") or [])
+          if isinstance(r.get("zoning"), Fact) and r.get("zoning").value]
+    site_use = zs[0] if zs else str(deal.val("site.zoning") or "")
+    rows = []
+    for it in lands:
+        if it.get("area_m2") is None or it.get("amount_10k") is None or it["area_m2"] < LAND_MIN_M2:
+            continue
+        if "지분" in (it.get("share") or ""):
+            continue
+        src = it["src"]
+        rows.append({"date": it["date"], "dong": it.get("dong") or "", "jibun": it.get("jibun") or "",
+                     "jimok": it.get("jimok") or "", "zone": it.get("land_use") or "",
+                     "area": Fact(it["area_m2"], "㎡", src.id, src.as_of, "api"),
+                     "amount": Fact(it["amount_10k"], "만원", src.id, src.as_of, "api")})
+    rows.sort(key=lambda r: r["date"], reverse=True)
+    rows = rows[:60]
+    for i, r in enumerate(rows):
+        r["ppy"] = Fact.model(round(r["amount"].value / (r["area"].value / M2_PER_PY), 0), "만원/평",
+                              [f"tables.land_comps[{i}].amount", f"tables.land_comps[{i}].area"], "거래금액 ÷ 토지면적(평)")
+    deal.set_table("land_comps", "토지 매입 사례(국토부 토지 실거래, 지분 거래 제외)", [
+        {"key": "date", "label": "계약일"}, {"key": "dong", "label": "법정동"}, {"key": "jibun", "label": "지번"},
+        {"key": "jimok", "label": "지목"}, {"key": "zone", "label": "용도지역", "w": 1.3},
+        {"key": "area", "label": "면적(㎡)", "fmt": ",.1f"}, {"key": "amount", "label": "거래금액(만원)", "fmt": ",.0f"},
+        {"key": "ppy", "label": "평당(만원)", "fmt": ",.0f"}], rows)
+    same = [(i, r) for i, r in enumerate(rows) if site_use and r["zone"] and (r["zone"] in site_use or site_use in r["zone"])]
+    use = same if len(same) >= 3 else list(enumerate(rows))
+    if use:
+        deal.set("market.land_comps_count", Fact.model(len(rows), "건", ["tables.land_comps"]))
+        deal.set("market.land_ppy_median", Fact.model(
+            round(statistics.median([r["ppy"].value for _, r in use]), 0), "만원/평",
+            [f"tables.land_comps[{i}].ppy" for i, _ in use],
+            f"{'같은 용도지역 ' if use is same else ''}{len(use)}건 평당가 중앙값"))
+        deal.set("market.land_basis", Fact.model(
+            f"같은 용도지역({site_use}) {len(use)}건" if use is same else f"전체 {len(use)}건(같은 용도지역 3건 미만)",
+            None, ["tables.land_comps"]))
+    else:
+        _blank(deal, "market.land_comps_count", "건", "토지 실거래 미수집")
+        _blank(deal, "market.land_ppy_median", "만원/평", "토지 실거래 미수집(DATA_GO_KR_KEY 필요)")
+        _blank(deal, "market.land_basis", None, "토지 실거래 미수집")
+
+
+SALE_MIN_M2 = 1000.0    # 동 전체(일반) 거래 중 연면적 1,000㎡ 이상만
+
+
+def _sale_comps_to_deal(deal, comps: list[dict]):
+    """상업업무용 실거래 중 '일반'(건물 한 동 전체) 거래 → 실물 매매 사례 비교표.
+    Cap rate 는 공개 실거래에 없으므로 넣지 않는다(리서치사 거래 사례로 보완)."""
+    rows = []
+    for it in comps:
+        if it.get("btype") != "일반" or it.get("area_m2") is None or it.get("amount_10k") is None:
+            continue
+        if it["area_m2"] < SALE_MIN_M2:
+            continue
+        src = it["src"]
+        rows.append({"date": it["date"], "dong": it.get("dong") or "", "use": it.get("use") or "",
+                     "zone": it.get("land_use") or "",
+                     "gfa": Fact(it["area_m2"], "㎡", src.id, src.as_of, "api"),
+                     "plot": Fact(it.get("plottage_m2"), "㎡", src.id, src.as_of, "api"),
+                     "amount": Fact(round(it["amount_10k"] / 1e4, 2), "억원", src.id, src.as_of, "api",
+                                    note="거래금액(만원) ÷ 10,000"),
+                     "built": str(int(it["built"])) if it.get("built") else ""})
+    rows.sort(key=lambda r: r["date"], reverse=True)
+    rows = rows[:30]
+    for i, r in enumerate(rows):
+        r["ppy"] = Fact.model(round(r["amount"].value * 1e4 / (r["gfa"].value / M2_PER_PY), 0), "만원/평",
+                              [f"tables.sale_comps[{i}].amount", f"tables.sale_comps[{i}].gfa"], "거래금액 ÷ 연면적(평)")
+    deal.set_table("sale_comps", "실물 매매 사례(상업업무용 실거래 중 건물 한 동 전체 거래)", [
+        {"key": "date", "label": "계약일"}, {"key": "dong", "label": "법정동"}, {"key": "use", "label": "용도"},
+        {"key": "zone", "label": "용도지역", "w": 1.2}, {"key": "gfa", "label": "연면적(㎡)", "fmt": ",.0f"},
+        {"key": "plot", "label": "대지(㎡)", "fmt": ",.0f"}, {"key": "amount", "label": "거래금액(억원)", "fmt": ",.1f"},
+        {"key": "ppy", "label": "연면적 평당(만원)", "fmt": ",.0f"}, {"key": "built", "label": "준공"}], rows)
+    if rows:
+        deal.set("market.sale_comps_count", Fact.model(len(rows), "건", ["tables.sale_comps"]))
+        deal.set("market.sale_ppy_median", Fact.model(round(statistics.median([r["ppy"].value for r in rows]), 0),
+                                                      "만원/평", [f"tables.sale_comps[{i}].ppy" for i in range(len(rows))], "연면적 평당가 중앙값"))
+    else:
+        _blank(deal, "market.sale_comps_count", "건", "동 전체 거래 없음 또는 미수집")
+        _blank(deal, "market.sale_ppy_median", "만원/평", "동 전체 거래 없음 또는 미수집")
 
 
 def _comps_to_deal(deal, comps: list[dict], flt: dict):

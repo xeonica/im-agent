@@ -509,17 +509,101 @@ class Builder:
             self._text(s, x, y + h - 228600, w, 228600, self.tmpl(img["caption"]), 8, False, t.note,
                        PP_ALIGN.CENTER)
 
+    def _waterfall_total(self, spec: dict):
+        """폭포 차트 마지막 막대(합계): deal 값(fact) 또는 다른 표의 합계 행을 그대로 씀(새로 더하지 않음)."""
+        if spec.get("fact"):
+            f = self.deal.get(spec["fact"])
+            if isinstance(f, Fact) and isinstance(f.value, (int, float)):
+                return f.value, spec["fact"], f
+            return None, None, None
+        tb = self.deal.table(spec.get("table", ""))
+        if not tb or not tb["rows"]:
+            return None, None, None
+        i = spec.get("row", -1) % len(tb["rows"])
+        v = tb["rows"][i].get(spec.get("col", "amount"))
+        if isinstance(v, Fact) and isinstance(v.value, (int, float)):
+            return v.value, f"tables.{spec['table']}[{i}].{spec.get('col', 'amount')}", v
+        return None, None, None
+
+    def _waterfall(self, s, x, y, w, h, ch: dict, tb: dict):
+        """항목이 쌓여 합계가 되는 폭포 차트. 숨은 받침 막대 + 보이는 금액 막대(누적 막대 차트로 그림).
+        받침 높이는 앞 항목들의 누계(그리기용)라 숫자 대조에서는 '파생값'으로 둔다."""
+        t = self.t
+        key = ch["series"][0]
+        cats, vals, base, run = [], [], [], 0.0
+        for i, r in enumerate(tb["rows"]):
+            v = r.get(key)
+            if not (isinstance(v, Fact) and isinstance(v.value, (int, float))):
+                continue
+            c = r.get(ch["x"])
+            cats.append(format_value(c.value, c.unit) if isinstance(c, Fact) else str(c))
+            self._log_static(cats[-1])
+            self._log_value(f"tables.{ch['table']}[{i}].{key}", format_value(v.value, v.unit, "raw"), v, "raw")
+            base.append(round(run if v.value >= 0 else run + v.value, 6))
+            vals.append(abs(v.value))
+            run += v.value
+        if not vals:
+            self._image(s, x, y, w, h, {"kind": "차트", "note": "값이 모두 빈칸이라 그릴 수 없음"})
+            return
+        tot = ch.get("total") or {}
+        tv, tpath, tf = self._waterfall_total(tot) if tot else (None, None, None)
+        if tv is not None:
+            cats.append(tot.get("label", "합계"))
+            self._log_static(cats[-1])
+            self._log_value(tpath, format_value(tv, tf.unit, "raw"), tf, "raw")
+            base.append(0.0)
+            vals.append(tv)
+        for b in base:
+            self._log_static(repr(b))
+        cd = CategoryChartData()
+        cd.categories = cats
+        cd.add_series("_base", base, number_format=ch.get("number_format", "#,##0.0"))
+        cd.add_series("금액", vals, number_format=ch.get("number_format", "#,##0.0"))
+        gf = s.shapes.add_chart(XL_CHART_TYPE.COLUMN_STACKED, Emu(x), Emu(y), Emu(w), Emu(h), cd)
+        c = gf.chart
+        c.font.size = Pt(8)
+        c.font.name = t.font
+        c.has_legend = False
+        plot = c.plots[0]
+        plot.gap_width = 60
+        b0, s1 = plot.series[0], plot.series[1]
+        b0.format.fill.background()
+        b0.format.line.fill.background()
+        s1.format.fill.solid()
+        s1.format.fill.fore_color.rgb = rgb(t.accent)
+        s1.data_labels.show_value = True
+        s1.data_labels.font.size = Pt(7)
+        s1.data_labels.number_format = ch.get("number_format", "#,##0.0")
+        s1.data_labels.number_format_is_linked = False
+        if tv is not None:
+            pt = s1.points[len(vals) - 1]
+            pt.format.fill.solid()
+            pt.format.fill.fore_color.rgb = rgb(t.primary)
+            pt.data_label.font.color.rgb = rgb(t.white)
+            pt.data_label.font.size = Pt(8)
+            pt.data_label.font.bold = True
+            pt.data_label.has_text_frame = False
+        c.value_axis.has_major_gridlines = True
+        c.value_axis.major_gridlines.format.line.color.rgb = rgb(t.rule)
+        c.value_axis.tick_labels.font.size = Pt(7)
+        c.category_axis.tick_labels.font.size = Pt(7)
+
     def _chart(self, s, x, y, w, h, ch: dict):
         t = self.t
         tb = self.deal.table(ch["table"])
+        if tb is not None and ch.get("kind") == "waterfall":
+            if tb.get("source_id"):
+                self._cur_sources.add(tb["source_id"])
+            return self._waterfall(s, x, y, w, h, ch, tb)
         if tb is None:
             self._image(s, x, y, w, h, {"kind": "차트", "note": f"표 없음: {ch['table']}"})
             return
         if tb.get("source_id"):
             self._cur_sources.add(tb["source_id"])
-        rows = tb["rows"]
+        idx = [i % len(tb["rows"]) for i in ch["rows"] if tb["rows"]] if ch.get("rows") else range(len(tb["rows"]))
+        pairs = [(i, tb["rows"][i]) for i in idx]
         cats = []
-        for r in rows:
+        for _, r in pairs:
             v = r.get(ch["x"])
             cats.append(format_value(v.value, v.unit) if isinstance(v, Fact) else str(v))
             self._log_static(cats[-1])
@@ -529,7 +613,7 @@ class Builder:
         for ser in ch["series"]:
             label = next((c.get("label", ser) for c in tb["columns"] if c["key"] == ser), ser)
             vals = []
-            for i, r in enumerate(rows):
+            for i, r in pairs:
                 v = r.get(ser)
                 val = v.value if isinstance(v, Fact) and isinstance(v.value, (int, float)) else None
                 vals.append(val)

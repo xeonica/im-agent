@@ -20,6 +20,7 @@ RTMS = {
     "apt_rent": ("https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent", "아파트 전월세"),
     "offi_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade", "오피스텔 매매"),
     "nrg_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcNrgTrade/getRTMSDataSvcNrgTrade", "상업업무용 매매"),
+    "land_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcLandTrade/getRTMSDataSvcLandTrade", "토지 매매"),
 }
 REB_URL = "https://www.reb.or.kr/r-one/openapi/SttsApiTblData.do"
 
@@ -168,14 +169,17 @@ def rtms(c: Client, kind: str, lawd_cd: str, ymd: str) -> tuple[list[dict], Sour
     for i in items:
         if (i.get("cdealType") or "").strip() == "O":       # 해제된 거래 제외
             continue
-        area = to_num(i.get("excluUseAr") or i.get("buildingAr"))
+        area = to_num(i.get("excluUseAr") or i.get("buildingAr") or i.get("dealArea"))
         amount = to_num(i.get("dealAmount"))                 # 만원
         out.append({"name": i.get("aptNm") or i.get("offiNm") or i.get("buildingUse") or "",
                     "dong": i.get("umdNm"), "jibun": i.get("jibun"),
                     "area_m2": area, "amount_10k": amount,
                     "date": f"{i.get('dealYear')}-{int(to_num(i.get('dealMonth')) or 0):02d}-{int(to_num(i.get('dealDay')) or 0):02d}",
                     "floor": to_num(i.get("floor")), "built": to_num(i.get("buildYear")),
-                    "use": (i.get("buildingUse") or "").strip()})
+                    "use": (i.get("buildingUse") or "").strip(),
+                    "plottage_m2": to_num(i.get("plottageAr")), "land_use": (i.get("landUse") or "").strip(),
+                    "btype": (i.get("buildingType") or "").strip(), "jimok": (i.get("jimok") or "").strip(),
+                    "share": (i.get("shareDealingType") or "").strip()})
     src = Source(id=f"API_RTMS_{kind.upper()}", title=f"국토교통부 실거래가 ({label})", publisher="국토교통부",
                  url=url, retrieved_at=ts, as_of=f"{ymd[:4]}-{ymd[4:]}", method="api")
     return out, src

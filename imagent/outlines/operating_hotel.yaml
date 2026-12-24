@@ -282,9 +282,10 @@ slides:
   - 2.2
   rows:
   - - kind: chart
-      panel: 매입 비용
+      panel: 매입 비용 누적(폭포)
       w: 1.3
-      kind_: pie
+      kind_: waterfall
+      total: {label: 합계, table: uses, row: -1, col: amount}
       table: uses_items
       x: item
       series:
@@ -559,6 +560,15 @@ slides:
       title: 시장 해석
       items:
       - '{narrative.market}'
+- id: sale_comps
+  chapter: 시장 분석
+  title: 실물 매매 사례 비교(건물 한 동 전체 거래)
+  short: 매매 사례 비교
+  type: content
+  only_if: [tables.sale_comps]
+  headline: '동 전체 거래 {market.sale_comps_count}건 · 연면적 평당 중앙값 {market.sale_ppy_median}만원'
+  footnote: '국토부 상업업무용 실거래 중 거래유형 일반(동 전체)·연면적 1,000㎡ 이상. 공개 실거래에는 Cap rate·임대현황이 없어 리서치사 거래 사례로 보완 필요'
+  tables: [sale_comps]
 - id: rates
   chapter: 시장 분석
   title: 금리 환경

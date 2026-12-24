@@ -902,3 +902,29 @@ PM·FM	PM / FM
 주거 비율 하한	Min. residential share
 막대 = 지상 연면적 대비	Bar = share of above-ground GFA
 정비구역 전체 면적(고시)	Total zone area (notice)
+브릿지	Bridge
+금리 {model_inputs.bridge_rate_pct}% · 수수료 {model_inputs.bridge_fee_pct}%	Rate {model_inputs.bridge_rate_pct}% · fee {model_inputs.bridge_fee_pct}%
+금리 연 {model_inputs.pf_rate_pct}% · 취급수수료 {model_inputs.pf_fee_pct}%	Rate {model_inputs.pf_rate_pct}% p.a. · fee {model_inputs.pf_fee_pct}%
+준공 후 {model_inputs.months_after_completion}개월	{model_inputs.months_after_completion} months after completion
+개략 단면	Indicative section
+층수 확인 필요	Floors to be confirmed
+지상 {model_inputs.floors_above}층 · {tables.floor_program[0].gfa:,.1f}㎡	Above ground {model_inputs.floors_above}F · {tables.floor_program[0].gfa:,.1f}㎡
+지하 {model_inputs.floors_below}층 · {tables.floor_program[1].gfa:,.1f}㎡	Below ground B{model_inputs.floors_below} · {tables.floor_program[1].gfa:,.1f}㎡
+단계별 조달 구성(억원)	Funding mix by phase (KRW 100m)
+단계별 조달·사용	Sources & uses by phase
+수익 지표	Return metrics
+사업이익 ÷ 총수입	Profit ÷ revenue
+사업이익 ÷ 총사업비	Profit ÷ total cost
+사업 전체 현금흐름	Project cash flow
+출자자 현금흐름	Equity cash flow
+회수액 ÷ 출자액	Distributions ÷ equity
+민감도 이익 범위	Profit range (sensitivity)
+하방 ~ 상방 시나리오	Downside ~ upside
+사업이익 {returns.profit}억원	Profit {returns.profit} (KRW 100m)
+총사업비 {cost.tdc}억원	Total cost {cost.tdc} (KRW 100m)
+총수입 {revenue.total}억원	Revenue {revenue.total} (KRW 100m)
+최초 자기자본 {funding.equity}억원	Initial equity {funding.equity} (KRW 100m)
+추가 출자 {funding.extra_equity}억원	Extra equity {funding.extra_equity} (KRW 100m)
+{returns.sens_profit_min} ~ {returns.sens_profit_max}억원	{returns.sens_profit_min} ~ {returns.sens_profit_max} (KRW 100m)
+이익률 {returns.sens_margin_min}% ~ {returns.sens_margin_max}%	Margin {returns.sens_margin_min}% ~ {returns.sens_margin_max}%
+{cost.tdc}억원	{cost.tdc} (KRW 100m)

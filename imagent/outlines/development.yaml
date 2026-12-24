@@ -84,17 +84,22 @@ slides:
   short: 수익률 요약
   only_if: [returns.profit, tables.funding]
   headline: '사업이익 {returns.profit}억원 · 프로젝트 IRR {returns.project_irr_pct}% · 자기자본 IRR {returns.equity_irr_pct}%'
-  heights: [1, 2.4]
   rows:
-  - - kind: kpis
+  - - kind: column
+      w: 1.1
+      heights: [1, 1.3]
+      blocks:
+      - {kind: chart, panel: 총투자비 구성(Uses), table: cost_breakdown_items, x: item, series: [amount], kind_: pie, center: '{cost.tdc}억원'}
+      - {kind: table, name: funding, title: 자금 조달 구조(Sources), font: 7.5}
+    - kind: arrows
+      title: 수익 지표
       items:
-      - {label: 매출 대비 이익률, value: '{returns.margin_pct}%'}
-      - {label: 투자비 대비 이익률, value: '{returns.margin_on_cost_pct}%'}
-      - {label: 프로젝트 IRR, value: '{returns.project_irr_pct}%'}
-      - {label: 자기자본 IRR, value: '{returns.equity_irr_pct}%'}
-      - {label: Equity Multiple, value: '{returns.equity_multiple}x'}
-  - - {kind: table, name: funding, title: 자금 조달 구조(Sources)}
-    - {kind: chart, panel: 총투자비 구성(Uses), table: cost_breakdown_items, x: item, series: [amount], kind_: pie}
+      - {label: 매출 대비 이익률, sub: 사업이익 ÷ 총수입, value: '{returns.margin_pct}%', note: '사업이익 {returns.profit}억원'}
+      - {label: 투자비 대비 이익률, sub: 사업이익 ÷ 총사업비, value: '{returns.margin_on_cost_pct}%', note: '총사업비 {cost.tdc}억원'}
+      - {label: 프로젝트 IRR, sub: 사업 전체 현금흐름, value: '{returns.project_irr_pct}%', note: '총수입 {revenue.total}억원'}
+      - {label: 자기자본 IRR, sub: 출자자 현금흐름, value: '{returns.equity_irr_pct}%', note: '최초 자기자본 {funding.equity}억원'}
+      - {label: Equity Multiple, sub: 회수액 ÷ 출자액, value: '{returns.equity_multiple}x', note: '추가 출자 {funding.extra_equity}억원'}
+      - {label: 민감도 이익 범위, sub: 하방 ~ 상방 시나리오, value: '{returns.sens_profit_min} ~ {returns.sens_profit_max}억원', note: '이익률 {returns.sens_margin_min}% ~ {returns.sens_margin_max}%'}
 - id: schedule
   type: content
   chapter: 투자 요약
@@ -285,7 +290,8 @@ slides:
   heights: [1.6, 1]
   rows:
   - - {kind: table, name: floor_program, title: 지상·지하 개발규모, w: 1.5}
-    - {kind: chart, panel: 지상·지하 연면적(㎡), table: floor_program, x: zone, series: [gfa], kind_: bar, number_format: '#,##0', rows: [0, 1]}
+    - {kind: section, title: 개략 단면, above: model_inputs.floors_above, below: model_inputs.floors_below,
+       above_label: '지상 {model_inputs.floors_above}층 · {tables.floor_program[0].gfa:,.1f}㎡', below_label: '지하 {model_inputs.floors_below}층 · {tables.floor_program[1].gfa:,.1f}㎡'}
 
 # ── 5. 시장·수익 ────────────────────────────────────────────
 - id: comps
@@ -443,13 +449,12 @@ slides:
         - {label: 추가 출자, value: funding.extra_equity}
         - {label: 자기자본, value: funding.equity}
     - {kind: table, name: funding, title: 조달 내역, w: 1.3}
-    - kind: kv
+    - kind: labels
       title: 대출 조건(가정)
-      rows:
-      - {label: 브릿지 금리·수수료, value: '{model_inputs.bridge_rate_pct}% · {model_inputs.bridge_fee_pct}%'}
-      - {label: 본PF 금리(연), value: '{model_inputs.pf_rate_pct}%'}
-      - {label: 본PF 취급수수료, value: '{model_inputs.pf_fee_pct}%'}
-      - {label: 청산, value: '준공 후 {model_inputs.months_after_completion}개월'}
+      items:
+      - {label: 브릿지, text: '금리 {model_inputs.bridge_rate_pct}% · 수수료 {model_inputs.bridge_fee_pct}%'}
+      - {label: 본PF, text: '금리 연 {model_inputs.pf_rate_pct}% · 취급수수료 {model_inputs.pf_fee_pct}%'}
+      - {label: 청산, text: '준공 후 {model_inputs.months_after_completion}개월'}
 - id: phase_funding
   type: content
   chapter: 사업비
@@ -458,7 +463,9 @@ slides:
   only_if: [tables.phase_funding]
   headline: '토지 취득~착공 전 · 공사기간 · 준공 후~청산 3단계로 나눈 조달과 사용(월별 원장 합산)'
   footnote: '월별 현금흐름 원장을 단계별로 합산한 값. 대출 상환은 사용, 분양·매각·운영 수입은 조달로 표시'
-  tables: [phase_funding]
+  rows:
+  - - {kind: chart, kind_: barh_stacked, transpose: true, panel: 단계별 조달 구성(억원), table: phase_funding, x: item, series: [p0, p1, p2], rows: [5, 6, 7, 8, 9, 10], strip: '[조달]', number_format: '#,##0', w: 1}
+    - {kind: table, name: phase_funding, title: 단계별 조달·사용, w: 1.45, font: 7}
 
 # ── 7. 투자구조 ─────────────────────────────────────────────
 - id: structure

@@ -21,7 +21,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Pt
 
 from ..facts import Fact
-from ..fmt import Segment, render_template, format_value, numbers_in, BLANK
+from ..fmt import Segment, render_template, format_value, numbers_in, BLANK, plain
 
 EMU_W, EMU_H = 12192000, 6858000
 
@@ -627,6 +627,8 @@ class Builder:
             v = r.get(ch["x"])
             cats.append(self.tr(format_value(v.value, v.unit) if isinstance(v, Fact) else str(v)))
             self._log_static(cats[-1])
+        if ch.get("transpose"):
+            return self._chart_transposed(s, x, y, w, h, ch, tb, pairs)
         cd = CategoryChartData()
         cd.categories = cats
         any_val = False
@@ -648,6 +650,7 @@ class Builder:
             return
         kind = {"bar": XL_CHART_TYPE.COLUMN_CLUSTERED, "barh": XL_CHART_TYPE.BAR_CLUSTERED,
                 "stacked": XL_CHART_TYPE.COLUMN_STACKED, "line": XL_CHART_TYPE.LINE_MARKERS,
+                "barh_stacked": XL_CHART_TYPE.BAR_STACKED,
                 "pie": XL_CHART_TYPE.DOUGHNUT}[ch.get("kind", "bar")]
         gf = s.shapes.add_chart(kind, Emu(x), Emu(y), Emu(w), Emu(h), cd)
         c = gf.chart
@@ -664,9 +667,12 @@ class Builder:
         plot.data_labels.number_format = ch.get("number_format", "#,##0.0")
         plot.data_labels.number_format_is_linked = False
         if ch.get("kind") == "pie":
+            donut = [t.primary, t.note, t.accent, t.grey4, t.band, t.grey6]   # 템플릿 p32 도넛 색 순서
             for i, pt in enumerate(plot.series[0].points):
                 pt.format.fill.solid()
-                pt.format.fill.fore_color.rgb = rgb(palette[i % len(palette)])
+                pt.format.fill.fore_color.rgb = rgb(donut[i % len(donut)])
+                pt.format.line.color.rgb = rgb(t.white)
+            self._donut_style(s, c, plot, x, y, w, h, ch)
         else:
             for i, ser in enumerate(plot.series):
                 fmt = ser.format
@@ -675,6 +681,8 @@ class Builder:
                 else:
                     fmt.fill.solid()
                     fmt.fill.fore_color.rgb = rgb(palette[i % len(palette)])
+        if ch.get("kind") == "barh_stacked":
+            self._barh_stacked_style(c, plot, palette)
         if ch.get("kind", "bar") in ("bar", "stacked"):
             self._chart_template_style(c, plot)
             if ch.get("line"):
@@ -683,6 +691,182 @@ class Builder:
             c.has_title = True
             c.chart_title.text_frame.text = self.tr(ch["title"])
             c.chart_title.text_frame.paragraphs[0].runs[0].font.size = Pt(9)
+
+    def _chart_transposed(self, s, x, y, w, h, ch, tb, pairs):
+        """표의 행을 계열로, 열(series)을 항목으로 바꿔 그린다(템플릿 p23 가로 누적 막대: 항목=단계, 조각=재원)."""
+        cats = []
+        for ser in ch["series"]:
+            lab = self.tr(next((c.get("label", ser) for c in tb["columns"] if c["key"] == ser), ser))
+            cats.append(lab)
+            self._log_static(lab)
+        cd = CategoryChartData()
+        cd.categories = cats
+        any_val = False
+        for i, r in pairs:
+            v = r.get(ch["x"])
+            name = self.tr(format_value(v.value, v.unit) if isinstance(v, Fact) else str(v))
+            if ch.get("strip"):
+                name = name.replace(ch["strip"], "").strip()
+            self._log_static(name)
+            vals = []
+            for ser in ch["series"]:
+                f = r.get(ser)
+                val = f.value if isinstance(f, Fact) and isinstance(f.value, (int, float)) else None
+                if val == 0 and ch.get("zero_blank", True):
+                    val = None                          # 0 조각은 그리지 않음(값 표시도 없음)
+                elif val is not None:
+                    self._log_value(f"tables.{ch['table']}[{i}].{ser}", format_value(val, f.unit, "raw"), f, "raw")
+                vals.append(val)
+                any_val = any_val or val is not None
+            cd.add_series(name, vals, number_format=ch.get("number_format", "#,##0.0"))
+        if not any_val:
+            self._image(s, x, y, w, h, {"kind": "차트", "note": "값이 모두 빈칸이라 그릴 수 없음"})
+            return
+        t = self.t
+        kind = XL_CHART_TYPE.BAR_STACKED if ch.get("kind") == "barh_stacked" else XL_CHART_TYPE.COLUMN_STACKED
+        gf = s.shapes.add_chart(kind, Emu(x), Emu(y), Emu(w), Emu(h), cd)
+        c = gf.chart
+        c.font.size = Pt(8)
+        c.font.name = t.font
+        c.has_legend = True
+        c.legend.position = XL_LEGEND_POSITION.TOP
+        c.legend.include_in_layout = False
+        c.legend.font.size = Pt(7.5)
+        plot = c.plots[0]
+        plot.has_data_labels = True
+        plot.data_labels.font.size = Pt(7)
+        plot.data_labels.number_format = ch.get("number_format", "#,##0.0")
+        plot.data_labels.number_format_is_linked = False
+        palette = [t.note, t.grey4, t.accent, t.primary, t.band, t.grey6]
+        for i, ser in enumerate(plot.series):
+            ser.format.fill.solid()
+            ser.format.fill.fore_color.rgb = rgb(palette[i % len(palette)])
+        self._barh_stacked_style(c, plot, palette)
+
+    def _barh_stacked_style(self, c, plot, palette):
+        """템플릿 p23: 두꺼운 가로 누적 막대, 조각 사이 틈 없음, 진한 조각 위 값은 흰 글씨, 세로 눈금선."""
+        t = self.t
+        try:
+            plot.gap_width = 45
+            plot.overlap = 100
+            from pptx.enum.chart import XL_TICK_LABEL_POSITION
+            ca = c.category_axis
+            ca.reverse_order = True                     # 표 순서대로 위에서 아래로
+            ca.tick_labels.font.size = Pt(7.5)
+            ca.format.line.fill.background()
+            ca.tick_label_position = XL_TICK_LABEL_POSITION.LOW
+            vx = c._chartSpace.find(".//" + qn("c:valAx")).find(qn("c:crosses"))
+            if vx is not None:
+                vx.set("val", "max")                      # 순서를 뒤집어도 값 축은 아래
+            va = c.value_axis
+            va.has_major_gridlines = True
+            va.major_gridlines.format.line.color.rgb = rgb(t.rule)
+            va.major_gridlines.format.line.width = Pt(0.5)
+            va.format.line.fill.background()
+            va.tick_labels.font.size = Pt(7)
+            va.tick_labels.font.color.rgb = rgb(t.note)
+            dark = {t.primary.upper(), t.dark.upper(), t.note.upper()}
+            for ser in plot.series:
+                dl = ser.data_labels
+                dl.number_format = plot.data_labels.number_format
+                dl.number_format_is_linked = False
+                dl.font.size = Pt(7)
+                dl.font.bold = True
+                try:
+                    fc = str(ser.format.fill.fore_color.rgb).upper()
+                except Exception:  # noqa: BLE001
+                    fc = ""
+                dl.font.color.rgb = rgb(t.white if fc in dark else t.text)
+                dl.show_value = True
+            self._hide_small_labels(plot)
+        except Exception:  # noqa: BLE001 — 꾸밈 실패는 차트 자체에 영향 없음
+            pass
+
+    def _donut_style(self, s, c, plot, x, y, w, h, ch):
+        """템플릿 p32 도넛: 비중(%) 표시, 가는 고리, 가운데 합계 글자, 범례 아래."""
+        t = self.t
+        try:
+            dl = plot.series[0].data_labels              # 계열 단위로 설정(조각별 지우기와 함께 쓰려고)
+            dl.show_value = False
+            dl.show_percentage = True
+            dl.number_format = "0%"
+            dl.number_format_is_linked = False
+            dl.font.size = Pt(7.5)
+            dl.font.bold = True
+            dl.font.color.rgb = rgb(t.white)
+            dn = c._chartSpace.find(".//" + qn("c:doughnutChart"))
+            hs = dn.find(qn("c:holeSize")) if dn is not None else None
+            if hs is not None:
+                hs.set("val", "58")
+            vals = [v or 0 for v in plot.series[0].values]
+            tot = sum(abs(v) for v in vals)
+            dls = plot.series[0]._element.find(qn("c:dLbls"))
+            for j, v in enumerate(vals):                 # 5% 미만 조각은 비중 글자를 지움(겹침)
+                if dls is not None and tot and abs(v) / tot < 0.05:
+                    d = dls.makeelement(qn("c:dLbl"), {})
+                    d.append(dls.makeelement(qn("c:idx"), {"val": str(j)}))
+                    d.append(dls.makeelement(qn("c:delete"), {"val": "1"}))
+                    dls.insert(0, d)
+            c.has_title = False
+            c.legend.font.size = Pt(7.5)
+            wide = w > h * 1.6
+            pa = c._chartSpace.find(".//" + qn("c:plotArea"))
+            # 넓은 칸: 도넛 왼쪽, 범례 오른쪽(템플릿 p32). 좁은 칸: 도넛 위, 범례 아래.
+            px, py, pw, ph = (0.03, 0.04, 0.5, 0.92) if wide else (0.1, 0.03, 0.8, 0.78)
+            self._manual_layout(pa, px, py, pw, ph, inner=True)
+            if wide:
+                c.legend.position = XL_LEGEND_POSITION.RIGHT
+                self._manual_layout(c._chartSpace.find(".//" + qn("c:legend")), 0.56, 0.1, 0.42, 0.8)
+            cx_, cy_ = x + int(w * (px + pw / 2)), y + int(h * (py + ph / 2))
+        except Exception:  # noqa: BLE001 — 꾸밈 실패는 차트 자체에 영향 없음
+            cx_, cy_ = x + w // 2, y + h // 2
+        if ch.get("center"):
+            bw = min(w, h) * 6 // 10
+            self._text(s, cx_ - bw // 2, cy_ - 182880, bw, 365760, self.tmpl(ch["center"]), 8.5, True, t.text,
+                       PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+
+    @staticmethod
+    def _manual_layout(el, x, y, w, h, inner=False):
+        """차트 요소(plotArea·legend)에 c:layout/c:manualLayout 을 넣는다(비율 0~1)."""
+        if el is None:
+            return
+        for old in el.findall(qn("c:layout")):
+            el.remove(old)
+        lay = el.makeelement(qn("c:layout"), {})
+        ml = el.makeelement(qn("c:manualLayout"), {})
+        if inner:
+            ml.append(el.makeelement(qn("c:layoutTarget"), {"val": "inner"}))
+        for tag, v in (("c:xMode", "edge"), ("c:yMode", "edge")):
+            ml.append(el.makeelement(qn(tag), {"val": v}))
+        for tag, v in (("c:x", x), ("c:y", y), ("c:w", w), ("c:h", h)):
+            ml.append(el.makeelement(qn(tag), {"val": f"{v:.3f}"}))
+        lay.append(ml)
+        if el.tag == qn("c:legend"):                       # legend: legendPos 다음 자리
+            pos = el.find(qn("c:legendPos"))
+            (pos.addnext(lay) if pos is not None else el.insert(0, lay))
+        else:
+            el.insert(0, lay)
+
+    @staticmethod
+    def _hide_small_labels(plot, share=0.09):
+        """누적 막대에서 가장 긴 막대 대비 작은 조각의 값 표시는 지운다(글자가 조각 밖으로 넘쳐 겹침)."""
+        sers = list(plot.series)
+        n = max((len(list(se.values)) for se in sers), default=0)
+        tot = [sum(abs(v or 0) for v in (list(se.values)[j] if j < len(list(se.values)) else 0 for se in sers))
+               for j in range(n)]
+        top = max(tot or [0])
+        for se in sers:
+            vals = list(se.values)
+            dls = se._element.find(qn("c:dLbls"))
+            if dls is None:
+                continue
+            for j, v in enumerate(vals):
+                if v is None or not top or abs(v) / top >= share:
+                    continue
+                d = dls.makeelement(qn("c:dLbl"), {})
+                d.append(dls.makeelement(qn("c:idx"), {"val": str(j)}))
+                d.append(dls.makeelement(qn("c:delete"), {"val": "1"}))
+                dls.insert(0, d)
 
     def _chart_template_style(self, c, plot):
         """템플릿 p17 막대 차트 모양: 막대 간격 좁게, 값 표시 굵게, 옅은 가로 눈금선, 축선 없음, 범례 위."""
@@ -945,6 +1129,15 @@ class Builder:
             self._twin(s, x, y, w, h, b)
         elif kind == "meters":
             self._meters(s, x, y, w, h, b)
+        elif kind == "section":
+            self._section(s, x, y, w, h, b)
+        elif kind == "labels":
+            self._labels(s, x, y, w, h, b)
+        elif kind == "arrows":
+            self._arrows(s, x, y, w, h, b)
+        elif kind == "column":
+            ov = self._grid(s, [[c] for c in b.get("blocks", [])], area=(x, y, w, h), heights=b.get("heights"))
+            return ov[0] if ov else None
         else:
             raise ValueError(f"알 수 없는 블록 {kind}")
         return None
@@ -1034,6 +1227,123 @@ class Builder:
             if it.get("note"):
                 self._text(s, x, by + track + 9144, w, rh - vh - track - 54864, self.tmpl(it["note"]), 7, False,
                            t.muted, PP_ALIGN.LEFT, MSO_ANCHOR.TOP)
+
+    def _num_of(self, path):
+        f = self.deal.get(path) if path else Fact.blank()
+        return None if f.is_blank or not isinstance(f.value, (int, float)) else f.value
+
+    def _section(self, s, x, y, w, h, b):
+        """층별 단면(템플릿 p6): 지상 층(옅은 회색)·지하 층(진한 회색)을 쌓고 GL 선, 오른쪽에 층수·면적 설명.
+        above/below: 층수 경로. above_label/below_label: 설명 문구. 층수가 빈칸이면 윤곽만 그리고 '층수 확인 필요'."""
+        t = self.t
+        top = y
+        if b.get("title"):
+            self._panel_title(s, x, y, w, b["title"])
+            top += 246888
+        fa, fb = self._num_of(b.get("above")), self._num_of(b.get("below"))
+        avail = y + h - top - 91440
+        bw = w * 40 // 100
+        bx = x + w * 6 // 100
+        lx = bx + bw + 182880
+        lw = x + w - lx
+        if fa is None:
+            gy = top + avail * 72 // 100
+            self._box(s, bx, top + 91440, bw, gy - top - 91440, fill=t.light2, line=t.grey4)
+            self._box(s, bx, gy, bw, avail - (gy - top), fill=t.grey6, line=t.grey4)
+            self._text(s, bx, top, bw, gy - top, "층수 확인 필요", 8, False, t.blank, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+        else:
+            na, nb = int(round(fa)), int(round(fb or 0))
+            n = max(na + nb, 1)
+            fh = min(avail // n, 164592)
+            gy = top + (avail - fh * n) // 2 + fh * na
+            step = max(1, -(-na // 40))            # 40층을 넘으면 몇 층씩 묶어 한 칸
+            cells_a = -(-na // step)
+            fa_h = fh * na // max(cells_a, 1)
+            for i in range(cells_a):
+                yy = gy - (i + 1) * fa_h
+                fill = t.accent if b.get("podium") and i < int(b["podium"]) else t.light2
+                self._box(s, bx, yy, bw, fa_h - 9144, fill=fill, line=t.grey4)
+            cells_b = -(-nb // step) if nb else 0
+            fb_h = fh * nb // max(cells_b, 1) if nb else 0
+            for i in range(cells_b):
+                self._box(s, bx, gy + i * fb_h + 9144, bw, fb_h - 9144, fill=t.grey4, line=t.muted)
+        self._box(s, x, gy, w, 12700, fill=t.dark)
+        self._text(s, x, gy - 182880, bx - x, 182880, "GL", 7, True, t.muted, PP_ALIGN.LEFT, MSO_ANCHOR.BOTTOM)
+        lab_h = 420624
+        if b.get("above_label"):
+            self._box(s, lx, gy - lab_h - 91440, 18288, lab_h, fill=t.accent)
+            self._text(s, lx + 64008, gy - lab_h - 91440, lw - 64008, lab_h, self.tmpl(b["above_label"]), 8.5, True,
+                       t.text, PP_ALIGN.LEFT, MSO_ANCHOR.MIDDLE)
+        if b.get("below_label"):
+            self._box(s, lx, gy + 91440, 18288, lab_h, fill=t.grey4)
+            self._text(s, lx + 64008, gy + 91440, lw - 64008, lab_h, self.tmpl(b["below_label"]), 8.5, True,
+                       t.text, PP_ALIGN.LEFT, MSO_ANCHOR.MIDDLE)
+
+    def _labels(self, s, x, y, w, h, b):
+        """진회색 라벨 행(템플릿 p29 오른쪽): 왼쪽 진회색 상자에 흰 글자 이름, 오른쪽 옅은 바탕에 설명.
+        items: [{label, text}] — text 는 경로 서식 가능."""
+        t = self.t
+        top = y
+        if b.get("title"):
+            self._panel_title(s, x, y, w, b["title"])
+            top += 246888
+        items = b.get("items", [])
+        n = max(len(items), 1)
+        gap = 73152
+        rh = min((y + h - top - gap * (n - 1)) // n, 548640)
+        lw = min(w * 28 // 100, 1600200)
+        for i, it in enumerate(items):
+            ry = top + i * (rh + gap)
+            self._box(s, x, ry, lw, rh, fill=t.primary)
+            self._text(s, x, ry, lw, rh, self.tmpl(it.get("label", "")), 8.5, True, t.white,
+                       PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            self._box(s, x + lw, ry, w - lw, rh, fill=t.light2)
+            self._text(s, x + lw + 91440, ry, w - lw - 137160, rh, self.tmpl(it.get("text", "")), 8, False, t.text,
+                       PP_ALIGN.LEFT, MSO_ANCHOR.MIDDLE)
+
+    def _arrows(self, s, x, y, w, h, b):
+        """화살표 카드(템플릿 p32 오른쪽): 진회색 머리 · 설명 한 줄 · 옅은 노랑 칸에 큰 값 · 회색 칸에 위 화살표와 보조 글.
+        items: [{label, sub, value, note}] 한 줄에 cols(기본 3)개씩."""
+        t = self.t
+        top = y
+        if b.get("title"):
+            self._panel_title(s, x, y, w, b["title"])
+            top += 246888
+        items = b.get("items", [])
+        if not items:
+            return
+        cols = min(b.get("cols", 3), len(items))
+        nrows = -(-len(items) // cols)
+        gx, gy = 91440, 137160
+        cw = (w - gx * (cols - 1)) // cols
+        ch = (y + h - top - gy * (nrows - 1)) // nrows
+        for i, it in enumerate(items):
+            cx = x + (i % cols) * (cw + gx)
+            cy = top + (i // cols) * (ch + gy)
+            hh = min(ch * 18 // 100, 274320)
+            sh_ = min(ch * 16 // 100, 237744)
+            vh = (ch - hh - sh_) * 46 // 100
+            gh = ch - hh - sh_ - vh
+            self._box(s, cx, cy, cw, hh, fill=t.primary)
+            self._text(s, cx, cy, cw, hh, self.tmpl(it.get("label", "")), 9.5, True, t.white,
+                       PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            if it.get("sub"):
+                self._text(s, cx, cy + hh, cw, sh_, self.tmpl(it["sub"]), 8, False, t.text,
+                           PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            vy = cy + hh + sh_
+            self._box(s, cx, vy, cw, vh, fill=t.highlight)
+            segs = self.tmpl(it.get("value", ""))
+            self._text(s, cx + 45720, vy, cw - 91440, vh, segs, 13 if len(plain(segs)) <= 11 else 10, True, t.accent_text,
+                       PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            gy0 = vy + vh
+            self._box(s, cx, gy0, cw, gh, fill=t.grey4)
+            aw = min(cw // 5, 365760)
+            ah = min(gh * 45 // 100, 393192)
+            arr = self._box(s, cx + (cw - aw) // 2, gy0 - ah // 3, aw, ah, fill=t.note, shape=MSO_SHAPE.UP_ARROW)
+            if it.get("note"):
+                ny = gy0 - ah // 3 + ah
+                self._text(s, cx + 45720, ny, cw - 91440, gy0 + gh - ny, self.tmpl(it["note"]), 7.5, False, t.white,
+                           PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
 
     CIRCLED = "①②③④⑤⑥⑦⑧⑨"
 

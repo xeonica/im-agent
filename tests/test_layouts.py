@@ -116,3 +116,46 @@ def test_meters_block_bars(tmp_path):
     tracks = [sh for sh in sl.shapes if sh.height == 45720]
     widths = sorted({sh.width for sh in tracks})
     assert len(widths) >= 2 and widths[0] < widths[-1]       # 채운 막대가 바탕 막대보다 짧다
+
+
+def test_round4_section_labels_arrows_barh(tmp_path):
+    """템플릿 부품 4차: 층별 단면(p6), 진회색 라벨 행(p29), 가로 누적 막대(p23), 도넛+화살표 카드(p32)."""
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.oxml.ns import qn
+    d = tmp_path / "demo_office_dev"
+    shutil.copytree(ROOT / "deals" / "demo_office_dev", d, ignore=shutil.ignore_patterns("out", "cache", "deal.json"))
+    a = d / "assumptions.yaml"
+    a.write_text(a.read_text(encoding="utf-8").replace("  site_area_m2: 10000", "  site_area_m2: 10000\n  floors_above: 24\n  floors_below: 6", 1),
+                 encoding="utf-8")
+    m = json.loads((ROOT / "deals" / "demo_office_dev" / "deal.json").read_text(encoding="utf-8"))["meta"]
+    res = cli.run(d, m.get("address"), m.get("name"), m.get("sector"), collect_data=False, log=lambda *_: None)
+    assert res["check"]["pass"]
+    prs = Presentation(str(d / "out" / "IM.pptx"))
+    # 단면: 지상 24층 + 지하 6층 = 층 막대 30개, GL 표시, 오른쪽 라벨
+    txt = " ".join(_shapes_text(_find(prs, "개략 단면")))
+    assert "GL" in txt and "지상 24층" in txt and "지하 6층" in txt
+    # 라벨 행: 브릿지·본PF·청산 이름 상자
+    fund = _shapes_text(_find(prs, "대출 조건(가정)"))
+    assert all(k in fund for k in ("브릿지", "본PF", "청산"))
+    # 가로 누적 막대: 행 = 단계(3), 계열 = 조달원, 0 조각은 빈칸
+    ph = _find(prs, "단계별 조달 구성(억원)")
+    chs = [sh.chart for sh in ph.shapes if sh.has_chart]
+    assert chs and chs[0].chart_type == XL_CHART_TYPE.BAR_STACKED
+    c = chs[0]
+    assert len(list(c.plots[0].categories)) == 3 and len(c.plots[0].series) == 6
+    assert all("[조달]" not in se.name for se in c.plots[0].series)
+    assert c._chartSpace.find(".//" + qn("c:valAx")).find(qn("c:crosses")).get("val") == "max"
+    # 도넛 + 화살표 카드: 비중 % 표시, 가운데 합계, 위 화살표 6개
+    sr = _find(prs, "수익 지표")
+    donut = [sh.chart for sh in sr.shapes if sh.has_chart][0]
+    assert donut.chart_type == XL_CHART_TYPE.DOUGHNUT
+    assert donut.plots[0].series[0].data_labels.show_percentage
+    from pptx.enum.shapes import MSO_SHAPE
+    def _is_up(sh):
+        try:
+            return sh.auto_shape_type == MSO_SHAPE.UP_ARROW
+        except Exception:  # noqa: BLE001 — 자동 도형이 아닌 것
+            return False
+    assert len([sh for sh in sr.shapes if _is_up(sh)]) == 6
+    t = " ".join(_shapes_text(sr))
+    assert "자기자본 IRR" in t and "5,722.01억원" in t

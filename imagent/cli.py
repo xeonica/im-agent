@@ -215,6 +215,19 @@ def review_memo(deal: Deal, rep: dict, status: dict) -> str:
          f"- 숫자 대조: {'통과' if rep['pass'] else '실패'} (값 {rep['values_checked']}개, 사라짐 {len(rep['lost'])}, "
          f"불일치 {len(rep['mismatch'])}, 출처 없는 숫자 {len(rep['unexplained'])})",
          f"- 출처 장부 원칙 위반: {len(deal.validate())}건", ""]
+    bad = [("장표에서 사라진 값", rep["lost"]), ("장표·모델 불일치", rep["mismatch"]),
+           ("출처 없는 숫자", rep["unexplained"])]
+    if any(v for _, v in bad):
+        L += ["## 숫자 대조 실패 내역", ""]
+        for title, items in bad:
+            for it in items[:20]:
+                if "number" in it:
+                    L.append(f"- {title}: {it['slide']}장 숫자 {it['number']} ({it['count']}개)")
+                elif "expected" in it:
+                    L.append(f"- {title}: {it['slide']}장 `{it['path']}` 기대값 {it['expected']}")
+                else:
+                    L.append(f"- {title}: {it['slide']}장 `{it['path']}` 장표 {it['slide_text']} / 모델 {it['model_text']}")
+        L.append("")
     if status:
         L += ["## 자료 수집 결과", ""]
         for k, v in status.items():

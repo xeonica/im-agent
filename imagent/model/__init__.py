@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from . import residential_sale, office_lease, operating_hold, housing_pfv, datacenter_dev, office_dev
-from . import hotel_hold, dc_hold, logistics_dev
+from . import hotel_hold, dc_hold, logistics_dev, risks
 from .. import sectors
 
 MODELS = {
@@ -32,4 +32,6 @@ def run_model(deal) -> dict:
     res = mod.run(deal)
     if hasattr(mod, "sensitivity"):
         mod.sensitivity(deal, res)
+    risks.build(deal, "operating" if prof.model in ("operating_hold", "hotel_hold", "dc_hold", "office_lease")
+                else "development")
     return res

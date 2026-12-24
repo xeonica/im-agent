@@ -223,6 +223,9 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
         "coc_y1_pct": coc[0] if coc else None,
         "avg_coc_pct": sum(coc) / len(coc) if coc else None,
         "min_dscr": min((y["dscr"] for y in hold if y["dscr"] is not None), default=None),
+        "avg_dscr": (lambda d: sum(d) / len(d) if d else None)([y["dscr"] for y in hold if y["dscr"] is not None]),
+        "exit_ppy": exit_value * 1e4 / p["nla_py"] if p.get("nla_py") else None,      # 만원/평(임대형만)
+        "price_cagr_pct": ((exit_value / price) ** (1 / N) - 1) * 100 if price > 0 and exit_value > 0 else None,
         "debt_yield_pct": y1["noi"] / loan * 100 if loan else None,
         "debt_constant_pct": constant if loan else None,
         "exit_spread_pct": p["exit_cap_pct"] - going_in,
@@ -320,6 +323,8 @@ OUTPUTS = [
     ("breakeven_vacancy_pct", "returns.breakeven_vacancy_pct", "%", 1),
     ("equity_share_pct", "finance.equity_share_pct", "%", 1),
     ("max_price", "returns.max_price_at_target", "억원", 1),
+    ("avg_dscr", "returns.avg_dscr", "배", 2), ("exit_ppy", "returns.exit_ppy", "만원/평", 0),
+    ("price_cagr_pct", "returns.price_cagr_pct", "%", 2),
 ]
 
 
@@ -399,12 +404,14 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
         for y in res["years"]:
             ann.append({"year": f"{y['year']}년차", "egi": _mf(y["egi"]), "opex": _mf(-y["opex"]), "noi": _mf(y["noi"]),
                         "capex": _mf(-(y["capex"] + y["am_fee"])), "interest": _mf(-y["debt_service"]),
-                        "eq": _mf(y["equity_cf"]), "dscr": _mf(y["dscr"], "배")})
+                        "eq": _mf(y["equity_cf"]), "coc": _mf(y["equity_cf"] / res["equity"] * 100 if res["equity"] > 0 else None, "%"),
+                        "dscr": _mf(y["dscr"], "배")})
     deal.set_table("annual_cf", "연도별 운용 현금흐름(매각 제외)", [
         {"key": "year", "label": "연차"}, {"key": "egi", "label": "총수입", "fmt": ",.1f"},
         {"key": "opex", "label": "운영비", "fmt": ",.1f"}, {"key": "noi", "label": "NOI", "fmt": ",.1f"},
         {"key": "capex", "label": "CapEx·보수", "fmt": ",.1f"}, {"key": "interest", "label": "원리금", "fmt": ",.1f"},
-        {"key": "eq", "label": "배당가능", "fmt": ",.1f"}, {"key": "dscr", "label": "DSCR(배)", "fmt": ".2f"}],
+        {"key": "eq", "label": "배당가능", "fmt": ",.1f"}, {"key": "coc", "label": "배당수익률(%)", "fmt": ".1f"},
+        {"key": "dscr", "label": "DSCR(배)", "fmt": ".2f"}],
         ann, unit="억원")
 
     # 보유기간별 수익률(A&R)
@@ -455,6 +462,35 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
             {"key": "share", "label": "임대면적 대비(%)", "fmt": ".1f"}],
             [{"year": f"{e['year']}년차", "area": Fact.model(round(e["area"], 1), "평", src),
               "share": Fact.model(round(e["share_pct"], 1), "%", src)} for e in rrm["expiry_by_year"]], unit="평, %")
+        deal.set("tenancy.max_expiry_year", Fact.model(rrm["max_expiry_year"], "년차", src))
+        deal.set("tenancy.tenant_count", Fact.model(len({x["tenant"] for x in rr["leases"]}), "개", src))
+        deal.set("tenancy.leased_area_py", Fact.model(round(rrm["leased_area_py"], 1), "평", src))
+        stk = RR.stacking(rr)
+        has_floor = any(r["floor"] for r in stk)
+        has_noc = any(r["noc"] is not None for r in stk)
+        scols = ([{"key": "floor", "label": "층"}] if has_floor else []) + [
+            {"key": "tenant", "label": "임차인", "w": 2}, {"key": "area", "label": "임대면적(평)", "fmt": ",.1f"}]
+        if any(r["excl_area"] for r in stk):
+            scols.append({"key": "excl", "label": "전용면적(평)", "fmt": ",.1f"})
+        scols += [{"key": "share", "label": "임차면적 중 비중(%)", "fmt": ".1f"}, {"key": "expiry", "label": "만기"}]
+        if has_noc:
+            scols.append({"key": "noc", "label": "NOC(원/전용평)", "fmt": ",.0f"})
+        srows = []
+        for r in stk:
+            d = {"floor": r["floor"] or "", "tenant": r["tenant"], "area": Fact.model(round(r["area"], 1), "평", src),
+                 "excl": Fact.model(None if r["excl_area"] is None else round(r["excl_area"], 1), "평", src),
+                 "share": Fact.model(None if r["share_pct"] is None else round(r["share_pct"], 1), "%", src),
+                 "expiry": r["expiry"] or "",
+                 "noc": Fact.model(None if r["noc"] is None else round(r["noc"]), "원", src,
+                                   None if r["noc"] is not None else "전용면적·임대료·관리비 필요")}
+            srows.append(d)
+        deal.set_table("stacking", "층별 임차 현황(Stacking Plan)", scols, srows, unit="평, %")
+        deal.set_table("tenant_mix", "임차인별 면적 비중", [
+            {"key": "tenant", "label": "임차인", "w": 2}, {"key": "area", "label": "임대면적(평)", "fmt": ",.1f"},
+            {"key": "share", "label": "비중(%)", "fmt": ".1f"}],
+            [{"tenant": t["tenant"], "area": Fact.model(round(t["area"], 1), "평", src),
+              "share": Fact.model(None if t["share_pct"] is None else round(t["share_pct"], 1), "%", src)}
+             for t in RR.tenant_mix(rr)], unit="평, %")
         if rrm["max_expiry_share_pct"] is not None and rrm["max_expiry_share_pct"] > 30:
             deal.review.append({"kind": "검토", "path": "tables.expiry_profile",
                                 "reason": f"{rrm['max_expiry_year']}년차 만기 면적이 임대면적의 {rrm['max_expiry_share_pct']:.1f}% — 30% 초과 집중"})
@@ -495,6 +531,7 @@ LEASE_CASES = [("기본안", {}), ("매각 Cap +0.25%p", {"exit_cap_pct": ("+", 
                ("임대료 −5%", {"rent_ppy": 0.95}), ("임대료 −10%", {"rent_ppy": 0.90}),
                ("임대율 −5%p", {"occupancy_pct": ("+", -5)}), ("금리 +1%p", {"loan_rate_pct": ("+", 1.0)})]
 RATE_STEPS = [-1.0, -0.5, 0.0, 0.5, 1.0]          # 금리 변화(%p)
+CAP_STEPS = [-0.5, -0.25, 0.0, 0.25, 0.5]         # 매각 Cap 변화(%p)
 VAC_STEPS = [0.0, 5.0, 10.0, 15.0]                # 임대율 하락(%p)
 
 
@@ -544,3 +581,16 @@ def sensitivity(deal, base: dict, cases=None, occ_key: str = "occupancy_pct", oc
             d[f"v{i}"] = _mf(x, "%")
         grows.append(d)
     deal.set_table("sensitivity_grid", "금리·공실 민감도(자기자본 IRR, %)", cols, grows, unit="%")
+    # 매각 Cap × 공실(자기자본 IRR) — 현업 IM 의 '민감도 II'
+    xcols = [{"key": "cap", "label": "매각 Cap"}] + [{"key": f"v{i}", "label": "기준" if v == 0 else f"{occ_label} −{v:g}%p", "fmt": ".2f"}
+                                                    for i, v in enumerate(VAC_STEPS)]
+    xrows = []
+    if base.get("result") is not None:
+        cap0 = base["params"]["exit_cap_pct"]
+        for dc in CAP_STEPS:
+            d = {"cap": f"{cap0 + dc:.2f}%"}
+            for i, dv in enumerate(VAC_STEPS):
+                r = _rerun(base, {"exit_cap_pct": ("+", dc), occ_key: ("+", -dv)})
+                d[f"v{i}"] = _mf(r["levered_irr_pct"], "%")
+            xrows.append(d)
+    deal.set_table("exit_grid", f"매각 Cap × {occ_label} 민감도(자기자본 IRR, %)", xcols, xrows, unit="%")

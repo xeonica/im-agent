@@ -452,11 +452,21 @@ slides:
   rows:
   - - {kind: table, name: sensitivity, title: 시나리오별 사업이익·IRR, w: 1.2}
     - {kind: table, name: sensitivity_grid, title: 사업이익 민감도(2차원), heat: true}
+- id: risk_matrix
+  type: content
+  chapter: 성과·리스크
+  title: 리스크 요인과 대응
+  short: 리스크 요인
+  footnote: 위험·대응 문장은 개발 IM 공통 분류 초안. 오른쪽 값은 이 딜의 모델 결과
+  heights: [2.6]
+  rows:
+  - - {kind: table, name: risk_matrix, font: 8}
 - id: risks
   type: content
   chapter: 성과·리스크
-  title: 주요 리스크와 대응
-  short: 리스크
+  title: 딜 고유 리스크
+  short: 딜 고유 리스크
+  only_if: [narrative.risk_1, narrative.risk_2, narrative.risk_3, narrative.risk_4]
   rows:
   - - kind: numbered
       items:

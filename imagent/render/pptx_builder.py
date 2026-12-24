@@ -68,7 +68,8 @@ class Builder:
         self.prs = Presentation()
         self.prs.slide_width, self.prs.slide_height = Emu(EMU_W), Emu(EMU_H)
         self.layout = self.prs.slide_layouts[6]
-        self.chapters = outline.get("chapters", [])
+        used = {sl.get("chapter") for sl in self.outline["slides"]}
+        self.chapters = [c for c in outline.get("chapters", []) if c in used]   # 장이 다 빠진 장 탭은 숨김
         self.trace: dict[int, dict] = {}
         self.check_summary = check_summary or {}
         self._slide_no = 0

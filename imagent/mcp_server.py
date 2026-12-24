@@ -114,6 +114,8 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
                        else "Blob 저장소가 없어 서버 로컬 경로로 저장됨"),
         "check": {"pass": rep["pass"], "values_checked": rep["values_checked"], "lost": len(rep["lost"]),
                   "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"])},
+        # 대조 실패 시 무엇이 틀렸는지(앞 10개씩)
+        "check_detail": {k: rep[k][:10] for k in ("lost", "mismatch", "unexplained") if rep[k]},
         "collect_status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in (res["status"] or {}).items()},
         # est["filled"] 는 가정 이름(acq_tax_pct 등) — 값은 estimates.<이름> 에 있다
         "estimated": {p: {"value": deal.val(f"estimates.{p}"), "unit": deal.get(f"estimates.{p}").unit,

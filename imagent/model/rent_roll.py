@@ -75,7 +75,13 @@ def read(deal) -> dict | None:
                 num[k] = None if x in (None, "") else float(x)
             except (TypeError, ValueError):
                 num[k] = None
+        try:
+            excl = float(_v(r.get("excl_area")))
+        except (TypeError, ValueError):
+            excl = None
+        fl = _v(r.get("floor"))
         leases.append({"tenant": str(_v(r.get("tenant")) or f"임차인 {len(leases) + 1}"), "area": area,
+                       "excl_area": excl, "floor": None if fl in (None, "") else str(fl),
                        "expiry": None if e is None else f"{e[0]:04d}-{e[1]:02d}", "rem_years": rem, **num})
     if not leases:
         return None
@@ -121,3 +127,44 @@ def metrics(rr: dict, nla_py: float | None, hold_years: int | None) -> dict:
         k = max(w, key=w.get)
         out["top_tenant"], out["top_tenant_share_pct"], out["top_tenant_basis"] = k, w[k] / tot * 100, basis
     return out
+
+
+_FLOOR = re.compile(r"^\s*(B|지하)?\s*(\d+)", re.I)
+
+
+def floor_key(f) -> float:
+    """층 정렬 키(높은 층이 먼저). B1·지하1 은 음수, 숫자 없는 층은 맨 뒤."""
+    if f is None:
+        return -1e9
+    m = _FLOOR.match(str(f))
+    if not m:
+        return -1e9
+    n = int(m.group(2))
+    return -n if m.group(1) else n
+
+
+def stacking(rr: dict) -> list[dict]:
+    """층별 임차 현황(Stacking Plan) 행. 층이 있으면 높은 층부터, 없으면 렌트롤 순서.
+    NOC(원/전용평/월) = (임대료 + 관리비) × 임대면적 ÷ 전용면적 — 임대료·관리비·전용면적이 모두 있을 때만."""
+    L = list(rr["leases"])
+    if any(x.get("floor") for x in L):
+        L.sort(key=lambda x: floor_key(x.get("floor")), reverse=True)
+    tot = sum(x["area"] for x in L)
+    out = []
+    for x in L:
+        noc = None
+        if x.get("excl_area") and x.get("rent_ppy") is not None and x.get("mgmt_ppy") is not None:
+            noc = (x["rent_ppy"] + x["mgmt_ppy"]) * x["area"] / x["excl_area"]
+        out.append({"floor": x.get("floor"), "tenant": x["tenant"], "area": x["area"], "excl_area": x.get("excl_area"),
+                    "share_pct": x["area"] / tot * 100 if tot else None, "expiry": x.get("expiry"), "noc": noc})
+    return out
+
+
+def tenant_mix(rr: dict) -> list[dict]:
+    """임차인별 면적 합과 비중(큰 순)."""
+    w: dict[str, float] = {}
+    for x in rr["leases"]:
+        w[x["tenant"]] = w.get(x["tenant"], 0.0) + x["area"]
+    tot = sum(w.values())
+    return [{"tenant": k, "area": v, "share_pct": v / tot * 100 if tot else None}
+            for k, v in sorted(w.items(), key=lambda kv: -kv[1])]

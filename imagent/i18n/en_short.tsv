@@ -795,3 +795,63 @@ PM·FM	PM / FM
 검색 대상	Search Term
 기사 제목	Headline
 리스크 단어	Risk Keywords
+연도별 현금흐름표·손익계산서	Annual Cash Flow & Income Statement
+현금흐름·손익	Cash Flow & P&L
+연도말 재무상태표와 총투자비 회계 처리	Year-end Balance Sheet & TDC Accounting
+재무상태표	Balance Sheet
+현금흐름표(연도별)	Cash Flow Statement (Annual)
+손익계산서(연도별)	Income Statement (Annual)
+재무상태표(연도말)	Balance Sheet (Year-end)
+총투자비 회계 처리(자산화·비용화)	TDC Accounting (Capitalized vs Expensed)
+기초 현금	Opening Cash
+분양·매각·운영 수입	Sales, Disposal & Operating Receipts
+사업비 지급	Development Costs Paid
+법인세	Corporate Tax
+차입	Borrowings
+차입 상환	Loan Repayments
+배당·원금 반환	Distributions & Capital Return
+기말 현금	Closing Cash
+매출(분양·매각)	Revenue (Sales/Disposal)
+매출원가(자산 장부가)	Cost of Sales (Asset Book Value)
+운영손익	Operating Income
+판매비·관리비·보유세	SG&A & Holding Taxes
+이자비용(준공 후)	Interest Expense (Post-completion)
+당기순이익	Net Income
+현금	Cash
+건설중인자산	Construction in Progress
+자산 합계	Total Assets
+차입금	Borrowings
+분양선수금	Pre-sale Deposits Received
+미지급공사비	Construction Payables
+부채 합계	Total Liabilities
+출자금	Paid-in Capital
+이익잉여금	Retained Earnings
+자본 합계	Total Equity
+토지 자산화	Capitalized to Land
+건물 자산화	Capitalized to Building
+건설자금이자(자산화)	Capitalized Interest
+비용 처리	Expensed
+재무상태표 대차 차이(최대 월)	Balance Sheet Gap (Max Month)
+현금흐름표 기말현금 차이(최대 월)	Cash Flow Closing Cash Gap (Max Month)
+손익 합계 − 사업이익	Sum of Net Income − Project Profit
+자산 − 부채 − 자본, 매월	Assets − Liabilities − Equity, monthly
+기초현금 + 현금 증감 − 기말현금	Opening Cash + Net Change − Closing Cash
+당기순이익 합계와 사업수지 이익	Sum of net income vs project profit
+부가세 매입세액과 환급 일정	Input VAT Payments & Refunds
+부가세 일정	VAT Schedule
+부가세 매입세액·환급 일정	Input VAT & Refund Schedule
+연도	Year
+매입세액 납부	Input VAT Paid
+조기환급	Early Refund
+연말 미환급 잔액	Year-end Unrefunded Balance
+연중 최대 잔액	Peak Balance in Year
+연도별 매입세액·환급·잔액(억원)	Annual Input VAT, Refunds & Balance (KRW 100m)
+감가상각비(보유 중)	Depreciation (Holding Period)
+유형자산(감가상각 후)	PP&E (Net of Depreciation)
+법인세 참고(PFV 배당소득공제)	Corporate Tax Reference (PFV Dividend Deduction)
+세전이익	Pre-tax Income
+이익 배당(세후이익 전액)	Dividends (All After-tax Income)
+배당소득공제(90% 이상 배당 시)	Dividend Deduction (≥90% Payout)
+공제 후 과세표준	Taxable Income after Deduction
+공제 적용 시 법인세	Corporate Tax with Deduction
+모델 법인세(자본금 50% 과세표준 관행)	Model Corporate Tax (50%-of-Capital Convention)

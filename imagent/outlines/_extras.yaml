@@ -150,3 +150,43 @@
     heights: [2.4]
     rows:
     - - {kind: table, name: news, font: 8}
+- after: [returns]
+  slide:
+    id: fs_cf_is
+    type: content
+    title: 연도별 현금흐름표·손익계산서
+    short: 현금흐름·손익
+    only_if: [tables.fs_cf]
+    headline: '{returns.fs_years}개 연도 현금흐름·손익 — 당기순이익 합계 {returns.fs_net_income}억원(사업이익과 일치)'
+    footnote: '월별 원장을 회계연도(1~12월)로 묶음. 분양·매각 수익은 청산 월에 인식(인도기준 단순화), 그 전 분양대금은 분양선수금. 준공 전 금융비용은 건설중인자산에 포함. 금액 억원'
+    heights: [1.25, 1.0]
+    rows:
+    - - {kind: table, name: fs_cf, font: 8}
+    - - {kind: table, name: fs_is, font: 8}
+- after: [fs_cf_is]
+  slide:
+    id: fs_bs
+    type: content
+    title: 연도말 재무상태표와 총투자비 회계 처리
+    short: 재무상태표
+    only_if: [tables.fs_bs]
+    headline: '총투자비 중 {cost.capitalized:,.0f}억원을 토지·건물 자산으로 처리, 매월 자산 = 부채 + 자본 검산 통과'
+    footnote: '건설중인자산은 준공 뒤 유형자산(건물 정액법 40년 감가상각). 미지급공사비 = 시공사 분양불. 판매·관리비와 토지 보유세는 비용. 법인세는 모델 관행(자본금 50% 과세표준), 배당소득공제 적용 값은 참고. 금액 억원'
+    heights: [1.0, 0.75]
+    rows:
+    - - {kind: table, name: fs_bs, font: 8, w: 1.6}
+      - {kind: table, name: fs_cap, font: 8}
+    - - {kind: table, name: fs_tax, font: 8}
+- after: [fs_bs]
+  slide:
+    id: vat_schedule
+    type: content
+    title: 부가세 매입세액과 환급 일정
+    short: 부가세 일정
+    only_if: [tables.vat_schedule]
+    headline: '매입세액 {funding.vat_paid:,.0f}억원을 내고 분기별 조기환급으로 회수 — 미환급 잔액이 가장 큰 때 {funding.vat_peak:,.0f}억원(부가세 대출·자금 한도)'
+    footnote: '과세 사업비 × 10%를 지출 달에 내고 분기말 + 2개월에 조기환급 가정. 토지·세금·부담금·보증수수료는 면세, 주택은 85㎡ 이하 면세분 불공제(사업비 반영). 참고 이자 {funding.vat_interest:,.1f}억원(본PF 금리, 수지 미포함). 금액 억원'
+    heights: [1.2, 1.0]
+    rows:
+    - - {kind: chart, panel: '연도별 매입세액·환급·잔액(억원)', kind_: bar, table: vat_schedule, x: period, series: [paid, refund, peak], number_format: '#,##0'}
+    - - {kind: table, name: vat_schedule, font: 8}

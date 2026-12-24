@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ..facts import Fact
 from .inputs import Inputs
-from . import pfv_dev, krtax, scurve
+from . import pfv_dev, krtax, scurve, fin_statements
 
 
 def A(name, unit, desc, *fallback):
@@ -203,6 +203,15 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
         chk.append({"item": "추가 출자 필요액(최대 월)", "value": Fact.model(round(res["peak_shortfall"], 2), "억원", [src]),
                     "verdict": "PASS" if res["peak_shortfall"] < 1e-6 else "REVIEW",
                     "basis": "자기자본·브릿지·PF로 부족한 달의 최대액"})
+        fs = fin_statements.build(res, p.get("start_date"))
+        _fin_tables(deal, fs, mf)
+        _vat_tables(deal, fin_statements.vat_schedule(res, krtax.RATES["vat"], p.get("pf_rate_pct")), mf)
+        for label, k, basis in (("재무상태표 대차 차이(최대 월)", "bs_gap", "자산 − 부채 − 자본, 매월"),
+                                ("현금흐름표 기말현금 차이(최대 월)", "cf_gap", "기초현금 + 현금 증감 − 기말현금"),
+                                ("손익 합계 − 사업이익", "pl_gap", "당기순이익 합계와 사업수지 이익")):
+            v = round(fs["checks"][k], 6)
+            chk.append({"item": label, "value": Fact.model(v, "억원", [src]),
+                        "verdict": "PASS" if abs(v) < 1e-4 else "FAIL", "basis": basis})
     deal.set_table("model_checks", "모델 검산", [
         {"key": "item", "label": "항목"}, {"key": "value", "label": "검산값"},
         {"key": "verdict", "label": "판정"}, {"key": "basis", "label": "근거"}], chk)
@@ -309,3 +318,51 @@ def sensitivity(deal, base, name, cases, grid=None):
             {"key": f"c{j}", "label": f"{clabel} {cs:+.0%}" if cs else f"{clabel} 기본", "fmt": ",.0f"}
             for j, cs in enumerate(csteps)]
         deal.set_table("sensitivity_grid", f"사업이익 민감도({rlabel} × {clabel})", cols, g_rows, unit="억원")
+
+
+def _fin_tables(deal, fs, mf):
+    """재무제표 3종(회계연도) 표와 총투자비 회계 처리 표."""
+    pcols = [{"key": f"p{i}", "label": n, "fmt": ",.1f"} for i, n in enumerate(fs["periods"])]
+    head = [{"key": "item", "label": "구분", "w": 2.2}]
+    for tid, title, lines in (("fs_cf", "현금흐름표(연도별)", fs["cf"]), ("fs_is", "손익계산서(연도별)", fs["is"]),
+                              ("fs_bs", "재무상태표(연도말)", fs["bs"])):
+        rows = []
+        for name, vals in lines:
+            r = {"item": name}
+            for i, v in enumerate(vals):
+                r[f"p{i}"] = mf(v, nd=1)
+            rows.append(r)
+        deal.set_table(tid, title, head + pcols, rows, unit="억원")
+    deal.set("returns.fs_net_income", mf(fs["net_income"], nd=1))
+    deal.set("returns.fs_years", Fact.model(len(fs["periods"]), "개", ["model.fin_statements"]))
+    cap_total = sum(v for n, v in fs["cap"] if "자산화" in n)
+    deal.set("cost.capitalized", mf(cap_total, nd=1))
+    deal.set_table("fs_cap", "총투자비 회계 처리(자산화·비용화)", [
+        {"key": "item", "label": "구분", "w": 2}, {"key": "amount", "label": "금액(억원)", "fmt": ",.1f"}],
+        [{"item": n, "amount": mf(v, nd=1)} for n, v in fs["cap"]], unit="억원")
+    t = fs["tax_ref"]
+    deal.set("returns.fs_depreciation", mf(fs["depreciation"], nd=1))
+    deal.set("returns.tax_engine", mf(t["tax_engine"], nd=1))
+    deal.set("returns.tax_deducted", mf(t["tax_deducted"], nd=1))
+    deal.set_table("fs_tax", "법인세 참고(PFV 배당소득공제)", [
+        {"key": "item", "label": "구분", "w": 2}, {"key": "amount", "label": "금액(억원)", "fmt": ",.1f"}], [
+        {"item": "세전이익", "amount": mf(t["pre_tax"], nd=1)},
+        {"item": "이익 배당(세후이익 전액)", "amount": mf(t["dividend"], nd=1)},
+        {"item": "배당소득공제(90% 이상 배당 시)", "amount": mf(t["deduct"], nd=1)},
+        {"item": "공제 후 과세표준", "amount": mf(t["base"], nd=1)},
+        {"item": "공제 적용 시 법인세", "amount": mf(t["tax_deducted"], nd=1)},
+        {"item": "모델 법인세(자본금 50% 과세표준 관행)", "amount": mf(t["tax_engine"], nd=1)}], unit="억원")
+
+
+def _vat_tables(deal, vs, mf):
+    """부가세 매입세액 납부·조기환급 일정(연도별)과 필요 자금 한도."""
+    deal.set("funding.vat_paid", mf(vs["paid"], nd=1))
+    deal.set("funding.vat_peak", mf(vs["peak"], nd=1))
+    deal.set("funding.vat_peak_month", Fact.model(vs["peak_month"], "개월", ["model.fin_statements"]))
+    deal.set("funding.vat_interest", mf(vs["interest"], nd=1))
+    rows = [{"period": r["period"], "paid": mf(r["paid"], nd=1), "refund": mf(r["refund"], nd=1),
+             "end": mf(r["end"], nd=1), "peak": mf(r["peak"], nd=1)} for r in vs["years"]]
+    deal.set_table("vat_schedule", "부가세 매입세액·환급 일정", [
+        {"key": "period", "label": "연도"}, {"key": "paid", "label": "매입세액 납부", "fmt": ",.1f"},
+        {"key": "refund", "label": "조기환급", "fmt": ",.1f"}, {"key": "end", "label": "연말 미환급 잔액", "fmt": ",.1f"},
+        {"key": "peak", "label": "연중 최대 잔액", "fmt": ",.1f"}], rows, unit="억원")

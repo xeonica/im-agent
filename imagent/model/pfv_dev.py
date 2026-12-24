@@ -327,6 +327,7 @@ def compute(p: dict, kind: str) -> dict:
     a = line("용역비 및 부대비용", "AMC 매입보수"); a[0] += amc / 2; a[min(S, T - 1)] += amc / 2
 
     # 매입 VAT 불공제(주택 면세분): 과세 용역·판매비 × 10% × 면세 비율
+    exempt = 0.0
     if kind == "housing":
         taxable = ["용역비 및 부대비용|설계비", "용역비 및 부대비용|인허가·영향평가", "용역비 및 부대비용|사업타당성·법률 자문",
                    "용역비 및 부대비용|AMC 매입보수", "용역비 및 부대비용|미술작품 설치비", "제세공과금|인입공사분담금",
@@ -528,6 +529,7 @@ def compute(p: dict, kind: str) -> dict:
         "pf_b_max": sum(led["pf_b_in"]),
         "pf_b_total": sum(led["pf_b_in"]), "senior": senior_amt, "deferred": deferred_total,
         "shortfall_total": shortfall, "peak_shortfall": peak_short, "min_cash": min_cash,
+        "vat_exempt_share": exempt, "start_date": p.get("start_date"),
         "led": led, "fcff": fcff, "eq_rows": eq_rows, "annual": annual, "checks": checks, "notes": notes,
     }
 

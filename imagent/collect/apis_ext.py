@@ -330,6 +330,57 @@ def kosis(c: Client, org_id: str, tbl_id: str, itm_id: str = "ALL", obj_l1: str 
     return out, src
 
 
+KOSIS_LIST_URL = "https://kosis.kr/openapi/statisticsList.do"
+
+
+def kosis_key_shape(raw: str) -> dict:
+    """키 값은 보이지 않고 모양만: 길이, 들어 있는 글자 종류, 가운데 공백·줄바꿈, 따옴표·% 여부."""
+    import re as _re
+    kinds = [n for n, pat in (("영문 대문자", "[A-Z]"), ("영문 소문자", "[a-z]"), ("숫자", "[0-9]"),
+                              ("=", "="), ("+", "[+]"), ("/", "/"), ("%", "%"))
+             if _re.search(pat, raw)]
+    other = sorted({ch for ch in raw if not _re.match(r"[A-Za-z0-9=+/%]", ch)} - {" ", "\n", "\r", "\t", "'", '"'})
+    return {"length": len(raw), "length_after_clean": len(kosis_key()), "chars": kinds,
+            "other_char_count": len(other), "inner_whitespace": bool(_re.search(r"\s", raw.strip())),
+            "edge_whitespace": raw != raw.strip(), "quotes": any(q in raw for q in "'\""),
+            "looks_base64": bool(_re.fullmatch(r"[A-Za-z0-9+/]+=*", kosis_key()))}
+
+
+def kosis_diag(c: Client) -> dict:
+    """서버에서 같은 키로 가장 단순한 목록 호출과 공사비지수 호출을 해 보고 오류 코드만 돌려준다(키는 가림)."""
+    import os
+    raw = os.environ.get("KOSIS_KEY", "")
+    out = {"key_set": bool(raw.strip()), "region": os.environ.get("VERCEL_REGION", "")}
+    if not raw.strip():
+        return out
+    out["key_shape"] = kosis_key_shape(raw)
+    k = kosis_key()
+    tries = {
+        "목록(statisticsList)": (KOSIS_LIST_URL, {"method": "getList", "apiKey": k, "vwCd": "MT_ZTITLE",
+                                                "parentListId": "", "format": "json", "jsonVD": "Y"}),
+        "공사비지수(statisticsParameterData)": (KOSIS_URL, {"method": "getList", "apiKey": k, "orgId": "397",
+                                                "tblId": "DT_39701_A003", "itmId": "ALL", "objL1": "ALL",
+                                                "prdSe": "M", "newEstPrdCnt": 1, "format": "json", "jsonVD": "Y"}),
+    }
+    for name, (url, p) in tries.items():
+        try:
+            r = c.session.get(url, params=p, timeout=c.timeout)
+            try:
+                d = r.json()
+            except ValueError:
+                d = None
+            if isinstance(d, dict) and d.get("err"):
+                out[name] = f"HTTP {r.status_code}, 오류 {d.get('err')} {d.get('errMsg', '')}".strip()
+            elif isinstance(d, list):
+                out[name] = f"HTTP {r.status_code}, ok({len(d)}행)"
+            else:
+                body = r.text[:120].replace(k, "***") if k else r.text[:120]
+                out[name] = f"HTTP {r.status_code}, 형식 다름: {body}"
+        except Exception as e:  # noqa: BLE001 — 진단이라 그대로 보고
+            out[name] = f"연결 실패: {str(e).replace(k, '***')[:160]}"
+    return out
+
+
 SEOUL_URL = "http://openapi.seoul.go.kr:8088"
 
 

@@ -268,3 +268,30 @@ def test_kosis_key_tolerates_quotes_and_url_encoding(monkeypatch):
     assert apis_ext.kosis_key() == "abcDEF123="
     monkeypatch.setenv("KOSIS_KEY", "plainKey=")
     assert apis_ext.kosis_key() == "plainKey="
+
+
+def test_kosis_diag_hides_key(monkeypatch):
+    secret = "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MA=="
+    monkeypatch.setenv("KOSIS_KEY", f" {secret}\n")
+
+    class R:
+        status_code = 200
+        text = '{"err":"11"}'
+
+        def json(self):
+            return {"err": "11", "errMsg": "유효하지 않은 인증KEY입니다."}
+
+    class S:
+        def get(self, url, params=None, timeout=None):
+            assert params["apiKey"] == secret
+            return R()
+
+    class C:
+        session = S()
+        timeout = 5
+
+    out = apis_ext.kosis_diag(C())
+    assert secret not in repr(out)
+    sh = out["key_shape"]
+    assert sh["length_after_clean"] == len(secret) and sh["edge_whitespace"] and not sh["inner_whitespace"]
+    assert sh["looks_base64"] and "오류 11" in out["목록(statisticsList)"]

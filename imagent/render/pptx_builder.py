@@ -675,10 +675,165 @@ class Builder:
                 else:
                     fmt.fill.solid()
                     fmt.fill.fore_color.rgb = rgb(palette[i % len(palette)])
+        if ch.get("kind", "bar") in ("bar", "stacked"):
+            self._chart_template_style(c, plot)
+            if ch.get("line"):
+                self._combo_line(c, ch, palette)
         if ch.get("title"):
             c.has_title = True
             c.chart_title.text_frame.text = self.tr(ch["title"])
             c.chart_title.text_frame.paragraphs[0].runs[0].font.size = Pt(9)
+
+    def _chart_template_style(self, c, plot):
+        """템플릿 p17 막대 차트 모양: 막대 간격 좁게, 값 표시 굵게, 옅은 가로 눈금선, 축선 없음, 범례 위."""
+        t = self.t
+        try:
+            plot.gap_width = 70
+            plot.data_labels.font.bold = True
+            plot.data_labels.font.color.rgb = rgb(t.text)
+            va = c.value_axis
+            va.has_major_gridlines = True
+            va.major_gridlines.format.line.color.rgb = rgb(t.rule)
+            va.major_gridlines.format.line.width = Pt(0.5)
+            va.format.line.fill.background()
+            va.tick_labels.font.size = Pt(7)
+            va.tick_labels.font.color.rgb = rgb(t.note)
+            ca = c.category_axis
+            ca.format.line.color.rgb = rgb(t.rule)
+            ca.tick_labels.font.size = Pt(7.5)
+            if c.has_legend:
+                c.legend.position = XL_LEGEND_POSITION.TOP
+                c.legend.font.size = Pt(7.5)
+            dark = {t.primary.upper(), t.dark.upper(), t.note.upper()}
+            for ser in plot.series:                  # 진한 막대 위 값은 흰 글씨
+                try:
+                    fc = str(ser.format.fill.fore_color.rgb).upper()
+                except Exception:  # noqa: BLE001 — 채우기 없는 계열
+                    continue
+                if fc in dark and c.chart_type == XL_CHART_TYPE.COLUMN_STACKED:
+                    dl = ser.data_labels
+                    dl.number_format = plot.data_labels.number_format
+                    dl.number_format_is_linked = False
+                    dl.font.size = Pt(7)
+                    dl.font.bold = True
+                    dl.font.color.rgb = rgb(t.white)
+                    dl.show_value = True
+        except Exception:  # noqa: BLE001 — 꾸밈 실패는 차트 자체에 영향 없음
+            pass
+
+    def _combo_line(self, c, ch, palette):
+        """막대 + 꺾은선(오른쪽 보조축) 혼합 차트(템플릿 p17 아래). ch['line'] 의 계열을 꺾은선으로 옮긴다."""
+        t = self.t
+        names = {self.tr(next((col.get("label", k) for col in self.deal.table(ch["table"])["columns"]
+                               if col["key"] == k), k)) for k in ch["line"]}
+        pa = c._chartSpace.find(qn("c:chart")).find(qn("c:plotArea"))
+        bar = pa.find(qn("c:barChart"))
+        if bar is None:
+            return
+        moving = []
+        for ser in bar.findall(qn("c:ser")):
+            tx = ser.find(qn("c:tx"))
+            v = tx.find(".//" + qn("c:v")) if tx is not None else None
+            if v is not None and v.text in names:
+                moving.append(ser)
+        if not moving or len(moving) == len(bar.findall(qn("c:ser"))):
+            return
+        mk = lambda tag, **a: pa.makeelement(qn(tag), {k: str(v) for k, v in a.items()})
+        line = mk("c:lineChart")
+        line.append(mk("c:grouping", val="standard"))
+        line.append(mk("c:varyColors", val="0"))
+        for j, ser in enumerate(moving):
+            bar.remove(ser)
+            for tag in ("c:invertIfNegative", "c:spPr", "c:dLbls", "c:shape"):
+                for el in ser.findall(qn(tag)):
+                    ser.remove(el)
+            col = t.accent if j == 0 else palette[(j + 2) % len(palette)]
+            sp = mk("c:spPr")
+            ln = mk("a:ln", w=28575, cap="rnd")
+            sf = mk("a:solidFill"); sf.append(mk("a:srgbClr", val=col)); ln.append(sf)
+            sp.append(ln)
+            marker = mk("c:marker")
+            marker.append(mk("c:symbol", val="circle")); marker.append(mk("c:size", val=5))
+            msp = mk("c:spPr"); mf = mk("a:solidFill"); mf.append(mk("a:srgbClr", val=col)); msp.append(mf)
+            mln = mk("a:ln"); mlf = mk("a:solidFill"); mlf.append(mk("a:srgbClr", val=col)); mln.append(mlf); msp.append(mln)
+            marker.append(msp)
+            dl = mk("c:dLbls")
+            nf = mk("c:numFmt", formatCode=ch.get("line_format", "0.0"), sourceLinked="0"); dl.append(nf)
+            dsp = mk("c:spPr"); dsp.append(mk("a:noFill")); dl.append(dsp)
+            txpr = mk("c:txPr"); bp = mk("a:bodyPr"); txpr.append(bp); txpr.append(mk("a:lstStyle"))
+            ap = mk("a:p"); ppr = mk("a:pPr"); dr = mk("a:defRPr", sz=750, b=1)
+            df = mk("a:solidFill"); df.append(mk("a:srgbClr", val=t.accent_text)); dr.append(df)
+            ppr.append(dr); ap.append(ppr); ap.append(mk("a:endParaRPr", lang="ko-KR")); txpr.append(ap); dl.append(txpr)
+            dl.append(mk("c:dLblPos", val="t"))
+            for tag in ("c:showLegendKey", "c:showVal", "c:showCatName", "c:showSerName", "c:showPercent", "c:showBubbleSize"):
+                dl.append(mk(tag, val="1" if tag == "c:showVal" else "0"))
+            # c:ser 자식 순서: idx, order, tx, spPr, marker, dLbls, …, cat, val, smooth
+            tx = ser.find(qn("c:tx"))
+            tx.addnext(sp); sp.addnext(marker); marker.addnext(dl)
+            ser.append(mk("c:smooth", val="0"))
+            line.append(ser)
+        line.append(mk("c:marker", val="1"))
+        line.append(mk("c:axId", val="70001"))
+        line.append(mk("c:axId", val="70002"))
+        bar.addnext(line)
+        # 템플릿처럼 막대는 아래쪽, 선은 위쪽에 놓이게 축 범위를 잡는다(겹침 방지)
+        tb = self.deal.table(ch["table"])
+        num = lambda v: v.value if isinstance(v, Fact) and isinstance(v.value, (int, float)) else None
+        bar_keys = [k for k in ch["series"] if k not in ch["line"]]
+        stacked = ch.get("kind") == "stacked"
+        bvals = [(sum(num(r.get(k)) or 0 for k in bar_keys) if stacked else max([num(r.get(k)) or 0 for k in bar_keys] or [0]))
+                 for r in tb["rows"]]
+        lvals = [num(r.get(k)) for r in tb["rows"] for k in ch["line"] if num(r.get(k)) is not None]
+        bmax = max(bvals or [0])
+        if bmax > 0:
+            c.value_axis.maximum_scale = bmax * 1.75
+            c.value_axis.minimum_scale = 0
+        lmax, lmin = max(lvals or [0]), min(lvals or [0])
+        lscale = None
+        if lvals and lmax > 0:
+            span = (lmax - min(lmin, 0)) or lmax
+            lscale = (min(lmin, 0) - span * 1.3, lmax + span * 0.15)
+        for i, ser in enumerate(bar.findall(qn("c:ser"))):          # 막대: 진회색·연회색(템플릿)
+            sp = ser.find(qn("c:spPr"))
+            if sp is not None:
+                for el in sp.iter(qn("a:srgbClr")):
+                    el.set("val", (t.primary, t.grey4, t.note)[i % 3])
+                    break
+        axes = [el for el in pa if el.tag in (qn("c:catAx"), qn("c:valAx"))]
+        cat = mk("c:catAx")
+        for el in (mk("c:axId", val="70001"), self._scaling(mk), mk("c:delete", val="1"), mk("c:axPos", val="b"),
+                   mk("c:majorTickMark", val="none"), mk("c:minorTickMark", val="none"),
+                   mk("c:tickLblPos", val="nextTo"), mk("c:crossAx", val="70002"), mk("c:crosses", val="autoZero"),
+                   mk("c:auto", val="1"), mk("c:lblAlgn", val="ctr"), mk("c:lblOffset", val="100"), mk("c:noMultiLvlLbl", val="0")):
+            cat.append(el)
+        val = mk("c:valAx")
+        nfv = mk("c:numFmt", formatCode=ch.get("line_format", "0.0"), sourceLinked="0")
+        vsp = mk("c:spPr"); vln = mk("a:ln"); vln.append(mk("a:noFill")); vsp.append(vln)
+        vtx = mk("c:txPr"); vtx.append(mk("a:bodyPr")); vtx.append(mk("a:lstStyle"))
+        vp = mk("a:p"); vpp = mk("a:pPr"); vdr = mk("a:defRPr", sz=700)
+        vdf = mk("a:solidFill"); vdf.append(mk("a:srgbClr", val=t.note)); vdr.append(vdf)
+        vpp.append(vdr); vp.append(vpp); vp.append(mk("a:endParaRPr", lang="ko-KR")); vtx.append(vp)
+        for el in (mk("c:axId", val="70002"), self._scaling(mk, lscale), mk("c:delete", val="0"), mk("c:axPos", val="r"), nfv,
+                   mk("c:majorTickMark", val="none"), mk("c:minorTickMark", val="none"),
+                   mk("c:tickLblPos", val="none" if lscale else "nextTo"),
+                   vsp, vtx, mk("c:crossAx", val="70001"), mk("c:crosses", val="max"), mk("c:crossBetween", val="between")):
+            val.append(el)
+        axes[-1].addnext(cat)
+        cat.addnext(val)
+        if not c.has_legend:
+            c.has_legend = True
+            c.legend.position = XL_LEGEND_POSITION.TOP
+            c.legend.include_in_layout = False
+            c.legend.font.size = Pt(7.5)
+
+    @staticmethod
+    def _scaling(mk, rng=None):
+        sc = mk("c:scaling")
+        sc.append(mk("c:orientation", val="minMax"))
+        if rng:                                      # c:scaling 자식 순서: orientation, max, min
+            sc.append(mk("c:max", val=f"{rng[1]:.6g}"))
+            sc.append(mk("c:min", val=f"{rng[0]:.6g}"))
+        return sc
 
     # ================================================================ layout
     BODY = (502920, 1828800, 11185855, 4114800)   # x, y, w, h (각주·바닥 골드선 위까지)
@@ -786,6 +941,8 @@ class Builder:
             self._gantt(s, x, y, w, h, b)
         elif kind == "photos":
             self._photos(s, x, y, w, h, b)
+        elif kind == "twin":
+            self._twin(s, x, y, w, h, b)
         else:
             raise ValueError(f"알 수 없는 블록 {kind}")
         return None
@@ -1007,6 +1164,97 @@ class Builder:
                        + [Segment(it.get("unit") or (val.unit if val is not None else "") or "")],
                        8.5, True, t.accent_text, anchor=MSO_ANCHOR.MIDDLE)
             yy += sh
+
+    def _twin_side(self, side: dict):
+        """twin 한쪽의 [(이름, 값, Segment)] 와 합계 Segment. table(합계 행 제외) 또는 items(경로)."""
+        out, total = [], None
+        tname = side.get("table")
+        if tname:
+            tb = self.deal.table(tname) or {}
+            xk, vk = side.get("x", "item"), side.get("v", "amount")
+            fmt = next((c.get("fmt") for c in tb.get("columns", []) if c["key"] == vk), None)
+            for i, r in enumerate(tb.get("rows") or []):
+                lab, f = r.get(xk), r.get(vk)
+                lab = lab.value if isinstance(lab, Fact) else lab
+                if not isinstance(f, Fact) or not isinstance(f.value, (int, float)):
+                    continue
+                seg = Segment(format_value(f.value, f.unit, fmt), path=f"tables.{tname}[{i}].{vk}", spec=fmt)
+                if r.get("_total") or str(lab).strip() in self.TOTAL_LABELS:
+                    total = seg
+                elif f.value > 0:
+                    out.append((str(lab), f.value, seg))
+            if tb.get("source_id"):
+                self._cur_sources.add(tb["source_id"])
+        for it in side.get("items", []):
+            f = self.deal.get(it["value"])
+            if isinstance(f.value, (int, float)) and not f.is_blank and f.value > 0:
+                out.append((it["label"], f.value, Segment(format_value(f.value, f.unit), path=it["value"])))
+        tt = side.get("total")
+        if isinstance(tt, str):
+            f = self.deal.get(tt)
+            if isinstance(f.value, (int, float)) and not f.is_blank:
+                total = Segment(format_value(f.value, f.unit), path=tt)
+        elif isinstance(tt, dict):
+            tb = self.deal.table(tt["table"]) or {}
+            vk = tt.get("v", "amount")
+            fmt = next((c.get("fmt") for c in tb.get("columns", []) if c["key"] == vk), None)
+            for i, r in enumerate(tb.get("rows") or []):
+                first = r.get(tb["columns"][0]["key"]) if tb.get("columns") else None
+                if r.get("_total") or (isinstance(first, str) and first.strip() == tt.get("label", "합계")):
+                    f = r.get(vk)
+                    if isinstance(f, Fact) and isinstance(f.value, (int, float)):
+                        total = Segment(format_value(f.value, f.unit, fmt), path=f"tables.{tt['table']}[{i}].{vk}", spec=fmt)
+        return out, total
+
+    def _twin(self, s, x, y, w, h, b):
+        """용도·재원 나란히 누적 막대(템플릿 p38 왼쪽): 두 기둥 위에 이름, 칸 안에 이름·금액, 아래 골드선과 합계.
+        b: {title, unit, left: {label, table|items, total}, right: {...}}. 높이는 두 쪽 중 큰 합계 기준."""
+        t = self.t
+        top = y
+        if b.get("title"):
+            self._panel_title(s, x, y, w, b["title"])
+            top += 246888
+        sides = [self._twin_side(b.get("left", {})), self._twin_side(b.get("right", {}))]
+        if not sides[0][0] and not sides[1][0]:
+            self._image(s, x, top, w, y + h - top, {"kind": b.get("title") or "용도·재원", "note": "금액 자료 없음"})
+            return
+        unit = b.get("unit", "억원")
+        head, foot = 228600, 320040
+        bh = y + h - top - head - foot
+        gap = max(w // 14, 137160)
+        cw = (w - gap * 3) // 2
+        big = max(sum(v for _, v, _ in rows) for rows, _ in sides) or 1
+        tones = [t.dark, t.primary, t.note, t.grey4, t.rule, t.light2]
+        for k, (rows, total) in enumerate(sides):
+            cx = x + gap + k * (cw + gap)
+            spec = b.get("left" if k == 0 else "right", {})
+            self._text(s, cx, top, cw, head, spec.get("label", ""), 9.5, True, t.text, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            if not rows:
+                continue
+            rows = sorted(rows, key=lambda r: -r[1])          # 큰 금액이 위(템플릿처럼 진한 색)
+            col_h = int(bh * sum(v for _, v, _ in rows) / big)
+            mn = min(201168, col_h // len(rows))
+            free = col_h - mn * len(rows)
+            tot = sum(v for _, v, _ in rows)
+            yy = top + head + (bh - col_h)
+            for i, (lab, v, seg) in enumerate(rows):
+                sh = mn + int(free * v / tot) if i < len(rows) - 1 else top + head + bh - yy
+                tone = tones[min(i, len(tones) - 1)]
+                dark = tone in (t.dark, t.primary, t.note)
+                col = t.white if dark else t.text
+                self._box(s, cx, yy, cw, sh, fill=tone, line=t.white)
+                if sh >= 365760:
+                    paras = [[Segment(lab)], [seg, Segment(f" {unit}")]]
+                else:
+                    paras = [[Segment(lab + "  "), seg, Segment(f" {unit}")]]
+                self._text(s, cx, yy, cw, sh, paras, 8.5 if sh >= 365760 else 7.5, sh >= 365760, col,
+                           PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+                yy += sh
+            if total is not None:
+                self._text(s, cx, top + head + bh + 73152, cw, foot - 73152,
+                           [Segment("총액  "), total, Segment(f" {unit}")], 10, False, t.text, PP_ALIGN.CENTER,
+                           MSO_ANCHOR.MIDDLE)
+        self._box(s, x + gap // 2, top + head + bh + 27432, w - gap, 27432, fill=t.accent, line=None)
 
     def _gantt(self, s, x, y, w, h, b):
         """사업 일정 간트(템플릿 p32): 왼쪽 단계 이름, 월 눈금 위 막대.

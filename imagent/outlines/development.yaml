@@ -430,15 +430,18 @@ slides:
       - {label: 브릿지(선순위), value: '{funding.bridge_senior}억원', sub: '금리 {model_inputs.bridge_rate_pct}% · 수수료 {model_inputs.bridge_fee_pct}%'}
       - {label: 본PF Tr.A, value: '{funding.pf_a}억원', sub: '금리 {model_inputs.pf_rate_pct}% · 수수료 {model_inputs.pf_fee_pct}%'}
       - {label: 본PF Tr.B, value: '{funding.pf_b}억원', sub: '금리 {model_inputs.pf_b_rate_pct}%'}
-  - - kind: stack
-      title: 본PF 이후 자본 구조(누계)
-      w: 0.95
-      items:
-      - {label: 본PF Tr.A, value: funding.pf_a}
-      - {label: 본PF Tr.B, value: funding.pf_b}
-      - {label: 추가 출자, value: funding.extra_equity}
-      - {label: 자기자본, value: funding.equity}
-    - {kind: table, name: funding, title: 조달 내역, w: 1.4}
+  - - kind: twin
+      title: 사업비·조달 구성(본PF 이후)
+      w: 1.35
+      left: {label: 총사업비(Uses), table: cost_breakdown_items, total: cost.tdc}
+      right:
+        label: 조달(Sources)
+        items:
+        - {label: 본PF Tr.A, value: funding.pf_a}
+        - {label: 본PF Tr.B, value: funding.pf_b}
+        - {label: 추가 출자, value: funding.extra_equity}
+        - {label: 자기자본, value: funding.equity}
+    - {kind: table, name: funding, title: 조달 내역, w: 1.3}
     - kind: kv
       title: 대출 조건(가정)
       rows:

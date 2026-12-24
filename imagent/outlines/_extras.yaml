@@ -23,8 +23,7 @@
     footnote: '같은 가정에서 매각 시점만 바꿔 다시 계산. 매각가 = 매각 다음 해 NOI ÷ 매각 Cap(보유기간과 무관하게 같은 Cap). 금액 억원'
     heights: [1.3, 1.0]
     rows:
-    - - {kind: chart, panel: '누적 배당과 매각 순수령(억원)', kind_: stacked, table: hold_compare, x: hold, series: [dist, sale], number_format: '#,##0', w: 1.0}
-      - {kind: chart, panel: '자기자본 IRR(%)', kind_: bar, table: hold_compare, x: hold, series: [l], number_format: '0.0', w: 1.0}
+    - - {kind: chart, panel: '누적 배당·매각 순수령(억원, 막대)과 자기자본 IRR(%, 선)', kind_: stacked, table: hold_compare, x: hold, series: [dist, sale, l], line: [l], line_format: '0.0', number_format: '#,##0', w: 1.0}
     - - {kind: table, name: hold_compare, font: 8, emph: [l]}
 - after: [buildings, stacking]
   slide:

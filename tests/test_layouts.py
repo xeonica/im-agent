@@ -72,12 +72,31 @@ def test_template_layout_parts(tmp_path):
     strip = [sh for sh in sch.shapes if sh.has_text_frame and sh.text_frame.text == "비고"]
     assert strip and strip[0].top < 2000000
     # 자금 조달: 자본 구조 막대 — 금액은 Fact 경로로 기록(숫자 대조 통과)
-    fund = [s for s in prs.slides if "본PF 이후 자본 구조(누계)" in _shapes_text(s)]
+    fund = [s for s in prs.slides if "사업비·조달 구성(본PF 이후)" in _shapes_text(s)]
     assert fund
-    assert any(t.startswith("본PF Tr.A  ") and "억원" in t for t in _shapes_text(fund[0]))
+    assert any(t.startswith("본PF Tr.A") and "억원" in t for t in _shapes_text(fund[0]))
+    assert any(t.startswith("총액") and "억원" in t for t in _shapes_text(fund[0]))
     # ▌소제목: 진회색 세로 막대(폭 45720)가 있음
     assert any(sh.width == 45720 for sh in fund[0].shapes)
     # 합계 행은 강조 바탕(FFF1CC)·굵게
     hits = [r for s in prs.slides for sh in s.shapes if getattr(sh, "has_table", False) and sh.has_table
             for r in sh.table.rows if r.cells[0].text == "합계"]
     assert hits and all("FFF1CC" in r.cells[1]._tc.xml and 'b="1"' in r.cells[1]._tc.xml for r in hits)
+
+
+def test_operating_twin_and_combo_chart(tmp_path):
+    """실물: 자금 조달 장에 용도·재원 쌍 막대(총액 두 쪽), 보유기간 비교 장에 막대+꺾은선(보조축) 혼합 차트."""
+    d = tmp_path / "demo_op_office"
+    shutil.copytree(ROOT / "deals" / "demo_op_office", d, ignore=shutil.ignore_patterns("out", "cache", "deal.json"))
+    m = json.loads((ROOT / "deals" / "demo_op_office" / "deal.json").read_text(encoding="utf-8"))["meta"]
+    res = cli.run(d, m.get("address"), m.get("name"), m.get("sector"), collect_data=False, log=lambda *_: None)
+    assert res["check"]["pass"]
+    prs = Presentation(str(d / "out" / "IM.pptx"))
+    fund = _find(prs, "용도·재원 구성")
+    txt = _shapes_text(fund)
+    assert sum(1 for t in txt if t.startswith("총액")) == 2
+    assert any(t.startswith("매입가") and "억원" in t for t in txt)
+    hold = _find(prs, "보유기간별 매각 비교")
+    charts = [sh.chart for sh in hold.shapes if sh.has_chart]
+    xml = charts[0]._chartSpace.xml
+    assert "<c:lineChart>" in xml and xml.count("<c:valAx>") == 2 and 'val="max"' in xml

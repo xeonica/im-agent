@@ -884,3 +884,11 @@ PM·FM	PM / FM
 사진 출처	Photo Source
 단가(만원/평)	Unit Price (KRW 10k/py)
 이름	Name
+용도·재원 구성	Uses & Sources
+용도(Uses)	Uses
+재원(Sources)	Sources
+사업비·조달 구성(본PF 이후)	Costs & Funding (post main PF)
+총사업비(Uses)	Total Cost (Uses)
+조달(Sources)	Funding (Sources)
+총액	Total
+누적 배당·매각 순수령(억원, 막대)과 자기자본 IRR(%, 선)	Cumulative Distributions & Net Sale Proceeds (KRW 100m, bars) and Equity IRR (%, line)

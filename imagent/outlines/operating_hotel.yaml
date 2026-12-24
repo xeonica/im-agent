@@ -299,13 +299,11 @@ slides:
   short: 자금 조달
   type: content
   rows:
-  - - kind: stack
-      title: 매입 자본 구조
-      w: 0.8
-      items:
-      - {label: 선순위 대출, value: finance.loan}
-      - {label: 임대보증금 승계, value: finance.deposits}
-      - {label: 자기자본, value: finance.equity}
+  - - kind: twin
+      title: 용도·재원 구성
+      w: 1.1
+      left: {label: 용도(Uses), table: uses_items, total: {table: uses, label: 합계}}
+      right: {label: 재원(Sources), table: sources_uses}
     - kind: kv
       title: 대출 조건(가정)
       rows:

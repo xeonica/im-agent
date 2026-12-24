@@ -304,19 +304,14 @@ slides:
       w: 1.1
       left: {label: 용도(Uses), table: uses_items, total: {table: uses, label: 합계}}
       right: {label: 재원(Sources), table: sources_uses}
-    - kind: kv
+    - kind: labels
       title: 대출 조건(가정)
-      rows:
-      - label: LTV
-        value: '{model_inputs.ltv_pct}%'
-      - label: 대출금액
-        value: '{finance.loan}억원'
-      - label: 금리(연)
-        value: '{model_inputs.loan_rate_pct}%'
-      - label: 취급수수료
-        value: '{model_inputs.loan_fee_pct}%'
-      - label: 상환
-        value: '{finance.repayment}'
+      items:
+      - {label: LTV, text: '{model_inputs.ltv_pct}%'}
+      - {label: 대출금액, text: '{finance.loan}억원'}
+      - {label: 금리(연), text: '{model_inputs.loan_rate_pct}%'}
+      - {label: 취급수수료, text: '{model_inputs.loan_fee_pct}%'}
+      - {label: 상환, text: '{finance.repayment}'}
     - kind: table
       name: sources_uses
       w: 1.4
@@ -467,6 +462,7 @@ slides:
   chapter: 투자 개요
   title: 민감도 분석
   short: 민감도
+  headline: '{narrative.sensitivity}'
   type: content
   heights:
   - 1.2
@@ -476,10 +472,13 @@ slides:
       name: sensitivity
       emph: [l_irr, eq_irr]
       w: 1.4
-    - kind: bullets
-      title: 해석
-      items:
-      - '{narrative.sensitivity}'
+    - kind: chart
+      panel: 시나리오별 자기자본 IRR(%)
+      table: sensitivity
+      x: case
+      series: [l_irr]
+      kind_: barh
+      number_format: '0.0'
   - - kind: table
       name: sensitivity_grid
 - id: exit_sens

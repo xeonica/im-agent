@@ -388,6 +388,8 @@ class Builder:
         # 행이 적으면 행 높이를 키워 영역을 채운다(빈 여백 줄이기). 큰 행에는 글자도 반 포인트 키움.
         row_h = max(min(avail // max(n, 1), 393192), 160000)
         max_rows = max(int(avail // row_h) - 1, 1)
+        if 0 < len(rows) - max_rows <= 2 and avail // n >= 128016:
+            row_h, max_rows = avail // n, len(rows)       # 1~2행만 넘치면 다음 쪽 대신 행을 줄여 한 쪽에
         shown = rows[:max_rows]
         font = (max_font + 0.5 if row_h >= 347472 else max_font) if row_h >= 240000 else max(max_font - 2, 6.5)
         gt = s.shapes.add_table(len(shown) + 1, len(cols), Emu(x), Emu(top), Emu(w),
@@ -683,6 +685,8 @@ class Builder:
                     fmt.fill.fore_color.rgb = rgb(palette[i % len(palette)])
         if ch.get("kind") == "barh_stacked":
             self._barh_stacked_style(c, plot, palette)
+        if ch.get("kind") == "barh":
+            self._barh_order(c, plot)
         if ch.get("kind", "bar") in ("bar", "stacked"):
             self._chart_template_style(c, plot)
             if ch.get("line"):
@@ -742,6 +746,30 @@ class Builder:
             ser.format.fill.solid()
             ser.format.fill.fore_color.rgb = rgb(palette[i % len(palette)])
         self._barh_stacked_style(c, plot, palette)
+
+    def _barh_order(self, c, plot):
+        """가로 막대: 표 순서대로 위에서 아래로, 값 축은 아래, 막대 굵게(템플릿 p31)."""
+        t = self.t
+        try:
+            plot.gap_width = 60
+            c.has_title = False                           # 칸 제목(panel)이 이미 있음
+            from pptx.enum.chart import XL_TICK_LABEL_POSITION
+            c.category_axis.reverse_order = True
+            c.category_axis.tick_labels.font.size = Pt(7.5)
+            c.category_axis.tick_label_position = XL_TICK_LABEL_POSITION.LOW   # 음수 막대와 이름이 겹치지 않게
+            vx = c._chartSpace.find(".//" + qn("c:valAx")).find(qn("c:crosses"))
+            if vx is not None:
+                vx.set("val", "max")
+            va = c.value_axis
+            va.has_major_gridlines = True
+            va.major_gridlines.format.line.color.rgb = rgb(t.rule)
+            va.major_gridlines.format.line.width = Pt(0.5)
+            va.format.line.fill.background()
+            va.tick_labels.font.size = Pt(7)
+            va.tick_labels.font.color.rgb = rgb(t.note)
+            plot.data_labels.font.bold = True
+        except Exception:  # noqa: BLE001 — 꾸밈 실패는 차트 자체에 영향 없음
+            pass
 
     def _barh_stacked_style(self, c, plot, palette):
         """템플릿 p23: 두꺼운 가로 누적 막대, 조각 사이 틈 없음, 진한 조각 위 값은 흰 글씨, 세로 눈금선."""

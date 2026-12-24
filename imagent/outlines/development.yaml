@@ -488,7 +488,8 @@ slides:
       - {label: 자기자본 IRR, value: '{returns.equity_irr_pct}%'}
       - {label: Equity Multiple, value: '{returns.equity_multiple}x'}
       - {label: 추가 출자(최대), value: '{returns.peak_shortfall}억원'}
-  - - {kind: table, name: equity_returns, title: 출자자별 배당, emph: [irr]}
+  - - {kind: table, name: equity_returns, title: 출자자별 배당, emph: [irr], w: 1.35}
+    - {kind: chart, panel: 출자액·시행이익(억원)과 IRR(%), table: equity_returns, x: name, series: [equity, profit, irr], line: [irr], number_format: '#,##0', line_format: '0.0'}
 - id: pref_waterfall
   type: content
   chapter: 투자구조
@@ -533,9 +534,11 @@ slides:
   title: 민감도 분석
   short: 민감도
   headline: '{narrative.sensitivity}'
+  heights: [1.2, 1]
   rows:
   - - {kind: table, name: sensitivity, title: 시나리오별 사업이익·IRR, w: 1.2, emph: [eq_irr]}
-    - {kind: table, name: sensitivity_grid, title: 사업이익 민감도(2차원), heat: true}
+    - {kind: chart, panel: 시나리오별 사업이익(억원), table: sensitivity, x: case, series: [profit], kind_: barh, number_format: '#,##0'}
+  - - {kind: table, name: sensitivity_grid, title: 사업이익 민감도(2차원), heat: true}
 - id: acq_tax
   type: content
   chapter: 성과·리스크

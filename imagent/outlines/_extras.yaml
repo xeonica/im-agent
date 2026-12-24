@@ -58,9 +58,10 @@
     only_if: [tables.rate_scenarios]
     headline: '대출금리 1%p 오르면 연 이자 {finance.rate_up1_interest_delta}억원 증가 (국고채 3년 최근 12개월 {market.rate_ktb3y_chg12m_pp}%p 변동)'
     footnote: '시장금리(ECOS 월평균) 변동이 대출금리에 1:1 로 옮겨 간다고 가정(스프레드 고정) — 확인 필요. 연 환산 이자는 대출 전액 기준. 자기자본 IRR 은 모델이 다시 계산한 시나리오만 표시'
-    heights: [2.4]
+    heights: [1.25, 1]
     rows:
     - - {kind: table, name: rate_scenarios}
+    - - {kind: chart, panel: 금리별 연 환산 이자(억원)·대출금리(%), table: rate_scenarios, x: case, series: [interest, rate], line: [rate], number_format: '#,##0', line_format: '0.0'}
 - after: [stacking, parties]
   slide:
     id: tenant_financials
@@ -110,9 +111,10 @@
     only_if: [tables.risk_scores]
     headline: '입지·임차인(매출)·시장·인허가·금융 5개 항목 평균 {risk.score_avg}점(1 낮음 ~ 5 높음, {risk.score_count}개 항목 산정)'
     footnote: '점수 기준은 내부 점검용 기본값 — 확인 필요. 값이 빈 항목은 점수를 내지 않음'
-    heights: [2.6]
+    heights: [1.5, 1]
     rows:
     - - {kind: table, name: risk_scores}
+    - - {kind: chart, panel: 항목별 점수(1 낮음 ~ 5 높음), table: risk_scores, x: cat, series: [score], kind_: barh, number_format: '0'}
 - before: [checks]
   slide:
     id: dd_checklist

@@ -35,6 +35,7 @@ from .render.pptx_builder import build_pptx
 from .render.themes import THEMES, get_theme
 from .render.check import check, summary_items
 from .render.xlsx import export
+from .render import versions
 from .slide_types import load_outline
 
 ROOT = Path(__file__).resolve().parent
@@ -198,6 +199,7 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
     xlsx = export(deal, out / "model.xlsx", res)
     outline = load_outline(outline_path or ROOT / "outlines" / f"{prof.outline}.yaml")
     pptx = out / "IM.pptx"
+    prev = versions.keep_previous(pptx)
     build_pptx(deal, outline, pptx, theme=th)
     rep = check(pptx, deal=deal, xlsx_path=xlsx)
     build_pptx(deal, outline, pptx, check_summary={"items": summary_items(rep, deal)}, theme=th)
@@ -205,7 +207,18 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
     log("[5/5] 숫자 대조")
     rep = check(pptx, deal=deal, xlsx_path=xlsx)
     (out / "check.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
-    memo = review_memo(deal, rep, status)
+    extra = []
+    if prev:                                   # 이전 버전과 달라진 숫자·문장
+        ch = versions.diff(prev, pptx)
+        (out / "changes.md").write_text(versions.changes_md(ch, f"이전 버전({prev.name})과 달라진 곳"), encoding="utf-8")
+        extra += ["## 이전 버전과 달라진 곳", "",
+                  f"- 숫자 {sum(c['kind'] == '숫자' for c in ch)}곳, 문장 {sum(c['kind'] == '문장' for c in ch)}곳, "
+                  f"장 추가·삭제 {sum(c['kind'].startswith('장') for c in ch)}곳 — 자세한 내용은 out/changes.md", ""]
+    pend = versions.pending_edits(folder, pptx)
+    if pend:                                   # 사람이 고친 부분이 새 PPT 에 없음
+        extra += ["## 사람이 고친 부분 중 새 PPT 에 없는 것 (다시 반영 필요)", ""]
+        extra += [f"- {e['at']} 기록 · {e['title']}: {e['before'] or '—'} → {e['after']}" for e in pend[:30]] + [""]
+    memo = review_memo(deal, rep, status) + ("\n".join(extra) + "\n" if extra else "")
     (out / "review.md").write_text(memo, encoding="utf-8")
     log(f"  대조 {'통과' if rep['pass'] else '실패'}: 값 {rep['values_checked']}개, 사라짐 {len(rep['lost'])}, "
         f"불일치 {len(rep['mismatch'])}, 출처 없는 숫자 {len(rep['unexplained'])}")
@@ -305,6 +318,12 @@ def main(argv=None):
     c.add_argument("--pptx", required=True)
     c.add_argument("--deal")
     c.add_argument("--xlsx")
+    ed = sub.add_parser("edits", help="사람이 손본 PPT 를 생성본과 비교해 기록(human_edits.json)")
+    ed.add_argument("folder")
+    ed.add_argument("edited", help="사람이 고친 PPT 파일")
+    vd = sub.add_parser("diff", help="두 IM PPT 비교(바뀐 숫자·문장)")
+    vd.add_argument("old")
+    vd.add_argument("new")
     co = sub.add_parser("cost", help="공사비 템플릿 보조(공사비지수 자동 갱신)")
     co.add_argument("--update-index", action="store_true", help="KOSIS 건설공사비지수 최근 달을 data/cost/index_auto.yaml 에 저장")
     sub.add_parser("keys", help="API 키 설정 상태")
@@ -346,6 +365,13 @@ def main(argv=None):
         if a.stats or not (a.imp or a.crawl):
             for z in leasing.all_zone_stats():
                 print(f"  {z['zone']:4s} {z['n']:4d}개 건물  임대료 중앙값 {z['rent_ppy']}만원/평  관리비 {z['mgmt_ppy']}만원/평")
+        return 0
+    if a.cmd == "edits":
+        ch = versions.record_edits(Path(a.folder), Path(a.edited))
+        print(f"사람이 고친 곳 {len(ch)}개를 {Path(a.folder) / versions.EDITS} 에 기록")
+        return 0
+    if a.cmd == "diff":
+        print(versions.changes_md(versions.diff(Path(a.old), Path(a.new)), "IM 버전 비교"))
         return 0
     if a.cmd == "cost":
         from .cost import costcalc

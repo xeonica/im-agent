@@ -81,7 +81,34 @@ def test_office_rent_from_research_flyers(tmp_path):
     cli.run(d, "서울특별시 강남구 테헤란로 152", None, "dev_office", collect_data=False, log=lambda *a: None)
     deal = Deal.load(d / "deal.json")
     f = deal.get("estimates.rent_ppy")
-    assert f.source_id == "LEASING_FLYERS_2026_11" and f.value == leasing.zone_stats("GBD")["rent_ppy"]
+    assert f.source_id == "LEASING_FLYERS_2026_12" and f.value == leasing.zone_stats("GBD")["rent_ppy"]
+
+
+def test_leasing_dataset_is_december_without_contacts():
+    import re
+    assert leasing.SOURCE["as_of"] == "2026-12" and leasing.DATASET.name == "office_leasing_2026-12.csv"
+    txt = leasing.DATASET.read_text(encoding="utf-8")
+    assert not re.search(r"@|\b01[016789][-. ]?\d{3,4}[-. ]?\d{4}\b", txt)
+    assert len(leasing.load()) > 150
+
+
+def test_small_zone_sample_falls_back_to_previous_month():
+    cur = leasing.zone_stats("BBD")
+    stats, src = leasing.zone_stats_latest("BBD")
+    if cur and cur["n"] < leasing.MIN_N:
+        assert src is leasing.PREV_SOURCE and stats["n"] >= leasing.MIN_N
+    stats, src = leasing.zone_stats_latest("CBD")
+    assert src is leasing.SOURCE and stats["n"] >= leasing.MIN_N
+
+
+def test_rent_only_flyer_uses_stated_deposit_rule():
+    txt = ("• 보증금: 임대료 X 10개월\n-----\n**주소**\n서울특별시 중구 을지로5길 26\n연면적 27,302.60m²\n"
+           "**임대료/3.3 m² 관리비/3.3 m²**\n181,000 64,000\n-----\n**주소**\n서울특별시 중구 세종대로9길 42\n"
+           "**임대료/3.3 m² 관리비/3.3 m²**\n- 공실 없음 -\n연면적 27,302.60m²\n")
+    recs = leasing.parse_rent_pages(txt, "t")
+    assert [(r["address"], r["rent_won_py"], r["mgmt_won_py"], r["deposit_won_py"]) for r in recs] == \
+        [("서울 중구 을지로5길 26", 181000, 64000, 1810000)]
+    assert leasing.parse_rent_pages(txt.replace("• 보증금: 임대료 X 10개월", ""), "t") == []
 
 
 def test_region():

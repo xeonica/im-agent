@@ -178,14 +178,16 @@ class Estimator:
     def office_market(self, rg, scale=1.0, unit="만원/평"):
         from ..collect import leasing
         zone = rg.get("office")
-        stats = leasing.zone_stats(zone) if zone else None
+        stats, src = leasing.zone_stats_latest(zone) if zone else (None, leasing.SOURCE)
         if stats and stats.get("rent_ppy"):
-            self.put("rent_ppy", round(stats["rent_ppy"] * scale, 2), unit,
-                     "LEASING_FLYERS_2026_11" if self._lease_src() else None,
-                     f"리서치사 임대안내문 2026.11 {zone} 명목 임대료 중앙값({stats['n']}건)")
+            sid = self._lease_src(src)
+            ym = src["as_of"].replace("-", ".")
+            fb = "" if src is leasing.SOURCE else f" — {leasing.SOURCE['as_of']} 표본 부족으로 직전 월 사용"
+            self.put("rent_ppy", round(stats["rent_ppy"] * scale, 2), unit, sid,
+                     f"리서치사 임대안내문 {ym} {zone} 명목 임대료 중앙값({stats['n']}건){fb}")
             if stats.get("mgmt_ppy"):
-                self.put("mgmt_ppy", round(stats["mgmt_ppy"] * scale, 2), unit, "LEASING_FLYERS_2026_11",
-                         f"리서치사 임대안내문 2026.11 {zone} 관리비 중앙값({stats['n_mgmt']}건)")
+                self.put("mgmt_ppy", round(stats["mgmt_ppy"] * scale, 2), unit, sid,
+                         f"리서치사 임대안내문 {ym} {zone} 관리비 중앙값({stats['n_mgmt']}건){fb}")
         vac = bench()["values"]["office_vacancy_pct"]["by_region"].get(zone or "", None)
         if vac is not None:
             self.put("occupancy_pct", round(100 - vac, 1), "%", "JLL_KOREA_2026_Q2",
@@ -218,14 +220,15 @@ class Estimator:
             return
         self.put("exit_cap_pct", v, "%", b["source"], basis)
 
-    def _lease_src(self):
+    def _lease_src(self, s=None) -> str:
         from ..collect import leasing
-        s = leasing.SOURCE
-        if "LEASING_FLYERS_2026_11" not in self.sources_added:
-            self.deal.add_source(Source(id="LEASING_FLYERS_2026_11", title=s["title"], publisher=s["publisher"],
+        s = s or leasing.SOURCE
+        sid = leasing.source_id(s)
+        if sid not in self.sources_added:
+            self.deal.add_source(Source(id=sid, title=s["title"], publisher=s["publisher"],
                                         as_of=s["as_of"], method="document", note="추정값 근거(우선순위 1)"))
-            self.sources_added.add("LEASING_FLYERS_2026_11")
-        return True
+            self.sources_added.add(sid)
+        return sid
 
     def schedule(self):
         c = bench()["constants"]

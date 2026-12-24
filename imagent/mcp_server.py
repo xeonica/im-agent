@@ -148,7 +148,7 @@ def lookup_site(address: str) -> dict:
 @server.tool()
 def office_rents() -> dict:
     """리서치사 임대 안내문에서 모은 권역별 오피스 임대료 중위값(만원/평/월). 사용자 규칙상 시장조사 1순위 자료."""
-    return {"source": "리서치사·중개법인 임대 안내문(2026-11 수집, 중개인 연락처 제거)",
+    return {"source": f"리서치사·중개법인 임대 안내문({leasing.SOURCE['as_of']} 수집, 중개인 연락처 제거)",
             "zones": leasing.all_zone_stats()}
 
 

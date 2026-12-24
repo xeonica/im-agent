@@ -17,9 +17,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data" / "leasing"
-DATASET = DATA_DIR / "office_leasing_2026-11.csv"
-SOURCE = {"title": "리서치 회사 오피스 임대안내문 2026년 11월(교보리얼코·젠스타메이트·세빌스·JLL·알스퀘어·에스원 등) — 권역별 집계",
-          "publisher": "각 리서치·자문사(사용자 제공 드라이브 폴더)", "as_of": "2026-11"}
+DATASET = DATA_DIR / "office_leasing_2026-12.csv"          # 최신 월. 직전 월 파일은 비교용으로 남겨 둔다
+PREV_DATASET = DATA_DIR / "office_leasing_2026-11.csv"
+SOURCE = {"title": "리서치 회사 오피스 임대안내문 2026년 12월(젠스타메이트·에스원·교보리얼코·알스퀘어·JLL·에이커트리) — 권역별 집계",
+          "publisher": "각 리서치·자문사(사용자 제공 드라이브 폴더)", "as_of": "2026-12"}
+PREV_SOURCE = {"title": "리서치 회사 오피스 임대안내문 2026년 11월(교보리얼코·젠스타메이트·세빌스·JLL·알스퀘어·에스원 등) — 권역별 집계",
+               "publisher": "각 리서치·자문사(사용자 제공 드라이브 폴더)", "as_of": "2026-11"}
+MIN_N = 5          # 이보다 적은 표본이면 직전 월 집계를 쓴다(중앙값이 한두 건에 끌려가지 않게)
 
 SEOUL_GU = ("종로구", "중구", "용산구", "성동구", "광진구", "동대문구", "중랑구", "성북구", "강북구", "도봉구", "노원구",
             "은평구", "서대문구", "마포구", "양천구", "강서구", "구로구", "금천구", "영등포구", "동작구", "관악구",
@@ -91,6 +95,45 @@ def parse_text(text: str, source: str) -> list[dict]:
     return out
 
 
+_DEP_RULE = re.compile(r"보증금\s*[:：]\s*임대료\s*[xX×]\s*(\d{1,2})\s*개월")
+_MONEY = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d{4,8})(?![\d,.]|\s*m²|\s*㎡|\s*평)")
+_RENT_HDR = re.compile(r"임대료\s*/\s*3\.3")
+
+
+def parse_rent_pages(text: str, source: str) -> list[dict]:
+    """임대료·관리비만 표에 있고 보증금은 '보증금: 임대료 X N개월'로 적은 안내문(JLL 형식).
+
+    쪽('-----' 구분)마다 주소 하나와 표의 첫 (임대료, 관리비) 쌍을 읽는다. 보증금은 문서에 적힌 개월 수로만 계산하고,
+    규칙이 없는 쪽은 버린다(지어내지 않음).
+    """
+    text = scrub(text)
+    doc_rule = _DEP_RULE.search(text)
+    out = []
+    pos = 0
+    for page in re.split(r"\n-{5,}\n", text):
+        start = pos
+        pos += len(page) + 7
+        h = _RENT_HDR.search(page)
+        a = _ADDR.search(page)
+        rule = _DEP_RULE.search(page) or doc_rule
+        if not (h and a and rule) or "공실 없음" in page:
+            continue
+        # 면적(예: 27,302.60m²)·소수는 금액이 아니다
+        nums = [int(m.group(1).replace(",", "")) for m in _MONEY.finditer(page[h.end():])]
+        rent = next((n for n in nums if 20_000 <= n <= 400_000), None)
+        if rent is None:
+            continue
+        rest = nums[nums.index(rent) + 1:]
+        mgmt = next((n for n in rest if 0.15 * rent <= n <= 0.8 * rent), None)
+        if mgmt is None:
+            continue
+        gu = a.group(1)
+        out.append({"source": source, "pos": start, "zone": ZONE_OF_GU.get(gu, "ETC"), "gu": gu,
+                    "address": f"서울 {gu} {re.sub(r'\s+', ' ', a.group(2))}",
+                    "deposit_won_py": rent * int(rule.group(1)), "rent_won_py": rent, "mgmt_won_py": mgmt})
+    return out
+
+
 def by_building(recs: list[dict]) -> list[dict]:
     """같은 출처·주소(없으면 권역+순번 블록)의 층별 값을 건물 하나로 묶고 중앙값을 쓴다."""
     groups: dict[tuple, list] = {}
@@ -143,7 +186,11 @@ def build_dataset(text_dir: Path, out_csv: Path = DATASET) -> dict:
             stems[base] = f
     rows, per_file = [], {}
     for base, f in sorted(stems.items()):
-        recs = parse_text(f.read_text(encoding="utf-8", errors="ignore"), base)
+        txt = f.read_text(encoding="utf-8", errors="ignore")
+        recs = parse_text(txt, base)
+        if _DEP_RULE.search(txt):            # 보증금을 개월 수로만 적은 형식(JLL 등)
+            seen = {r["address"] for r in recs if r["address"]}
+            recs += [r for r in parse_rent_pages(txt, base) if r["address"] not in seen]
         b = by_building(recs)
         per_file[base] = {"floors": len(recs), "buildings": len(b)}
         rows += b
@@ -179,6 +226,21 @@ def zone_stats(zone: str, path: str = str(DATASET)) -> dict | None:
             "rent_p25": round(st.quantiles(rent, n=4)[0] / 1e4, 2) if len(rent) >= 4 else None,
             "rent_p75": round(st.quantiles(rent, n=4)[2] / 1e4, 2) if len(rent) >= 4 else None,
             "deposit_ppy": round(st.median(r["deposit_won_py"] for r in rows) / 1e4, 1)}
+
+
+def source_id(src: dict) -> str:
+    return "LEASING_FLYERS_" + src["as_of"].replace("-", "_")
+
+
+def zone_stats_latest(zone: str) -> tuple[dict | None, dict]:
+    """최신 월 집계. 표본이 MIN_N 미만이면 직전 월 집계와 그 출처를 돌려준다."""
+    cur = zone_stats(zone)
+    if cur and cur["n"] >= MIN_N:
+        return cur, SOURCE
+    prev = zone_stats(zone, str(PREV_DATASET))
+    if prev and prev["n"] >= MIN_N:
+        return prev, PREV_SOURCE
+    return cur, SOURCE
 
 
 def all_zone_stats(path: str = str(DATASET)) -> list[dict]:

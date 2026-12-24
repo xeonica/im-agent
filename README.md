@@ -155,7 +155,8 @@ python scripts/velora_semantic.py                           # 임대형 모델 =
 
 ## 임대차 데이터 (리서치사 임대안내문)
 
-- 내장 데이터: `data/leasing/office_leasing_2026-11.csv` (2026년 11월 안내문, 237개 빌딩, 연락처는 제거)
+- 내장 데이터: `data/leasing/office_leasing_2026-12.csv` (2026년 12월 안내문 7종, 218개 빌딩, 연락처는 제거). 권역 표본이 5건 미만이면 직전 월 `office_leasing_2026-11.csv`(237개 빌딩)를 쓴다.
+- 보증금을 표에 적지 않고 '보증금: 임대료 X N개월'로만 적은 안내문(JLL 형식)은 그 규칙으로만 보증금을 계산한다. 규칙이 없는 쪽은 버린다.
 - 권역 통계 보기: `python -m imagent leasing --stats`
 - 내려받은 PDF 폴더 가져오기: `python -m imagent leasing --import <폴더>`
 - 웹 수집(본인 PC에서 실행): `python -m imagent leasing --crawl <저장폴더>`

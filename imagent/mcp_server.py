@@ -276,9 +276,9 @@ def company_financials(name: str) -> dict:
 
 
 @server.tool()
-def api_keys_status(check_kosis: bool = False) -> dict:
+def api_keys_status(check_kosis: bool = True) -> dict:
     """어떤 공공 API 키가 서버에 설정돼 있는지(값은 보여 주지 않음).
-    check_kosis=True: KOSIS 키 모양(길이·글자 종류)과 서버에서 실제 호출한 결과 코드도 돌려준다."""
+    check_kosis(기본 켜짐): KOSIS 키 모양(길이·글자 종류)과 서버에서 실제 호출한 결과 코드도 돌려준다."""
     out = {k: {"set": bool(os.environ.get(k)), "desc": d,
                **({"value": os.environ.get(k)} if k in NOT_SECRET and os.environ.get(k) else {})}
            for k, d in KEYS.items()} | {"BLOB 저장소": {"set": storage.blob_enabled()}}

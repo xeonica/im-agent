@@ -84,6 +84,10 @@ def check(pptx_path, trace_path=None, deal=None, xlsx_path=None) -> dict:
         allowed[str(i)] += 1
         for v in tr["values"]:
             n_values += 1
+            if v.get("spec") == "image":          # 위치도 등 그림: 넣었는지만 기록하고 글자 대조는 안 함
+                if not any(sh.shape_type == 13 for sh in slide.shapes):
+                    lost.append({"slide": i, "path": v["path"], "expected": "그림"})
+                continue
             txt = v["text"]
             if txt and txt != BLANK and txt not in joined:
                 lost.append({"slide": i, "path": v["path"], "expected": txt})

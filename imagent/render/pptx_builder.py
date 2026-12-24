@@ -451,7 +451,7 @@ class Builder:
                 p = cand
         if p:
             s.shapes.add_picture(str(p), Emu(x), Emu(y), Emu(w), Emu(h - 228600))
-            self._log_value(path_key, "", f)
+            self._log_value(path_key, "", f, "image")      # 그림은 글자로 대조하지 않음(파일 경로)
         else:
             sh = self._box(s, x, y, w, h - 228600, fill=t.light2, line=t.rule)
             note = img.get("note") or "이미지 자리"

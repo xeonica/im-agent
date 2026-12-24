@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 from imagent import cli  # noqa: E402
 from imagent.deal import Deal  # noqa: E402
-from imagent.facts import Source  # noqa: E402
+from imagent.facts import Fact, Source  # noqa: E402
 from imagent.model import operating_hold as O, rent_roll as RR  # noqa: E402
 
 Q = lambda *a: None  # noqa: E731
@@ -106,3 +106,21 @@ def test_operating_outlines_use_industry_chapters():
         assert o["chapters"][:3] == ["투자 하이라이트", "투자 대상 부동산", "투자 개요"]
         chs = {s.get("chapter") for s in o["slides"]} - {None}
         assert chs <= set(o["chapters"]) | {"Appendix"}
+
+
+def test_location_map_image_passes_check(tmp_path):
+    """위치도가 실제로 들어가면 그림 경로를 글자로 대조해 '불일치'로 잡지 않는다(세운641에서 나던 1건)."""
+    from PIL import Image
+    from imagent.render.check import check
+    from imagent.render.pptx_builder import build_pptx
+
+    (tmp_path / "assets").mkdir()
+    Image.new("RGB", (40, 30), "white").save(tmp_path / "assets" / "location_map.png")
+    deal = Deal({"meta": {"deal_id": "t"}}, path=tmp_path / "deal.json")
+    deal.add_source(Source(id="API_T", title="가상 지도", method="api"))
+    deal.set("images.location_map", Fact(value="assets/location_map.png", source_id="API_T", method="api"))
+    outline = {"chapters": ["입지"], "slides": [{"id": "location", "type": "image", "chapter": "입지", "title": "위치도",
+                                                "image": {"kind": "위치도", "fact": "images.location_map"}}]}
+    out = build_pptx(deal, outline, tmp_path / "IM.pptx")
+    rep = check(out, deal=deal)
+    assert rep["mismatch"] == [] and rep["lost"] == []

@@ -138,7 +138,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
         _collect_area_stats(deal, c, lon, lat, status)
 
     # 3) 필지별 토지특성·토지이용계획·건축물 ---------------------------------
-    parcels, uses, blds = [], [], []
+    parcels, uses, blds, green = [], [], [], []
     for pn in pnus:
         row = {"pnu": pn}
         try:
@@ -175,6 +175,11 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
                              "tot_area": Fact(b["tot_area"], "㎡", src.id, src.as_of, "api") if b["tot_area"] is not None else Fact.blank("㎡"),
                              "floors": Fact(f"{b['floors_above'] or '-'}/B{b['floors_below'] or 0}", None, src.id, src.as_of, "api"),
                              "approved": b["approved"] or ""})
+                certs = {k: b.get(k) for k in GREEN_KEYS}
+                if any(v is not None for v in certs.values()):
+                    green.append({"name": b["name"] or "-", **{k: (Fact(v, GREEN_UNITS.get(k), src.id, src.as_of, "api") if v is not None
+                                                                  else Fact.blank(GREEN_UNITS.get(k), "대장에 기재 없음"))
+                                                              for k, v in certs.items()}})
             status.setdefault("building", "ok")
         except CollectError as e:
             status["building"] = str(e)
@@ -195,6 +200,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     deal.set_table("land_use_plan", "토지이용계획(용도지역·지구)", [
         {"key": "pnu", "label": "필지"}, {"key": "name", "label": "지역·지구", "w": 3},
         {"key": "relation", "label": "저촉"}], uses)
+    _green_to_deal(deal, green, blds)
     deal.set_table("existing_buildings", "기존 건축물(건축물대장)", [
         {"key": "name", "label": "건물"}, {"key": "use", "label": "주용도"},
         {"key": "tot_area", "label": "연면적(㎡)", "fmt": ",.1f"}, {"key": "floors", "label": "층수"},
@@ -260,6 +266,22 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     except Exception as e:  # noqa: BLE001 — 없으면 템플릿 지수로 계산
         status["cost_index"] = str(e)
     collect_parties(deal, c, status)
+    collect_tenants(deal, c, status)
+    try:                                  # 비교 사례 위치도(임대안내문 건물·매매 법정동)
+        from . import comps_map
+        comps_map.collect(deal, c, status)
+    except Exception as e:  # noqa: BLE001 — 지도는 부가 자료, 실패해도 IM 은 만든다
+        status["comps_map"] = str(e)
+    try:                                  # 주변 지구단위계획·정비구역, 대상지 교통 도시계획시설
+        from . import nearby_plans
+        nearby_plans.collect(deal, c, status)
+    except Exception as e:  # noqa: BLE001 — 부가 자료
+        status["nearby_plans"] = str(e)
+    try:                                  # 최근 뉴스(공개 기사 제목)
+        from . import news
+        news.collect(deal, c, status)
+    except Exception as e:  # noqa: BLE001 — 부가 자료
+        status["news"] = str(e)
     if log:
         for k, v in status.items():
             ok = str(v).startswith("ok")
@@ -400,6 +422,105 @@ def collect_parties(deal, c, status):
             {"key": "net_income", "label": "순이익", "fmt": ",.0f"}, {"key": "assets", "label": "자산", "fmt": ",.0f"},
             {"key": "equity", "label": "자본", "fmt": ",.0f"}, {"key": "debt_ratio", "label": "부채비율(%)", "fmt": ",.1f"}],
             rows, unit="억원")
+
+
+TENANT_MAX = 5          # 렌트롤 면적 상위 임차인만 DART 조회
+
+
+def _norm_corp(n: str) -> str:
+    return str(n).replace("(주)", "").replace("㈜", "").replace("주식회사", "").replace(" ", "").strip()
+
+
+GREEN_KEYS = ("energy_grade", "energy_saving_pct", "epi", "green_grade", "green_score", "smart_grade", "smart_score")
+GREEN_UNITS = {"energy_saving_pct": "%", "epi": "점", "green_score": "점", "smart_score": "점"}
+
+
+def _green_to_deal(deal, green, blds):
+    """건축물대장 표제부의 에너지효율등급·녹색건축(친환경)·지능형건축물 인증 기재값."""
+    if not blds:
+        return
+    deal.set_table("green_certs", "에너지·녹색건축 인증(건축물대장 표제부)", [
+        {"key": "name", "label": "건물"}, {"key": "energy_grade", "label": "에너지효율등급"},
+        {"key": "energy_saving_pct", "label": "에너지절감률(%)", "fmt": ".1f"}, {"key": "epi", "label": "EPI(점)", "fmt": ".0f"},
+        {"key": "green_grade", "label": "녹색건축 등급"}, {"key": "green_score", "label": "녹색건축 점수", "fmt": ".1f"},
+        {"key": "smart_grade", "label": "지능형건축물 등급"}, {"key": "smart_score", "label": "지능형 점수", "fmt": ".1f"}],
+        green, note="대장에 적힌 값만 표시. 인증 유효기간·본인증 여부는 녹색건축 인증 기관 확인 필요")
+    rows = [f"tables.green_certs[{i}]" for i in range(len(green))]
+    deal.set("building.green_cert_count", Fact.model(len(green), "동", rows or ["tables.existing_buildings"],
+                                                     None if green else "표제부에 인증 기재 없음"))
+    for k in ("energy_grade", "green_grade", "smart_grade"):
+        f = next((g[k] for g in green if g[k].value is not None), None)
+        if f is not None:
+            deal.set(f"building.{k}", f)
+
+
+def collect_tenants(deal, c, status):
+    """렌트롤 면적 상위 임차인 중 DART 상장사(이름 정확히 일치·종목코드 있음)만 재무 요약(매출·영업이익·부채비율).
+
+    비상장·이름 불일치 임차인은 조회하지 않고 검토 메모에 남긴다. 임대면적 비중은 렌트롤 값으로 계산.
+    """
+    rr = (deal.table("rent_roll") or {}).get("rows") or []
+    area = {}
+    for r in rr:
+        t = r.get("tenant")
+        t = t.value if isinstance(t, Fact) else t
+        a = r.get("area")
+        a = a.value if isinstance(a, Fact) else a
+        if not t or str(t).startswith("공실"):
+            continue
+        try:
+            area[str(t)] = area.get(str(t), 0.0) + float(a or 0)
+        except (TypeError, ValueError):
+            continue
+    if not area:
+        return
+    tot = sum(area.values())
+    top = sorted(area, key=lambda k: -area[k])[:TENANT_MAX]
+    rows, skipped = [], []
+    for name in top:
+        try:
+            cands = apis_ext.dart_find(c, name)
+        except CollectError as e:
+            status["dart_tenants"] = str(e)
+            if not _missing(e):
+                _note(deal, "tables.tenant_financials", e, "임차인 재무(DART)")
+            return
+        corp = next((x for x in cands if _norm_corp(x["name"]) == _norm_corp(name) and x.get("stock")), None)
+        if corp is None:
+            skipped.append(name)
+            continue
+        try:
+            fin, src = apis_ext.dart_financials(c, corp["code"])
+        except CollectError as e:
+            _note(deal, "tables.tenant_financials", e, f"임차인 재무(DART) {name}")
+            continue
+        deal.add_source(src)
+        i = len(rows)
+
+        def eok(v):
+            return (Fact(round(v / 1e8, 1), "억원", src.id, src.as_of, "api", note="공시 원 단위 ÷ 1억")
+                    if v is not None else Fact.blank("억원"))
+        dr = (Fact.model(round(fin["liabilities"] / fin["equity"] * 100, 1), "%",
+                         [f"tables.tenant_financials[{i}].liabilities", f"tables.tenant_financials[{i}].equity"],
+                         "부채총계 ÷ 자본총계")
+              if fin.get("liabilities") is not None and fin.get("equity") else Fact.blank("%"))
+        rows.append({"tenant": name, "corp": f"{fin.get('corp_name') or corp['name']} ({corp['stock']})",
+                     "year": f"{fin['year']}({fin['basis']})",
+                     "share": Fact.model(round(area[name] / tot * 100, 1), "%", ["tables.rent_roll"], "임차인 면적 ÷ 렌트롤 면적 합"),
+                     "revenue": eok(fin.get("revenue")), "op_income": eok(fin.get("op_income")),
+                     "liabilities": eok(fin.get("liabilities")), "equity": eok(fin.get("equity")), "debt_ratio": dr})
+    status["dart_tenants"] = f"ok(상장 {len(rows)}곳)"
+    if skipped:
+        deal.review.append({"path": "tables.tenant_financials", "kind": "확인",
+                            "reason": f"상장사로 찾지 못한 임차인 {len(skipped)}곳(비상장이거나 이름이 다름) — 신용도는 별도 확인 필요"})
+    if rows:
+        deal.set("tenancy.listed_tenants", Fact.model(len(rows), "곳", ["tables.tenant_financials"]))
+        deal.set_table("tenant_financials", "상장 임차인 재무(DART 사업보고서)", [
+            {"key": "tenant", "label": "임차인", "w": 1.4}, {"key": "corp", "label": "회사(종목코드)", "w": 1.6},
+            {"key": "year", "label": "기준"}, {"key": "share", "label": "면적 비중(%)", "fmt": ".1f"},
+            {"key": "revenue", "label": "매출액", "fmt": ",.0f"}, {"key": "op_income", "label": "영업이익", "fmt": ",.0f"},
+            {"key": "liabilities", "label": "부채", "fmt": ",.0f"}, {"key": "equity", "label": "자본", "fmt": ",.0f"},
+            {"key": "debt_ratio", "label": "부채비율(%)", "fmt": ",.1f"}], rows, unit="억원, %")
 
 
 LAND_MIN_M2 = 33.0      # 33㎡(10평) 미만 소규모 거래는 뺌(도로·자투리 땅)

@@ -134,6 +134,17 @@ def land_use_plan(c: Client, pnu: str) -> tuple[list[dict], Source]:
     return out, src
 
 
+def _grade(v):
+    """표제부 등급 칸: 빈칸·'0'·'해당없음' 은 기재 없음(None)."""
+    v = str(v or "").strip()
+    return None if v in ("", "0", "0.0", "해당없음", "-", "없음") else v
+
+
+def _pos(v):
+    x = to_num(v)
+    return x if x else None
+
+
 def building_titles(c: Client, pnu: str) -> tuple[list[dict], Source]:
     sigungu, bjdong = pnu[:5], pnu[5:10]
     plat = "1" if pnu[10] == "2" else "0"
@@ -154,7 +165,12 @@ def building_titles(c: Client, pnu: str) -> tuple[list[dict], Source]:
             "arch_area": to_num(i.get("archArea")), "tot_area": to_num(i.get("totArea")),
             "bcr": to_num(i.get("bcRat")), "far": to_num(i.get("vlRat")),
             "floors_above": to_num(i.get("grndFlrCnt")), "floors_below": to_num(i.get("ugrndFlrCnt")),
-            "height": to_num(i.get("heit")), "approved": i.get("useAprDay")} for i in items]
+            "height": to_num(i.get("heit")), "approved": i.get("useAprDay"),
+            # 에너지·녹색건축 인증(표제부 기재값, 없으면 None)
+            "energy_grade": _grade(i.get("engrGrade")), "energy_saving_pct": _pos(i.get("engrRat")),
+            "epi": _pos(i.get("engrEpi")), "green_grade": _grade(i.get("gnBldGrade")),
+            "green_score": _pos(i.get("gnBldCert")), "smart_grade": _grade(i.get("itgBldGrade")),
+            "smart_score": _pos(i.get("itgBldCert"))} for i in items]
     src = Source(id="API_BLD_TITLE", title="건축HUB 건축물대장 표제부", publisher="국토교통부",
                  url=BLD_TITLE_URL, retrieved_at=ts, as_of=ts[:10], method="api")
     return out, src

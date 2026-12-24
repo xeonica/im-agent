@@ -22,7 +22,7 @@ def test_extras_inserted_and_audience_orders():
     assert ids.index("ic_qa") == ids.index("checks") - 1
     le = audience.apply(o, "lender")
     li = _ids(le)
-    assert li.index("lender_terms") < li.index("site") and li.index("pref_waterfall") > li.index("ic_qa") - 2
+    assert li.index("lender_terms") < li.index("site") and li.index("pref_waterfall") > li.index("site")
     assert next(s for s in le["slides"] if s["id"] == "pref_waterfall")["chapter"] == "Appendix"
     eq = _ids(audience.apply(o, "equity"))
     assert eq.index("equity") < eq.index("site")

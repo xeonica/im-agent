@@ -55,6 +55,9 @@
       </select>
       <div class="row"><label style="margin:0"><input type="checkbox" id="summary"> IC 요약본</label>
         <label style="margin:0"><input type="checkbox" id="en"> 영문판</label></div>
+      <label for="xlsx">가정 엑셀(선택)</label>
+      <input type="file" id="xlsx" accept=".xlsx">
+      <div class="hint">전에 받은 model.xlsx 의 가정 시트를 고쳐 올리면 그 값으로 다시 만듭니다.</div>
       <label for="token">접속 토큰(서버에 설정된 경우만)</label>
       <input type="password" id="token" autocomplete="off" placeholder="비워 두면 토큰 없이 요청">
       <div class="hint">토큰은 이 브라우저 탭에만 잠시 보관되고 저장하지 않습니다.</div>
@@ -89,6 +92,13 @@ $("f").addEventListener("submit", async (e) => {
   const body = { address: $("address").value.trim(), sector: $("sector").value, theme: $("theme").value,
                  audience: $("audience").value, summary: $("summary").checked, lang: $("en").checked ? "en" : null,
                  name: $("name").value.trim() || null };
+  const xf = $("xlsx").files[0];
+  if (xf) {
+    if (xf.size > 5000000) { $("out").innerHTML = '<p class="bad">엑셀 파일이 5MB 를 넘습니다.</p>'; return; }
+    const buf = new Uint8Array(await xf.arrayBuffer());
+    let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    body.assumptions_xlsx_b64 = btoa(bin);
+  }
   $("go").disabled = true;
   const t0 = Date.now();
   const tick = setInterval(() => { $("wait").textContent = `만드는 중… ${Math.round((Date.now() - t0) / 1000)}초`; }, 1000);
@@ -114,6 +124,7 @@ function render(d) {
   for (const [n, u] of Object.entries(d.files || {}))
     h += /^https?:/.test(u) ? `<a class="dl" href="${esc(u)}">${esc(n)}</a>` : `<span class="dl">${esc(n)}(서버 로컬)</span>`;
   h += `<div class="hint">${esc(d.files_note || "")}</div>`;
+  if (d.assumptions_from_xlsx != null) h += `<p style="font-size:13px">엑셀에서 읽은 가정 ${esc(d.assumptions_from_xlsx)}개를 반영했습니다.</p>`;
   if (d.english_check) h += `<p style="font-size:13px">영문판 숫자 대조: ${d.english_check.pass ? "통과" : "실패"} · 번역 안 된 문구 ${esc(d.english_check.untranslated)}개</p>`;
   const rv = d.review || [];
   h += `<h3 style="font-size:14px">검토 메모(앞 ${rv.length}개)</h3><ul>${rv.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;

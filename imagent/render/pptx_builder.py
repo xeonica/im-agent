@@ -1258,6 +1258,9 @@ class Builder:
         self._footnote(s, spec)
 
     def _type_structure(self, spec):
+        vc = self.deal.table("vehicle_chart")
+        if vc and vc.get("rows") and not spec.get("layers_only"):
+            return self._vehicle_chart(spec, vc)
         t = self.t
         s = self._new_slide(spec)
         tb = self.deal.table(spec["table"])
@@ -1305,6 +1308,92 @@ class Builder:
                 ar = s.shapes.add_shape(MSO_SHAPE.DOWN_ARROW, Emu(x + w // 2 - 91440), Emu(ly + lh + 18288),
                                         Emu(182880), Emu(146304))
                 ar.fill.solid(); ar.fill.fore_color.rgb = rgb(t.note); ar.line.fill.background()
+        self._footnote(s, spec)
+
+    def _arrow(self, s, x1, y1, x2, y2, label=None):
+        t = self.t
+        cn = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Emu(x1), Emu(y1), Emu(x2), Emu(y2))
+        cn.line.color.rgb = rgb(t.note)
+        cn.line.width = Pt(1)
+        ln = cn.line._get_or_add_ln()
+        tail = ln.makeelement(qn("a:tailEnd"), {"type": "triangle", "w": "med", "len": "med"})
+        ln.append(tail)
+        if label:
+            mx, my = (x1 + x2) // 2, (y1 + y2) // 2
+            lw, lh = 1600000, 228600
+            vertical = abs(x2 - x1) < abs(y2 - y1)
+            lx = mx + 64008 if vertical else mx - lw // 2
+            ly = my - lh // 2 if vertical else my - lh - 9144
+            self._text(s, lx, ly, lw, lh, label, 8, False, t.note,
+                       PP_ALIGN.LEFT if vertical else PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+
+    def _vehicle_chart(self, spec, vc):
+        """투자 구조도: 위 투자자 → 가운데 투자기구 → 아래 자산, 왼쪽 대주, 오른쪽 운용·관리 주체."""
+        t = self.t
+        s = self._new_slide(spec)
+        x, y, w, h = self.BODY
+        by = {}
+        for r in vc["rows"]:
+            by.setdefault(r["role"], []).append(r)
+        gap = 91440
+
+        def box(bx, byy, bw, bh, r, center=False):
+            self._box(s, bx, byy, bw, bh, fill=t.primary if center else t.light2, line=None if center else t.rule)
+            paras = [self.tmpl(r["name"])]
+            if r.get("detail"):
+                paras.append(self.tmpl(r["detail"]))
+            tb = self._text(s, bx, byy, bw, bh, paras, 9 if not center else 10, False, t.white if center else t.text,
+                            PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            for run in tb.text_frame.paragraphs[0].runs:
+                run.font.bold = True
+                run.font.name = t.font_bold
+                self._ea(run, t.font_bold)
+
+        cx, cw = x + int(w * 0.27), int(w * 0.42)
+        lx, lw = x, int(w * 0.19)
+        rx, rw = x + int(w * 0.77), int(w * 0.23)
+        rh = int(h * 0.17)
+        top, mid, bot = y, y + int(h * 0.415), y + h - rh
+        # 투자기구
+        vr = (by.get("vehicle") or [None])[0]
+        if vr:
+            box(cx, mid, cw, rh, vr, center=True)
+        # 투자자(위)
+        inv = by.get("investor") or []
+        if inv:
+            iw = (cw - gap * (len(inv) - 1)) // len(inv)
+            for k, r in enumerate(inv):
+                bx = cx + k * (iw + gap)
+                box(bx, top, iw, rh, r)
+            link = next((r["link"] for r in inv if r.get("link")), None)
+            self._arrow(s, cx + cw // 2, top + rh, cx + cw // 2, mid, self.tmpl(link) if link else None)
+        # 자산(아래)
+        for r in by.get("asset") or []:
+            box(cx, bot, cw, rh, r)
+            self._arrow(s, cx + cw // 2, mid + rh, cx + cw // 2, bot, self.tmpl(r.get("link")) if r.get("link") else None)
+            break
+        # 대주(왼쪽, 투자기구 높이를 가운데로)
+        lend = by.get("lender") or []
+        if lend:
+            lh = min(rh, (h - gap * (len(lend) - 1)) // len(lend))
+            tot = len(lend) * lh + gap * (len(lend) - 1)
+            ly0 = mid + rh // 2 - tot // 2
+            for k, r in enumerate(lend):
+                byy = ly0 + k * (lh + gap)
+                box(lx, byy, lw, lh, r)
+                self._arrow(s, lx + lw, byy + lh // 2, cx, mid + rh // 2, None)
+            self._text(s, lx + lw, mid - 228600, cx - lx - lw, 228600, self.tmpl(lend[-1].get("link") or ""), 8, False,
+                       t.note, PP_ALIGN.CENTER, MSO_ANCHOR.BOTTOM)
+        # 운용·관리(오른쪽)
+        svc = by.get("service") or []
+        if svc:
+            sh = min(rh, (h - gap * (len(svc) - 1)) // len(svc))
+            tot = len(svc) * sh + gap * (len(svc) - 1)
+            sy0 = y + (h - tot) // 2
+            for k, r in enumerate(svc):
+                byy = sy0 + k * (sh + gap)
+                box(rx, byy, rw, sh, r)
+                self._arrow(s, rx, byy + sh // 2, cx + cw, mid + rh // 2, None)
         self._footnote(s, spec)
 
     def _paged_table(self, spec, columns, rows, tname, per_page=13):

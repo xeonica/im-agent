@@ -87,6 +87,24 @@ def _load_yaml(p: Path) -> dict:
     return (yaml.safe_load(p.read_text(encoding="utf-8")) or {}) if p.exists() else {}
 
 
+def regen(folder: Path, xlsx: Path, theme=None, audience=None, log=print) -> dict:
+    """엑셀에서 고친 가정을 assumptions.yaml 에 반영하고, 이미 수집한 deal.json 으로 IM 을 다시 만든다."""
+    from .render import xlsx_inputs
+    folder = Path(folder)
+    deal = Deal.load(folder / "deal.json")
+    changes = xlsx_inputs.apply(folder, xlsx, list(spec_for(deal)))
+    (folder / "out").mkdir(parents=True, exist_ok=True)
+    (folder / "out" / "excel_changes.md").write_text(xlsx_inputs.changes_md(changes, Path(xlsx).name),
+                                                     encoding="utf-8")
+    m = deal.meta
+    res = run(folder, m.get("address"), m.get("name"), m.get("sector"), collect_data=False, log=log,
+              theme=theme or m.get("theme"), audience=audience)
+    return {**res, "changes": changes}
+
+
+OPTION_NAMES = ("vehicle",)   # 투자기구: 리츠·펀드·PFV
+
+
 def apply_inputs(deal: Deal, folder: Path, log=print):
     """assumptions.yaml·documents.yaml 을 deal 에 반영."""
     a = _load_yaml(folder / "assumptions.yaml")
@@ -103,6 +121,11 @@ def apply_inputs(deal: Deal, folder: Path, log=print):
         else:
             deal.set(path, Fact(value=val, unit=unit, source_id="USER_ASSUMPTION", method="human", note=note))
             n += 1
+    for name in OPTION_NAMES:                      # 숫자가 아닌 선택 항목(투자기구 등)
+        raw = (a.get("assumptions") or {}).get(name)
+        val = raw.get("value") if isinstance(raw, dict) else raw
+        if val not in (None, ""):
+            deal.set(f"assumptions.{name}", Fact(value=str(val), source_id="USER_ASSUMPTION", method="human"))
     for k in sectors.get(deal.meta.get("sector")).narrative:
         v = (a.get("narrative") or {}).get(k)
         deal.set(f"narrative.{k}", Fact(value=v, source_id="USER_NARRATIVE", method="human") if v
@@ -361,6 +384,11 @@ def main(argv=None):
     vd.add_argument("new")
     co = sub.add_parser("cost", help="공사비 템플릿 보조(공사비지수 자동 갱신)")
     co.add_argument("--update-index", action="store_true", help="KOSIS 건설공사비지수 최근 달을 data/cost/index_auto.yaml 에 저장")
+    rg = sub.add_parser("regen", help="엑셀(model.xlsx)에서 고친 가정으로 PPT 다시 만들기(공공 API 다시 안 부름)")
+    rg.add_argument("deal", help="딜 폴더(deal.json 이 있는 곳)")
+    rg.add_argument("--xlsx", required=True, help="가정을 고친 model.xlsx")
+    rg.add_argument("--theme", choices=list(THEMES), default=None)
+    rg.add_argument("--audience", choices=["full", "equity", "lender", "ic"], default=None)
     cm = sub.add_parser("compare", help="이미 만든 딜 폴더 여럿을 한 장으로 비교(IRR·평당가·Cap rate)")
     cm.add_argument("folders", nargs="+", help="딜 폴더(deal.json 이 있는 곳) 2개 이상")
     cm.add_argument("--out", default="out/딜비교.pptx")
@@ -378,6 +406,12 @@ def main(argv=None):
                   a.outline, a.months, estimate=not a.no_estimate, theme=a.theme,
                   audience=a.audience, summary=a.summary, lang=a.lang)
         return 0 if res["check"]["pass"] else 1
+    if a.cmd == "regen":
+        r = regen(Path(a.deal), Path(a.xlsx), theme=a.theme, audience=a.audience)
+        print(f"엑셀에서 바뀐 가정 {len(r['changes'])}개 → {r['pptx']}")
+        for c in r["changes"]:
+            print(f"  {c['name']}: {c['old']} → {c['new']}")
+        return 0 if r["check"]["pass"] else 1
     if a.cmd == "compare":
         from .render import compare as compare_mod
         r = compare_mod.build(a.folders, a.out, theme=a.theme, name=a.name)

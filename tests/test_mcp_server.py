@@ -31,6 +31,28 @@ def test_make_im_offline(tmp_path, monkeypatch):
     assert "로컬" in r["files_note"]
 
 
+def test_make_im_with_assumptions_xlsx(tmp_path, monkeypatch):
+    import base64
+    import openpyxl
+    monkeypatch.setattr(mcp_server, "WORK", tmp_path)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Inputs"
+    for k, v in DEMO["assumptions"].items():
+        ws.append([k, "", v.get("value") if isinstance(v, dict) else v])
+    ws.append(["hold_years", "", 7])
+    p = tmp_path / "in.xlsx"
+    wb.save(p)
+    r = mcp_server.make_im("서울특별시 중구 가상로 1", "op_office", name="가상 오피스", collect=False,
+                           assumptions={"exit_cap_pct": 5.0},
+                           assumptions_xlsx_b64=base64.b64encode(p.read_bytes()).decode())
+    assert r["check"]["pass"] and r["assumptions_from_xlsx"] >= 10
+    from imagent.deal import Deal
+    folder = next(f for f in tmp_path.iterdir() if f.is_dir())
+    d = Deal.load(folder / "deal.json")
+    assert d.val("model_inputs.hold_years") == 7 and d.val("model_inputs.exit_cap_pct") == 5.0   # 직접 넣은 값 우선
+
+
 def test_make_im_reports_estimate_values(tmp_path, monkeypatch):
     """추정한 가정값이 '경로 없음' 빈칸이 아니라 실제 값으로 돌아와야 한다."""
     monkeypatch.setattr(mcp_server, "WORK", tmp_path)

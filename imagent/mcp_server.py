@@ -90,12 +90,13 @@ def assumption_fields(sector: str) -> dict:
 def make_im(address: str, sector: str, name: str | None = None, assumptions: dict | None = None,
             parties: dict | None = None, narrative: dict | None = None, collect: bool = True,
             estimate: bool = True, theme: str | None = None, audience: str | None = None,
-            summary: bool = False, lang: str | None = None) -> dict:
+            summary: bool = False, lang: str | None = None, assumptions_xlsx_b64: str | None = None) -> dict:
     """주소 → 공개자료 수집 → 빈칸 추정 → 사업수지 모델 → IM PPT·엑셀·검토 메모.
 
     address: 지번 주소 권장(예: 서울특별시 중구 인현동2가 181-22)
     sector: list_sectors 의 id(예: dev_office, op_office, dev_residential)
     assumptions: {가정 이름: 값 또는 {value, note}} — assumption_fields 참고. 넣은 값이 추정보다 우선.
+        숫자가 아닌 선택 항목: vehicle = 리츠 | 펀드 | PFV (투자 구조도의 투자기구, 없으면 개발 PFV·실물 펀드).
     parties: {contractor: '회사명', ...} — 넣으면 DART 재무를 붙임
     narrative: 검토자 문장(입력하면 자동 문장보다 우선). 비우면 수집·모델 값으로만 자동 작성.
     collect: False 면 공공 API 를 부르지 않고 넣은 값만으로 만든다.
@@ -103,12 +104,27 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     audience: 읽는 사람별 장 순서 — full(기본) · equity(출자자) · lender(대주·PF) · ic(투자심의). 숫자는 같다.
     summary: True 면 IC 보고용 5~6장 요약본(IM_IC요약.pptx)도 만든다(audience=ic 면 자동).
     lang: 'en' 이면 같은 숫자로 영문판(IM_EN.pptx)도 만든다. 용어집에 없는 문구는 한국어로 남는다.
+    assumptions_xlsx_b64: 이 프로그램이 만든 model.xlsx 에서 가정(Inputs/Assumptions 시트)을 고친 파일의 base64.
+        그 값이 가정으로 들어간다(assumptions 에 같은 이름이 있으면 assumptions 가 우선).
     """
     prof = sectors.get(sector)
     get_theme(theme)
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     folder = WORK / f"{_slug(name or address)}-{stamp}"
     folder.mkdir(parents=True, exist_ok=True)
+    xlsx_changes = None
+    if assumptions_xlsx_b64:
+        import base64
+        from .model import MODELS
+        from .render import xlsx_inputs
+        raw = base64.b64decode(assumptions_xlsx_b64, validate=False)
+        if len(raw) > xlsx_inputs.MAX_BYTES:
+            raise ValueError("엑셀 파일이 너무 큼(5MB 초과)")
+        xp = folder / "assumptions_input.xlsx"
+        xp.write_bytes(raw)
+        xa = xlsx_inputs.read_inputs(xp, list(MODELS[prof.model].SPEC))
+        xlsx_changes = len(xa)
+        assumptions = {**{k: {"value": v, "note": "엑셀 입력"} for k, v in xa.items()}, **(assumptions or {})}
     body = {"assumptions": assumptions or {}, "parties": parties or {}, "narrative": narrative or {}}
     (folder / "assumptions.yaml").write_text(yaml.safe_dump(body, allow_unicode=True, sort_keys=False),
                                              encoding="utf-8")
@@ -128,6 +144,7 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     return {
         "deal": deal.meta.get("name") or address,
         "files": links,
+        **({"assumptions_from_xlsx": xlsx_changes} if xlsx_changes is not None else {}),
         "files_note": (f"링크는 {storage.LINK_DAYS:g}일 뒤 만료" if storage.blob_enabled()
                        else "Blob 저장소가 없어 서버 로컬 경로로 저장됨"),
         "check": {"pass": rep["pass"], "values_checked": rep["values_checked"], "lost": len(rep["lost"]),
@@ -309,7 +326,7 @@ async def studio_options(request):
     return JSONResponse({"sectors": list_sectors(), "themes": list_themes()})
 
 
-STUDIO_FIELDS = ("address", "sector", "name", "theme", "audience", "summary", "lang", "assumptions")
+STUDIO_FIELDS = ("assumptions_xlsx_b64", "address", "sector", "name", "theme", "audience", "summary", "lang", "assumptions")
 
 
 @server.custom_route("/studio/make", methods=["POST"])

@@ -174,6 +174,9 @@ def _project(p, rev, deposits_fn, leases):
             "equity": equity, "years": years, "rev_fn": rev_fn}
 
 
+COMPARE_HOLDS = (3, 5, 7)
+
+
 def _exit(P, p, n):
     """n년 말 매각 시 (매각가, 매각비용, 무차입 CF, 자기자본 CF)."""
     yrs = P["years"]
@@ -238,8 +241,10 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
     for n in A_R_YEARS:
         ev, _, u, lv = _exit(P, p, n)
         ui, li = irr(u), irr(lv)
+        ops = [y["cfbd"] - y["debt_service"] for y in years[:n]]
         hold_tbl.append({"hold": n, "exit_value": ev, "unlevered_irr_pct": _pct(ui), "levered_irr_pct": _pct(li),
-                         "equity_multiple": _multiple(lv, equity)})
+                         "equity_multiple": _multiple(lv, equity), "cum_dist": sum(ops),
+                         "sale_net": lv[-1] - ops[-1], "profit": sum(lv)})
 
     res = {
         "price": price, "acq": acq, "loan": loan, "loan_fee": fee, "deposits": deposits, "equity": equity,
@@ -451,6 +456,32 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
         {"key": "hold", "label": "보유기간"}, {"key": "exit", "label": "매각가(억원)", "fmt": ",.1f"},
         {"key": "u", "label": "무차입 IRR(%)", "fmt": ".2f"}, {"key": "l", "label": "자기자본 IRR(%)", "fmt": ".2f"},
         {"key": "m", "label": "멀티플(배)", "fmt": ".2f"}], ar, unit="억원, %")
+
+    # 3·5·7년 매각 비교 — 보유기간을 바꿨을 때 수익이 어디서 나오는지(배당 vs 매각)
+    hc = []
+    if res:
+        base_n = int(p.get("hold_years") or 0)
+        base_l = next((h["levered_irr_pct"] for h in res["hold_table"] if h["hold"] == base_n), None)
+        for h in res["hold_table"]:
+            if h["hold"] not in COMPARE_HOLDS:
+                continue
+            hc.append({"hold": f"{h['hold']}년" + (" (기준)" if h["hold"] == base_n else ""),
+                       "exit": _mf(h["exit_value"]), "gain": _mf(h["exit_value"] - res["price"]),
+                       "dist": _mf(h["cum_dist"]), "sale": _mf(h["sale_net"]), "profit": _mf(h["profit"]),
+                       "l": _mf(h["levered_irr_pct"], "%"), "m": _mf(h["equity_multiple"], "배", 2),
+                       "d": _mf(h["levered_irr_pct"] - base_l if (h["levered_irr_pct"] is not None and base_l is not None) else None, "%p")})
+        best = max((h for h in res["hold_table"] if h["hold"] in COMPARE_HOLDS and h["levered_irr_pct"] is not None),
+                   key=lambda h: h["levered_irr_pct"], default=None)
+        if best:
+            deal.set("returns.best_compare_hold_years", Fact.model(best["hold"], "년", [f"model.{name}"], "3·5·7년 중 자기자본 IRR 최고"))
+            deal.set("returns.best_compare_irr_pct", Fact.model(best["levered_irr_pct"], "%", [f"model.{name}"]))
+    deal.set_table("hold_compare", "보유기간별 매각 비교(3·5·7년)", [
+        {"key": "hold", "label": "보유기간"}, {"key": "exit", "label": "매각가", "fmt": ",.1f"},
+        {"key": "gain", "label": "매각가−매입가", "fmt": ",.1f"}, {"key": "dist", "label": "누적 배당", "fmt": ",.1f"},
+        {"key": "sale", "label": "매각 순수령", "fmt": ",.1f"}, {"key": "profit", "label": "순이익", "fmt": ",.1f"},
+        {"key": "l", "label": "자기자본 IRR(%)", "fmt": ".2f"}, {"key": "m", "label": "멀티플(배)", "fmt": ".2f"},
+        {"key": "d", "label": "기준 대비(%p)", "fmt": "+.2f"}], hc, unit="억원, %",
+        note="같은 가정에서 매각 시점만 바꿈. 매각가 = 다음 해 NOI ÷ 매각 Cap. 매각 순수령 = 매각가 − 매각비용 − 대출 잔액 − 보증금.")
 
     chk = []
     if res:

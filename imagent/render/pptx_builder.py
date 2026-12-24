@@ -943,6 +943,8 @@ class Builder:
             self._photos(s, x, y, w, h, b)
         elif kind == "twin":
             self._twin(s, x, y, w, h, b)
+        elif kind == "meters":
+            self._meters(s, x, y, w, h, b)
         else:
             raise ValueError(f"알 수 없는 블록 {kind}")
         return None
@@ -978,6 +980,60 @@ class Builder:
             if k.get("sub"):
                 self._text(s, kx, y + head + vh, kw, body - vh - 18288, self.tmpl(k["sub"]), 7.5, False, t.muted,
                            PP_ALIGN.CENTER, MSO_ANCHOR.TOP)
+
+    def _meters(self, s, x, y, w, h, b):
+        """지표 막대 목록(템플릿 p14 오른쪽): 골드 큰 값 + 이름, 아래 가는 막대(값/기준 비율만큼 채움).
+        items: [{label, value: '{path}%', bar: path, max: 100(기본), note: '보조 줄'}]."""
+        t = self.t
+        top = y
+        if b.get("title"):
+            self._panel_title(s, x, y, w, b["title"])
+            top += 246888
+        items = b.get("items", [])
+        n = max(len(items), 1)
+        gap = 91440
+        track = 45720
+        wide = b.get("across", w > 4572000)      # 넓은 자리: 가로로 나란히(칸마다 이름 위·값 아래)
+        if wide:
+            gap = 228600
+            cw = (w - gap * (n - 1)) // n
+            rh = min(y + h - top, 914400)
+            cells = [(x + i * (cw + gap), top, cw) for i in range(n)]
+        else:
+            rh = min((y + h - top - gap * (n - 1)) // n, 731520)
+            cells = [(x, top + i * (rh + gap), w) for i in range(n)]
+        for i, it in enumerate(items):
+            x_, ry, w_ = cells[i]
+            vh = rh - track - 201168
+            if wide:
+                lh = 201168
+                self._text(s, x_, ry, w_, lh, self.tmpl(it.get("label", "")), 8.5, True, t.text,
+                           PP_ALIGN.LEFT, MSO_ANCHOR.TOP)
+                self._text(s, x_, ry + lh, w_, vh - lh, self.tmpl(it.get("value", "")), 16, True, t.accent_text,
+                           PP_ALIGN.LEFT, MSO_ANCHOR.BOTTOM)
+            else:
+                vw = w_ * 52 // 100
+                self._text(s, x_, ry, vw, vh, self.tmpl(it.get("value", "")), 16, True, t.accent_text,
+                           PP_ALIGN.LEFT, MSO_ANCHOR.BOTTOM)
+                self._text(s, x_ + vw, ry, w_ - vw, vh, self.tmpl(it.get("label", "")), 8.5, True, t.text,
+                           PP_ALIGN.RIGHT, MSO_ANCHOR.BOTTOM)
+            x, w = x_, w_
+            by = ry + vh + 45720
+            self._box(s, x, by, w, track, fill=t.light2)
+            ratio = None
+            if it.get("bar"):
+                f = self.deal.get(it["bar"])
+                mx = it.get("max", 100)
+                if isinstance(mx, str):
+                    mf = self.deal.get(mx)
+                    mx = None if mf.is_blank else mf.value
+                if not f.is_blank and isinstance(f.value, (int, float)) and mx:
+                    ratio = max(0.0, min(1.0, float(f.value) / float(mx)))
+            if ratio:
+                self._box(s, x, by, max(int(w * ratio), 18288), track, fill=t.accent)
+            if it.get("note"):
+                self._text(s, x, by + track + 9144, w, rh - vh - track - 54864, self.tmpl(it["note"]), 7, False,
+                           t.muted, PP_ALIGN.LEFT, MSO_ANCHOR.TOP)
 
     CIRCLED = "①②③④⑤⑥⑦⑧⑨"
 
@@ -1705,6 +1761,9 @@ class Builder:
         if spec.get("rows"):
             s = self._new_slide(spec)
             rows, heights, area = self._lift_bullets(s, spec)
+            if spec.get("footnote"):          # '※ 각주'·'출처' 두 줄이 본문 바로 아래 붙지 않게 여백
+                ax, ay, aw, ah = area or self.BODY
+                area = (ax, ay, aw, ah - 73152)
             ov = self._grid(s, rows, heights=heights, area=area)
             self._footnote(s, spec)
             self._continue(spec, ov)

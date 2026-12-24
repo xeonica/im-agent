@@ -274,21 +274,29 @@ slides:
   - tables.expiry_profile
   type: content
   heights:
-  - 0.9
-  - 2
+  - 2.9
   rows:
-  - - kind: kpis
+  - - kind: table
+      name: expiry_profile
+      w: 1.9
+    - kind: meters
+      title: 만기 집중도
+      w: 1
       items:
       - label: WALE(면적)
         value: '{tenancy.wale_area_yr:.1f}년'
+        note: 남은 임대기간을 면적으로 가중 평균
       - label: WALE(임대료)
         value: '{tenancy.wale_rent_yr:.1f}년'
+        note: 남은 임대기간을 임대료로 가중 평균
       - label: 한 해 최대 만기 비중
         value: '{tenancy.max_expiry_share_pct}%'
+        bar: tenancy.max_expiry_share_pct
+        note: 막대 = 전체 면적 대비
       - label: 최대 임차인 비중
         value: '{tenancy.top_tenant_share_pct}%'
-  - - kind: table
-      name: expiry_profile
+        bar: tenancy.top_tenant_share_pct
+        note: 막대 = 전체 면적 대비
 - id: uses
   chapter: 투자 개요
   title: 매입 비용

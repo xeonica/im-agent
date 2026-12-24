@@ -100,3 +100,19 @@ def test_operating_twin_and_combo_chart(tmp_path):
     charts = [sh.chart for sh in hold.shapes if sh.has_chart]
     xml = charts[0]._chartSpace.xml
     assert "<c:lineChart>" in xml and xml.count("<c:valAx>") == 2 and 'val="max"' in xml
+
+
+def test_meters_block_bars(tmp_path):
+    """지표 막대(p14): 만기 구조 장 오른쪽에 값·이름·막대, 막대 길이 = 값/기준."""
+    d = tmp_path / "demo_op_office"
+    shutil.copytree(ROOT / "deals" / "demo_op_office", d, ignore=shutil.ignore_patterns("out", "cache", "deal.json"))
+    m = json.loads((ROOT / "deals" / "demo_op_office" / "deal.json").read_text(encoding="utf-8"))["meta"]
+    res = cli.run(d, m.get("address"), m.get("name"), m.get("sector"), collect_data=False, log=lambda *_: None)
+    assert res["check"]["pass"]
+    prs = Presentation(str(d / "out" / "IM.pptx"))
+    sl = _find(prs, "만기 집중도")
+    txt = _shapes_text(sl)
+    assert "한 해 최대 만기 비중" in txt and "최대 임차인 비중" in txt
+    tracks = [sh for sh in sl.shapes if sh.height == 45720]
+    widths = sorted({sh.width for sh in tracks})
+    assert len(widths) >= 2 and widths[0] < widths[-1]       # 채운 막대가 바탕 막대보다 짧다

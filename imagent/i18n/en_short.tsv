@@ -892,3 +892,13 @@ PM·FM	PM / FM
 조달(Sources)	Funding (Sources)
 총액	Total
 누적 배당·매각 순수령(억원, 막대)과 자기자본 IRR(%, 선)	Cumulative Distributions & Net Sale Proceeds (KRW 100m, bars) and Equity IRR (%, line)
+만기 집중도	Expiry concentration
+남은 임대기간을 면적으로 가중 평균	Remaining lease term weighted by area
+남은 임대기간을 임대료로 가중 평균	Remaining lease term weighted by rent
+막대 = 전체 면적 대비	Bar = share of total area
+고시 한도 대비	Against notice limits
+적용 용적률(모델)	Applied FAR (model)
+막대 = 고시 상한 {planning.far_max_pct}% 대비	Bar = vs notice cap {planning.far_max_pct}%
+주거 비율 하한	Min. residential share
+막대 = 지상 연면적 대비	Bar = share of above-ground GFA
+정비구역 전체 면적(고시)	Total zone area (notice)

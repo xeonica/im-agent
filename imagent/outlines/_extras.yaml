@@ -96,11 +96,11 @@
     only_if: [images.photo_1]
     headline: '대상지와 비교 사례 사진 {market.photo_count}장 — 이름으로 웹 이미지 검색, 카드마다 사진 출처 표기'
     footnote: '사진: 카카오(다음) 이미지 검색 첫 결과 — 같은 건물인지·사용권 확인 후 외부 배포'
-    heights: [1.7, 1.4]
+    heights: [1.55, 1.45]
     rows:
     - - {kind: bullets, title: 사진 비교, items: ['대상지·실거래 단지·임대 사례 건물 순서로 최대 4곳', '사진 아래: 이름 · 사진을 가져온 사이트', '원문 주소는 출처 목록·검토 메모에 기록']}
       - {kind: photos, table: photo_cards, n: 4}
-    - - {kind: table, name: photo_cards, font: 7.5, emph: [price]}
+    - - {kind: table, name: photo_cards, font: 7, emph: [price]}
 - after: [risk_matrix]
   slide:
     id: risk_scores

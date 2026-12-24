@@ -223,13 +223,14 @@ slides:
       - {label: 용적률 상한, value: '{planning.far_max_pct}%', sub: '적용 용적률(모델) {model_inputs.far_pct}%'}
       - {label: 최고높이, value: '{planning.height_max_m}m'}
       - {label: 계획 세대수, value: '{planning.units_planned}세대', sub: '주거 비율 {planning.residential_ratio_min_pct}% 이상'}
-  - - kind: kv
-      title: 고시 값
-      rows:
-      - {label: 구역면적, value: '{planning.zone_area_m2}㎡'}
-      - {label: 용적률 상한, value: '{planning.far_max_pct}%'}
-      - {label: 최고높이, value: '{planning.height_max_m}m'}
-      - {label: 주거 비율, value: '지상 연면적의 {planning.residential_ratio_min_pct}% 이상'}
+  - - kind: meters
+      title: 고시 한도 대비
+      items:
+      - {label: 적용 용적률(모델), value: '{model_inputs.far_pct}%', bar: model_inputs.far_pct, max: planning.far_max_pct,
+         note: '막대 = 고시 상한 {planning.far_max_pct}% 대비'}
+      - {label: 주거 비율 하한, value: '{planning.residential_ratio_min_pct}%', bar: planning.residential_ratio_min_pct,
+         note: 막대 = 지상 연면적 대비}
+      - {label: 구역면적, value: '{planning.zone_area_m2}㎡', note: 정비구역 전체 면적(고시)}
     - kind: bullets
       title: 계획 요지
       items:

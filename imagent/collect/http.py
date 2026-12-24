@@ -136,7 +136,8 @@ class Client:
         else:
             raise NetworkError(f"{shown} 연결 실패: {last}")
         ts = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-        if cp:
+        failed = kind == "json" and isinstance(data, dict) and bool(data.get("err") or data.get("error"))
+        if cp and not failed:           # 오류 응답은 캐시하지 않음(키만 바꿔 다시 부를 때 옛 오류가 나오지 않게)
             cp.parent.mkdir(parents=True, exist_ok=True)
             cp.write_text(json.dumps({"url": shown, "retrieved_at": ts,
                                       "data": data.hex() if kind == "bytes" else data},

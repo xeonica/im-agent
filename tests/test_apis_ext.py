@@ -310,3 +310,22 @@ def test_kosis_retries_with_missing_padding(monkeypatch):
 
     rows, _ = apis_ext.kosis(C(), "397", "DT_39701_A003", prd_se="M")
     assert len(seen) == 2 and seen[1] == seen[0] + "=" and rows[0]["value"] == 130.1
+
+
+def test_client_does_not_cache_error_json(tmp_path, monkeypatch):
+    from imagent.collect.http import Client
+    c = Client(cache_dir=tmp_path)
+    answers = [{"err": "11"}, [{"DT": "1"}]]
+
+    class R:
+        status_code = 200
+
+        def __init__(self, d):
+            self.d = d
+
+        def json(self):
+            return self.d
+
+    monkeypatch.setattr(c.session, "get", lambda *a, **k: R(answers.pop(0)))
+    assert c.get("https://x", {"apiKey": "a"})[0] == {"err": "11"}
+    assert c.get("https://x", {"apiKey": "b"})[0] == [{"DT": "1"}]

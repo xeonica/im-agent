@@ -122,20 +122,123 @@ def find_documents(src: dict, html: str) -> list[dict]:
         low = url.lower()
         if any(w in low or w in text.lower() for w in _BLOCK_WORDS):
             continue
-        if pat.search(url) or (kw.search(text) and src.get("follow_detail")):
+        dlp = src.get("download_pattern")
+        if pat.search(url) or (dlp and re.search(dlp, url, re.I)) or (kw.search(text) and src.get("follow_detail")):
             seen.add(url)
-            out.append({"url": url, "title": text[:120], "pdf": bool(re.search(r"\.pdf($|\?)", url, re.I))})
+            dl = src.get("download_pattern")
+            is_pdf = bool(re.search(r"\.pdf($|\?)", url, re.I) or (dl and re.search(dl, url, re.I)))
+            out.append({"url": url, "title": text[:120], "pdf": is_pdf})
     return out[: src.get("max_docs", 20)]
 
 
-def pdf_to_text(pdf: Path, out_txt: Path) -> bool:
-    if not shutil.which("pdftotext"):
-        return False
-    r = subprocess.run(["pdftotext", "-layout", str(pdf), str(out_txt)], capture_output=True, timeout=120)
-    return r.returncode == 0 and out_txt.exists()
+OCR_MIN_CHARS = 200          # 글자층에서 이보다 적게 나오면 그림 PDF로 보고 OCR
+OCR_MAX_PAGES = 120
+
+
+def find_nav(src: dict, html: str) -> str | None:
+    """첫 화면에서 글자가 nav_text 와 같은(공백 무시) 같은 사이트 링크 하나를 찾는다."""
+    want = "".join(str(src["nav_text"]).split())
+    base_host = urllib.parse.urlparse(src["url"]).netloc
+    for url, text in links_of(html, src["url"]):
+        if urllib.parse.urlparse(url).netloc != base_host:
+            continue
+        if want and want in "".join(text.split()) and not any(w in url.lower() for w in _BLOCK_WORDS):
+            return url
+    return None
+
+
+def pdf_to_text(pdf: Path, out_txt: Path, ocr: bool = True) -> bool:
+    """PDF → 텍스트. 글자층이 없으면(그림 PDF) tesseract 로 쪽마다 읽는다(한국어+영어).
+    OCR로 읽은 파일은 첫 줄에 '[OCR]' 표시를 남겨 사람이 검토할 때 알 수 있게 한다."""
+    ok = False
+    if shutil.which("pdftotext"):
+        r = subprocess.run(["pdftotext", "-layout", str(pdf), str(out_txt)], capture_output=True, timeout=120)
+        ok = r.returncode == 0 and out_txt.exists()
+    text = out_txt.read_text(encoding="utf-8", errors="ignore") if ok else ""
+    if len("".join(text.split())) >= OCR_MIN_CHARS or not ocr:
+        return ok
+    o = ocr_pdf(pdf)
+    if o is None:
+        return ok
+    out_txt.write_text("[OCR] 그림 PDF를 글자 인식으로 읽음 — 숫자 확인 필요\n" + o, encoding="utf-8")
+    return True
+
+
+def ocr_available() -> bool:
+    return bool(shutil.which("tesseract") and shutil.which("pdftoppm"))
+
+
+def ocr_pdf(pdf: Path, lang: str = "kor+eng", dpi: int = 200, max_pages: int = OCR_MAX_PAGES) -> str | None:
+    """쪽마다 그림으로 바꿔 tesseract(--psm 6, 표 배치 유지)로 읽는다. 도구가 없으면 None."""
+    if not ocr_available():
+        return None
+    import tempfile
+    pages = []
+    with tempfile.TemporaryDirectory() as td:
+        subprocess.run(["pdftoppm", "-r", str(dpi), "-l", str(max_pages), "-png", str(pdf), f"{td}/p"],
+                       capture_output=True, timeout=1800)
+        for img in sorted(Path(td).glob("p-*.png"), key=lambda x: int(x.stem.split("-")[-1])):
+            r = subprocess.run(["tesseract", str(img), "-", "-l", lang, "--psm", "6"],
+                               capture_output=True, timeout=300)
+            pages.append(r.stdout.decode("utf-8", "ignore"))
+    return "\f".join(pages)
 
 
 _MARKET = re.compile(r"(CBD|GBD|YBD|BBD|도심|강남|여의도|분당|판교|서울|수도권|물류|호텔|데이터센터|Seoul|logistics|hotel|data cent(?:re|er))[^\n]{0,80}?(공실률|임대료|실질임대료|명목임대료|NOC|[Cc]ap\.? ?[Rr]ate|Cap|캡레이트|자본환원율|수익률)[^\n]{0,60}?(\d+(?:\.\d+)?)\s*(%|원|만원)")
+
+
+_PERIOD = [re.compile(r"(20\d\d)\s*년\s*([1-4])\s*분기"), re.compile(r"\b([1-4])Q\s*'?(?:20)?(\d\d)\b"),
+           re.compile(r"\bQ([1-4])\s*(20\d\d)\b")]
+_ZONE_KO = {"CBD": "CBD", "도심": "CBD", "GBD": "GBD", "강남": "GBD", "YBD": "YBD", "여의도": "YBD", "BBD": "BBD", "분당": "BBD"}
+_VAC = re.compile(r"(CBD|GBD|YBD|BBD|도심|강남|여의도|분당)(?:권역)?[^\n%]{0,40}?공실률[^\n%\d]{0,20}(\d{1,2}(?:\.\d)?)\s*%")
+
+
+def report_period(text: str):
+    """리포트 기간(가장 먼저 나오는 '2026년 3분기' / '3Q26' / 'Q3 2026') → ('2026-09', '2026년 3분기')."""
+    best = None
+    for i, pat in enumerate(_PERIOD):
+        m = pat.search(text[:5000])
+        if not m:
+            continue
+        if i == 0:
+            y, q = int(m.group(1)), int(m.group(2))
+        elif i == 1:
+            q, y = int(m.group(1)), 2000 + int(m.group(2))
+        else:
+            q, y = int(m.group(1)), int(m.group(2))
+        if best is None or m.start() < best[0]:
+            best = (m.start(), y, q)
+    if not best:
+        return None
+    _, y, q = best
+    return f"{y}-{q * 3:02d}", f"{y}년 {q}분기"
+
+
+def vacancy_from_text(text: str) -> dict:
+    """리포트 문장에서 권역별 공실률(첫 값)을 뽑는다. 권역 2개 이상일 때만 의미 있는 값으로 본다."""
+    out = {}
+    for m in _VAC.finditer(leasing.scrub(text)):
+        z = _ZONE_KO[m.group(1)]
+        v = float(m.group(2))
+        if z not in out and 0 <= v < 50:
+            out[z] = v
+    return out
+
+
+def update_vacancy(text: str, src: dict, doc: str, log=print) -> bool:
+    """리서치사 리포트에서 분기·권역별 공실률을 찾으면 자동 최신화 목록에 더한다(사람 확인 전 표시)."""
+    from ..estimate import estimator
+    per = report_period(text)
+    vac = vacancy_from_text(text)
+    if not per or len(vac) < 2:
+        return False
+    as_of, label = per
+    sid = re.sub(r"\W+", "_", f"AUTO_{src['id']}_{as_of}").upper()
+    ok = estimator.add_vacancy_observation(sid, f"{src['name']} {label} 리포트({doc}) — 권역별 공실률 자동 추출", as_of,
+                                           label, vac, src["name"], src.get("url"))
+    if ok:
+        log(f"  [{src['id']}] 공실률 {label} {vac} → 자동 최신화 목록에 추가")
+    return ok
 
 
 def market_notes(text: str, source: str) -> list[dict]:
@@ -165,6 +268,20 @@ def crawl(out_dir: Path, sources_path: Path = SOURCES, fetcher: Fetcher | None =
             report["sources"].append(row)
             log(f"  [{src['id']}] 목록 페이지 실패: {e}")
             continue
+        if src.get("nav_text"):
+            nav = find_nav(src, html)
+            if not nav:
+                row["errors"].append(f"메뉴 '{src['nav_text']}' 를 첫 화면에서 못 찾음")
+                report["sources"].append(row)
+                log(f"  [{src['id']}] 메뉴 못 찾음")
+                continue
+            try:
+                html = f.get(nav).decode("utf-8", "ignore")
+                src = {**src, "url": nav}
+            except Exception as e:
+                row["errors"].append(f"메뉴 페이지: {type(e).__name__}: {e}")
+                report["sources"].append(row)
+                continue
         docs = find_documents(src, html)
         if src.get("follow_detail"):
             more = []
@@ -179,13 +296,22 @@ def crawl(out_dir: Path, sources_path: Path = SOURCES, fetcher: Fetcher | None =
             if not d["pdf"]:
                 continue
             name = re.sub(r"[^\w가-힣.\-]+", "_", Path(urllib.parse.urlparse(d["url"]).path).name)[:80] or "doc.pdf"
+            if not name.lower().endswith(".pdf"):
+                name = f"{name}_{hashlib.sha1(d['url'].encode()).hexdigest()[:8]}.pdf"
             pdf = pdf_dir / f"{src['id']}__{name}"
             try:
                 if not pdf.exists():
-                    pdf.write_bytes(f.get(d["url"]))
+                    data = f.get(d["url"])
+                    if not data.startswith(b"%PDF"):
+                        row["errors"].append(f"{d['url']}: PDF 아님(건너뜀)")
+                        continue
+                    pdf.write_bytes(data)
                 txt = txt_dir / (pdf.stem + ".txt")
                 if pdf_to_text(pdf, txt):
-                    report["notes"] += market_notes(txt.read_text(encoding="utf-8", errors="ignore"), pdf.stem)
+                    body = txt.read_text(encoding="utf-8", errors="ignore")
+                    report["notes"] += market_notes(body, pdf.stem)
+                    if update_vacancy(body, src, pdf.name, log=log):
+                        report.setdefault("vacancy_updates", []).append(pdf.name)
                 row["docs"] += 1
             except Exception as e:
                 row["errors"].append(f"{d['url']}: {e}")

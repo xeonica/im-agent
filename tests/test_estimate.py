@@ -175,3 +175,54 @@ def test_market_notes():
     t = "2026년 3분기 GBD 공실률은 1.2%로 하락. 문의 test@x.com"
     n = leasing_web.market_notes(t, "r")
     assert n and n[0]["zone"] == "GBD" and n[0]["value"] == "1.2"
+
+
+def test_crawl_follows_nav_menu_and_download_links(tmp_path):
+    """민성식 홈페이지처럼 첫 화면 메뉴('임대안내문 다운로드') 뒤에 안내문 목록이 있고, 링크에 .pdf 가 없는 경우."""
+    src = tmp_path / "sources.yaml"
+    src.write_text(yaml.safe_dump({"sources": [
+        {"id": "m", "name": "M", "rank": 1, "url": "https://m.example/", "nav_text": "임대안내문 다운로드",
+         "download_pattern": "download", "follow_detail": True}]}, allow_unicode=True), encoding="utf-8")
+    f = FakeFetcher({
+        "https://m.example/": '<a href="/login">로그인</a><a href="/board/lease">임대안내문 다운로드</a>'.encode(),
+        "https://m.example/board/lease": b'<a href="/download?id=1">2026.12</a><a href="/download?id=2">x</a>',
+        "https://m.example/download?id=1": b"%PDF-1.4 fake",
+        "https://m.example/download?id=2": b"<html>not a pdf</html>",
+    })
+    rep = leasing_web.crawl(tmp_path / "out", src, fetcher=f, log=lambda *a: None)
+    row = rep["sources"][0]
+    assert "https://m.example/board/lease" in f.calls and "https://m.example/login" not in f.calls
+    assert row["docs"] == 1 and any("PDF 아님" in e for e in row["errors"])
+
+
+@pytest.mark.skipif(not leasing_web.ocr_available(), reason="tesseract 없음")
+def test_image_pdf_is_read_by_ocr(tmp_path):
+    from PIL import Image, ImageDraw, ImageFont
+    import glob
+    fonts = glob.glob("/usr/share/fonts/**/*Nanum*Gothic*.ttf", recursive=True) + \
+        glob.glob("/usr/share/fonts/**/FreeSans.ttf", recursive=True) + glob.glob("/usr/share/fonts/**/DejaVuSans.ttf", recursive=True)
+    if not fonts:
+        pytest.skip("글꼴 없음")
+    img = Image.new("RGB", (1600, 400), "white")
+    ImageDraw.Draw(img).text((40, 120), "GBD rent 135,000 KRW", font=ImageFont.truetype(fonts[0], 72), fill="black")
+    pdf = tmp_path / "img.pdf"
+    img.save(pdf, "PDF", resolution=200)
+    out = tmp_path / "img.txt"
+    assert leasing_web.pdf_to_text(pdf, out)
+    t = out.read_text(encoding="utf-8")
+    assert t.startswith("[OCR]") and "135,000" in t
+
+
+def test_vacancy_uses_newest_quarter_and_auto_update(tmp_path, monkeypatch):
+    from imagent.estimate import estimator
+    monkeypatch.setattr(estimator, "VACANCY_AUTO", tmp_path / "vac.yaml")
+    v, sid, label, _ = estimator.vacancy_latest("GBD")
+    assert sid == "NEWMARK_OFFICE_2026_Q3" and v == 2.7 and label == "2026년 3분기"   # 2분기 JLL보다 최신
+    text = "2026년 4분기 서울 오피스 마켓\nCBD 권역 공실률은 6.1%로 하락, GBD 공실률 2.0%, 여의도권역 공실률 2.2%"
+    assert leasing_web.report_period(text) == ("2026-12", "2026년 4분기")
+    src = {"id": "x_research", "name": "X리서치", "url": "https://x.example"}
+    assert leasing_web.update_vacancy(text, src, "q4.pdf", log=lambda *a: None)
+    assert not leasing_web.update_vacancy(text, src, "q4.pdf", log=lambda *a: None)      # 같은 분기 중복 안 함
+    v, sid, label, pub = estimator.vacancy_latest("GBD")
+    assert (v, label, pub) == (2.0, "2026년 4분기", "X리서치") and sid.startswith("AUTO_X_RESEARCH")
+    assert leasing_web.vacancy_from_text("CBD 공실률 7%") == {"CBD": 7.0}

@@ -37,4 +37,16 @@ sources:
     max_docs: 20
     extra_hosts: []          # 리포트 PDF가 다른 도메인에 있으면 첫 실행 보고서(crawl_report.json) 확인 후 추가
     note: 사용자 지정(2026-12-17)
+  - id: minsungsik_leasing
+    name: 민성식 홈페이지 임대안내문
+    rank: 1
+    url: https://www.minsungsik.com/
+    nav_text: 임대안내문 다운로드     # 첫 화면 메뉴 → 그 페이지에서 안내문 PDF 링크 수집
+    link_pattern: '\.pdf($|\?)'
+    download_pattern: 'download|filedown|file_down|attach|fileDown'   # 확장자 없는 내려받기 링크도 PDF 후보(받은 뒤 %PDF 확인)
+    title_pattern: '임대|안내문|Leasing|Flyer|오피스'
+    follow_detail: true
+    max_docs: 30
+    extra_hosts: []          # 파일이 다른 도메인(클라우드 저장소)에 있으면 crawl_report.json 확인 후 추가
+    note: 사용자 지정(2026-12-24) — 기존 리서치사 수집기와 함께 사용
 # 다른 리서치사(CBRE·JLL·C&W·교보리얼코·알스퀘어 등)는 공개 목록 페이지 주소를 확인한 뒤 같은 형식으로 추가

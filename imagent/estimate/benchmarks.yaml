@@ -40,6 +40,12 @@ sources:
     publisher: JLL Korea
     as_of: 2026-06
     rank: 1
+  NEWMARK_OFFICE_2026_Q3:
+    title: Newmark 2026년 3분기 서울 오피스 시장 보고서 — A급 공실률 서울 4.5%, CBD 7.0%, GBD 2.7%, YBD 2.3%(보도 2026-10-19)
+    publisher: Newmark Korea(보도 뉴시스 2026-10-19)
+    url: https://www.newsis.com/view/ALSX20261019_0000007887
+    as_of: 2026-09
+    rank: 1
   NEWMARK_OFFICE_2026_12:
     title: Newmark 「2027 Korea Office Investment Outlook & 2026 Review」 — 서울 프라임 오피스 Cap rate 2026년 3분기 4.20%(2분기 4.10%, 4분기 잠정 4.25%)
     publisher: Newmark Korea(보도자료 2026-12-07)
@@ -80,10 +86,12 @@ values:
     source: HUG_INITIAL_2026_Q2
     unit: '%'
     by_region: {서울: 100.0, 경기: 80.8, 인천: 48.2, 수도권: 69.9, 5대광역시·세종: 37.7, 기타지방: 58.7, 전국: 62.2}
-  office_vacancy_pct:          # 권역별 공실률(Grade A)
-    source: JLL_KOREA_2026_Q2
-    unit: '%'
-    by_region: {CBD: 12.3, GBD: 0.9, YBD: 4.8, 서울: 6.6}
+  office_vacancy_pct:          # 권역별 공실률(Grade A). 기준일이 가장 최근인 관측값을 쓴다(같으면 rank 우선).
+    unit: '%'                  # 리서치사 리포트 수집(imagent leasing --crawl)이 새 분기 값을 찾으면
+                               # data/market/vacancy_auto.yaml 에 더해지고 여기 값보다 최신이면 그걸 쓴다.
+    observations:
+    - {source: JLL_KOREA_2026_Q2, as_of: 2026-06, label: 2026년 2분기, by_region: {CBD: 12.3, GBD: 0.9, YBD: 4.8, 서울: 6.6}}
+    - {source: NEWMARK_OFFICE_2026_Q3, as_of: 2026-09, label: 2026년 3분기, by_region: {CBD: 7.0, GBD: 2.7, YBD: 2.3, 서울: 4.5}}
   office_eff_rent_won_py:      # Grade A 실질임대료 원/평/월 (안내문 명목 임대료가 없을 때만)
     source: JLL_KOREA_2026_Q2
     unit: 원/평/월

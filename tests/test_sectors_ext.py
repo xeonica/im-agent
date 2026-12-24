@@ -80,7 +80,8 @@ def test_op_office_rent_from_flyers_in_won(tmp_path):
     deal = Deal.load(d / "deal.json")
     st = leasing.zone_stats("CBD")
     assert deal.get("model_inputs.rent_ppy").value == pytest.approx(st["rent_ppy"] * 1e4)
-    assert deal.get("model_inputs.occupancy_pct").value == pytest.approx(87.7)
+    from imagent.estimate import estimator
+    assert deal.get("model_inputs.occupancy_pct").value == pytest.approx(100 - estimator.vacancy_latest("CBD")[0])
     assert res["model"]["missing"] == [] and res["check"]["pass"]
 
 

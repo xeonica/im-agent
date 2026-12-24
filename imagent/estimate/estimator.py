@@ -43,6 +43,46 @@ def bench() -> dict:
     return yaml.safe_load((HERE / "benchmarks.yaml").read_text(encoding="utf-8"))
 
 
+VACANCY_AUTO = Path(__file__).resolve().parents[2] / "data" / "market" / "vacancy_auto.yaml"
+
+
+def vacancy_observations() -> list[dict]:
+    """공실률 관측값: benchmarks.yaml(사람이 확인해 넣은 값) + vacancy_auto.yaml(리포트 수집기가 찾은 값)."""
+    b = bench()
+    obs = [dict(o, rank=b["sources"].get(o["source"], {}).get("rank", 9)) for o in
+           b["values"]["office_vacancy_pct"].get("observations", [])]
+    if VACANCY_AUTO.exists():
+        auto = yaml.safe_load(VACANCY_AUTO.read_text(encoding="utf-8")) or {}
+        obs += [dict(o, rank=o.get("rank", 1), auto=True) for o in auto.get("observations", [])]
+    return obs
+
+
+def vacancy_latest(zone: str | None):
+    """그 권역 값이 있는 관측 중 기준일이 가장 최근인 것(같으면 rank 우선) → (공실률, 출처ID, 기간 표기, 발행처)."""
+    cands = [o for o in vacancy_observations() if zone and o.get("by_region", {}).get(zone) is not None]
+    if not cands:
+        return None
+    o = sorted(cands, key=lambda o: (str(o["as_of"]), -o.get("rank", 9)))[-1]
+    pub = (bench()["sources"].get(o["source"], {}).get("publisher") or o.get("publisher") or o["source"]).split("(")[0].strip()
+    return float(o["by_region"][zone]), o["source"], o.get("label") or str(o["as_of"]), pub
+
+
+def add_vacancy_observation(source_id: str, title: str, as_of: str, label: str, by_region: dict,
+                            publisher: str, url: str | None = None, path: Path | None = None) -> bool:
+    """리포트 수집기가 찾은 분기 공실률을 vacancy_auto.yaml 에 더한다(같은 출처·기준일이 있으면 건너뜀)."""
+    path = Path(path or VACANCY_AUTO)
+    d = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None
+    d = d or {"observations": []}
+    if any(o["source"] == source_id and str(o["as_of"]) == as_of for o in d["observations"]):
+        return False
+    d["observations"].append({"source": source_id, "title": title, "publisher": publisher, "url": url,
+                              "as_of": as_of, "label": label, "by_region": by_region, "rank": 1})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("# 리서치사 리포트 수집기가 자동으로 더한 공실률(사람 확인 전) — 틀리면 줄을 지우면 됨\n"
+                    + yaml.safe_dump(d, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return True
+
+
 def region_of(address: str | None) -> dict:
     a = address or ""
     sido = None
@@ -188,10 +228,13 @@ class Estimator:
             if stats.get("mgmt_ppy"):
                 self.put("mgmt_ppy", round(stats["mgmt_ppy"] * scale, 2), unit, sid,
                          f"리서치사 임대안내문 {ym} {zone} 관리비 중앙값({stats['n_mgmt']}건){fb}")
-        vac = bench()["values"]["office_vacancy_pct"]["by_region"].get(zone or "", None)
-        if vac is not None:
-            self.put("occupancy_pct", round(100 - vac, 1), "%", "JLL_KOREA_2026_Q2",
-                     f"JLL {zone} Grade A 공실률 {vac}%(2026년 2분기) → 임대율 = 100 − 공실률")
+        ob = vacancy_latest(zone)
+        if ob is not None:
+            vac, sid, label, pub = ob
+            if sid not in bench()["sources"]:
+                self._auto_src(sid)
+            self.put("occupancy_pct", round(100 - vac, 1), "%", sid,
+                     f"{pub} {zone} Grade A 공실률 {vac}%({label}) → 임대율 = 100 − 공실률")
 
     # 섹터 프로필 → 매각 Cap 기준값 섹터
     CAP_SECTOR = {"op_office": "office", "dev_office": "office", "op_logistics": "logistics",
@@ -219,6 +262,13 @@ class Estimator:
                                          "reason": f"입력 {user}% vs 리서치 기준 {v}%({basis})"})
             return
         self.put("exit_cap_pct", v, "%", b["source"], basis)
+
+    def _auto_src(self, sid):
+        o = next((x for x in vacancy_observations() if x["source"] == sid), {})
+        self.deal.add_source(Source(id=sid, title=o.get("title") or sid, publisher=o.get("publisher"), url=o.get("url"),
+                                    as_of=str(o.get("as_of") or ""), method="document",
+                                    note="추정값 근거(리서치사 리포트 자동 수집, 사람 확인 전)"))
+        self.sources_added.add(sid)
 
     def _lease_src(self, s=None) -> str:
         from ..collect import leasing

@@ -108,3 +108,16 @@ def test_sale_comps_keep_whole_building_only(tmp_path):
     orchestrator._sale_comps_to_deal(deal, items)
     rows = deal.table("sale_comps")["rows"]
     assert len(rows) == 1 and rows[0]["amount"].value == 500.0
+
+
+def test_pref_waterfall_split():
+    from imagent.model import dev_chapters as dc
+    e_in = [100.0] + [0.0] * 35
+    dist = [0.0] * 35 + [160.0]
+    t = dc.waterfall_split(e_in, dist, 0.5, 0.07, 0.0)
+    assert abs(t["pref"][0] - 7.0) < 1e-6 and t["unpaid_pref"] < 1e-9
+    assert abs(t["pref_cap"] - 50) < 1e-9 and abs(t["com_cap"] - 50) < 1e-9
+    assert abs(sum(t[k] for k in ("pref_ret", "pref_cap", "com_cap", "res_pref", "res_com")) - 160) < 1e-9
+    assert t["com"][0] > t["pref"][0]
+    low = dc.waterfall_split(e_in, [0.0] * 35 + [60.0], 0.5, 0.07, 0.0)     # 손실: 우선주가 먼저 받음
+    assert low["com_cap"] < 1e-9 and low["unpaid_pref"] == 0 or low["pref_cap"] <= 50

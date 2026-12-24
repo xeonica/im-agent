@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from ..facts import Fact
 from . import pfv_dev
+from .finance import irr, annualize_monthly
 
 M2_PER_PY = 3.305785
 ACQ_SCENARIOS = [("일반 세율(중과 배제)", 4.6), ("과밀억제권역 중과", 9.4)]
@@ -23,6 +24,7 @@ def build(deal, p: dict, kind: str, res: dict | None, src: str) -> None:
     phase_funding(deal, res, src)
     acq_tax_scenarios(deal, p, kind, res, src)
     land_unit_price(deal, p, res, src)
+    pref_waterfall(deal, res, src)
 
 
 def floor_program(deal, p, res, src):
@@ -125,3 +127,82 @@ def land_unit_price(deal, p, res, src):
                                                ["cost.land_ppy", "market.land_ppy_median"], 1))
     else:
         deal.set("market.land_premium_pct", Fact.blank(unit="%", note="토지 매입 사례 또는 토지비 없음"))
+
+
+# 우선주·보통주 워터폴(오피스 개발 PFV 등). 비율·우선수익률을 넣지 않으면 아래 가정으로 '예시'를 보여 준다(확인 필요).
+PREF_DEFAULTS = {"pref_equity_pct": 50.0, "pref_return_pct": 7.0, "pref_upside_pct": 0.0}
+PREF_LABEL = {"pref_equity_pct": "우선주 비중(자기자본 대비)", "pref_return_pct": "우선주 우선수익률(연복리)",
+              "pref_upside_pct": "잔여이익 중 우선주 참가 비율"}
+
+
+def _assume(deal, name):
+    f = deal.get(f"assumptions.{name}")
+    if f.value is not None:
+        return float(f.value), f"assumptions.{name}", False
+    return PREF_DEFAULTS[name], None, True
+
+
+def waterfall_split(e_in: list, dist: list, f: float, r_annual: float, upside: float) -> dict:
+    """월별 출자(e_in)·분배(dist)를 우선수익 → 우선주 원금 → 보통주 원금 → 잔여(참가 비율) 순으로 나눈다."""
+    rm = (1 + r_annual) ** (1 / 12) - 1
+    bp = bc = acc = 0.0
+    tiers = {"pref_ret": 0.0, "pref_cap": 0.0, "com_cap": 0.0, "res_pref": 0.0, "res_com": 0.0}
+    cf_p, cf_c = [], []
+    for m in range(len(e_in)):
+        acc += (bp + acc) * rm
+        bp += e_in[m] * f
+        bc += e_in[m] * (1 - f)
+        d = max(dist[m], 0.0)
+        a = min(d, acc); acc -= a; d -= a
+        b = min(d, bp); bp -= b; d -= b
+        c = min(d, bc); bc -= c; d -= c
+        tiers["pref_ret"] += a; tiers["pref_cap"] += b; tiers["com_cap"] += c
+        tiers["res_pref"] += d * upside; tiers["res_com"] += d * (1 - upside)
+        cf_p.append(-e_in[m] * f + a + b + d * upside)
+        cf_c.append(-e_in[m] * (1 - f) + c + d * (1 - upside))
+    def stats(cf):
+        inn = -sum(x for x in cf if x < 0)
+        r = annualize_monthly(irr(cf)) if inn else None
+        return (None if r is None else r * 100), (sum(x for x in cf if x > 0) / inn if inn else None), inn
+    tiers["unpaid_pref"] = acc
+    tiers["pref"], tiers["com"] = stats(cf_p), stats(cf_c)
+    return tiers
+
+
+def pref_waterfall(deal, res, src):
+    if not res:
+        return
+    led = res["led"]
+    e_in = list(led["equity_in"])
+    dist = [led["eq_principal"][m] + led["eq_profit"][m] for m in range(len(e_in))]
+    if sum(e_in) <= 0:
+        return
+    vals = {n: _assume(deal, n) for n in PREF_DEFAULTS}
+    ins = [src] + [v[1] for v in vals.values() if v[1]]
+    for n, (v, path, dflt) in vals.items():
+        deal.set(f"structure.{n}", Fact.model(v, "%", [src] if dflt else [path],
+                 note=(f"가정 — 확인 필요({PREF_LABEL[n]} 기본값, 입력 assumptions.{n})" if dflt else PREF_LABEL[n])))
+    t = waterfall_split(e_in, dist, vals["pref_equity_pct"][0] / 100, vals["pref_return_pct"][0] / 100,
+                        vals["pref_upside_pct"][0] / 100)
+    ins = ins + ["structure.pref_equity_pct", "structure.pref_return_pct", "structure.pref_upside_pct"]
+    tot = sum(t[k] for k in ("pref_ret", "pref_cap", "com_cap", "res_pref", "res_com"))
+    rows = []
+    for lab, k, who in (("① 우선주 우선수익", "pref_ret", "우선주"), ("② 우선주 원금 상환", "pref_cap", "우선주"),
+                        ("③ 보통주 원금 상환", "com_cap", "보통주"), ("④ 잔여이익 — 우선주 참가분", "res_pref", "우선주"),
+                        ("④ 잔여이익 — 보통주", "res_com", "보통주")):
+        if k == "res_pref" and not vals["pref_upside_pct"][0]:
+            continue
+        rows.append({"tier": lab, "who": who, "amount": _m(t[k], "억원", ins),
+                     "share": _m(t[k] / tot * 100 if tot else None, "%", ins, 1)})
+    rows.append({"tier": "분배 합계", "who": "", "amount": _m(tot, "억원", ins), "share": _m(100.0 if tot else None, "%", ins, 1)})
+    deal.set_table("pref_waterfall", "우선주·보통주 분배 워터폴(억원)", [
+        {"key": "tier", "label": "순서", "w": 2.6}, {"key": "who", "label": "받는 쪽"},
+        {"key": "amount", "label": "금액(억원)", "fmt": ",.2f"}, {"key": "share", "label": "비중(%)", "fmt": ".1f"}],
+        rows, unit="억원", note="자기자본 분배액을 우선수익 → 우선주 원금 → 보통주 원금 → 잔여이익 순서로 나눔. 비율·수익률 기본값은 확인 필요")
+    for k, lab in (("pref", "우선주"), ("com", "보통주")):
+        r, mult, inn = t[k]
+        deal.set(f"returns.{k}_irr_pct", _m(r, "%", ins, 2, None if r is not None else "IRR 계산 불가(현금흐름 부호 확인)"))
+        deal.set(f"returns.{k}_multiple", _m(mult, "배", ins, 3))
+        deal.set(f"funding.{k}_equity", _m(inn, "억원", ins))
+    deal.set("returns.pref_unpaid", _m(t["unpaid_pref"], "억원", ins, 2,
+             "청산 시 못 받은 우선수익(0이면 우선수익 전액 지급)"))

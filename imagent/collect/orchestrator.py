@@ -253,6 +253,12 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
             _note(deal, "planning", str(e), "고시문 읽기")
     # 6) 금리·참여사 재무 -------------------------------------------------------------
     collect_rates(deal, c, status)
+    try:                                  # 공사비지수 자동 갱신(KOSIS 건설공사비지수, 템플릿 이후 달)
+        from ..cost import costcalc
+        new = costcalc.refresh_index(c)
+        status["cost_index"] = f"ok(새 달 {', '.join(new)})" if new else "ok(템플릿 최신)"
+    except Exception as e:  # noqa: BLE001 — 없으면 템플릿 지수로 계산
+        status["cost_index"] = str(e)
     collect_parties(deal, c, status)
     if log:
         for k, v in status.items():

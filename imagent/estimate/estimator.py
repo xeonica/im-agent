@@ -345,7 +345,9 @@ class Estimator:
         cppy = round(res["contract"] / tot_py / 1e4, 1)
         dppy = round((res["design"] + res["supervision"] + res["cm"]) / above_py / 1e4, 1)
         basis = (f"사용자 공사비 템플릿 {('세부공종 원가계산' if method == 'detailed' else '용도별 단가표 개산')}, "
-                 f"연면적 {tot:,.0f}㎡, 공기 {cm}개월, 물가 보정 {res['esc_factor']:.4f}배 — {COST_METHOD_NOTE[self.cost_kind]}")
+                 f"연면적 {tot:,.0f}㎡, 공기 {cm}개월, 물가 보정 {res['esc_factor']:.4f}배"
+                 + (f", 건설공사비지수 {res['index_ym']}({res['index_cur']}) 기준" if res.get("index_ym") else "")
+                 + f" — {COST_METHOD_NOTE[self.cost_kind]}")
         self.put("construction_ppy", cppy, "만원/평", "MODEL", basis, ["model.costcalc"])
         self.put("design_ppy", dppy, "만원/평", "MODEL",
                  "템플릿 가정치 설계 3.5%·감리 2%·CM 1% ÷ 지상 연면적(평)", ["model.costcalc"])

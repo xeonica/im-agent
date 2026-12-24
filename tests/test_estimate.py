@@ -226,3 +226,48 @@ def test_vacancy_uses_newest_quarter_and_auto_update(tmp_path, monkeypatch):
     v, sid, label, pub = estimator.vacancy_latest("GBD")
     assert (v, label, pub) == (2.0, "2026년 4분기", "X리서치") and sid.startswith("AUTO_X_RESEARCH")
     assert leasing_web.vacancy_from_text("CBD 공실률 7%") == {"CBD": 7.0}
+
+
+def test_cost_index_auto_refresh(tmp_path, monkeypatch):
+    from imagent.cost import costcalc
+    from imagent.collect import apis_ext
+    monkeypatch.setattr(costcalc, "INDEX_AUTO", tmp_path / "ix.yaml")
+    monkeypatch.setattr(costcalc, "_index_live", {})
+    last_ym, _ = costcalc.index_value()
+    y, m = map(int, last_ym.split("."))
+    ny, nm = (y + 1, 1) if m == 12 else (y, m + 1)
+    per = f"{ny}{nm:02d}"
+    rows = [{"region": "비주거용건물", "item": "지수", "period": per, "value": 140.1},
+            {"region": "주거용건물", "item": "지수", "period": per, "value": 138.2},
+            {"region": "토목", "item": "지수", "period": per, "value": 150.0},
+            {"region": "비주거용건물", "item": "지수", "period": last_ym.replace(".", ""), "value": 1.0}]
+    monkeypatch.setattr(apis_ext, "kosis", lambda c, *a, **k: (rows, None))
+    new = costcalc.refresh_index(None, save=True)
+    assert new == [f"{ny}.{nm:02d}"]
+    assert costcalc.index_value() == (f"{ny}.{nm:02d}", 140.1)
+    assert costcalc.index_value(last_ym)[1] != 1.0                     # 템플릿 달은 덮어쓰지 않음
+    assert (tmp_path / "ix.yaml").exists()
+    r = costcalc.rough(1000, 200, next(iter(costcalc.data()["unit_prices"])), 24)
+    assert r["index_ym"] == f"{ny}.{nm:02d}"
+
+
+def test_sgis_workers_fallback_to_company_stats():
+    from imagent.collect import apis_ext
+
+    class C:
+        offline, timeout = False, 5
+        def get(self, url, params, **k):
+            if "transcoord" in url:
+                return {"errCd": 0, "result": {"posX": 1, "posY": 2}}, "t"
+            if "rgeocode" in url:
+                return {"errCd": 0, "result": [{"sido_cd": "11", "sgg_cd": "230", "emdong_cd": "510", "full_addr": "역삼1동"}]}, "t"
+            if "population" in url:
+                return {"errCd": 0, "result": [{"tot_ppltn": "30000", "tot_worker": None, "corp_cnt": None}]}, "2026-12-25"
+            if "company" in url:
+                if params["year"] == 2024:
+                    return {"errCd": "-100", "errMsg": "없음"}, "t"
+                return {"errCd": 0, "result": [{"tot_worker": "210000", "corp_cnt": "9000"}]}, "t"
+            raise AssertionError(url)
+    out, src = apis_ext.sgis_area_stats(C(), 127.0, 37.5, years=[2024], token="tok")
+    assert out["workers"] == 210000 and out["businesses"] == 9000 and out["company_year"] == 2023
+    assert "전국사업체조사(2023" in src.note

@@ -462,6 +462,24 @@ slides:
       - {label: Equity Multiple, value: '{returns.equity_multiple}x'}
       - {label: 추가 출자(최대), value: '{returns.peak_shortfall}억원'}
   - - {kind: table, name: equity_returns, title: 출자자별 배당}
+- id: pref_waterfall
+  type: content
+  chapter: 투자구조
+  title: 우선주·보통주 분배 워터폴
+  short: 우선주 워터폴
+  only_if: [tables.pref_waterfall]
+  headline: '우선주 {structure.pref_equity_pct}% · 우선수익률 {structure.pref_return_pct}% 기준 — 우선주 IRR {returns.pref_irr_pct}% · 보통주 IRR {returns.com_irr_pct}%'
+  footnote: '자기자본 분배를 ① 우선수익 → ② 우선주 원금 → ③ 보통주 원금 → ④ 잔여이익 순서로 배분. 비율·우선수익률을 넣지 않으면 기본값(우선주 50%, 연 7%) 예시 — 확인 필요'
+  heights: [0.8, 2]
+  rows:
+  - - kind: kpis
+      items:
+      - {label: 우선주 출자, value: '{funding.pref_equity}억원'}
+      - {label: 우선주 IRR, value: '{returns.pref_irr_pct}%'}
+      - {label: 보통주 출자, value: '{funding.com_equity}억원'}
+      - {label: 보통주 IRR, value: '{returns.com_irr_pct}%'}
+  - - {kind: table, name: pref_waterfall, title: 분배 순서별 금액, w: 1.4}
+    - {kind: chart, panel: 순서별 분배액(억원), table: pref_waterfall, x: tier, series: [amount], kind_: barh, rows: [0, 1, 2, 3], number_format: '#,##0'}
 - id: parties
   type: content
   chapter: 투자구조

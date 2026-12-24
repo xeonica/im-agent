@@ -177,8 +177,28 @@ def sgis_area_stats(c: Client, lon: float, lat: float, years: list[int] | None =
                          publisher="통계청", url=f"{SGIS}/stats/population.json", retrieved_at=ts,
                          as_of=f"{yr}-11-01", method="api",
                          note="행정동 단위, 총조사 기준시점 11월 1일")
+            if out["workers"] is None or out["businesses"] is None:
+                comp = sgis_company(c, tok, adm, this)
+                if comp:
+                    out["company_year"] = comp["year"]
+                    out["workers"] = out["workers"] if out["workers"] is not None else comp["workers"]
+                    out["businesses"] = out["businesses"] if out["businesses"] is not None else comp["businesses"]
+                    src.note += f"; 사업체·종사자 수는 전국사업체조사({comp['year']}, SGIS company.json)"
             return out, src
     raise ApiError(f"SGIS 총조사 주요지표 없음({adm}): {last or ''}")
+
+
+def sgis_company(c: Client, tok: str, adm: str, this: int) -> dict | None:
+    """총조사 주요지표에 종사자·사업체가 비면 전국사업체조사(SGIS stats/company.json)에서 채운다."""
+    for yr in (this - 2, this - 3, this - 4, this - 5):
+        try:
+            p, _ = c.get(f"{SGIS}/stats/company.json", {"accessToken": tok, "year": yr, "adm_cd": adm, "low_search": 0})
+            rows = _sgis_check(p, "사업체 통계") or []
+        except Exception:  # noqa: BLE001 — 다음 연도로
+            continue
+        if rows and (to_num(rows[0].get("tot_worker")) is not None or to_num(rows[0].get("corp_cnt")) is not None):
+            return {"year": yr, "workers": to_num(rows[0].get("tot_worker")), "businesses": to_num(rows[0].get("corp_cnt"))}
+    return None
 
 
 # ------------------------------------------------------------------ OpenDART

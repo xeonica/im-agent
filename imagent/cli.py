@@ -305,6 +305,8 @@ def main(argv=None):
     c.add_argument("--pptx", required=True)
     c.add_argument("--deal")
     c.add_argument("--xlsx")
+    co = sub.add_parser("cost", help="공사비 템플릿 보조(공사비지수 자동 갱신)")
+    co.add_argument("--update-index", action="store_true", help="KOSIS 건설공사비지수 최근 달을 data/cost/index_auto.yaml 에 저장")
     sub.add_parser("keys", help="API 키 설정 상태")
     sv = sub.add_parser("serve", help="MCP 서버 실행(HTTP 또는 --stdio)")
     sv.add_argument("--stdio", action="store_true", help="Claude Desktop·Claude Code 로컬 연결용")
@@ -344,6 +346,13 @@ def main(argv=None):
         if a.stats or not (a.imp or a.crawl):
             for z in leasing.all_zone_stats():
                 print(f"  {z['zone']:4s} {z['n']:4d}개 건물  임대료 중앙값 {z['rent_ppy']}만원/평  관리비 {z['mgmt_ppy']}만원/평")
+        return 0
+    if a.cmd == "cost":
+        from .cost import costcalc
+        from .collect.http import Client
+        new = costcalc.refresh_index(Client(), months=24, save=a.update_index)
+        ym, v = costcalc.index_value()
+        print(f"공사비지수 최신 {ym} 비주거 {v} — 새로 더한 달: {', '.join(new) or '없음'}")
         return 0
     if a.cmd == "keys":
         print(keys_status())

@@ -60,8 +60,60 @@ def _period_idx(months):
     return idx
 
 
+INDEX_AUTO = Path(__file__).resolve().parents[2] / "data" / "cost" / "index_auto.yaml"
+INDEX_KOSIS = ("397", "DT_39701_A003")          # 건설공사비지수(한국건설기술연구원), 월별
+_index_live: dict[str, dict] = {}                # 이번 실행에서 KOSIS 로 새로 받은 달(파일 저장 없이)
+
+
+def index_series() -> list[dict]:
+    """템플릿의 공사비지수 + 자동 갱신분(data/cost/index_auto.yaml, 이번 실행 KOSIS 수신분). 같은 달은 템플릿 우선."""
+    rows = {r["ym"]: dict(r, src="template") for r in data()["index"]}
+    extra = {}
+    if INDEX_AUTO.exists():
+        for r in (yaml.safe_load(INDEX_AUTO.read_text(encoding="utf-8")) or {}).get("index", []):
+            extra[r["ym"]] = dict(r, src="kosis")
+    extra.update(_index_live)
+    for ym, r in extra.items():
+        if ym not in rows and r.get("nonres") is not None and r.get("res") is not None:
+            rows[ym] = r
+    return [rows[k] for k in sorted(rows)]
+
+
+def parse_kosis_index(rows: list[dict]) -> dict[str, dict]:
+    """KOSIS 건설공사비지수 응답 → {'2026.10': {'nonres':…, 'res':…}}. 이름에 '비주거'·'주거'가 든 분류만 쓴다."""
+    out: dict[str, dict] = {}
+    for r in rows:
+        name = f"{r.get('region') or ''} {r.get('item') or ''}".replace(" ", "")
+        per, v = str(r.get("period") or ""), r.get("value")
+        if len(per) != 6 or v is None:
+            continue
+        kind = "nonres" if "비주거" in name else "res" if "주거" in name else None
+        if kind:
+            out.setdefault(f"{per[:4]}.{per[4:]}", {})[kind] = float(v)
+    return {k: v for k, v in out.items() if "nonres" in v and "res" in v}
+
+
+def refresh_index(client, months: int = 12, save: bool = False) -> list[str]:
+    """KOSIS 에서 최근 공사비지수를 받아 템플릿에 없는 달을 더한다. save=True 면 index_auto.yaml 에 저장(CLI)."""
+    from ..collect import apis_ext
+    rows, _ = apis_ext.kosis(client, INDEX_KOSIS[0], INDEX_KOSIS[1], obj_l1="ALL", prd_se="M", recent=months)
+    got = parse_kosis_index(rows)
+    have = {r["ym"] for r in index_series()}
+    new = sorted(k for k in got if k not in have)
+    for k in got:
+        _index_live[k] = dict(got[k], ym=k, src="kosis")
+    if save and new:
+        d = yaml.safe_load(INDEX_AUTO.read_text(encoding="utf-8")) if INDEX_AUTO.exists() else None
+        d = d or {"index": []}
+        d["index"] += [{"ym": k, **got[k]} for k in new]
+        INDEX_AUTO.parent.mkdir(parents=True, exist_ok=True)
+        INDEX_AUTO.write_text("# KOSIS 건설공사비지수(DT_39701_A003) 자동 갱신분 — imagent cost --update-index\n"
+                              + yaml.safe_dump(d, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return new
+
+
 def index_value(ym: str | None = None, kind: str = "nonres") -> tuple[str, float]:
-    s = data()["index"]
+    s = index_series()
     if ym is None:
         r = s[-1]
         return r["ym"], r[kind]
@@ -70,7 +122,7 @@ def index_value(ym: str | None = None, kind: str = "nonres") -> tuple[str, float
 
 
 def index_year_avg(year: int, kind: str = "nonres") -> float:
-    v = [x[kind] for x in data()["index"] if x["ym"].startswith(f"{year}.")]
+    v = [x[kind] for x in index_series() if x["ym"].startswith(f"{year}.")]
     return sum(v) / len(v)
 
 
@@ -206,7 +258,7 @@ def rough(above_m2: float, below_m2: float, use: str, construction_months: float
     up = data()["unit_prices"]
     if use not in up:
         raise ValueError(f"단가표 용도가 아님: {use} (가능: {', '.join(up)})")
-    _, cur = index_value(kind=index_kind)
+    ixm, cur = index_value(kind=index_kind)
     adj = cur / index_year_avg(base_year, index_kind)
     unit_above = up[use]["won_m2"] * adj * factor
     bp = ASSUMED["below_premium_pct"] if below_premium_pct is None else below_premium_pct
@@ -239,7 +291,7 @@ def rough(above_m2: float, below_m2: float, use: str, construction_months: float
         ("", "총공사비(VAT 별도)", tot, None),
         ("D 부가가치세", "부가가치세", vat, 0.10),
     ]
-    return {"method": "rough", "use": use, "index_adj": adj, "unit_above": unit_above, "unit_below": unit_below,
+    return {"method": "rough", "use": use, "index_adj": adj, "index_ym": ixm, "index_cur": cur, "unit_above": unit_above, "unit_below": unit_below,
             "esc_factor": f, "direct": direct, "contract": direct, "design": design, "supervision": superv, "cm": cm,
             "permit": permit_won, "contingency": cont, "total_ex_vat": tot, "vat": vat,
             "est_amount_pre_esc": base * 1.1, "gfa_m2": above_m2 + below_m2, "lines": lines}

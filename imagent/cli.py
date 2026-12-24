@@ -19,6 +19,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -138,8 +139,11 @@ def apply_inputs(deal: Deal, folder: Path, log=print):
 def run(folder: Path, address: str | None, name: str | None, sector: str | None,
         notice: str | None = None, offline: bool = False, collect_data: bool = True,
         outline_path: str | None = None, rtms_months: int = 12, estimate: bool = True, log=print,
-        theme: str | None = None, audience: str | None = None, summary: bool = False) -> dict:
+        theme: str | None = None, audience: str | None = None, summary: bool = False,
+        lang: str | None = None) -> dict:
     th = get_theme(theme)
+    if lang not in (None, "ko", "en"):
+        raise SystemExit(f"lang 은 ko 또는 en: {lang}")
     audience_mod.apply({"chapters": [], "slides": []}, audience)      # 잘못된 audience 면 수집 전에 멈춤                    # 잘못된 테마 이름이면 수집 전에 멈춤
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -221,6 +225,19 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
                   f"(값 {srep['values_checked']}개, 사라짐 {len(srep['lost'])}, 불일치 {len(srep['mismatch'])}, "
                   f"출처 없는 숫자 {len(srep['unexplained'])})", ""]
         rep = dict(rep, summary=srep)
+    en = None
+    if lang == "en":                           # 같은 숫자로 영문판
+        en = out / "IM_EN.pptx"
+        build_pptx(deal, outline, en, check_summary={"items": summary_items(rep, deal)}, theme=th, lang="en")
+        erep = check(en, deal=deal, xlsx_path=xlsx)
+        from .render.versions import slide_texts
+        left = sorted({t for sl in slide_texts(en) for t in sl["texts"] if re.search(r"[가-힣]", t)})
+        extra += ["## 영문판", "", f"- {en.name}: 숫자 대조 {'통과' if erep['pass'] else '실패'} "
+                  f"(값 {erep['values_checked']}개, 사라짐 {len(erep['lost'])}, 불일치 {len(erep['mismatch'])}, "
+                  f"출처 없는 숫자 {len(erep['unexplained'])})",
+                  f"- 한글이 남은 문구 {len(left)}개(용어집 imagent/i18n/*.tsv 에 추가하면 번역됨)"]
+        extra += [f"  - {t[:60]}" for t in left[:15]] + [""]
+        rep = dict(rep, english=erep, english_untranslated=len(left))
     if prev:                                   # 이전 버전과 달라진 숫자·문장
         ch = versions.diff(prev, pptx)
         (out / "changes.md").write_text(versions.changes_md(ch, f"이전 버전({prev.name})과 달라진 곳"), encoding="utf-8")
@@ -236,7 +253,8 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
     log(f"  대조 {'통과' if rep['pass'] else '실패'}: 값 {rep['values_checked']}개, 사라짐 {len(rep['lost'])}, "
         f"불일치 {len(rep['mismatch'])}, 출처 없는 숫자 {len(rep['unexplained'])}")
     log(f"  결과: {pptx}, {xlsx}, {out / 'review.md'}")
-    return {"pptx": pptx, "xlsx": xlsx, "check": rep, "status": status, "model": res, "summary_pptx": summ}
+    return {"pptx": pptx, "xlsx": xlsx, "check": rep, "status": status, "model": res, "summary_pptx": summ,
+            "english_pptx": en}
 
 
 def review_memo(deal: Deal, rep: dict, status: dict) -> str:
@@ -323,6 +341,7 @@ def main(argv=None):
     r.add_argument("--audience", choices=["full", "equity", "lender", "ic"], default=None,
                    help="읽는 사람별 장 순서(equity 출자자 · lender 대주 · ic 투자심의)")
     r.add_argument("--summary", action="store_true", help="IC 보고용 5~6장 요약본도 만들기(out/IM_IC요약.pptx)")
+    r.add_argument("--lang", choices=["ko", "en"], default=None, help="en: 같은 숫자로 영문판도 만들기(out/IM_EN.pptx)")
     le = sub.add_parser("leasing", help="임대안내문 데이터셋 만들기(폴더 가져오기 또는 리서치사 웹 수집)")
     le.add_argument("--import", dest="imp", help="안내문 PDF·txt 폴더 → data/leasing/office_leasing_*.csv")
     le.add_argument("--crawl", help="리서치사 웹 수집 결과를 둘 폴더(data/leasing/sources.yaml 순서)")
@@ -352,7 +371,7 @@ def main(argv=None):
     if a.cmd == "run":
         res = run(Path(a.deal), a.address, a.name, a.sector, a.notice, a.offline, not a.no_collect,
                   a.outline, a.months, estimate=not a.no_estimate, theme=a.theme,
-                  audience=a.audience, summary=a.summary)
+                  audience=a.audience, summary=a.summary, lang=a.lang)
         return 0 if res["check"]["pass"] else 1
     if a.cmd == "init":
         f = Path(a.deal)

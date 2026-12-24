@@ -78,11 +78,15 @@ def rgb(h: str) -> RGBColor:
 
 class Builder:
     def __init__(self, deal, outline: dict, theme: Theme | None = None, check_summary: dict | None = None,
-                 brand: Brand | None = None):
+                 brand: Brand | None = None, lang: str | None = None):
+        from ..i18n import Translator
         self.deal = deal
         self.outline = {**outline, "slides": [sl for sl in outline.get("slides", []) if self._wanted(deal, sl)]}
         self.t = theme or Theme()
         self.b = brand or Brand()
+        # 영문판: 고정 문구만 통째 번역(값은 같은 모델 숫자). 회사명도 영문으로.
+        self.tr = Translator(lang, {self.b.ko: self.b.en_title, self.b.ko_corp: self.b.en_title,
+                                     "개발사업": "Development", "실물자산 매입": "Asset Acquisition"})
         self.prs = Presentation()
         self.prs.slide_width, self.prs.slide_height = Emu(EMU_W), Emu(EMU_H)
         self.layout = self.prs.slide_layouts[6]
@@ -142,7 +146,7 @@ class Builder:
             self._cur_sources.add(fact.source_id)
 
     def _log_static(self, text: str):
-        nums = numbers_in(text)
+        nums = numbers_in(self.tr(text))
         if nums:
             self.trace[self._slide_no]["static"].extend(nums)
 
@@ -156,9 +160,9 @@ class Builder:
                 rPr.append(el)
             el.set("typeface", face or self.t.font_ea)
 
-    def _run(self, para, text, size=10, bold=False, color=None, italic=False, light=False):
+    def _run(self, para, text, size=10, bold=False, color=None, italic=False, light=False, raw=False):
         r = para.add_run()
-        r.text = text
+        r.text = text if raw else self.tr(text)     # raw: 모델 값(문자 값 포함)은 번역하지 않음 — 숫자 대조 그대로
         f = r.font
         f.size = Pt(size)
         f.bold = bold
@@ -219,14 +223,14 @@ class Builder:
             if seg.path:
                 f = self.deal.get(seg.path)
                 self._run(para, seg.text, size, True if seg.blank else bold,
-                          self.t.blank if seg.blank else color)
+                          self.t.blank if seg.blank else color, raw=True)
                 self._log_value(seg.path, seg.text, f, seg.spec)
             else:
                 self._run(para, seg.text, size, bold, seg.color or color)
                 self._log_static(seg.text)
 
     def tmpl(self, s):
-        return render_template(self.deal, s) if s else []
+        return render_template(self.deal, self.tr(s)) if s else []
 
     # ================================================================ chrome
     def _chrome(self, s, spec):
@@ -400,7 +404,7 @@ class Builder:
                     if heat_rng and num and j:
                         bg = self._heat(v.value, *heat_rng)
                     self._cell(cell, txt, font, v.is_blank or j == 0, t.blank if v.is_blank else t.text, bg,
-                               PP_ALIGN.RIGHT if num else PP_ALIGN.CENTER if j else PP_ALIGN.LEFT)
+                               PP_ALIGN.RIGHT if num else PP_ALIGN.CENTER if j else PP_ALIGN.LEFT, raw=True)
                     self._log_value(f"tables.{tname}[{start + i - 1}].{c['key']}", txt, v, c.get("fmt"))
                 else:
                     txt = "" if v is None else str(v)
@@ -432,7 +436,7 @@ class Builder:
                 tcPr.remove(f)
                 tcPr.append(f)
 
-    def _cell(self, cell, text, size, bold, color, fill, align):
+    def _cell(self, cell, text, size, bold, color, fill, align, raw=False):
         cell.fill.solid()
         cell.fill.fore_color.rgb = rgb(fill)
         cell.margin_left = cell.margin_right = Emu(50000)
@@ -443,7 +447,7 @@ class Builder:
         tf.word_wrap = True
         p = tf.paragraphs[0]
         p.alignment = align
-        self._run(p, text, size, bold, color)
+        self._run(p, text, size, bold, color, raw=raw)
 
     def _kv(self, s, x, y, w, h, rows: list[dict], title: str | None = None):
         """[{label, value(템플릿)}] 2열 표."""
@@ -536,7 +540,7 @@ class Builder:
             if not (isinstance(v, Fact) and isinstance(v.value, (int, float))):
                 continue
             c = r.get(ch["x"])
-            cats.append(format_value(c.value, c.unit) if isinstance(c, Fact) else str(c))
+            cats.append(self.tr(format_value(c.value, c.unit) if isinstance(c, Fact) else str(c)))
             self._log_static(cats[-1])
             self._log_value(f"tables.{ch['table']}[{i}].{key}", format_value(v.value, v.unit, "raw"), v, "raw")
             base.append(round(run if v.value >= 0 else run + v.value, 6))
@@ -548,7 +552,7 @@ class Builder:
         tot = ch.get("total") or {}
         tv, tpath, tf = self._waterfall_total(tot) if tot else (None, None, None)
         if tv is not None:
-            cats.append(tot.get("label", "합계"))
+            cats.append(self.tr(tot.get("label", "합계")))
             self._log_static(cats[-1])
             self._log_value(tpath, format_value(tv, tf.unit, "raw"), tf, "raw")
             base.append(0.0)
@@ -558,7 +562,7 @@ class Builder:
         cd = CategoryChartData()
         cd.categories = cats
         cd.add_series("_base", base, number_format=ch.get("number_format", "#,##0.0"))
-        cd.add_series("금액", vals, number_format=ch.get("number_format", "#,##0.0"))
+        cd.add_series(self.tr("금액"), vals, number_format=ch.get("number_format", "#,##0.0"))
         gf = s.shapes.add_chart(XL_CHART_TYPE.COLUMN_STACKED, Emu(x), Emu(y), Emu(w), Emu(h), cd)
         c = gf.chart
         c.font.size = Pt(8)
@@ -605,13 +609,13 @@ class Builder:
         cats = []
         for _, r in pairs:
             v = r.get(ch["x"])
-            cats.append(format_value(v.value, v.unit) if isinstance(v, Fact) else str(v))
+            cats.append(self.tr(format_value(v.value, v.unit) if isinstance(v, Fact) else str(v)))
             self._log_static(cats[-1])
         cd = CategoryChartData()
         cd.categories = cats
         any_val = False
         for ser in ch["series"]:
-            label = next((c.get("label", ser) for c in tb["columns"] if c["key"] == ser), ser)
+            label = self.tr(next((c.get("label", ser) for c in tb["columns"] if c["key"] == ser), ser))
             vals = []
             for i, r in pairs:
                 v = r.get(ser)
@@ -657,7 +661,7 @@ class Builder:
                     fmt.fill.fore_color.rgb = rgb(palette[i % len(palette)])
         if ch.get("title"):
             c.has_title = True
-            c.chart_title.text_frame.text = ch["title"]
+            c.chart_title.text_frame.text = self.tr(ch["title"])
             c.chart_title.text_frame.paragraphs[0].runs[0].font.size = Pt(9)
 
     # ================================================================ layout
@@ -1399,7 +1403,8 @@ class Builder:
         self._footnote(s, spec)
 
 
-def build_pptx(deal, outline, out_path, check_summary=None, theme: str | Theme | None = None) -> Path:
+def build_pptx(deal, outline, out_path, check_summary=None, theme: str | Theme | None = None,
+               lang: str | None = None) -> Path:
     from .themes import get_theme
     th = theme if isinstance(theme, Theme) else get_theme(theme)
-    return Builder(deal, outline, theme=th, check_summary=check_summary).build(out_path)
+    return Builder(deal, outline, theme=th, check_summary=check_summary, lang=lang).build(out_path)

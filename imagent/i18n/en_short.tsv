@@ -1,0 +1,636 @@
+1년차 Cash-on-Cash	Year-1 Cash-on-Cash
+1년차 NOI(억원)	Year-1 NOI (KRW 100m)
+1년차 대비(%)	vs. Year 1 (%)
+CapEx·보수	CapEx & Repairs
+DSCR(배)	DSCR (x)
+FF&E 적립	FF&E Reserve
+GOP 마진	GOP Margin
+IC 예상 질문	Expected IC Questions
+IC 예상 질문과 답변 초안	Expected IC Questions & Draft Answers
+IT 용량	IT Capacity
+IT 용량(MW)	IT Capacity (MW)
+Multiple(배)	Multiple (x)
+NOC(원/전용평)	NOC (KRW/net py)
+RevPAR(1년차)	RevPAR (Year 1)
+WALE(면적)	WALE (Area)
+WALE(임대료)	WALE (Rent)
+kW당 운영비	Opex per kW
+kW당 임대료	Rent per kW
+{deal.sector} 실물 매입 검토 자료(IM) 초안	{deal.sector} Acquisition IM (Draft)
+가구	Households
+가정	Assumption
+가정(검토자 입력)	Assumptions (Reviewer Input)
+감면(%)	Relief (%)
+값	Value
+객실 수	Keys
+객실 수(실)	Keys (rooms)
+객실 점유율	Occupancy
+객실 점유율(OCC)	Occupancy (OCC)
+거래 건수	Transactions
+거래 수	Transactions
+거래금액(만원)	Price (KRW 10k)
+거래금액(억원)	Price (KRW 100m)
+건물	Building
+건축 계획	Building Plan
+건축 계획 지표(고시 원문 대조 필요)	Building Plan Metrics (verify against notice)
+건축 규모	Building Scale
+건축 규모(모델 산정)	Building Scale (Model)
+건축물 현황(건축물대장)	Existing Buildings (Building Register)
+검산	Model Checks
+검산값	Check Value
+검증 항목	Check Item
+검토 메모	Review Notes
+검토 메모(빈칸·확인 필요)	Review Notes (Blanks · To Verify)
+계	Total
+계약일	Contract Date
+계획 세대수	Planned Units
+계획 요지	Plan Summary
+계획 지표(고시)	Plan Metrics (Notice)
+고시 값	Notice Value
+고시 값(원문 대조 필요)	Notice Value (verify original)
+고시 상한 용적률 {planning.far_max_pct}% · 최고높이 {planning.height_max_m}m의 도심 개발 부지	Urban development site with max FAR {planning.far_max_pct}% · max height {planning.height_max_m}m per notice
+고시 주요 내용	Key Points of the Notice
+고시 지표 후보	Notice Metric Candidates
+고시문에서 읽은 계획 지표 후보	Plan Metric Candidates Read from Notice
+공사기간	Construction Period
+공사비	Construction Cost
+공사비 산정	Construction Cost Estimate
+공사비 산정(사용자 템플릿)	Construction Cost Estimate (User Template)
+공사비·금융	Cost & Financing
+공시지가(원/㎡)	Official Land Price (KRW/㎡)
+공종	Trade
+공종별 직접공사비	Direct Cost by Trade
+관리비	Maintenance Fee
+교통·배후 수요	Transit & Catchment Demand
+구분	Category
+구역면적	Zone Area
+국고채 3년	KTB 3Y
+근거	Basis
+근거 고시	Reference Notice
+근거 지표	Reference Metric
+근생 분양수입	Retail Sales Revenue
+금리 변화	Rate Change
+금리 환경	Interest Rate Environment
+금리(연)	Rate (p.a.)
+금액(억원)	Amount (KRW 100m)
+금융·금리	Financing & Rates
+금융비	Finance Cost
+금융비용	Finance Cost
+기관	Institution
+기존 건축물	Existing Buildings
+기준	Criteria
+기준금리	Base Rate
+기준일	As of
+내용	Description
+단계별 재원	Funding by Phase
+단계별 재원 조달·사용	Sources & Uses by Phase
+단위	Unit
+단지·건물	Complex / Building
+단지별 요약	Summary by Complex
+단지별 전용평당 가격	Price per Net Py by Complex
+답변 방향(초안)	Draft Answer Direction
+대상 자산	Subject Asset
+대상지	Site
+대상지 주변	Site Surroundings
+대상지 주변(공공 API)	Site Surroundings (Public API)
+대상지와 토지	Site & Land
+대응 방안	Mitigation
+대주 관점 지표	Lender Metrics
+대주 지표	Lender Metrics
+대지(㎡)	Land (㎡)
+대지면적	Site Area
+대지면적(㎡)	Site Area (㎡)
+대지면적(필지 합)	Site Area (sum of parcels)
+대출 금리	Loan Rate
+대출 상수(연 원리금 ÷ 대출)	Debt Constant (annual debt service ÷ loan)
+대출 약정액	Loan Commitment
+대출 조건(가정)	Loan Terms (Assumed)
+대출금액	Loan Amount
+대표 필지코드	Main Parcel Code
+도로명 주소	Road Address
+도시계획	Urban Planning
+딜 고유 리스크	Deal-Specific Risks
+렌트프리	Rent-Free
+롤오버 현금흐름	Rollover Cash Flow
+리스크	Risks
+리스크 요인	Risk Factors
+리스크 요인과 대응	Risk Factors & Mitigation
+리스크 점수	Risk Score
+리스크 점수표	Risk Scorecard
+만기	Expiry
+만기 구조	Lease Expiry Profile
+만기 면적(평)	Expiring Area (py)
+매각 Cap	Exit Cap
+매각 Cap rate	Exit Cap Rate
+매각 Cap − 매입 Cap	Exit Cap − Going-in Cap
+매각 가정	Exit Assumptions
+매각 가정과 수익률	Exit Assumptions & Returns
+매각 기준 NOI(다음 해)	Exit NOI (forward year)
+매각 논리	Exit Rationale
+매각 전략	Exit Strategy
+매각·수익률	Exit & Returns
+매각가	Exit Value
+매각가(억원)	Exit Value (KRW 100m)
+매각비용	Disposal Cost
+매매 사례	Sales Comparables
+매매 사례 목록	Sales Comparables List
+매매 사례 비교	Sales Comparables
+매입 대비 연 상승률	Annual Growth vs. Purchase
+매입 부대비용	Acquisition Costs
+매입 비용	Acquisition Cost
+매입 비용 누적(폭포)	Acquisition Cost Build-up (Waterfall)
+매입·운용 가정	Acquisition & Operating Assumptions
+매입·투자기간	Acquisition & Holding Period
+매입가	Purchase Price
+매입가(억원)	Purchase Price (KRW 100m)
+매출 대비 이익률	Margin on Revenue
+매출액	Revenue
+멀티플(배)	Multiple (x)
+면적 산정	Area Calculation
+면적(㎡)	Area (㎡)
+면책 조항	Disclaimer
+모델 검산과 숫자 대조	Model Checks & Number Reconciliation
+목차	Contents
+목표 IRR 최대 매입가	Max Price at Target IRR
+무차입 IRR	Unlevered IRR
+무차입 IRR(%)	Unlevered IRR (%)
+문맥	Context
+민감도	Sensitivity
+민감도 II	Sensitivity II
+민감도 II — 매각 Cap × 객실 점유율	Sensitivity II — Exit Cap × Occupancy
+민감도 II — 매각 Cap × 임대율	Sensitivity II — Exit Cap × Occupancy
+민감도 분석	Sensitivity Analysis
+받는 쪽	Recipient
+방법	Method
+배당가능	Distributable
+배당수익률(%)	Cash Yield (%)
+법정동	Legal Dong
+보유기간	Holding Period
+보유기간별 수익률(A&R)	Returns by Holding Period
+보유기간별 자기자본 IRR(%)	Equity IRR by Holding Period (%)
+보증금	Deposit
+보증금 승계	Deposit Assumed
+보통주 IRR	Common IRR
+보통주 출자	Common Equity
+본PF Tr.A	Senior PF Tr.A
+본PF Tr.B	Senior PF Tr.B
+본PF 금리(가정)	PF Rate (Assumed)
+본PF 금리(연)	PF Rate (p.a.)
+본PF 실행 · 착공	PF Drawdown · Construction Start
+본PF 조건(가정)	PF Terms (Assumed)
+본PF 취급수수료	PF Arrangement Fee
+본건 토지비 평당	Subject Land Cost per Py
+부대매출 비율	Ancillary Revenue Ratio
+부채비율(%)	Debt Ratio (%)
+분배 순서별 금액	Amount by Distribution Tier
+분양 개시	Sales Launch
+분양 기간	Sales Period
+분양 면적(주거)	Saleable Area (Residential)
+분양 시작	Sales Start
+분양·시장	Sales & Market
+분양가 가정	Sale Price Assumption
+분양가 가정(소형)	Sale Price Assumption (Small Units)
+분양수입	Sales Revenue
+분양수입(억원)	Sales Revenue (KRW 100m)
+브릿지 금리·수수료	Bridge Rate & Fee
+브릿지(선순위)	Bridge (Senior)
+비고	Notes
+비주거 분양가	Non-Residential Sale Price
+비주거 분양면적	Non-Residential Saleable Area
+비중(%)	Share (%)
+빈칸	Blank
+사업 개요	Project Overview
+사업 유형	Project Type
+사업 일정	Project Schedule
+사업 추진 일정	Project Timeline
+사업·입지	Project & Location
+사업명	Project Name
+사업비	Project Cost
+사업비와 수익률	Project Cost & Returns
+사업성	Feasibility
+사업수지 가정	Feasibility Assumptions
+사업이익 민감도(2차원)	Profit Sensitivity (2-way)
+사업이익(억원)	Profit (KRW 100m)
+사업지 개요	Site Overview
+사업체	Businesses
+사용승인	Completion Approval
+사유	Reason
+산정	Calculation
+산정 방법	Method
+상환	Repayment
+선순위 대출	Senior Loan
+설계·기타	Design & Other
+성과·리스크	Returns & Risks
+세율(%)	Tax Rate (%)
+세율별 사업이익·IRR	Profit & IRR by Tax Rate
+소재지	Location
+손익분기 공실률(1년차 NOI = 원리금)	Break-even Vacancy (Yr-1 NOI = debt service)
+손익분기 매각 Cap(자기자본 IRR 0%)	Break-even Exit Cap (equity IRR 0%)
+손익분기·스프레드	Break-even & Spread
+수익 구조	Revenue Structure
+수익률 요약	Returns Summary
+수익률 요약과 자금 구조	Returns Summary & Capital Structure
+수익성	Profitability
+수입 산정	Revenue Calculation
+수지 가정	Feasibility Assumptions
+수집·기타	Data Collection & Other
+수치의 기준 시점	Reference Date of Figures
+순서	Tier
+순서별 분배액(억원)	Distribution by Tier (KRW 100m)
+순이익	Net Income
+순현금흐름	Net Cash Flow
+시나리오	Scenario
+시나리오별 사업이익(억원)	Profit by Scenario (KRW 100m)
+시나리오별 사업이익·IRR	Profit & IRR by Scenario
+시장 분석	Market Analysis
+시장 자료	Market Data
+시장 해석	Market Interpretation
+시장·분양	Market & Sales
+시장·수익	Market & Revenue
+시장·운영	Market & Operations
+시행이익(억원)	Developer Profit (KRW 100m)
+실거래 비교	Transaction Comparables
+실거래 사례	Transaction Comparables
+실물 매매 사례 비교(건물 한 동 전체 거래)	Sales Comparables (whole-building deals)
+역	Station
+역할	Role
+연도별 만기 면적(평)	Expiring Area by Year (py)
+연도별 운용 현금흐름	Annual Operating Cash Flow
+연도별 유입·유출	Annual Inflows & Outflows
+연도별 현금흐름	Annual Cash Flow
+연면적 평당(만원)	Per GFA Py (KRW 10k)
+연면적(㎡)	GFA (㎡)
+연면적(평)	GFA (py)
+연차	Year
+연차별 임대료(원/평/월)	Rent by Year (KRW/py/month)
+영업이익	Operating Income
+영역	Area
+예상 질문	Expected Question
+요율(%)	Rate (%)
+용도	Use
+용도지역	Zoning
+용적률 상한	Max FAR
+우선주 IRR	Preferred IRR
+우선주 워터폴	Preferred Waterfall
+우선주 출자	Preferred Equity
+우선주·보통주 분배 워터폴	Preferred / Common Distribution Waterfall
+운영 가정	Operating Assumptions
+운영 구조	Operating Structure
+운영비	Operating Expenses
+운영사 기본보수	Operator Base Fee
+운용 전략	Asset Management Strategy
+원리금	Debt Service
+원문 확인	Verify Original
+월	Month
+월별 금리	Monthly Rates
+월평균 금리 추이	Monthly Average Rates
+위치도	Location Map
+위치도와 교통	Location Map & Transit
+위험 내용	Risk
+이 딜의 값	This Deal
+이용상황	Current Use
+이익률(%)	Margin (%)
+이익배분(%)	Profit Share (%)
+인구	Population
+인구({location.stats_year})	Population ({location.stats_year})
+인상	Step-up
+인허가 수치	Permit Figures
+인허가·일정	Permits & Schedule
+일정 가정	Schedule Assumptions
+임대 전략	Leasing Strategy
+임대 조건(가정)	Lease Terms (Assumed)
+임대 조건(가정, 전력비 제외)	Lease Terms (Assumed, excl. power)
+임대 조건과 임차인	Lease Terms & Tenants
+임대 현황	Tenancy
+임대·매각 전략	Leasing & Exit Strategy
+임대료	Rent
+임대료 상승	Rent Growth
+임대료 상승률	Rent Growth Rate
+임대료 상승주기	Rent Step-up Cycle
+임대료(원/평/월)	Rent (KRW/py/month)
+임대면적	Leasable Area
+임대면적 대비(%)	vs. Leasable Area (%)
+임대면적(평)	Leasable Area (py)
+임대율	Occupancy
+임차 구성	Tenant Mix
+임차면적 중 비중(%)	Share of Leased Area (%)
+임차인	Tenant
+임차인 만기 구조	Tenant Expiry Profile
+임차인별 롤오버 현금흐름	Rollover Cash Flow by Tenant
+임차인별 면적 비중	Area Share by Tenant
+입력 주소	Input Address
+입지 설명	Location Description
+입지 요약	Location Summary
+자금 조달	Funding
+자금 조달 · 수익률	Funding & Returns
+자금 조달 구조(Sources)	Sources of Funds
+자기자본	Equity
+자기자본 IRR	Equity IRR
+자기자본 IRR(%)	Equity IRR (%)
+자기자본 {funding.equity}억원 · 본PF Tr.A {funding.pf_a}억원 구조	Equity {funding.equity} · Senior PF Tr.A {funding.pf_a} (KRW 100m)
+자기자본 ÷ 매입가	Equity ÷ Purchase Price
+자기자본(억원)	Equity (KRW 100m)
+자료	Data
+자료의 성격	Nature of this Document
+자본	Capital
+자산	Asset
+자산 개요	Asset Overview
+재원 조달	Funding
+저촉	Conflict
+적용 용적률	Applied FAR
+적용 용적률(%)	Applied FAR (%)
+전용면적(평)	Net Area (py)
+전용평당 상위 25%	Top 25% per Net Py
+전용평당 중위	Median per Net Py
+전체 연면적	Total GFA
+점검 지표	Check Metric
+점수	Score
+접근성(공공 API)	Accessibility (Public API)
+정비계획 고시 주요 내용	Key Points of the Redevelopment Notice
+정산 · 청산	Settlement & Liquidation
+조달 내역	Funding Detail
+조달원	Source
+종사자	Workers
+좌표(경도·위도)	Coordinates (lon, lat)
+주거 분양가	Residential Sale Price
+주거 분양면적	Residential Saleable Area
+주거 분양수입	Residential Sales Revenue
+주거 비율	Residential Ratio
+주변 매매 실거래(상업업무용)	Nearby Transactions (Commercial)
+주변 시세 근거: 실거래 {market.comps_count}건, 전용평당 중위 {market.comps_ppy_median}만원	Pricing basis: {market.comps_count} nearby transactions, median {market.comps_ppy_median} (KRW 10k) per net py
+주변 실거래 상위25%	Nearby Top 25%
+주변 실거래 중위	Nearby Median
+주변 아파트 실거래가	Nearby Apartment Transactions
+주변 지하철역	Nearby Subway Stations
+주소	Address
+주요 리스크와 대응	Key Risks & Mitigation
+주요 일정(모델 기준, 토지 취득 = 0개월)	Key Schedule (model, land acquisition = month 0)
+주용도	Main Use
+주체	Party
+준공	Completion
+중앙값 대비	vs. Median
+지도·이미지	Maps & Images
+지목	Land Category
+지번	Lot No.
+지번 주소	Lot Address
+지상 연면적	Above-Ground GFA
+지상·지하 개발규모	Above / Below-Ground Program
+지상·지하 연면적(㎡)	Above / Below-Ground GFA (㎡)
+지역·지구	Zones & Districts
+지표	Metric
+지하 연면적	Below-Ground GFA
+직선거리	Distance
+직선거리(m)	Distance (m)
+쪽	Page
+착공까지	To Construction Start
+참여사 재무	Counterparty Financials
+청산	Liquidation
+초기 계약률	Initial Sales Rate
+총사업비	Total Project Cost
+총사업비(억원)	Total Project Cost (KRW 100m)
+총수입	Total Revenue
+총수입(억원)	Total Revenue (KRW 100m)
+총조사 기준연도	Census Year
+총투자비	Total Development Cost
+총투자비 {cost.tdc}억원, 매출 대비 이익률 {returns.margin_pct}%	TDC {cost.tdc} (KRW 100m), margin on revenue {returns.margin_pct}%
+총투자비 구성	TDC Breakdown
+총투자비 구성(Uses)	Uses of Funds
+총투자비 누적(폭포)	TDC Build-up (Waterfall)
+총투자비 세부	TDC Detail
+총투자비 세부 ①	TDC Detail ①
+총투자비 세부 ②	TDC Detail ②
+총투자비(억원)	TDC (KRW 100m)
+최고높이	Max Height
+최근 토지 거래	Recent Land Transactions
+최근접 지하철역	Nearest Subway Station
+최근접역	Nearest Station
+최대 임차인 비중	Largest Tenant Share
+최소 DSCR	Min DSCR
+최소 DSCR(배)	Min DSCR (x)
+추가 출자(최대)	Additional Equity (Peak)
+추정 가정값	Estimated Assumptions
+추정 가정값(확인 필요)	Estimated Assumptions (To Verify)
+추정값	Estimate
+추정하지 않은 빈칸	Blanks Not Estimated
+추정해 채운 값	Estimated Values
+출구·매각	Exit
+출구·청산	Exit & Liquidation
+출자액(억원)	Equity (KRW 100m)
+출자자	Investor
+출자자 배당	Investor Distributions
+출자자별 배당	Distributions by Investor
+출처	Source
+출처 장부	Source Ledger
+취급수수료	Arrangement Fee
+취득세 시나리오	Acquisition Tax Scenarios
+층	Floor
+층당 평균(㎡)	Avg per Floor (㎡)
+층별 개발규모(개략)	Floor Program (Indicative)
+층별 규모	Floor Program
+층별 임차 현황(Stacking Plan)	Stacking Plan
+층수	Floors
+토지 매입 사례	Land Comparables
+토지 취득 · 브릿지 실행	Land Acquisition · Bridge Drawdown
+토지 취득세 등(억원)	Land Acquisition Tax (KRW 100m)
+토지 취득세 시나리오	Land Acquisition Tax Scenarios
+토지 현황	Land Status
+토지·건축물	Land & Buildings
+토지·건축물 현황	Land & Building Status
+토지비	Land Cost
+토지이용계획	Land Use Plan
+토지이용계획(지역·지구)	Land Use Plan (Zones & Districts)
+토지이용계획과 기존 건축물	Land Use Plan & Existing Buildings
+투자 개요	Investment Overview
+투자 검토 자료(IM) 초안	Investment Memorandum (Draft)
+투자 논리	Investment Thesis
+투자 대상	Investment Target
+투자 대상 부동산	Subject Property
+투자 요약	Executive Summary
+투자 조건	Investment Terms
+투자 조건 요약(Term Sheet)	Term Sheet
+투자 포인트	Investment Points
+투자 하이라이트	Investment Highlights
+투자구조	Investment Structure
+투자기간	Investment Period
+투자비 대비 이익률	Margin on Cost
+판정	Verdict
+판정 지표	Decision Metrics
+판정 지표와 주의 항목	Decision Metrics & Watch Items
+평균 DSCR	Avg DSCR
+평균 배당수익률	Avg Cash Yield
+평당 매각가	Exit Price per Py
+평당 매입가	Purchase Price per Py
+평당 중앙값	Median per Py
+평당(만원)	Per Py (KRW 10k)
+프로젝트 IRR	Project IRR
+필요한 조치	Action Needed
+필지	Parcel
+필지 면적 합	Total Parcel Area
+필지 목록	Parcel List
+하방 시나리오(민감도)	Downside Scenarios (Sensitivity)
+한 해 최대 만기 비중	Max Single-Year Expiry
+합계	Total
+항목	Item
+항목별 금액	Amount by Item
+해석	Interpretation
+핵심 조건	Key Terms
+행정동	Admin Dong
+현금흐름	Cash Flow
+회사	Company
+회사채(AA-) 3년	Corp. Bond (AA-) 3Y
+출자자용	Equity Investors
+대주용	Lenders
+투자심의용	Investment Committee
+IC 요약본	IC Summary
+IC 질문	IC Questions
+Appendix	Appendix
+예	Yes
+아니오	No
+다음 쪽에 계속	Continued on next page
+금액	Amount
+자동 생성 초안 · 사람 검토 전	Auto-generated draft · before human review
+확인	Verify
+추정·확인 필요	Estimate · to verify
+문서	Document
+원문 대조 필요	Verify against original
+검토	Review
+차트	Chart
+값이 모두 빈칸이라 그릴 수 없음	All values blank; chart not drawn
+기본안	Base case
+사람 입력	Human input
+미반영	Not reflected
+연도별 원장 합산	Sum of annual ledger
+본PF 금리(%)	PF Rate (%)
+최대 자금 부족(억원)	Peak Funding Shortfall (KRW 100m)
+인허가	Permits
+사업이익률(%)	Profit Margin (%)
+손익분기 공실률(%)	Break-even Vacancy (%)
+최대 임차인 비중(%)	Largest Tenant Share (%)
+Draft · 공개자료로 자동 생성한 검토용 초안. 붉은 [ ] 는 사람 확인이 필요한 값.	Draft · Review draft generated automatically from public data. Red [ ] marks values that need human review.
+지도 API 키(VWORLD_KEY) 설정 시 자동 삽입	Inserted automatically once the map API key (VWORLD_KEY) is set
+배경지도: 브이월드	Base map: VWorld
+전용평당(만원)	Per Net Py (KRW 10k)
+주변 실거래 비교사례	Nearby Transaction Comparables
+토지비 등	Land Cost etc.
+용역비 및 부대비용	Services & Soft Costs
+제세공과금	Taxes & Charges
+판매비 및 관리비	Selling & Admin Costs
+브릿지론	Bridge Loan
+본PF	Senior PF
+조달	Sources
+입지	Location
+금융	Financing
+매출	Revenue
+수입	Revenue
+레버리지	Leverage
+오류·주의 항목	Errors & Watch Items
+리스크 점수표(1 낮음 ~ 5 높음)	Risk Scorecard (1 low ~ 5 high)
+가까운 역까지 거리	Distance to Nearest Station
+분양률 가정(%)	Sales Rate Assumption (%)
+슬라이드 값 보존(사라짐)	Slide values preserved (lost)
+슬라이드-모델 불일치	Slide–model mismatch
+사업수지 엑셀 Values 시트와 대조	Checked against the model workbook's Values sheet
+출처 없는 숫자	Unsourced numbers
+모든 숫자는 Fact 또는 고정 문구에서 와야 함	Every number must come from a sourced fact or fixed text
+출처 장부 원칙 위반	Source ledger violations
+값마다 출처·방법 필수	Every value needs a source and method
+빈칸(자료·가정 필요)	Blanks (data or assumptions needed)
+검토 메모 참조	See review notes
+사용자 입력(주소·가정값)	User input (address, assumptions)
+영역별 확인 항목 수	Items to verify by area
+표	Table
+가정(사람 입력)	Assumptions (human input)
+모델 입력	Model input
+대지·입지	Site & Location
+수익률	Returns
+서술 문장	Narrative
+먼저 확인할 항목	Check first
+자금 사용(Uses)	Uses of Funds
+자금 조달(Sources)	Sources of Funds
+취득부대비용	Acquisition Costs
+대출 수수료	Loan Fee
+대출 금리(%)	Loan Rate (%)
+연면적평당(만원)	Per GFA Py (KRW 10k)
+본PF 합계(억원)	Total Senior PF (KRW 100m)
+LTC(본PF ÷ 총사업비, %)	LTC (senior PF ÷ total project cost, %)
+LTV(본PF ÷ 총수입, %)	LTV (senior PF ÷ total revenue, %)
+상환 재원 배수(총수입 ÷ 본PF, 배)	Repayment Cover (total revenue ÷ senior PF, x)
+자기자본(출자자)	Equity (Investors)
+브릿지론 대주	Bridge Lenders
+본PF 대주	PF Lenders
+사업주체	Sponsor
+사업	Project
+투자자(자기자본)	Investors (Equity)
+선순위 대주	Senior Lender
+투자기구	Investment Vehicle
+부동산펀드·리츠	Real Estate Fund / REIT
+PFV(프로젝트금융투자회사)	PFV (Project Financing Vehicle)
+공동주택 분양	Apartment Sales
+근린생활시설 분양	Retail Sales
+임대보증금 승계	Deposits Assumed
+대출금(억원)	Loan (KRW 100m)
+평균 DSCR(배)	Avg DSCR (x)
+매각 시 대출 잔액(억원)	Loan Balance at Exit (KRW 100m)
+보유기간 중 연도별 만기 면적	Expiring Area by Year during Hold
+만기 일시상환(보유기간 동안 이자만)	Bullet repayment (interest-only during hold)
+임대료 상승 경로(시장 임대료 기준)	Rent Path (market rent)
+금리·공실 민감도(자기자본 IRR, %)	Rate × Vacancy Sensitivity (Equity IRR, %)
+연도별 운용 현금흐름(매각 제외)	Annual Operating Cash Flow (excl. exit)
+임차인 현황(가상)	Tenant Schedule (hypothetical)
+분양가 \ 분양률	Price \ Sales Rate
+계획 용적률(%)	Planned FAR (%)
+사업부지 면적(㎡)	Site Area (㎡)
+공사비(억원)	Construction Cost (KRW 100m)
+공사기간(개월)	Construction Period (months)
+최대 자금 부족 ÷ 자기자본(%)	Peak Shortfall ÷ Equity (%)
+고시 상한 용적률 확인(%)	Max FAR per Notice (%)
+총투자비 세부(토지·공사·용역)	TDC Detail (Land · Construction · Services)
+총투자비 세부(제세공과·판매관리·금융)	TDC Detail (Taxes · S&A · Finance)
+공동주택 분양수입(VAT 차감)	Apartment Sales Revenue (net of VAT)
+근생 분양수입(VAT 차감)	Retail Sales Revenue (net of VAT)
+건물분 VAT 차감액	VAT on Building Portion
+최종 분양률(%)	Final Sales Rate (%)
+최종 분양률	Final Sales Rate
+분양 기간(개월)	Sales Period (months)
+계약금(%)	Down Payment (%)
+중도금(%)	Interim Payments (%)
+전용(㎡)	Net (㎡)
+토지 확보	Land Assembly
+공사비 상승	Cost Overrun
+공기 지연	Construction Delay
+PF 조달·금리	PF Funding & Rates
+자금 부족	Funding Shortfall
+매출·출구	Revenue & Exit
+정책·법령	Policy & Regulation
+도시계획·고시	Planning & Notices
+법령	Regulation
+사용자 제공	User-provided
+매입가(부가세 제외)	Purchase Price (excl. VAT)
+관리비(임차인 부담)	Maintenance Fee (tenant-paid)
+임대율(안정화)	Stabilized Occupancy
+렌트프리(연간)	Rent-Free (annual)
+개월/년	months/yr
+관리비·운영비 상승률(연)	Fee & Opex Growth (p.a.)
+자본적지출 ÷ 총수입	CapEx ÷ Total Revenue
+매각비용 ÷ 매각가	Disposal Cost ÷ Exit Value
+선순위 대출 ÷ 매입가	Senior Loan ÷ Purchase Price
+대출 금리(연)	Loan Rate (p.a.)
+대출 취급수수료 ÷ 대출액	Arrangement Fee ÷ Loan
+목표 자기자본 IRR(최대 매입가 계산용)	Target Equity IRR (for max price)
+대지면적: 획지(순대지) 면적이 고시·대장에서 확인되지 않음(구역면적은 도로·공원 포함)	Site area: net lot area not confirmed in notice or register (zone area includes roads and parks)
+토지비: 공개자료로 추정할 근거 없음(매매·감정가 필요)	Land cost: no public basis to estimate (sale price or appraisal needed)
+사업 대지면적	Project Site Area
+토지비(매입가)	Land Cost (Purchase Price)
+토지 취득 → 착공 개월 수	Months from Land Acquisition to Construction Start
+준공 → 청산(매각) 개월 수	Months from Completion to Liquidation (Exit)
+공사비(연면적 평당)	Construction Cost (per GFA py)
+설계·감리비(지상 연면적 평당)	Design & Supervision (per above-ground GFA py)
+브릿지론 금리(연)	Bridge Loan Rate (p.a.)
+브릿지론 수수료(기간 전체)	Bridge Loan Fee (whole term)
+본PF Tranche A(착공 시 일시 인출)	Senior PF Tranche A (drawn at construction start)
+본PF 취급수수료 ÷ Tr.A	PF Arrangement Fee ÷ Tr.A
+계약금 비율	Down Payment Ratio
+중도금 비율(합계)	Interim Payment Ratio (total)
+공동주택 분양 기간	Apartment Sales Period
+연면적이 정해지면 자동 산정	Calculated once GFA is set
+템플릿 가정치	Template assumption

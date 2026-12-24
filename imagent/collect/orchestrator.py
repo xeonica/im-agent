@@ -272,6 +272,11 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
         comps_map.collect(deal, c, status)
     except Exception as e:  # noqa: BLE001 — 지도는 부가 자료, 실패해도 IM 은 만든다
         status["comps_map"] = str(e)
+    try:                                  # 사진 비교 카드(대상지·사례 건물 웹 사진, 출처 표기)
+        from . import photos
+        photos.collect(deal, c, status)
+    except Exception as e:  # noqa: BLE001 — 부가 자료
+        status["photos"] = str(e)
     try:                                  # 주변 지구단위계획·정비구역, 대상지 교통 도시계획시설
         from . import nearby_plans
         nearby_plans.collect(deal, c, status)

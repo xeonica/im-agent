@@ -318,7 +318,9 @@ class Builder:
         labels = []
         for sid in src_ids:
             src = self.deal.ledger.get(sid)
-            labels.append(f"{src.title}" + (f"({src.as_of})" if src and src.as_of else "") if src else sid)
+            lab = f"{src.title}" + (f"({src.as_of})" if src and src.as_of else "") if src else sid
+            if lab not in labels:                  # 같은 이름·기준일 출처(예: 웹 사진 여러 장)는 한 번만
+                labels.append(lab)
         y = 5980176 if (fn and (src_ids or uses_model)) else 6172200
         if fn:
             self._text(s, 502920, y, 11185855, 228600, [Segment("※ ")] + fn, 7.5, False, t.note)
@@ -782,6 +784,8 @@ class Builder:
             self._stack(s, x, y, w, h, b)
         elif kind == "gantt":
             self._gantt(s, x, y, w, h, b)
+        elif kind == "photos":
+            self._photos(s, x, y, w, h, b)
         else:
             raise ValueError(f"알 수 없는 블록 {kind}")
         return None
@@ -1061,6 +1065,81 @@ class Builder:
             m += step
         self._text(s, x, top + head + rh * len(bars), w, 182880, "단위: 개월(토지 취득 = 0)", 7, False, t.note,
                    PP_ALIGN.RIGHT)
+
+    def _pic_fill(self, s, path, x, y, w, h):
+        """사진을 칸에 꽉 차게(비율 유지, 넘치는 쪽 잘라냄) 넣는다."""
+        from PIL import Image
+        pic = s.shapes.add_picture(str(path), Emu(x), Emu(y), Emu(w), Emu(h))
+        try:
+            with Image.open(path) as im:
+                iw, ih = im.size
+        except Exception:  # noqa: BLE001
+            return pic
+        box, img = w / h, iw / ih
+        if img > box:                      # 사진이 더 넓음 → 좌우 자름
+            cut = (1 - box / img) / 2
+            pic.crop_left = pic.crop_right = cut
+        elif img < box:                    # 사진이 더 높음 → 위아래 자름(위쪽을 조금 덜)
+            cut = 1 - img / box
+            pic.crop_top, pic.crop_bottom = cut * 0.35, cut * 0.65
+        return pic
+
+    def _photos(self, s, x, y, w, h, b):
+        """사진 비교 카드(템플릿 p27·p19): 사진 + 이름(굵게) + 구분·사진 출처 두 줄. 대상지 카드는 강조색.
+        b: {table: photo_cards, n: 4, title}. 사진이 없으면 회색 '사진 자리'."""
+        t = self.t
+        tname = b.get("table", "photo_cards")
+        tb = self.deal.table(tname)
+        rows = (tb or {}).get("rows") or []
+        n = int(b.get("n") or max(len(rows), 1))
+        rows = rows[:n]
+        n = max(min(n, len(rows)), 3) if rows else n          # 사진이 적으면 칸을 줄이되 최소 3칸 폭(한 장이 너무 커지지 않게)
+        top = y
+        if b.get("title"):
+            self._panel_title(s, x, y, w, b["title"])
+            top += 246888
+        if not rows:
+            self._box(s, x, top, w, y + h - top, fill=t.light2, line=t.rule)
+            self._text(s, x, top, w, y + h - top, [[Segment("사진 비교 카드")], [Segment("사진 수집 키(카카오) 설정 시 자동으로 채움")]],
+                       10, False, t.note, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            return
+        gap = 137160
+        cw = (w - gap * (n - 1)) // n
+        text_h = 420624
+        ih = max(min(y + h - top - text_h, int(cw * 0.66)), 457200)   # 사진 비율 약 3:2 상한
+        for i, r in enumerate(rows):
+            cx = x + i * (cw + gap)
+            no = str(r.get("no") if not isinstance(r.get("no"), Fact) else r["no"].value)
+            fpath = f"images.photo_{no}"
+            f = self.deal.get(fpath)
+            p = None
+            if not f.is_blank and self.deal.path:
+                cand = self.deal.path.parent / str(f.value)
+                if cand.exists():
+                    p = cand
+            if p:
+                self._pic_fill(s, p, cx, top, cw, ih)
+                self._log_value(fpath, "", f, "image")
+            else:
+                self._box(s, cx, top, cw, ih, fill=t.band, line=None)
+                self._text(s, cx, top, cw, ih, "사진 자리", 9, False, t.white, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            kind = str(r.get("kind") or "")
+            badge_w = min(cw // 2, 868680)
+            self._box(s, cx, top, badge_w, 192024, fill=t.primary if i else t.accent, line=None)
+            self._text(s, cx, top, badge_w, 192024, kind, 7.5, True, t.white, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            name = str(r.get("name") or "")
+            self._text(s, cx, top + ih + 36576, cw, 228600, name, 10, True, t.accent_text if i == 0 else t.text,
+                       anchor=MSO_ANCHOR.TOP)
+            site = r.get("site")
+            line = [Segment("사진: ")]
+            if isinstance(site, Fact) and not site.is_blank:
+                line.append(Segment(format_value(site.value, None, None), path=f"tables.{tname}[{i}].site"))
+            elif isinstance(site, Fact):
+                line.append(Segment("찾지 못함"))
+            else:
+                line.append(Segment(str(site or "-")))
+            self._text(s, cx, top + ih + 265176, cw, 228600, [line], 7.5,
+                       False, t.muted, anchor=MSO_ANCHOR.TOP)
 
     def _continue(self, spec, overflow):
         """넘친 표를 '(계속)' 쪽에 이어 그린다."""

@@ -314,7 +314,8 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
                             "reason": f"대지면적은 '{deal.val('site.zone_name')}' 구역 경계 안 순대지 필지 "
                                       f"{deal.val('site.zone_net_parcel_count')}개를 묶어 지적도 경계로 계산한 근사값 — "
                                       "토지대장 면적·정비계획 획지면적으로 확인 필요"})
-    elif isinstance(zone, (int, float)) and isinstance(parc, (int, float)) and parc > 0 and zone > parc * 1.5:
+    elif (isinstance(zone, (int, float)) and isinstance(parc, (int, float)) and parc > 0 and zone > parc * 1.5
+          and not deal.val("planning.lot_area_m2")):     # 고시 획지면적을 대지면적으로 쓰면 경고 불필요
         deal.review.append({"kind": "검토", "path": "site.parcels_area_m2",
                             "reason": f"고시 구역면적 {zone:,.0f}㎡가 수집한 필지 합 {parc:,.0f}㎡보다 훨씬 큼 — 통합 개발이면 "
                                       "다른 필지 주소를 함께 넣어야 대지면적·토지비가 맞음(구역면적엔 도로·공원도 포함)"})

@@ -208,7 +208,7 @@ def _zone_group(deal, c, plans, plan_src, status):
             status["zone_parcels"] = f"토지이용계획상 {flagged} 안이지만 구역 경계 자료 없음 — 고시 지번 목록 필요"
         else:
             status["zone_parcels"] = "대상지 포함 정비구역 없음"
-        if flagged or inside:
+        if (flagged or inside) and not deal.val("planning.lot_area_m2"):     # 고시 획지면적이 있으면 대지면적은 그 값
             deal.review.append({"path": "site.zone_net_area_m2", "kind": "수집",
                                 "reason": f"대상지가 {flagged or '정비구역'} 안인데 구역 필지를 자동으로 묶지 못함 — 대지면적이 "
                                           "입력 필지만의 합. 정비(촉진)계획 고시문의 지번 목록을 함께 넣는 주소(extra_addresses)로 "

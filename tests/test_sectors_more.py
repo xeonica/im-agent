@@ -130,3 +130,10 @@ def test_documents_override_registry(tmp_path):
     (d / "documents.yaml").write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
     cli.run(d, SEUN, None, "dev_residential", collect_data=False, log=Q)
     assert Deal.load(d / "deal.json").get("model_inputs.site_area_m2").value == 18000
+
+
+def test_no_parcel_sum_warning_when_lot_area_known(tmp_path):
+    d = _copy(tmp_path, "seun641", tag="w")
+    cli.run(d, SEUN, None, "dev_residential", collect_data=False, log=Q)
+    deal = Deal.load(d / "deal.json")
+    assert not any(r.get("path") == "site.parcels_area_m2" for r in deal.review)

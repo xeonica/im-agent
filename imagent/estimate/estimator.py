@@ -454,23 +454,17 @@ class Estimator:
         idx = [i for i, r in enumerate(rows) if isinstance(r.get("tot_area"), Fact) and r["tot_area"].value]
         if not idx:
             return
-        # 지하 주차장·기계실은 임대하지 않으므로 용적률 산정용 연면적(지상 위주)을 먼저 쓴다. 모든 동에 있어야 쓴다.
-        fa = [i for i in idx if isinstance(rows[i].get("far_area"), Fact) and rows[i]["far_area"].value]
-        if fa and len(fa) == len(idx):
-            m2 = sum(rows[i]["far_area"].value for i in fa)
-            tot = sum(rows[i]["tot_area"].value for i in idx)
-            self.put("nla_py", round(m2 / costcalc.M2_PER_PY, 1), "평", "MODEL",
-                     f"건축물대장 용적률산정 연면적 {m2:,.1f}㎡ ÷ 3.3058(지하 주차장·기계실 등 제외, 전체 연면적 {tot:,.1f}㎡의 "
-                     f"{m2 / tot * 100:,.0f}%) — 계약면적(임대면적)은 지하 일부·공용 배분에 따라 다를 수 있어 임대 안내문 면적으로 확인",
-                     [f"tables.existing_buildings[{i}].far_area" for i in fa])
-            return
+        # 국내 오피스 임대면적(계약면적)은 지하 주차장·기계실 등 공용면적을 배분해 전체 연면적과 거의 같다.
+        # 근거: 젠스타메이트 LM 임대안내문(2026.11·12)의 층별 임대면적 합계 ÷ 연면적 ≈ 1.0(동별 0.94~1.08).
         m2 = sum(rows[i]["tot_area"].value for i in idx)
+        fa = [i for i in idx if isinstance(rows[i].get("far_area"), Fact) and rows[i]["far_area"].value]
+        share = ""
+        if fa and len(fa) == len(idx):
+            share = f", 용적률산정 연면적은 그중 {sum(rows[i]['far_area'].value for i in fa) / m2 * 100:,.0f}%"
         self.put("nla_py", round(m2 / costcalc.M2_PER_PY, 1), "평", "MODEL",
-                 f"건축물대장 연면적 {m2:,.1f}㎡ ÷ 3.3058(용적률산정 연면적이 대장에 없어 지하 포함) — 지하 주차장 등을 빼면 "
-                 "임대면적이 더 작아 매입가가 과대 추정될 수 있음",
+                 f"건축물대장 연면적 {m2:,.1f}㎡ ÷ 3.3058 — 국내 오피스 계약면적은 지하 주차장 등 공용면적을 배분한 연면적 기준"
+                 f"(리서치사 임대안내문의 층별 임대면적 합계가 연면적과 거의 같음{share}). 실제 임대면적은 임대 안내문·면적표로 확인",
                  [f"tables.existing_buildings[{i}].tot_area" for i in idx])
-        self.deal.review.append({"path": "estimates.nla_py", "kind": "주의",
-                                 "reason": "임대면적을 지하 포함 연면적으로 추정 — 실제 임대면적으로 바꾸지 않으면 매입가·NOI 가 커짐"})
 
     def purchase_price(self):
         """매입가: 1년차 안정화 NOI ÷ 매각 Cap(직접환원). 상업업무용 동 전체 실거래 평당가는 대조값으로 검토 메모에 남김."""

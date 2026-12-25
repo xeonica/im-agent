@@ -125,23 +125,23 @@ def _est_with_bld(rows):
     return deal, estimator.Estimator(deal, operating_hold.SPEC, "office")
 
 
-def test_nla_prefers_far_area_over_total_gfa():
+def test_nla_uses_total_gfa_as_contract_area():
     F = lambda v: Fact(v, "㎡", "API_BLD_TITLE", "2026-12", "api")  # noqa: E731
     deal, est = _est_with_bld([{"tot_area": F(10000.0), "far_area": F(6000.0)},
                                {"tot_area": F(5000.0), "far_area": F(3000.0)}])
     est.nla_from_register()
     f = deal.get("estimates.nla_py")
-    assert f.value == round(9000 / costcalc.M2_PER_PY, 1) and "용적률산정" in f.note and "60%" in f.note
+    assert f.value == round(15000 / costcalc.M2_PER_PY, 1) and "계약면적" in f.note and "60%" in f.note
     assert not any(r["path"] == "estimates.nla_py" for r in deal.review)
 
 
-def test_nla_falls_back_to_total_with_warning():
+def test_nla_total_gfa_without_far_area():
     F = lambda v: Fact(v, "㎡", "API_BLD_TITLE", "2026-12", "api")  # noqa: E731
     deal, est = _est_with_bld([{"tot_area": F(10000.0), "far_area": F(6000.0)},
                                {"tot_area": F(5000.0), "far_area": Fact.blank("㎡", "대장에 기재 없음")}])
     est.nla_from_register()
-    assert deal.get("estimates.nla_py").value == round(15000 / costcalc.M2_PER_PY, 1)
-    assert any(r["path"] == "estimates.nla_py" and r["kind"] == "주의" for r in deal.review)
+    f = deal.get("estimates.nla_py")
+    assert f.value == round(15000 / costcalc.M2_PER_PY, 1) and "용적률산정" not in f.note
 
 
 def test_price_crosscheck_warns_when_far_apart():

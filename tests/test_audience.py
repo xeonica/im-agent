@@ -22,13 +22,13 @@ def test_extras_inserted_and_audience_orders():
     assert ids.index("ic_qa") == ids.index("checks") - 1
     le = audience.apply(o, "lender")
     li = _ids(le)
-    assert li.index("lender_terms") < li.index("site") and li.index("pref_waterfall") > li.index("site")
-    assert next(s for s in le["slides"] if s["id"] == "pref_waterfall")["chapter"] == "Appendix"
+    assert li.index("lender_terms") < li.index("site") and "pref_waterfall" not in li
+    assert next(s for s in le["slides"] if s["id"] == "equity")["chapter"] == "Appendix"
     eq = _ids(audience.apply(o, "equity"))
-    assert eq.index("equity") < eq.index("site")
+    assert eq.index("site") < eq.index("equity") < eq.index("comps")      # 자산 → 투자구조 → 시장
     ic = audience.apply(o, "ic")
     assert next(s for s in ic["slides"] if s["id"] == "ic_qa")["chapter"] == "성과·리스크"
-    assert sorted(_ids(ic)) == sorted(ids)                      # 장은 그대로, 순서만
+    assert set(_ids(ic)) < set(ids)                             # 투자심의 요약은 핵심 장만
     with pytest.raises(ValueError):
         audience.apply(o, "x")
 
@@ -51,3 +51,28 @@ def test_risk_scores_and_qa():
     assert sc["입지"] == 2 and sc["매출"] == 3 and sc["금융"] == 1
     assert len(d.tables["ic_qa"]["rows"]) == 10
     assert d.val("risk.score_avg") is not None
+
+
+def _body(o):
+    return [s for s in o["slides"] if s.get("type") not in ("cover", "disclaimer", "toc", "contact")
+            and s.get("chapter") != "Appendix"]
+
+
+def test_purpose_composition_differs():
+    for f in ("development.yaml", "operating.yaml"):
+        o = load_outline(ROOT / f)
+        full = _body(o)
+        le, eq, fw, ic = (audience.apply(o, a) for a in ("lender", "equity", "forward", "ic"))
+        assert len(_body(ic)) <= 14 < len(_body(le)) < len(full)
+        assert len(_body(eq)) > len(_body(le))
+        for x in (le, eq, fw):                                   # 외부 배포본에 내부 점검 장 없음
+            assert not {"ic_qa", "checks", "review"} & set(_ids(x))
+        assert not {"pref_waterfall", "promote", "upside", "irr_dist"} & set(_ids(le))
+        assert "lender_terms" in _ids(le) and _ids(le).index("lender_terms") < _ids(le).index("site")
+        dash = {a: next(s for s in x["slides"] if s["id"] == "dashboard")["headline"]
+                for a, x in (("le", le), ("eq", eq), ("fw", fw))}
+        assert len(set(dash.values())) == 3
+        assert fw["slides"][0]["subtitle"].endswith("선매입용")
+    d = load_outline(ROOT / "development.yaml")
+    fi = _ids(audience.apply(d, "forward"))
+    assert "land_bid" not in fi and fi.index("schedule") < fi.index("comps")

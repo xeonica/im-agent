@@ -363,7 +363,7 @@ def main(argv=None):
     r.add_argument("--months", type=int, default=12, help="실거래 조회 개월 수")
     r.add_argument("--no-estimate", action="store_true", help="빈 가정값을 공개자료 추정값으로 채우지 않음")
     r.add_argument("--theme", choices=list(THEMES), default=None, help="디자인 테마(기본 velora)")
-    r.add_argument("--audience", choices=["full", "equity", "lender", "ic"], default=None,
+    r.add_argument("--audience", choices=["full", "equity", "lender", "forward", "ic"], default=None,
                    help="읽는 사람별 장 순서(equity 출자자 · lender 대주 · ic 투자심의)")
     r.add_argument("--summary", action="store_true", help="IC 보고용 5~6장 요약본도 만들기(out/IM_IC요약.pptx)")
     r.add_argument("--lang", choices=["ko", "en"], default=None, help="en: 같은 숫자로 영문판도 만들기(out/IM_EN.pptx)")
@@ -390,7 +390,7 @@ def main(argv=None):
     rg.add_argument("deal", help="딜 폴더(deal.json 이 있는 곳)")
     rg.add_argument("--xlsx", required=True, help="가정을 고친 model.xlsx")
     rg.add_argument("--theme", choices=list(THEMES), default=None)
-    rg.add_argument("--audience", choices=["full", "equity", "lender", "ic"], default=None)
+    rg.add_argument("--audience", choices=["full", "equity", "lender", "forward", "ic"], default=None)
     cm = sub.add_parser("compare", help="이미 만든 딜 폴더 여럿을 한 장으로 비교(IRR·평당가·Cap rate)")
     cm.add_argument("folders", nargs="+", help="딜 폴더(deal.json 이 있는 곳) 2개 이상")
     cm.add_argument("--out", default="out/딜비교.pptx")

@@ -103,7 +103,8 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     narrative: 검토자 문장(입력하면 자동 문장보다 우선). 비우면 수집·모델 값으로만 자동 작성.
     collect: False 면 공공 API 를 부르지 않고 넣은 값만으로 만든다.
     theme: 디자인 테마 id(list_themes). 비우면 velora(태성 IM 템플릿 모양).
-    audience: 읽는 사람별 장 순서 — full(기본) · equity(출자자) · lender(대주·PF) · ic(투자심의). 숫자는 같다.
+    audience: 딜 목적별 구성 — full(기본, 모든 장) · equity(출자자 투자제안서) · lender(대주용 대출 IM, 약 25장) ·
+        forward(선매입 IM) · ic(투자심의 요약, 핵심 10장 안팎). 목적에 맞지 않는 장은 빼고 순서·개요 숫자를 바꾼다. 숫자는 같다.
     summary: True 면 IC 보고용 5~6장 요약본(IM_IC요약.pptx)도 만든다(audience=ic 면 자동).
     lang: 'en' 이면 같은 숫자로 영문판(IM_EN.pptx)도 만든다. 용어집에 없는 문구는 한국어로 남는다.
     assumptions_xlsx_b64: 이 프로그램이 만든 model.xlsx 에서 가정(Inputs/Assumptions 시트)을 고친 파일의 base64.

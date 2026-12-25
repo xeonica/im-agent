@@ -70,6 +70,27 @@ sources:
     url: https://www.aprea.asia/wp-content/uploads/2026/05/Report-2026_Asia_Pacific_Data_Centre_.pdf
     as_of: 2026-03
     rank: 1
+  REALTOR_ACT_FEE:
+    title: 공인중개사법 시행규칙 제20조제4항 — 주택 외 중개대상물 중개보수 상한 거래금액의 0.9%
+    publisher: 법령
+    url: https://www.law.go.kr/법령/공인중개사법시행규칙
+    rank: 2
+  BOK_INFLATION_TARGET:
+    title: 한국은행 물가안정목표 — 2019년 이후 소비자물가 상승률(전년동기대비) 2%
+    publisher: 한국은행
+    url: https://www.bok.or.kr/portal/main/contents.do?menuNo=200291
+    as_of: 2026-12
+    rank: 2
+  ALSQUARE_LOAN_2026_Q2:
+    title: 알스퀘어 '2026 상업용 부동산 담보대출 리포트' — 서울·분당 오피스 선순위 담보대출 금리 2분기 4.03%(수수료 포함 올인 4.43%), 물류센터 1분기 4.74%
+    publisher: 알스퀘어(산업일보 2026-07-22·벤처스퀘어 2026-07-21 보도)
+    url: https://kidd.co.kr/news/246779
+    as_of: 2026-06
+    rank: 1
+  ANALYSIS_DEFAULT:
+    title: 분석 기본값 — 공개 출처 없음(사용자가 바꿀 값)
+    publisher: IM 에이전트 기본값
+    rank: 9
   COST_TEMPLATE:
     title: 사용자 제공 공사비·총사업비 산정 템플릿 v2(2026-12-02 기준)
     publisher: 사용자 제공
@@ -125,3 +146,11 @@ constants:
   pf_fee_pct: {value: 1.5, unit: '%', source: COST_TEMPLATE, note: '템플릿 가정치(본PF 주선·취급수수료)'}
   pf_ltc_pct: {value: 70, unit: '%', source: COST_TEMPLATE, note: '템플릿 가정치(본PF LTC, 토지+공사+부담금+취득세 대비)'}
   bridge_ltv_pct: {value: 70, unit: '%', source: COST_TEMPLATE, note: '템플릿 가정치(브릿지론 LTV, 토지 매입가 대비)'}
+  # 실물 보유(op_*) 추정 — 법령·한국은행·리서치사 값
+  brokerage_pct: {value: 0.9, unit: '%', source: REALTOR_ACT_FEE, note: '주택 외 중개보수 법정 상한(협의로 낮아질 수 있음)'}
+  inflation_target_pct: {value: 2.0, unit: '%', source: BOK_INFLATION_TARGET, note: '한국은행 물가안정목표 2%를 임대료·운영비 연 상승률로 둠(계약 인상률이 있으면 그 값)'}
+  # 공개 출처가 없는 구조 값 — 분석이 돌도록 넣는 기본값. 표에 '분석 기본값'으로 따로 표시
+  hold_years: {value: 5, unit: 년, source: ANALYSIS_DEFAULT, note: '분석 기본값(공개 출처 없음) — 보유 계획에 맞게 바꿀 것'}
+  ltv_pct: {value: 60, unit: '%', source: ANALYSIS_DEFAULT, note: '분석 기본값(공개 출처 없음) — 대주 협의 조건으로 바꿀 것'}
+  capex_pct: {value: 0, unit: '%', source: ANALYSIS_DEFAULT, note: '미반영(0) — 장기수선 계획이 있으면 넣을 것'}
+  rent_free_months: {value: 0, unit: 개월/년, source: ANALYSIS_DEFAULT, note: '미반영(0) — 렌트프리 조건이 있으면 넣을 것'}

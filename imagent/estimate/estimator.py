@@ -179,9 +179,12 @@ class Estimator:
         for k in ("bridge_rate_pct", "bridge_fee_pct", "pf_rate_pct", "pf_fee_pct"):
             self.const(k, k)
         self.exit_cap(rg)           # 자금 추정보다 먼저(자금 추정은 다른 빈칸이 없을 때만 돎)
+        if (self.deal.meta.get("sector") or "").startswith("op_"):
+            self.operating(rg)      # 매각 Cap 다음(직접환원 매입가가 Cap 을 씀)
+        self.land_cost()
         self.funding()
         for n, why in (("site_area_m2", "대지면적: 획지(순대지) 면적이 고시·대장에서 확인되지 않음(구역면적은 도로·공원 포함)"),
-                       ("land_cost", "토지비: 공개자료로 추정할 근거 없음(매매·감정가 필요)"),
+                       ("land_cost", "토지비: 대지면적 또는 인근 같은 용도지역 토지 실거래가 없어 추정 못 함(매매·감정가 필요)"),
                        ("below_ratio_pct", "지하 연면적 비율: 설계안 또는 건축물대장 비교사례 필요(공개 기준값 없음)"),
                        ("units_small", "85㎡ 이하 세대수: 평형 구성 자료 필요"),
                        ("area_small_m2", "세대당 공급면적: 평형 구성 자료 필요"),
@@ -228,6 +231,10 @@ class Estimator:
             if stats.get("mgmt_ppy"):
                 self.put("mgmt_ppy", round(stats["mgmt_ppy"] * scale, 2), unit, sid,
                          f"리서치사 임대안내문 {ym} {zone} 관리비 중앙값({stats['n_mgmt']}건){fb}")
+            if stats.get("deposit_ppy") and "deposit_ppy" in self.spec:
+                du = self.spec["deposit_ppy"][1]
+                self.put("deposit_ppy", round(stats["deposit_ppy"] * (1e4 if du == "원/평" else 1), 0), du, sid,
+                         f"리서치사 임대안내문 {ym} {zone} 보증금 중앙값({stats['n']}건){fb}")
         ob = vacancy_latest(zone)
         if ob is not None:
             vac, sid, label, pub = ob
@@ -235,6 +242,84 @@ class Estimator:
                 self._auto_src(sid)
             self.put("occupancy_pct", round(100 - vac, 1), "%", sid,
                      f"{pub} {zone} Grade A 공실률 {vac}%({label}) → 임대율 = 100 − 공실률")
+
+    # ---------------------------------------------------------------- 실물 보유(op_*)
+    LOAN_RATE = {"op_office": ("office", 4.43, "서울·분당 오피스 선순위 담보대출 2026년 2분기 평균 4.03%에 수수료를 더한 올인 4.43%"),
+                 "op_logistics": ("logistics", 4.74, "물류센터 선순위 담보대출 2026년 1분기 4.74%(올인 비용 미공개 — 수수료 별도 확인)")}
+
+    def operating(self, rg):
+        """실물 매입 딜의 빈 가정: 건축물대장 연면적, 법정 세율·중개보수, 물가목표, 리서치사 대출금리, 직접환원 매입가."""
+        c = bench()["constants"]
+        tax, fee = c["acq_tax_pct"], c["brokerage_pct"]
+        self._src(tax["source"])
+        self.put("acq_cost_pct", round(tax["value"] + fee["value"], 2), "%", fee["source"],
+                 f"취득세 등 {tax['value']}%(지방세법 4%+농특세 0.2%+지방교육세 0.4%) + 중개보수 상한 {fee['value']}%"
+                 "(공인중개사법 시행규칙) — 실사·법률 자문비 제외, 과밀억제권역 법인 중과 여부는 세무 확인")
+        self.put("exit_cost_pct", fee["value"], "%", fee["source"], f"매각 중개보수 법정 상한 {fee['value']}% — 매각 자문·실사비 제외")
+        g = c["inflation_target_pct"]
+        for n in ("rent_growth_pct", "opex_growth_pct"):
+            self.put(n, g["value"], "%", g["source"], g["note"])
+        self.nla_from_register()
+        mg = self.value("mgmt_ppy")
+        if mg is not None:      # 관리비 정산 관행: 임차인 관리비 ≈ 관리 운영비
+            self.put("opex_ppy", mg, self.spec.get("opex_ppy", (0, "원/평/월"))[1], "MODEL",
+                     f"임차인 관리비 {mg:,.0f}원/평/월(임대안내문 중앙값)과 같게 둠 — 관리비로 운영비를 정산하는 관행 가정. "
+                     "재산세·보험료·PM 보수가 관리비 밖이면 더해야 함", ["estimates.mgmt_ppy"])
+        lr = self.LOAN_RATE.get(self.deal.meta.get("sector") or "")
+        if lr:
+            if self.put("loan_rate_pct", lr[1], "%", "ALSQUARE_LOAN_2026_Q2",
+                        f"알스퀘어 담보대출 리포트 — {lr[2]}. 2026년 11월 서울 오피스 대출금리 5%대로 상승 보도(삼성증권, "
+                        "2026-12-24) — 실행 시점 금리로 바꿀 것") and lr[0] == "office":
+                self.put("loan_fee_pct", 0.0, "%", "ALSQUARE_LOAN_2026_Q2", "대출 금리를 수수료 포함 올인 4.43%로 넣어 취급수수료는 0으로 둠")
+        for k in ("hold_years", "ltv_pct", "capex_pct", "rent_free_months"):
+            self.const(k, k)
+        self.purchase_price()
+
+    def nla_from_register(self):
+        t = self.deal.table("existing_buildings") or {}
+        rows = t.get("rows") or []
+        idx = [i for i, r in enumerate(rows) if isinstance(r.get("tot_area"), Fact) and r["tot_area"].value]
+        if not idx:
+            return
+        m2 = sum(rows[i]["tot_area"].value for i in idx)
+        self.put("nla_py", round(m2 / costcalc.M2_PER_PY, 1), "평", "MODEL",
+                 f"건축물대장 연면적 {m2:,.1f}㎡ ÷ 3.3058 — 임대면적(계약면적)이 연면적과 다르면(주차장·기계실 제외 등) 고쳐야 함",
+                 [f"tables.existing_buildings[{i}].tot_area" for i in idx])
+
+    def purchase_price(self):
+        """매입가: 1년차 안정화 NOI ÷ 매각 Cap(직접환원). 상업업무용 동 전체 실거래 평당가는 대조값으로 검토 메모에 남김."""
+        v = {n: self.value(n) for n in ("nla_py", "rent_ppy", "mgmt_ppy", "occupancy_pct", "opex_ppy", "exit_cap_pct")}
+        if None in v.values() or not v["exit_cap_pct"]:
+            self.blank_reason("purchase_price", "매입가: 임대면적·임대료·임대율·매각 Cap 중 빈칸이 있어 직접환원 계산 불가 — 매도 호가나 감정가 필요")
+            return
+        occ = v["occupancy_pct"] / 100
+        noi = v["nla_py"] * 12 * ((v["rent_ppy"] + v["mgmt_ppy"]) * occ - v["opex_ppy"]) / 1e8
+        price = round(noi / (v["exit_cap_pct"] / 100), 0)
+        if price <= 0:
+            return
+        self.put("purchase_price", price, "억원", "MODEL",
+                 f"1년차 안정화 NOI {noi:,.1f}억원(임대면적 {v['nla_py']:,.0f}평 × (임대료+관리비) × 임대율 {v['occupancy_pct']}% − 운영비) "
+                 f"÷ Cap {v['exit_cap_pct']}% — 시장 Cap 기준 가치(매도 호가·감정가 확인 필요)",
+                 [f"estimates.{n}" for n in v])
+        med = self.deal.get("market.sale_ppy_median")
+        if not med.is_blank and v["nla_py"]:
+            alt = med.value * v["nla_py"] / 1e4
+            self.deal.review.append({"path": "estimates.purchase_price", "kind": "매입가 대조",
+                                     "reason": f"직접환원 {price:,.0f}억원 vs 인근 상업업무용 동 전체 실거래 연면적 평당 중앙값 "
+                                               f"{med.value:,.0f}만원 × {v['nla_py']:,.0f}평 = {alt:,.0f}억원(규모·연식 차이 큼)"})
+
+    def land_cost(self):
+        """개발 토지비: 같은 용도지역 토지 실거래 평당가 중앙값 × 사업 대지면적."""
+        if "land_cost" not in self.spec or self.known("land_cost") is not None:
+            return
+        ppy, site = self.deal.get("market.land_ppy_median"), self.known("site_area_m2")
+        if ppy.is_blank or not site:
+            return
+        py = site / costcalc.M2_PER_PY
+        self.put("land_cost", round(ppy.value * py / 1e4, 1), "억원", "MODEL",
+                 f"인근 같은 용도지역 토지 실거래 평당 중앙값 {ppy.value:,.0f}만원 × 대지 {py:,.1f}평 — "
+                 "정비사업 프리미엄·보상비·명도비 미반영, 매입 협의가·감정가 확인 필요",
+                 ["market.land_ppy_median", "site.parcels_area_m2"])
 
     # 섹터 프로필 → 매각 Cap 기준값 섹터
     CAP_SECTOR = {"op_office": "office", "dev_office": "office", "op_logistics": "logistics",

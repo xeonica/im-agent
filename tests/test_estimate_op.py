@@ -1,0 +1,90 @@
+"""주소만 넣은 실물·개발 딜의 빈 가정 추정 — 건축물대장 면적, 법정 세율·중개보수, 물가목표, 리서치사 대출금리, 직접환원 매입가."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from imagent import cli  # noqa: E402
+from imagent.cost import costcalc  # noqa: E402
+from imagent.deal import Deal  # noqa: E402
+from imagent.estimate import estimator  # noqa: E402
+from imagent.facts import Fact, Source  # noqa: E402
+from imagent.model import pfv_runner  # noqa: E402
+
+Q = lambda *a: None  # noqa: E731
+ADDR = "서울특별시 강남구 삼성동 159-1"
+
+
+def _addr_only(tmp_path, gfa=None, sector="op_office", extra=None):
+    d = tmp_path / "deal"
+    d.mkdir()
+    deal = Deal({"meta": {"deal_id": "t"}}, path=d / "deal.json")
+    if gfa:
+        deal.add_source(Source(id="API_BLD_TITLE", title="건축물대장(테스트)", method="api"))
+        deal.set_table("existing_buildings", "기존 건축물", [{"key": "name", "label": "건물"},
+                                                       {"key": "tot_area", "label": "연면적"}],
+                       [{"name": "A", "tot_area": Fact(gfa, "㎡", "API_BLD_TITLE", "2026-12", "api")}])
+    if extra:
+        extra(deal)
+    deal.save(d / "deal.json")
+    res = cli.run(d, ADDR, "t", sector, collect_data=False, log=Q)
+    return res, Deal.load(d / "deal.json")
+
+
+def test_op_office_address_only_runs_with_estimates(tmp_path):
+    res, deal = _addr_only(tmp_path, gfa=10000.0)
+    e = lambda k: deal.get(f"estimates.{k}")  # noqa: E731
+    assert res["model"]["missing"] == [] and res["check"]["pass"]
+    assert e("nla_py").value == round(10000 / costcalc.M2_PER_PY, 1)
+    assert e("acq_cost_pct").value == 5.5 and e("exit_cost_pct").value == 0.9
+    assert e("rent_growth_pct").value == 2.0 and e("rent_growth_pct").source_id == "BOK_INFLATION_TARGET"
+    assert e("loan_rate_pct").value == 4.43 and e("loan_fee_pct").value == 0.0
+    assert e("deposit_ppy").unit == "원/평" and e("deposit_ppy").value > e("rent_ppy").value
+    assert e("opex_ppy").value == e("mgmt_ppy").value
+    for k in ("hold_years", "ltv_pct", "capex_pct", "rent_free_months"):
+        assert e(k).source_id == "ANALYSIS_DEFAULT"
+    # 직접환원: NOI ÷ Cap
+    v = {k: e(k).value for k in ("nla_py", "rent_ppy", "mgmt_ppy", "occupancy_pct", "opex_ppy", "exit_cap_pct")}
+    noi = v["nla_py"] * 12 * ((v["rent_ppy"] + v["mgmt_ppy"]) * v["occupancy_pct"] / 100 - v["opex_ppy"]) / 1e8
+    assert e("purchase_price").value == round(noi / (v["exit_cap_pct"] / 100), 0)
+    for k in deal.meta["estimates"]["filled"]:
+        assert e(k).status == "review" and e(k).note.startswith("추정 — 확인 필요")
+
+
+def test_op_office_without_register_leaves_area_and_price_blank(tmp_path):
+    res, deal = _addr_only(tmp_path)
+    blank = deal.meta["estimates"]["blank"]
+    assert "nla_py" in blank and "purchase_price" in blank
+    assert set(res["model"]["missing"]) == {"nla_py", "purchase_price"}
+
+
+def test_user_value_beats_estimate_and_price_crosscheck(tmp_path):
+    def extra(deal):
+        deal.set("market.sale_ppy_median", Fact.model(5000, "만원/평", [], "테스트"))
+    d = tmp_path / "deal"
+    d.mkdir()
+    (d / "assumptions.yaml").write_text("assumptions:\n  hold_years: 7\n  ltv_pct: 50\n", encoding="utf-8")
+    deal = Deal({"meta": {"deal_id": "t"}}, path=d / "deal.json")
+    deal.add_source(Source(id="API_BLD_TITLE", title="건축물대장(테스트)", method="api"))
+    deal.set_table("existing_buildings", "기존 건축물", [{"key": "tot_area", "label": "연면적"}],
+                   [{"tot_area": Fact(3305.8, "㎡", "API_BLD_TITLE", "2026-12", "api")}])
+    extra(deal)
+    deal.save(d / "deal.json")
+    cli.run(d, ADDR, "t", "op_office", collect_data=False, log=Q)
+    deal = Deal.load(d / "deal.json")
+    assert deal.get("estimates.hold_years").is_blank and deal.get("model_inputs.hold_years").value == 7
+    assert deal.get("estimates.ltv_pct").is_blank
+    assert any(r["kind"] == "매입가 대조" and "5,000만원 × 1,000평 = 500억원" in r["reason"] for r in deal.review)
+
+
+def test_dev_land_cost_from_land_comps():
+    deal = Deal({"meta": {"deal_id": "t", "sector": "dev_office", "address": "서울특별시 중구 세종대로 1"}})
+    deal.set("market.land_ppy_median", Fact.model(20000, "만원/평", [], "테스트"))
+    deal.set("site.parcels_area_m2", Fact.model(330.58, "㎡", [], "테스트"))
+    est = estimator.Estimator(deal, pfv_runner.COMMON, "office")
+    est.land_cost()
+    f = deal.get("estimates.land_cost")
+    assert f.value == 200.0 and f.status == "review" and "토지 실거래" in f.note

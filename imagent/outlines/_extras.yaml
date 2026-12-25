@@ -10,6 +10,11 @@
     headline: '대주 관점 요약 — LTV·LTC·DSCR·상환 재원'
     footnote: '개발: LTC = 본PF ÷ 총사업비, LTV = 본PF ÷ 총수입(분양·매각가치), 상환 재원 배수 = 총수입 ÷ 본PF. 실물: 대출 약정 기준과 비교 필요'
     rows:
+    - - kind: bullets
+        title: 핵심 요약
+        items:
+        - 'LTC {finance.ltc_pct}% · 상환 재원 배수 {finance.repay_cover_x}배'
+        - '최저 DSCR {returns.min_dscr:.2f}배 · Debt Yield {returns.debt_yield_pct}%'
     - - {kind: table, name: lender_terms, title: 대주 관점 지표, w: 1.2}
       - {kind: table, name: sensitivity, title: 하방 시나리오(민감도)}
 - after: [hold_returns]
@@ -46,8 +51,12 @@
     only_if: [tables.nearby_plans]
     headline: '대상지 반경 1km 지구단위계획구역 {planning.nearby_plan_count}곳, 그중 정비사업 {planning.nearby_redev_count}곳'
     footnote: '브이월드 지구단위계획구역 레이어와 대상지 토지이용계획 기준. 구역 지정 여부만 표시하며 사업 단계·일정은 서울도시공간포털·토지이음 확인 필요. 철도망·도로 신설 계획은 자동 수집 항목 아님'
-    heights: [2.4]
+    heights: [0.5, 2.4]
     rows:
+    - - kind: bullets
+        title: 핵심 요약
+        items:
+        - '정비사업 {planning.nearby_redev_count}곳 · 완료 시 배후 수요·경쟁 공급 함께 점검'
     - - {kind: table, name: nearby_plans, font: 8}
 - after: [rates, lender_terms]
   slide:
@@ -58,8 +67,12 @@
     only_if: [tables.rate_scenarios]
     headline: '대출금리 1%p 오르면 연 이자 {finance.rate_up1_interest_delta}억원 증가 (국고채 3년 최근 12개월 {market.rate_ktb3y_chg12m_pp}%p 변동)'
     footnote: '시장금리(ECOS 월평균) 변동이 대출금리에 1:1 로 옮겨 간다고 가정(스프레드 고정) — 확인 필요. 연 환산 이자는 대출 전액 기준. 자기자본 IRR 은 모델이 다시 계산한 시나리오만 표시'
-    heights: [1.25, 1]
+    heights: [0.5, 1.25, 1]
     rows:
+    - - kind: bullets
+        title: 핵심 요약
+        items:
+        - '대출 금리 가정 {model_inputs.loan_rate_pct}% · PF 금리 가정 {model_inputs.pf_rate_pct}%'
     - - {kind: table, name: rate_scenarios}
     - - {kind: chart, panel: 금리별 연 환산 이자(억원)·대출금리(%), table: rate_scenarios, x: case, series: [interest, rate], line: [rate], number_format: '#,##0', line_format: '0.0'}
 - after: [stacking, parties]

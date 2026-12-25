@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from . import residential_sale, office_lease, operating_hold, housing_pfv, datacenter_dev, office_dev
 from . import hotel_hold, dc_hold, logistics_dev, risks, narrative, ic_pack, dd_check, rate_scen, key_sources, vehicle
+from . import op_advanced
 from .. import sectors
 
 MODELS = {
@@ -33,6 +34,8 @@ def run_model(deal) -> dict:
     if hasattr(mod, "sensitivity"):
         mod.sensitivity(deal, res)
     kind = "operating" if prof.model in ("operating_hold", "hotel_hold", "dc_hold", "office_lease") else "development"
+    if kind == "operating":
+        op_advanced.build(deal, res)
     risks.build(deal, kind)
     ic_pack.build(deal, kind)
     dd_check.build(deal, kind)

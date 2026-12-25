@@ -631,8 +631,10 @@ class Builder:
             self._log_static(cats[-1])
         if ch.get("transpose"):
             return self._chart_transposed(s, x, y, w, h, ch, tb, pairs)
+        step = ch.get("step") and ch.get("kind") == "line"
         cd = CategoryChartData()
-        cd.categories = cats
+        # 계단선(템플릿 p28): 각 구간의 시작·끝에 같은 값을 두 번 찍어 수평선 → 다음 값으로 수직 이동
+        cd.categories = [z for c_ in cats for z in (c_, " ")] if step else cats
         any_val = False
         for ser in ch["series"]:
             label = self.tr(next((c.get("label", ser) for c in tb["columns"] if c["key"] == ser), ser))
@@ -640,12 +642,17 @@ class Builder:
             for i, r in pairs:
                 v = r.get(ser)
                 val = v.value if isinstance(v, Fact) and isinstance(v.value, (int, float)) else None
+                if val == 0 and ch.get("kind") == "stacked" and ch.get("zero_blank", True):
+                    val = None                              # 누적 막대의 0 조각은 그리지 않음('0' 표시가 겹치지 않게)
                 vals.append(val)
                 if isinstance(v, Fact):
-                    if val is not None:
-                        self._log_value(f"tables.{ch['table']}[{i}].{ser}",
-                                        format_value(val, v.unit, "raw"), v, "raw")
+                    for _ in range(2 if step else 1):      # 계단선은 같은 값을 두 번 찍는다
+                        if val is not None:
+                            self._log_value(f"tables.{ch['table']}[{i}].{ser}",
+                                            format_value(val, v.unit, "raw"), v, "raw")
                 any_val = any_val or val is not None
+            if step:
+                vals = [z for v_ in vals for z in (v_, v_)]
             cd.add_series(label, vals, number_format=ch.get("number_format", "#,##0.0"))
         if not any_val:
             self._image(s, x, y, w, h, {"kind": "차트", "note": "값이 모두 빈칸이라 그릴 수 없음"})
@@ -654,6 +661,8 @@ class Builder:
                 "stacked": XL_CHART_TYPE.COLUMN_STACKED, "line": XL_CHART_TYPE.LINE_MARKERS,
                 "barh_stacked": XL_CHART_TYPE.BAR_STACKED,
                 "pie": XL_CHART_TYPE.DOUGHNUT}[ch.get("kind", "bar")]
+        if step:
+            kind = XL_CHART_TYPE.LINE
         gf = s.shapes.add_chart(kind, Emu(x), Emu(y), Emu(w), Emu(h), cd)
         c = gf.chart
         c.font.size = Pt(8)
@@ -683,18 +692,60 @@ class Builder:
                 else:
                     fmt.fill.solid()
                     fmt.fill.fore_color.rgb = rgb(palette[i % len(palette)])
+        if step:
+            self._step_style(c, plot)
         if ch.get("kind") == "barh_stacked":
             self._barh_stacked_style(c, plot, palette)
         if ch.get("kind") == "barh":
             self._barh_order(c, plot)
         if ch.get("kind", "bar") in ("bar", "stacked"):
             self._chart_template_style(c, plot)
+            if not ch.get("line"):
+                c.has_title = False                       # 칸 제목(panel)이 이미 있음 — 계열 하나일 때 자동 제목 끔
+            if any(v is not None and v < 0 for ser in plot.series for v in ser.values):
+                from pptx.enum.chart import XL_TICK_LABEL_POSITION
+                c.category_axis.tick_label_position = XL_TICK_LABEL_POSITION.LOW   # 음수 막대와 이름이 겹치지 않게
+            if ch.get("kind") == "stacked" and len(ch["series"]) > 1:
+                for i, se in enumerate(plot.series):     # 계열별 값 표시(조각별로 지울 수 있게)
+                    dl = se.data_labels
+                    dl.show_value = True
+                    dl.number_format = ch.get("number_format", "#,##0.0")
+                    dl.number_format_is_linked = False
+                    dl.font.size = Pt(7)
+                    dl.font.bold = True
+                    if palette[i % len(palette)] in (t.primary, t.note):
+                        dl.font.color.rgb = rgb(t.white)
+                self._hide_small_labels(plot)            # 얇은 조각의 값은 지움(겹침 방지)
             if ch.get("line"):
                 self._combo_line(c, ch, palette)
         if ch.get("title"):
             c.has_title = True
             c.chart_title.text_frame.text = self.tr(ch["title"])
             c.chart_title.text_frame.paragraphs[0].runs[0].font.size = Pt(9)
+
+    def _step_style(self, c, plot):
+        """계단선: 골드 굵은 선, 값 표시는 구간 시작점에만, 옅은 가로 눈금선, 제목 없음."""
+        from pptx.enum.chart import XL_LABEL_POSITION
+        t = self.t
+        c.has_title = False
+        pal = [t.accent, t.accent_text, t.grey4]
+        for i, se in enumerate(plot.series):
+            se.format.line.color.rgb = rgb(pal[i % len(pal)])
+            se.format.line.width = Pt(2.25)
+            se.smooth = False
+            for k, pt in enumerate(se.points):
+                if k % 2:
+                    pt.data_label.has_text_frame = True
+                    pt.data_label.text_frame.text = ""
+        plot.data_labels.font.color.rgb = rgb(t.text)
+        plot.data_labels.position = XL_LABEL_POSITION.ABOVE
+        va = c.value_axis
+        va.has_major_gridlines = True
+        va.major_gridlines.format.line.color.rgb = rgb(t.rule)
+        va.format.line.fill.background()
+        va.tick_labels.font.size = Pt(7)
+        va.tick_labels.font.color.rgb = rgb(t.note)
+        c.category_axis.tick_labels.font.size = Pt(7)
 
     def _chart_transposed(self, s, x, y, w, h, ch, tb, pairs):
         """표의 행을 계열로, 열(series)을 항목으로 바꿔 그린다(템플릿 p23 가로 누적 막대: 항목=단계, 조각=재원)."""
@@ -761,6 +812,8 @@ class Builder:
             if vx is not None:
                 vx.set("val", "max")
             va = c.value_axis
+            if all(v is None or v >= 0 for se in plot.series for v in se.values):
+                va.minimum_scale = 0                       # 막대 길이가 값에 비례하게(축이 0 에서 시작)
             va.has_major_gridlines = True
             va.major_gridlines.format.line.color.rgb = rgb(t.rule)
             va.major_gridlines.format.line.width = Pt(0.5)
@@ -1147,6 +1200,8 @@ class Builder:
             self._timeline(s, x, y, w, h, b)
         elif kind == "numbered":
             self._numbered(s, x, y, w, h, b)
+        elif kind == "tags":
+            self._tags(s, x, y, w, h, b)
         elif kind == "stack":
             self._stack(s, x, y, w, h, b)
         elif kind == "gantt":
@@ -1461,6 +1516,8 @@ class Builder:
         gap = 137160
         cw = (w - gap * (cols - 1)) // cols
         ch = (h - gap * (rows - 1)) // rows
+        if b.get("max_h"):                                 # 항목이 적으면 위에 모아 빈 띠를 줄인다(템플릿 p24 목록)
+            ch = min(ch, int(b["max_h"] * 914400))
         for i, it in enumerate(items):
             r, c = divmod(i, cols)
             cx, cy = x + c * (cw + gap), y + r * (ch + gap)
@@ -1491,6 +1548,57 @@ class Builder:
             tot += f.value
             used.append(str(r))
         return tot, used
+
+    def _tags(self, s, x, y, w, h, b):
+        """진회색 태그 줄(템플릿 p25 왼쪽 위): 진회색 칸(층·이름) · 골드 칸(큰 값 + 작은 설명) · 옅은 노랑 칸(한 줄 글).
+        table 의 행을 위에서부터 max 개(기본 4)까지: tag · value(fmt, suffix) · sub · text 열 키."""
+        t = self.t
+        tb = self.deal.table(b.get("table", ""))
+        top = y
+        if b.get("title"):
+            self._panel_title(s, x, y, w, b["title"])
+            top += 246888
+        rows = (tb or {}).get("rows", [])[:b.get("max", 4)]
+        if not rows:
+            return
+        gy = 64008
+        rh = min((y + h - top - gy * (len(rows) - 1)) // len(rows), 548640)
+        w1, w2 = w * 17 // 100, w * 30 // 100
+        w3 = w - w1 - w2 - 2 * 18288
+        tn = b["table"]
+        for i, r in enumerate(rows):
+            ry = top + i * (rh + gy)
+            tag = r.get(b.get("tag", ""))
+            self._box(s, x, ry, w1, rh, fill=t.primary)
+            ttxt = format_value(tag.value, tag.unit, None) if isinstance(tag, Fact) else str(tag or "")
+            self._text(s, x, ry, w1, rh, ttxt, 11 if len(ttxt) <= 4 else 9, True, t.white, PP_ALIGN.CENTER,
+                       MSO_ANCHOR.MIDDLE)
+            if isinstance(tag, Fact):
+                self._log_value(f"tables.{tn}[{i}].{b['tag']}", ttxt, tag)
+            v = r.get(b.get("value", ""))
+            x2 = x + w1 + 18288
+            self._box(s, x2, ry, w2, rh, fill=t.accent)
+            paras = []
+            if isinstance(v, Fact):
+                vt = format_value(v.value, v.unit, b.get("fmt"))
+                paras.append([Segment(vt, path=f"tables.{tn}[{i}].{b['value']}", blank=v.is_blank, spec=b.get("fmt")),
+                              Segment(b.get("suffix", ""))])
+            sub = r.get(b["sub"]) if b.get("sub") in r else b.get("sub_label")
+            box = self._text(s, x2, ry, w2, rh, paras or "", 12, True, t.primary, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            if sub:
+                sp = box.text_frame.add_paragraph()
+                sp.alignment = PP_ALIGN.CENTER
+                self._run(sp, sub.value if isinstance(sub, Fact) else str(sub), 7.5, False, t.primary)
+            x3 = x2 + w2 + 18288
+            self._box(s, x3, ry, w3, rh, fill=t.highlight)
+            tx = r.get(b.get("text", ""))
+            ttx = format_value(tx.value, tx.unit, None) if isinstance(tx, Fact) else str(tx or "")
+            if ttx and b.get("text_prefix"):
+                self._log_static(b["text_prefix"])
+                ttx = b["text_prefix"] + ttx
+            self._text(s, x3, ry, w3, rh, ttx, 9.5, False, t.text, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            if isinstance(tx, Fact):
+                self._log_value(f"tables.{tn}[{i}].{b['text']}", ttx, tx)
 
     def _summary_strip(self, s, x, y, w, h, title, items):
         """요약 띠(템플릿 p27·p29): 왼쪽 골드 테두리 제목 칸 + 오른쪽 불릿 줄 + 아래 괘선."""
@@ -2122,6 +2230,13 @@ class Builder:
         self._footnote(s, spec)
         self._continue(spec, ov)
 
+    def _all_blank(self, z) -> bool:
+        """불릿 한 줄의 값 자리가 모두 빈칸이면 True(값 자리가 없는 문장은 False)."""
+        if not isinstance(z, str):
+            return False
+        vals = [g for g in self.tmpl(z) if g.is_value]
+        return bool(vals) and all(g.blank for g in vals)
+
     def _lift_bullets(self, s, spec):
         """핵심 불릿을 장 맨 위로(사용자 지시 12-25): 본문의 짧은 불릿 블록을 요약 띠로 올리고
         나머지 블록을 그 아래에 배치한다. 불릿이 장의 주 내용이면(불릿만 있거나 5줄 이상) 그대로 둔다."""
@@ -2133,6 +2248,11 @@ class Builder:
         items = [z for b in lifted for z in b.get("items", [])]
         if spec.get("keep_bullets") or not lifted or not others or len(items) > 4:
             return rows, heights, None
+        items = [z for z in items if not self._all_blank(z)]   # 값이 전부 빈칸인 해석 불릿은 띠에서 뺀다
+        if not items:                                         # 남는 게 없으면 띠 없이 나머지 블록만
+            nr = [[b for b in r if b.get("kind") != "bullets" or b.get("keep")] for r in rows]
+            keep = [(r, hf) for r, hf in zip(nr, heights) if r]
+            return [r for r, _ in keep], [hf for _, hf in keep], None
         x, y, w, h = self.BODY
         sh = self._strip_height(items, w)
         title = lifted[0].get("title") if len(lifted) == 1 else "핵심 요약"

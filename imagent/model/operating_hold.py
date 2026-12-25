@@ -54,8 +54,32 @@ DEBT_SPEC = {
     "io_years": (["assumptions.io_years"], "년", "거치기간(분할상환 전 이자만 내는 기간)"),
     "target_irr_pct": (["assumptions.target_irr_pct"], "%", "목표 자기자본 IRR(최대 매입가 계산용)"),
 }
+# 보유 중 리파이낸싱·운용사 성과보수 — 실물 모델 공통. 비우면 미반영(기존 결과 그대로).
+REFI_SPEC = {
+    "refi_year": (["assumptions.refi_year"], "년차", "보유 중 리파이낸싱 시점(그 해 말, 빈칸이면 미반영)"),
+    "refi_ltv_pct": (["assumptions.refi_ltv_pct"], "%", "리파이낸싱 LTV(그때 평가액 = 다음 해 NOI ÷ 매각 Cap)"),
+    "refi_rate_pct": (["assumptions.refi_rate_pct"], "%", "리파이낸싱 뒤 대출 금리(연, 만기 일시상환)"),
+    "refi_fee_pct": (["assumptions.refi_fee_pct"], "%", "리파이낸싱 취급수수료 ÷ 새 대출액"),
+}
+FUND_SPEC = {
+    "hurdle_pct": (["assumptions.hurdle_pct"], "%", "성과보수 기준수익률(연, 투자자 우선 수익)"),
+    "carry_pct": (["assumptions.carry_pct"], "%", "성과보수율(기준수익률 초과 이익 중 운용사 몫)"),
+}
+DEBT_SPEC.update(REFI_SPEC)
+DEBT_SPEC.update(FUND_SPEC)
+# 재임대 비용 — 임대형만. 렌트롤이 있으면 임차인 만기 면적, 없으면 임대면적 ÷ 평균 임대 기간을 매년 재임대 면적으로 본다.
+LEASING_SPEC = {
+    "ti_ppy": (["assumptions.ti_ppy"], "원/평", "재임대 임차인 유치비(TI, 새 임차 면적당)"),
+    "lc_months": (["assumptions.lc_months"], "개월", "재임대 중개수수료(LC, 월 임대료의 몇 개월분)"),
+    "downtime_months": (["assumptions.downtime_months"], "개월", "재임대 공실 기간(만기 뒤 새 임차인 입주까지)"),
+    "renewal_pct": (["assumptions.renewal_pct"], "%", "만기 임차인 재계약 비율(재계약분은 TI·LC·공실 없음)"),
+    "lease_term_years": (["assumptions.lease_term_years"], "년", "평균 임대 기간(재임대 주기)"),
+}
 SPEC.update(DEBT_SPEC)
-OPTIONAL = {"other_income", "am_fee_pct", "rent_step_years", *DEBT_SPEC}       # 빈칸이면 '미반영'으로 표시하고 계산에서 뺀다
+SPEC.update(LEASING_SPEC)
+OPTIONAL = {"other_income", "am_fee_pct", "rent_step_years", *DEBT_SPEC, *LEASING_SPEC}
+# 입력이 없으면 가정표에 줄을 만들지 않는 선택 항목(가정표가 빈 줄로 길어지지 않게)
+QUIET = {*REFI_SPEC, *FUND_SPEC, *LEASING_SPEC}       # 빈칸이면 '미반영'으로 표시하고 계산에서 뺀다
 
 # 판정 기준 — 내부 점검용 참고선(회사 기준 아님, 바꿔 쓸 것)
 THRESH = {"irr_ok": 8.0, "irr_low": 5.0, "dscr_min": 1.2, "exit_spread_warn": -0.5, "equity_min_pct": 5.0}
@@ -137,6 +161,47 @@ def rr_deposit_balance(p: dict, y: int, leases: list[dict]) -> float:
     return (bal + vac * p["deposit_ppy"] * occ) / 1e8
 
 
+def leasing_on(p: dict) -> bool:
+    return any(p.get(k) for k in ("ti_ppy", "lc_months", "downtime_months"))
+
+
+def turnover_area(p: dict, y: int, leases: list[dict] | None) -> float:
+    """y년차에 새 임차인을 들여야 하는 면적(평, 재계약 전). 렌트롤: 만기 면적(평균 임대 기간을 넣으면 그 주기로 다시 만기).
+    렌트롤이 없으면 임대면적 × 임대율 ÷ 평균 임대 기간."""
+    T = p.get("lease_term_years")
+    if leases is not None:
+        a = 0.0
+        for L in leases:
+            r = L["rem_years"]
+            if r is None or r <= 0:
+                continue
+            while r <= y:
+                if y - 1 < r <= y:
+                    a += L["area"]
+                    break
+                if not T:
+                    break
+                r += T
+        return a
+    if not T:
+        return 0.0
+    return p["nla_py"] * p["occupancy_pct"] / 100 / T
+
+
+def leasing_costs(p: dict, y: int, leases: list[dict] | None) -> dict:
+    """y년차 재임대 공실 손실(임대료)·TI·LC(억원). 입력이 없으면 0."""
+    z = {"turnover_py": 0.0, "downtime": 0.0, "ti": 0.0, "lc": 0.0}
+    if not leasing_on(p) or p.get("rent_ppy") is None:
+        return z
+    new = turnover_area(p, y, leases) * (1 - (p.get("renewal_pct") or 0.0) / 100)
+    mkt = p["rent_ppy"] * rent_factor(p, y)                       # 그 해 시장 임대료(원/평/월)
+    z["turnover_py"] = new
+    z["downtime"] = new * mkt * min(p.get("downtime_months") or 0.0, 12) / 1e8
+    z["ti"] = new * (p.get("ti_ppy") or 0.0) * (1 + p["opex_growth_pct"] / 100) ** (y - 1) / 1e8
+    z["lc"] = new * mkt * (p.get("lc_months") or 0.0) / 1e8
+    return z
+
+
 def annuity(loan: float, r: float, n: int) -> float:
     if n <= 0:
         return 0.0
@@ -166,25 +231,50 @@ def _project(p, rev, deposits_fn, leases):
     io = int(p.get("io_years") or 0) if A else 0
     pay = annuity(loan, r, A) if A else 0.0
     bal = loan
+    lease_kind = leases is not None or rev is lease_revenue
+    ry = int(p.get("refi_year") or 0)
+    refi = None
+    if ry and p.get("refi_ltv_pct") is not None and 1 <= ry < N:
+        refi = {"year": ry, "ltv": p["refi_ltv_pct"] / 100, "rate": (p.get("refi_rate_pct") if p.get("refi_rate_pct") is not None
+                                                                  else p["loan_rate_pct"]) / 100,
+                "fee": (p.get("refi_fee_pct") or 0.0) / 100}
     years = []
     for y in range(1, Y + 1):
         x = rev_fn(p, y)
-        rent, mgmt, other, opex = x["rent"], x["mgmt"], x["other"], x["opex"]
+        lc = leasing_costs(p, y, leases) if lease_kind else leasing_costs({}, y, None)
+        rent, mgmt, other, opex = x["rent"] - lc["downtime"], x["mgmt"], x["other"], x["opex"]
         egi = rent + mgmt + other
         noi = egi - opex
         capex = egi * p["capex_pct"] / 100
+        leasing = lc["ti"] + lc["lc"]
         interest = bal * r
         principal = min(max(pay - interest, 0.0), bal) if (A and io < y <= io + A) else 0.0
         bal -= principal
         ds = interest + principal
+        refi_in = refi_fee = 0.0
+        refi_value = None
+        if refi and y == refi["year"]:
+            x2 = rev_fn(p, y + 1)
+            refi_value = (x2["rent"] + x2["mgmt"] + x2["other"] - x2["opex"]) / (p["exit_cap_pct"] / 100)
+            new_loan = refi_value * refi["ltv"]
+            refi_in, refi_fee = new_loan - bal, new_loan * refi["fee"]
+            bal, r, A, pay = new_loan, refi["rate"], 0, 0.0          # 차환 뒤는 새 금리·만기 일시상환
         dep_end = rr_deposit_balance(p, y, leases) if leases is not None else deposits
         dep_beg = years[-1]["dep_end"] if years else deposits
         years.append({"dep_beg": dep_beg, "dep_end": dep_end, "dep_in": dep_end - dep_beg, "year": y, "rent": rent, "mgmt": mgmt, "other": other, "egi": egi, "opex": opex,
-                      "noi": noi, "capex": capex, "am_fee": am, "cfbd": noi - capex - am,
+                      "noi": noi, "noi_exit": noi + lc["downtime"], "capex": capex, "am_fee": am,
+                      "turnover_py": lc["turnover_py"], "downtime": lc["downtime"], "ti": lc["ti"], "lc": lc["lc"],
+                      "leasing_cost": leasing, "cfbd": noi - capex - am - leasing,
                       "interest": interest, "principal": principal, "debt_service": ds, "bal_end": bal,
+                      "refi_in": refi_in, "refi_fee": refi_fee, "refi_value": refi_value, "refi_net": refi_in - refi_fee,
                       "dscr": noi / ds if ds else None})
     return {"N": N, "price": price, "acq": acq, "loan": loan, "fee": fee, "deposits": deposits, "am": am,
-            "equity": equity, "years": years, "rev_fn": rev_fn}
+            "equity": equity, "years": years, "rev_fn": rev_fn, "refi": refi}
+
+
+def _eq_cf(y: dict) -> float:
+    """연도별 자기자본 현금흐름(매각 제외): 대출 전 현금흐름 − 원리금 + 보증금 증감 + 리파이낸싱 순수령."""
+    return y["cfbd"] - y["debt_service"] + y["dep_in"] + y.get("refi_net", 0.0)
 
 
 COMPARE_HOLDS = (3, 5, 7)
@@ -193,14 +283,14 @@ COMPARE_HOLDS = (3, 5, 7)
 def _exit(P, p, n):
     """n년 말 매각 시 (매각가, 매각비용, 무차입 CF, 자기자본 CF)."""
     yrs = P["years"]
-    fwd = yrs[n]["noi"]
+    fwd = yrs[n].get("noi_exit", yrs[n]["noi"])          # 매수자는 재임대 공실 손실을 뺀 안정화 NOI 로 평가
     ev = fwd / (p["exit_cap_pct"] / 100)
     ec = ev * p["exit_cost_pct"] / 100
     net = ev - ec
     unlev = [-(P["price"] + P["acq"])] + [y["cfbd"] for y in yrs[:n]]
     unlev[-1] += net
     # 보증금: 보유 중 증감(재임대·임대율 변화)은 자기자본 현금흐름에, 매각 때 기말 잔액은 매수자가 승계
-    lev = [-P["equity"]] + [y["cfbd"] - y["debt_service"] + y["dep_in"] for y in yrs[:n]]
+    lev = [-P["equity"]] + [_eq_cf(y) for y in yrs[:n]]
     lev[-1] += net - yrs[n - 1]["bal_end"] - yrs[n - 1]["dep_end"]
     return ev, ec, unlev, lev
 
@@ -224,7 +314,7 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
     exit_value, exit_cost, unlev, lev = _exit(P, p, N)
     exit_net = exit_value - exit_cost
     for i, y in enumerate(hold):
-        y["equity_cf"] = y["cfbd"] - y["debt_service"] + y["dep_in"]
+        y["equity_cf"] = _eq_cf(y)
     u_irr, l_irr = irr(unlev), irr(lev)
     coc = [y["equity_cf"] / equity * 100 for y in hold] if equity > 0 else []
     y1 = hold[0]
@@ -233,13 +323,14 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
         "조달 합계 = 사용 합계(매입 시점)": round((equity + loan + deposits) - (price + acq + fee), 9),
         "NOI = 총수입 − 운영비(보유기간 합)": round(sum(y["noi"] for y in hold) - sum(y["egi"] - y["opex"] for y in hold), 9),
         "자기자본 현금흐름 합 = 무차입 합 − 대출 수수료 − 이자": round(
-            sum(lev) - (sum(unlev) - fee - sum(y["interest"] for y in hold)), 6),
-        "대출 원금 상환 + 매각 시 잔액 = 대출액": round(sum(y["principal"] for y in hold) + hold[-1]["bal_end"] - loan, 9),
+            sum(lev) - (sum(unlev) - fee - sum(y["interest"] + y["refi_fee"] for y in hold)), 6),
+        "대출 원금 상환 + 매각 시 잔액 = 대출액": round(sum(y["principal"] for y in hold) + hold[-1]["bal_end"] - loan
+                                                - sum(y["refi_in"] for y in hold), 9),
     }
 
     # 손익분기 매각 Cap — 자기자본 현금흐름 합이 0(IRR 0%)이 되는 Cap
     s0 = sum(lev) - exit_net
-    be_cap = (fwd["noi"] * (1 - p["exit_cost_pct"] / 100) / -s0 * 100) if s0 < 0 else None
+    be_cap = (fwd["noi_exit"] * (1 - p["exit_cost_pct"] / 100) / -s0 * 100) if s0 < 0 else None
     # 손익분기 공실률 — 1년차 NOI 가 1년차 원리금과 같아지는 공실률(잠재 임대료·관리비 기준)
     be_vac = None
     if opex_fixed:
@@ -255,14 +346,14 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
     for n in A_R_YEARS:
         ev, _, u, lv = _exit(P, p, n)
         ui, li = irr(u), irr(lv)
-        ops = [y["cfbd"] - y["debt_service"] + y["dep_in"] for y in years[:n]]
+        ops = [_eq_cf(y) for y in years[:n]]
         hold_tbl.append({"hold": n, "exit_value": ev, "unlevered_irr_pct": _pct(ui), "levered_irr_pct": _pct(li),
                          "equity_multiple": _multiple(lv, equity), "cum_dist": sum(ops),
                          "sale_net": lv[-1] - ops[-1], "profit": sum(lv)})
 
     res = {
         "price": price, "acq": acq, "loan": loan, "loan_fee": fee, "deposits": deposits, "equity": equity,
-        "noi_y1": y1["noi"], "egi_y1": y1["egi"], "noi_fwd": fwd["noi"], "going_in_cap_pct": going_in,
+        "noi_y1": y1["noi"], "egi_y1": y1["egi"], "noi_fwd": fwd["noi_exit"], "going_in_cap_pct": going_in,
         "exit_value": exit_value, "exit_cost": exit_cost,
         "unlevered_irr_pct": _pct(u_irr), "levered_irr_pct": _pct(l_irr),
         "equity_multiple": _multiple(lev, equity),
@@ -570,6 +661,8 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
             deal.review.append({"kind": "검토", "path": "tenancy.top_tenant_share_pct",
                                 "reason": f"최대 임차인 비중 {rrm['top_tenant_share_pct']:.1f}%({rrm['top_tenant_basis']} 기준) — 25% 초과"})
 
+    _leasing_refi(deal, p, res, name, {"rev": rev, "deposits_fn": deposits_fn, "leases": leases, "opex_fixed": opex_fixed})
+
     if rev is lease_revenue:
         from .op_extras import rent_path, rollover
         rent_path(deal, p, res, used)
@@ -588,6 +681,8 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
         src = f.source_id or ("미반영" if nm in optional else "빈칸")
         if path and path.startswith("estimates."):
             src = "추정·확인 필요"
+        if nm in QUIET and not path:
+            continue
         in_rows.append({"desc": desc, "value": deal.get(f"model_inputs.{nm}"), "unit": unit or "", "src": src})
     deal.set_table("inputs", "매입·운용 가정", [
         {"key": "desc", "label": "항목", "w": 3}, {"key": "value", "label": "값", "w": 1.2},
@@ -601,6 +696,66 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
     return {"result": res, "params": p, "missing": ins.missing, "rev": rev, "deposits_fn": deposits_fn,
             "leases": leases, "rent_roll": rr, "rent_roll_metrics": rrm, "opex_fixed": opex_fixed,
             "kind": "lease" if (rev is lease_revenue and name == "operating_hold") else name}
+
+
+def _leasing_refi(deal, p: dict, res: dict | None, name: str, args: dict) -> None:
+    """재임대 비용 표(연도별)와 리파이낸싱 요약. 입력이 없으면 표는 비고 장은 빠진다(only_if)."""
+    src = [f"model.{name}"]
+    lrows = []
+    if res and any(y["leasing_cost"] or y["downtime"] for y in res["years"]):
+        for y in res["years"]:
+            lrows.append({"year": f"{y['year']}년차", "area": _mf(y["turnover_py"], "평", 0, src),
+                          "down": _mf(y["downtime"], "억원", 2, src), "ti": _mf(y["ti"], "억원", 2, src),
+                          "lc": _mf(y["lc"], "억원", 2, src),
+                          "tot": _mf((y["downtime"] + y["ti"] + y["lc"]), "억원", 2, src)})
+        tot = sum(y["downtime"] + y["ti"] + y["lc"] for y in res["years"])
+        deal.set("leasing.rollover_cost_total", _mf(tot, "억원", 2, src))
+        deal.set("leasing.rollover_cost_noi_pct", _mf(tot / sum(y["noi_exit"] for y in res["years"]) * 100, "%", 1, src))
+        mx = max(res["years"], key=lambda y: y["downtime"] + y["ti"] + y["lc"])
+        deal.set("leasing.rollover_peak_year", Fact.model(mx["year"], "년차", src))
+        deal.set("leasing.rollover_peak_cost", _mf(mx["downtime"] + mx["ti"] + mx["lc"], "억원", 2, src))
+    deal.set_table("leasing_costs", "재임대 비용(공실 손실·TI·LC)", [
+        {"key": "year", "label": "연차"}, {"key": "area", "label": "새 임차 면적(평)", "fmt": ",.0f"},
+        {"key": "down", "label": "공실 손실", "fmt": ",.2f"}, {"key": "ti", "label": "TI", "fmt": ",.2f"},
+        {"key": "lc", "label": "LC", "fmt": ",.2f"}, {"key": "tot", "label": "합계", "fmt": ",.2f"}], lrows, unit="억원",
+        note="새 임차 면적 = 만기 면적 × (1 − 재계약 비율). 공실 손실은 시장 임대료 기준, TI 는 비용 상승률로 증가. "
+             "매각가는 공실 손실을 뺀 안정화 NOI 로 평가")
+    rf = None
+    if res:
+        rf = next((y for y in res["years"] if y["refi_value"] is not None), None)
+    keys = ("refi_year", "refi_value", "refi_new_loan", "refi_old_bal", "refi_cash_out", "refi_fee", "irr_without_refi")
+    if rf is None:
+        for k in keys:
+            deal.set(f"finance.{k}", Fact.blank(note="리파이낸싱 미반영(차환 연도·LTV 입력 시 계산)"))
+        deal.set_table("refi_compare", "리파이낸싱 전후", [{"key": "item", "label": "항목"}], [])
+        return
+    base = compute({**p, "refi_year": None}, solve=False, **args)
+    new_loan = rf["bal_end"]
+    deal.set("finance.refi_year", Fact.model(rf["year"], "년차", src))
+    deal.set("finance.refi_value", _mf(rf["refi_value"], "억원", 1, src))
+    deal.set("finance.refi_new_loan", _mf(new_loan, "억원", 1, src))
+    deal.set("finance.refi_old_bal", _mf(new_loan - rf["refi_in"], "억원", 1, src))
+    deal.set("finance.refi_cash_out", _mf(rf["refi_net"], "억원", 1, src))
+    deal.set("finance.refi_fee", _mf(rf["refi_fee"], "억원", 2, src))
+    deal.set("finance.irr_without_refi", _mf(base["levered_irr_pct"], "%", 2, src))
+    rows = []
+    for lab, a, b, u, nd in [("자기자본 IRR(%)", base["levered_irr_pct"], res["levered_irr_pct"], "%", 2),
+                             ("Equity Multiple(배)", base["equity_multiple"], res["equity_multiple"], "배", 2),
+                             ("최소 DSCR(배)", base["min_dscr"], res["min_dscr"], "배", 2),
+                             ("매각 시 대출 잔액(억원)", base["loan_balance_exit"], res["loan_balance_exit"], "억원", 1),
+                             ("보유 중 누적 배당(억원)", sum(y["equity_cf"] for y in base["years"]),
+                              sum(y["equity_cf"] for y in res["years"]), "억원", 1)]:
+        rows.append({"item": lab, "a": _mf(a, u, nd, src), "b": _mf(b, u, nd, src),
+                     "d": _mf(None if a is None or b is None else b - a, u, nd, src)})
+    deal.set_table("refi_compare", "리파이낸싱 전후", [
+        {"key": "item", "label": "항목", "w": 1.6}, {"key": "a", "label": "차환 없음", "fmt": ",.2f"},
+        {"key": "b", "label": "차환 반영", "fmt": ",.2f"}, {"key": "d", "label": "차이", "fmt": ",.2f"}], rows,
+        note="평가액 = 차환 다음 해 NOI ÷ 매각 Cap. 차환 뒤는 새 금리로 만기 일시상환")
+
+
+def _rev_args(base: dict) -> dict:
+    return {"rev": base.get("rev", lease_revenue), "deposits_fn": base.get("deposits_fn", lease_deposits),
+            "leases": base.get("leases"), "opex_fixed": base.get("opex_fixed", True)}
 
 
 LEASE_CASES = [("기본안", {}), ("매각 Cap +0.25%p", {"exit_cap_pct": ("+", 0.25)}),

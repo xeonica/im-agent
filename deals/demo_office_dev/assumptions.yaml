@@ -46,3 +46,5 @@ assumptions:
   sale_cost_pct: 1
   senior_ltv_pct: 65
   senior_rate_pct: 5
+  target_margin_pct: 12
+  target_irr_pct: 12

@@ -55,12 +55,14 @@ COMMON = dict([
     A("pf_fee_pct", "%", "본PF 취급수수료 ÷ Tr.A"),
     A("pf_b_limit", "억원", "본PF Tranche B 한도(부족분 인출, 비우면 한도 없음)"),
     A("pf_b_rate_pct", "%", "본PF Tranche B 금리(비우면 Tr.A 금리)"),
+    A("target_irr_pct", "%", "목표 자기자본 IRR(최대 토지비 계산용)"),
+    A("target_margin_pct", "%", "목표 사업이익률(매출 대비, 최대 토지비 계산용)"),
 ])
 COMMON_OPTIONAL = {"floors_above", "floors_below", "permit_cost", "far_pct", "below_ratio_pct", "gfa_total_m2", "gfa_above_m2", "acq_tax_relief_pct", "land_price_krw_m2",
                    "land_price_growth_pct", "start_date", "permit_done_month", "contingency_pct", "advisory_cost",
                    "amc_fee_pct", "levies", "art_cost", "admin_monthly", "overcrowded_zone", "equity_b", "equity_c",
                    "profit_share_a", "profit_share_b", "profit_share_c", "trust_fee_pct", "bridge_senior",
-                   "bridge_rate_pct", "bridge_fee_pct", "pf_b_limit", "pf_b_rate_pct"}
+                   "bridge_rate_pct", "bridge_fee_pct", "pf_b_limit", "pf_b_rate_pct", "target_irr_pct", "target_margin_pct"}
 
 KIND_LABEL = {"housing": "분양수입", "datacenter": "매각수입", "office": "매각·운영수입"}
 
@@ -242,7 +244,10 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
                     ("건물분 VAT 차감액", mf(rv.get("vat_collected")), "85㎡ 초과·근생 분양가×10%×건물 비율"),
                     ("최종 분양률(%)", I("sale_rate_pct"), "가정"), ("분양 기간(개월)", I("sale_months"), "가정"),
                     ("계약금(%)", I("deposit_pct"), "분양 계약 월에 납부"),
-                    ("중도금(%)", I("middle_pct"), "분양 시작 다음 달~준공 전월 사이 회차별 납부, 잔금은 준공 월")]
+                    ("중도금(%)", I("middle_pct"),
+                     (f"분양 시작 후 {p.get('middle_months')}개월 차 회차별 납부, 잔금은 준공 월"
+                      if len(pfv_dev.middle_months(p.get("middle_months"))) == int(p.get("middle_count") or 0) > 0
+                      else "분양 시작 다음 달~준공 전월 사이 회차별 납부, 잔금은 준공 월"))]
     elif kind == "datacenter":
         rev_rows = [("수전용량(MW)", I("capacity_mw"), "가정"), ("MW당 매각가(억원)", I("price_per_mw"), "가정"),
                     ("매각가(억원)", mf(rv.get("sale_value")), "수전용량×MW당 매각가, 청산월 일시 유입")]
@@ -271,9 +276,74 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
                           "not_included": [n for n in optional if n not in ins.used and n not in
                                            ("far_pct", "below_ratio_pct", "gfa_total_m2", "gfa_above_m2")],
                           "notes": notes, "constants_source": krtax.SOURCE}
+    land_bid(deal, p, kind, res, src)
     from . import dev_chapters
     dev_chapters.build(deal, p, kind, res, src)
     return {"result": res, "params": p, "missing": ins.missing, "kind": kind}
+
+
+def _solve_land(p, kind, metric, target, base_land):
+    """토지비만 바꿔 metric(이익·이익률·IRR)이 target 이 되는 가장 높은 토지비. IRR 은 토지비와 단조 관계가 아닐 수 있어 구간을 훑는다."""
+    def f(x):
+        try:
+            r = pfv_dev.compute({**p, "land_cost": x}, kind)
+        except (ValueError, ZeroDivisionError):
+            return None
+        return r.get(metric)
+    step = max(base_land, 1.0) / 4
+    xs = [step * k for k in range(17)]                 # 0 ~ 현 토지비 4배를 훑어 목표를 지나는 가장 높은 구간을 찾는다
+    vs = [f(x) for x in xs]
+    pair = None
+    for i in range(len(xs) - 1):
+        if vs[i] is not None and vs[i + 1] is not None and vs[i] >= target > vs[i + 1]:
+            pair = (xs[i], xs[i + 1])
+    if pair is None:
+        ok = [v for v in vs if v is not None]
+        if not ok:
+            return None, "계산 불가"
+        if max(ok) < target:
+            return None, "토지비를 낮춰도 목표에 못 미침"
+        return None, "탐색 범위(현 토지비 4배) 안에서 목표 아래로 내려가지 않음"
+    lo, hi = pair
+    for _ in range(30):
+        m = (lo + hi) / 2
+        v = f(m)
+        if v is None:
+            return None, "계산 불가"
+        lo, hi = (m, hi) if v >= target else (lo, m)
+        if hi - lo < 0.05:
+            break
+    return (lo + hi) / 2, None
+
+
+def land_bid(deal, p, kind, res, src):
+    """토지비 역산 — 손익분기(사업이익 0)·목표 이익률·목표 자기자본 IRR 을 맞추는 최대 토지비(억원)."""
+    rows = []
+    land = p.get("land_cost")
+    site_py = (p.get("site_area_m2") or 0) / 3.305785
+    cases = [("손익분기(사업이익 0)", "profit", 0.0, "cost.land_breakeven", "사업이익 0억원"),
+             ("목표 사업이익률", "margin_pct", p.get("target_margin_pct"), "cost.land_max_margin", None),
+             ("목표 자기자본 IRR", "equity_irr_pct", p.get("target_irr_pct"), "cost.land_max_irr", None)]
+    for label, metric, tgt, path, basis in cases:
+        if res is None or land is None:
+            deal.set(path, Fact.blank(unit="억원", note="사업수지 결과 없음"))
+            continue
+        if tgt is None:
+            deal.set(path, Fact.blank(unit="억원", note=f"{label} 빈칸(가정 입력 시 계산)"))
+            continue
+        v, why = _solve_land(p, kind, metric, tgt, land)
+        deal.set(path, Fact.model(None if v is None else round(v, 1), "억원", [src], why))
+        rows.append({"case": label, "target": basis or (f"{tgt:g}%"),
+                     "land": Fact.model(None if v is None else round(v, 1), "억원", [src], why),
+                     "gap": Fact.model(None if v is None else round(v - land, 1), "억원", [src]),
+                     "gap_pct": Fact.model(None if v is None or not land else round((v / land - 1) * 100, 1), "%", [src]),
+                     "ppy": Fact.model(None if v is None or not site_py else round(v * 1e4 / site_py, 0), "만원/평", [src])})
+    deal.set_table("land_bid", "토지비 역산(최대 토지비)", [
+        {"key": "case", "label": "기준", "w": 1.6}, {"key": "target", "label": "목표"},
+        {"key": "land", "label": "최대 토지비(억원)", "fmt": ",.1f"}, {"key": "gap", "label": "현 토지비 대비(억원)", "fmt": ",.1f"},
+        {"key": "gap_pct", "label": "증감(%)", "fmt": ".1f"}, {"key": "ppy", "label": "대지 평당(만원)", "fmt": ",.0f"}],
+        rows, unit="억원",
+        note="토지비만 바꿔 다시 계산(취득세·브릿지 이자 등 토지비 연동 비용 포함). 공사비·분양가·일정은 그대로")
 
 
 def scale(p, chg):

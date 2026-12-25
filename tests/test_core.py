@@ -279,7 +279,9 @@ def test_operating_blank_on_missing(tmp_path):
     assert res["missing"] == ["exit_cap_pct"]
     assert d.get("returns.levered_irr_pct").is_blank
     assert d.get("returns.exit_value").is_blank
-    assert set(d.meta["model"]["not_included"]) == {"other_income", "am_fee_pct", "amort_years", "io_years", "target_irr_pct", "rent_step_years"}
+    from imagent.model.operating_hold import QUIET
+    assert set(d.meta["model"]["not_included"]) == {"other_income", "am_fee_pct", "amort_years", "io_years", "target_irr_pct",
+                                                    "rent_step_years", *QUIET}
 
 
 def test_operating_pipeline_with_rent_roll(tmp_path):

@@ -24,6 +24,7 @@ SPEC.update(dict([
     R.A("deposit_pct", "%", "계약금 비율"),
     R.A("middle_pct", "%", "중도금 비율(합계)"),
     R.A("middle_count", "회", "중도금 회차 수"),
+    R.A("middle_months", "개월", "중도금 회차별 납부 월(분양 시작 후 개월, 쉼표 구분 — 비우면 균등 간격)"),
     R.A("contractor_deferred_pct", "%", "공사비 중 시공사 분양불 비율"),
     R.A("ad_pct", "%", "광고선전비 ÷ 분양수입"),
     R.A("agency_pct", "%", "분양대행 수수료 ÷ 공동주택 분양수입"),
@@ -31,7 +32,7 @@ SPEC.update(dict([
     R.A("mid_loan_rate_pct", "%", "중도금 대출 금리(이자후불제, 시행사 부담)"),
 ]))
 OPTIONAL = R.COMMON_OPTIONAL | {"units_large", "area_large_m2", "price_large_ppy", "comm_area_py", "comm_price_ppy",
-                                "comm_sale_start_month", "comm_sale_months", "middle_count", "contractor_deferred_pct",
+                                "comm_sale_start_month", "comm_sale_months", "middle_count", "middle_months", "contractor_deferred_pct",
                                 "ad_pct", "agency_pct", "mh_cost", "mid_loan_rate_pct"}
 EXTRA = [("resi_rev", "revenue.resi", "억원", 2), ("comm_rev", "revenue.comm", "억원", 2),
          ("vat_collected", "revenue.vat_deducted", "억원", 2)]

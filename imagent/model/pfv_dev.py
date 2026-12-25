@@ -34,6 +34,19 @@ M2_PER_PY = 3.305785
 MIL = 100.0            # 억원 → 백만원
 
 
+def middle_months(v) -> list[int]:
+    """중도금 회차별 납부 월 입력('4, 8, 12' 또는 [4, 8, 12]) → 정수 목록. 읽을 수 없으면 빈 목록."""
+    if v is None:
+        return []
+    items = v if isinstance(v, (list, tuple)) else str(v).replace("/", ",").split(",")
+    out = []
+    for x in items:
+        try:
+            out.append(int(round(float(str(x).strip()))))
+        except ValueError:
+            return []
+    return out
+
 def _months_between(m0: int, m1: int) -> list[int]:
     return list(range(m0, m1 + 1))
 
@@ -88,7 +101,12 @@ def _housing_revenue(p, T, S, comp, X, area):
             c += rate[m]
             cum[m] = c
         inst = [("계약금", dep, start)]
-        if mids:
+        custom = middle_months(p.get("middle_months")) if mids else []
+        if mids and len(custom) == mids:
+            # 회차별 납부 월 직접 입력(분양 시작 후 개월) — 준공 전월을 넘지 않게
+            for i, mo in enumerate(custom):
+                inst.append((f"중도금{i + 1}", mid / mids, min(start + max(1, mo), max(comp - 1, start + 1))))
+        elif mids:
             # 중도금 회차: 분양 시작 다음 달 ~ 준공 전월 사이 균등 간격(엑셀은 회차별 개월 수를 직접 입력)
             last = max(comp - 1, start + 1)
             for i in range(mids):

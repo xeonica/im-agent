@@ -50,6 +50,9 @@ assumptions:
   deposit_pct: 10
   middle_pct: 60
   middle_count: 6
+  middle_months: '3, 7, 11, 15, 19, 23'
+  target_margin_pct: 10
+  target_irr_pct: 15
   contractor_deferred_pct: 30
   ad_pct: 1
   agency_pct: 1.5

@@ -17,7 +17,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as CL
 from openpyxl.workbook.defined_name import DefinedName
 
-from ..model import krtax, scurve
+from ..model import krtax, pfv_dev, scurve
 
 DARK, GOLD, BAND = "3E3A39", "FFB718", "E3DFDC"
 HEAD = PatternFill("solid", fgColor=DARK)
@@ -64,7 +64,9 @@ INPUTS = [
         ("comm_sale_start_month", "근생 분양 시작(비우면 준공 3개월 전)", "개월", False),
         ("comm_sale_months", "근생 분양 기간(비우면 4개월)", "개월", False),
         ("deposit_pct", "계약금", "%", True), ("middle_pct", "중도금 합계", "%", True),
-        ("middle_count", f"중도금 회차 수(최대 {MAXMID})", "회", False)]),
+        ("middle_count", f"중도금 회차 수(최대 {MAXMID})", "회", False)]
+        + [(f"mid_mo{i}", f"중도금 {i}회 납부월(분양 시작 후, 회차 수만큼 모두 넣을 때만 적용)", "개월", False)
+           for i in range(1, MAXMID + 1)]),
     ("사업비", [
         ("construction_ppy", "공사비(연면적 평당)", "만원/평", True), ("contingency_pct", "공사 예비비 ÷ 공사비", "%", False),
         ("contractor_deferred_pct", "공사비 중 시공사 분양불", "%", False),
@@ -172,6 +174,10 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
         r += 1
         for nm, desc, unit, req in items:
             v = p.get(nm)
+            if nm.startswith("mid_mo"):
+                mm = pfv_dev.middle_months(p.get("middle_months"))
+                k = int(nm[6:]) - 1
+                v = mm[k] if k < len(mm) else None
             if nm == "start_date" and v:
                 y, mo = (int(x) for x in str(v)[:7].split("-"))
                 v = dt.date(y, mo, 1)
@@ -299,11 +305,14 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
     calc("s_n", "공동주택 분양 기간", "MAX(INT(sale_months),1)", "개월", MO)
     calc("s_end", "공동주택 분양 종료월", "MIN(m_s0+s_n-1,m_exit)", "월", MO)
     calc("mid_last", "중도금 마지막 기준월", "MAX(m_comp-1,m_s0+1)", "월", MO)
+    calc("mid_cnt", "중도금 납부월 입력 개수", "COUNT(" + ",".join(f"mid_mo{i}" for i in range(1, MAXMID + 1)) + ")", "개", MO,
+         "회차 수와 같으면 입력한 월, 다르면 균등 간격")
     for i in range(1, MAXMID + 1):
         x = f"(mid_last-m_s0)*{i}/n_mid"
         calc(f"due_r{i}", f"공동주택 중도금 {i}회 납부월",
-             f"IF({i}<=n_mid,MIN(MAX(m_s0+MAX(1,{PYROUND(x)}),0),m_exit),-1)", "월", MO,
-             "분양 시작 다음 달~준공 전월 균등 간격(-1 = 회차 없음)")
+             f"IF({i}<=n_mid,MIN(MAX(IF(AND(mid_cnt=n_mid,ISNUMBER(mid_mo{i})),"
+             f"MIN(m_s0+MAX(1,ROUND(mid_mo{i},0)),mid_last),m_s0+MAX(1,{PYROUND(x)})),0),m_exit),-1)", "월", MO,
+             "입력한 납부월(준공 전월까지) 또는 분양 시작 다음 달~준공 전월 균등 간격(-1 = 회차 없음)")
     calc("due_r0", "공동주택 중도금 일괄 납부월(회차 0일 때)", "MIN(MAX(MAX(m_comp-1,m_s0),0),m_exit)", "월", MO)
     calc("m_c0", "근생 분양 시작월", "IF(ISBLANK(comm_sale_start_month),MAX(m_comp-3,m_s0),INT(comm_sale_start_month))", "월", MO)
     calc("m_cn", "근생 분양 기간", "IF(N(comm_sale_months)=0,4,INT(comm_sale_months))", "개월", MO)

@@ -20,6 +20,17 @@ assumptions:
   loan_fee_pct: {value: 1.0, note: '가상 값'}
   other_income: {value: 3.0, note: '가상 값'}
   am_fee_pct: {value: 0.3, note: '가상 값'}
+  ti_ppy: {value: 300000, note: '가상 값'}
+  lc_months: {value: 2, note: '가상 값'}
+  downtime_months: {value: 4, note: '가상 값'}
+  renewal_pct: {value: 60, note: '가상 값'}
+  lease_term_years: {value: 5, note: '가상 값'}
+  refi_year: {value: 3, note: '가상 값'}
+  refi_ltv_pct: {value: 55, note: '가상 값'}
+  refi_rate_pct: {value: 4.5, note: '가상 값'}
+  refi_fee_pct: {value: 0.5, note: '가상 값'}
+  hurdle_pct: {value: 5, note: '가상 값'}
+  carry_pct: {value: 20, note: '가상 값'}
 narrative:
   thesis: (가상 예시) 도심 업무지구 프라임 오피스, 장기 임차 비중이 높은 안정형 자산
   location: (가상 예시) 지하철역 도보 거리

@@ -84,6 +84,12 @@ slides:
   headline: 매입가 {cost.purchase_price}억원 · Going-in Cap {returns.going_in_cap_pct}% · 매각가 {returns.exit_value}억원(연 {returns.price_cagr_pct}% 상승)
   type: content
   rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '자기자본 {finance.equity}억원 · 대출 {finance.loan}억원(LTV {model_inputs.ltv_pct}%) · 보증금 {finance.deposits}억원 조달'
+      - '보유 {model_inputs.hold_years}년 자기자본 IRR {returns.levered_irr_pct}% · 평균 배당수익률 {returns.avg_coc_pct}%'
+      - '매각 Cap {model_inputs.exit_cap_pct}% 가정 · 손익분기 매각 Cap {returns.breakeven_exit_cap_pct}%'
   - - kind: kv
       title: 매입·투자기간
       rows:
@@ -172,6 +178,11 @@ slides:
   footnote: 지하철역은 카카오 로컬(직선거리), 인구·가구·사업체는 통계지리정보서비스 총조사(행정동). 도보 시간은 현장 확인 필요
   type: content
   rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '{location.adm_name} 인구 {location.population}명 · 종사자 {location.workers}명({location.stats_year} 기준)'
+      - '최근접 역 {location.nearest_station} · 직선거리 {location.nearest_station_m}m'
   - - kind: kv
       title: 대상지 주변(공공 API)
       rows:
@@ -244,19 +255,23 @@ slides:
   footnote: 렌트롤 문서 기준. NOC = (임대료 + 관리비) × 임대면적 ÷ 전용면적(원/전용평/월), 세 값이 모두 있을 때만
   type: content
   heights:
+  - 0.5
   - 2.2
   rows:
-  - - kind: table
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '면적 가중 잔여 임대기간(WALE) {tenancy.wale_area_yr}년'
+      - '만기 가장 몰린 해 {tenancy.max_expiry_year}년 · 면적의 {tenancy.max_expiry_share_pct}%'
+  - - kind: column
+      w: 1
+      heights: [1, 1.1]
+      blocks:
+      - {kind: tags, title: 주요 임차인(면적 상위), table: stacking, tag: tenant, value: area, fmt: ',.0f', suffix: 평, sub_label: 임대면적, text: expiry, text_prefix: '만기 ', max: 3}
+      - {kind: chart, panel: 임차인별 면적 비중, kind_: pie, table: tenant_mix, x: tenant, series: [area], number_format: '#,##0'}
+    - kind: table
       name: stacking
-      w: 1.5
-    - kind: chart
-      panel: 임차인별 면적 비중
-      kind_: pie
-      table: tenant_mix
-      x: tenant
-      series:
-      - area
-      number_format: '#,##0'
+      w: 1.25
 - id: uses
   chapter: 투자 개요
   title: 매입 비용
@@ -264,8 +279,14 @@ slides:
   headline: 총 매입비용 {cost.purchase_price}억원 + 부대비용 {cost.acq_cost}억원
   type: content
   heights:
+  - 0.5
   - 2.2
   rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '매입가 임대면적 평당 {cost.price_ppy}만원'
+      - '부대비용률 {model_inputs.acq_cost_pct}% 가정(취득세·중개·실사 등)'
   - - kind: chart
       panel: 매입 비용 누적(폭포)
       w: 1.3
@@ -284,6 +305,12 @@ slides:
   short: 자금 조달
   type: content
   rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '자기자본 {finance.equity}억원 · 매입가의 {finance.equity_share_pct}%'
+      - '선순위 대출 금리 {model_inputs.loan_rate_pct}% · {finance.repayment}'
+      - '임대보증금 {finance.deposits}억원 조달 재원으로 활용'
   - - kind: twin
       title: 용도·재원 구성
       w: 1.1
@@ -334,9 +361,15 @@ slides:
   headline: 1년차 NOI {revenue.noi_y1}억원 · 평균 배당수익률 {returns.avg_coc_pct}%
   type: content
   heights:
+  - 0.5
   - 1.3
   - 1
   rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '최저 DSCR {returns.min_dscr:.2f}배 · 평균 {returns.avg_dscr:.2f}배'
+      - '1년차 배당수익률 {returns.coc_y1_pct}% · Debt Yield {returns.debt_yield_pct}%'
   - - kind: chart
       panel: 연도별 운용 현금흐름
       w: 1.3
@@ -382,6 +415,13 @@ slides:
         value: '{returns.exit_value}억원'
       - label: 매각비용
         value: '{model_inputs.exit_cost_pct}%'
+    - kind: arrows
+      title: 매각가에서 자기자본 회수까지
+      cols: 3
+      items:
+      - {label: 매각 기준 NOI, sub: 매각 다음 해, value: '{revenue.noi_exit_fwd}억원', note: '매각 Cap {model_inputs.exit_cap_pct}% 적용'}
+      - {label: 매각가, sub: '평당 {returns.exit_ppy}만원', value: '{returns.exit_value}억원', note: '매각비용 {model_inputs.exit_cost_pct}% 차감'}
+      - {label: 대출 상환, sub: 매각 시점 잔액, value: '{finance.loan_balance_exit}억원', note: '자기자본 배수 {returns.equity_multiple:.2f}배'}
     - kind: bullets
       title: 매각 논리
       items:
@@ -393,9 +433,15 @@ slides:
   headline: 보유 {model_inputs.hold_years}년 기준 자기자본 IRR {returns.levered_irr_pct}% · 보유기간을 3~10년으로 바꿔 본 값
   type: content
   heights:
+  - 0.5
   - 1.3
   - 1
   rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '3·5·7년 매각 중 {returns.best_compare_hold_years}년 매각 IRR {returns.best_compare_irr_pct}%로 최고'
+      - '기준 보유 {model_inputs.hold_years}년 Multiple {returns.equity_multiple}배'
   - - kind: chart
       panel: 보유기간별 자기자본 IRR(%)
       w: 1.3
@@ -414,9 +460,15 @@ slides:
   headline: 손익분기 매각 Cap {returns.breakeven_exit_cap_pct}% · 손익분기 공실률 {returns.breakeven_vacancy_pct}%
   type: content
   heights:
+  - 0.5
   - 0.9
   - 2
   rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '매입·매각 Cap 차이 {returns.exit_spread_pct}%p · Debt Yield {returns.debt_yield_pct}%'
+      - '목표 IRR 기준 최대 매입가 {returns.max_price_at_target}억원'
   - - kind: kpis
       items:
       - label: 1년차 Cash-on-Cash
@@ -450,9 +502,15 @@ slides:
   headline: '{narrative.sensitivity}'
   type: content
   heights:
+  - 0.5
   - 1.2
   - 1
   rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '자기자본 IRR 범위 {returns.sens_l_irr_min}~{returns.sens_l_irr_max}%'
+      - '매각 Cap·임대율 격자 IRR {returns.exit_grid_irr_min_pct}~{returns.exit_grid_irr_max_pct}%'
   - - kind: table
       name: sensitivity
       emph: [l_irr, eq_irr]
@@ -486,6 +544,142 @@ slides:
       title: 해석
       items:
       - '{narrative.exit_sensitivity}'
+- id: scenarios
+  chapter: 투자 개요
+  title: 복합 시나리오 분석
+  short: 시나리오
+  headline: 하방 {returns.scen_down_irr_pct}% · 기준 {returns.scen_base_irr_pct}% · 상방 {returns.scen_up_irr_pct}%(자기자본 IRR)
+  type: content
+  rows:
+  - - kind: bullets
+      title: 시나리오 요약
+      items:
+      - 임대료·임대율·금리·매각 Cap 4개 가정 동시 변동
+      - 하방~상방 자기자본 IRR 폭 {returns.scen_range_pp}%p
+      - 하방안 최소 DSCR {returns.scen_down_dscr:.2f}배 · 기준안 {returns.scen_base_dscr:.2f}배
+    - kind: chart
+      panel: 시나리오별 자기자본 IRR(%)
+      kind_: bar
+      table: scenario_compare
+      x: case
+      series: [l_irr]
+      number_format: '0.0'
+      w: 0.8
+    - kind: table
+      name: scenario_compare
+      emph: [l_irr]
+      font: 7.5
+      w: 1.9
+  footnote: 움직이는 폭은 내부 기본값(추정 — 확인 필요). 다른 가정은 그대로 두고 네 가정만 함께 바꿔 다시 계산
+- id: irr_dist
+  chapter: 투자 개요
+  title: 수익률 분포(확률 시뮬레이션)
+  short: IRR 분포
+  only_if: [returns.irr_p50]
+  headline: 자기자본 IRR 중앙값 {returns.irr_p50}% · 하위 10% {returns.irr_p10}% · 상위 10% {returns.irr_p90}%
+  type: content
+  heights: [0.8, 1.6]
+  rows:
+  - - kind: bullets
+      title: 분포 요약
+      items:
+      - 4개 가정 삼각분포 {returns.mc_runs:,.0f}회 반복 계산
+      - 자기자본 IRR 0% 미만 확률 {returns.irr_prob_loss_pct}%
+      - 목표 IRR 미달 확률 {returns.irr_prob_below_target_pct}%
+    - kind: kpis
+      items:
+      - label: 하위 10%(P10)
+        value: '{returns.irr_p10}%'
+      - label: 중앙값(P50)
+        value: '{returns.irr_p50}%'
+      - label: 상위 10%(P90)
+        value: '{returns.irr_p90}%'
+      - label: 손실 확률
+        value: '{returns.irr_prob_loss_pct}%'
+  - - kind: chart
+      panel: 자기자본 IRR 구간별 비중(%)
+      kind_: bar
+      table: irr_distribution
+      x: bin
+      series: [share]
+      number_format: '0.0'
+      w: 1.5
+    - kind: table
+      name: mc_ranges
+      title: 가정 범위(기준 대비)
+      font: 7.5
+  footnote: 범위는 내부 기본값(추정 — 확인 필요, 회사 기준 아님). 난수 시드 고정으로 같은 입력이면 같은 결과
+- id: refi
+  chapter: 투자 개요
+  title: 보유 중 리파이낸싱
+  short: 리파이낸싱
+  only_if: [finance.refi_new_loan]
+  headline: '{finance.refi_year}년차 말 차환 · 순수령 {finance.refi_cash_out}억원 · 자기자본 IRR {finance.irr_without_refi}% → {returns.levered_irr_pct}%'
+  type: content
+  heights: [0.8, 1.6]
+  rows:
+  - - kind: bullets
+      title: 차환 요약
+      items:
+      - '{finance.refi_year}년차 말 평가액 {finance.refi_value}억원 기준 LTV {model_inputs.refi_ltv_pct}% 차환'
+      - 기존 잔액 {finance.refi_old_bal}억원 상환 뒤 순수령 {finance.refi_cash_out}억원 중간 배당
+      - 차환 뒤 금리 {model_inputs.refi_rate_pct}%, 만기 일시상환
+    - kind: kpis
+      items:
+      - label: 평가액
+        value: '{finance.refi_value}억원'
+      - label: 새 대출
+        value: '{finance.refi_new_loan}억원'
+      - label: 순수령(수수료 차감)
+        value: '{finance.refi_cash_out}억원'
+      - label: 차환 수수료
+        value: '{finance.refi_fee}억원'
+  - - kind: table
+      name: refi_compare
+      emph: [b]
+      w: 1.6
+    - kind: labels
+      title: 차환 조건(가정)
+      items:
+      - {label: 차환 시점, text: '{finance.refi_year}년차 말 · 평가 Cap = 매각 Cap {model_inputs.exit_cap_pct}%'}
+      - {label: LTV, text: '평가액의 {model_inputs.refi_ltv_pct}%'}
+      - {label: 금리, text: '연 {model_inputs.refi_rate_pct}% · 만기 일시상환'}
+      - {label: 수수료, text: '새 대출의 {model_inputs.refi_fee_pct}%'}
+- id: promote
+  chapter: 투자 개요
+  title: 성과보수와 투자자 순수익률
+  short: 성과보수
+  only_if: [returns.net_irr_pct]
+  headline: 보수 전 IRR {returns.gross_irr_pct}% → 투자자 순 IRR {returns.net_irr_pct}% · 성과보수 {returns.gp_carry}억원
+  type: content
+  heights: [0.8, 1.6]
+  rows:
+  - - kind: bullets
+      title: 배분 요약
+      items:
+      - 기준수익률 연 {model_inputs.hurdle_pct}%까지 투자자 우선 배분
+      - 초과 이익의 {model_inputs.carry_pct}% 운용사 성과보수, 총 {returns.gp_carry}억원
+      - 성과보수 차감 폭 {returns.carry_drag_pp}%p · 투자자 순 멀티플 {returns.net_multiple:.2f}배
+    - kind: kpis
+      items:
+      - label: 보수 전 IRR
+        value: '{returns.gross_irr_pct}%'
+      - label: 투자자 순 IRR
+        value: '{returns.net_irr_pct}%'
+      - label: 성과보수
+        value: '{returns.gp_carry}억원'
+      - label: 투자자 순이익
+        value: '{returns.lp_profit}억원'
+  - - kind: table
+      name: promote
+      w: 1.4
+    - kind: chart
+      panel: 연도별 분배(억원)
+      kind_: stacked
+      table: promote_years
+      x: year
+      series: [lp, gp]
+      number_format: '#,##0'
 - id: strategy
   chapter: 운용 전략
   title: 임대·매각 전략
@@ -569,8 +763,14 @@ slides:
   footnote: 한국은행 ECOS 월평균. 대출금리 가정은 별도(이 표에서 자동으로 정하지 않음)
   type: content
   heights:
+  - 0.5
   - 2.2
   rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '기준금리 최근 12개월 {market.rate_base_chg12m_pp}%p · 국고채 3년 {market.rate_ktb3y_chg12m_pp}%p 변화'
+      - '대출 금리 가정 {model_inputs.loan_rate_pct}% · 1%p 오르면 연 이자 {finance.rate_up1_interest_delta}억원 증가'
   - - kind: chart
       panel: 금리 환경
       w: 1.3
@@ -601,8 +801,10 @@ slides:
   title: 딜 고유 리스크
   short: 딜 고유 리스크
   type: content
+  heights: [2.2, 0.8]
   rows:
   - - kind: numbered
+      max_h: 1.05
       items:
       - title: 시장·운영
         bullets:
@@ -613,6 +815,13 @@ slides:
       - title: 출구·매각
         bullets:
         - '{narrative.risk_3}'
+  - - kind: kpis
+      title: 리스크 점검 지표
+      items:
+      - {label: 손익분기 공실률, value: '{returns.breakeven_vacancy_pct}%'}
+      - {label: 손익분기 매각 Cap, value: '{returns.breakeven_exit_cap_pct}%'}
+      - {label: 최저 DSCR, value: '{returns.min_dscr:.2f}배'}
+      - {label: 금리 1%p 상승 시 연 이자, value: '+{finance.rate_up1_interest_delta}억원'}
   only_if:
   - narrative.risk_1
   - narrative.risk_2

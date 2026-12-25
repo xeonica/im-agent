@@ -40,7 +40,7 @@ def test_builds_without_soffice():
 
 
 @pytest.mark.skipif(not SOFFICE, reason="LibreOffice 없음")
-@pytest.mark.parametrize("over", [{}, {"pf_a": 1000, "pf_b_limit": 300}, {"middle_count": 0, "comm_area_py": 0}])
+@pytest.mark.parametrize("over", [{}, {"pf_a": 1000, "pf_b_limit": 300}, {"middle_count": 0, "comm_area_py": 0}, {"middle_months": None}])
 def test_formulas_match_engine(tmp_path, over):
     p = _params(**over)
     res = pfv_dev.compute(p, "housing")

@@ -9,6 +9,8 @@ ApiError 로 막아서 엉뚱한 숫자가 IM 에 들어가지 않게 한다.
 """
 from __future__ import annotations
 
+import time
+
 import datetime as dt
 import io
 import json
@@ -149,6 +151,11 @@ def sgis_area_stats(c: Client, lon: float, lat: float, years: list[int] | None =
     tok = token or sgis_token(c)
     t, _ = c.get(f"{SGIS}/transformation/transcoord.json",
                  {"accessToken": tok, "src": 4326, "dst": 5179, "posX": lon, "posY": lat})
+    if str(t.get("errCd")) == "-401":          # 인증 정보 없음 — 막 받은 토큰이 아직 안 먹을 때가 있어 새 토큰으로 한 번 더
+        time.sleep(1.0)
+        tok = sgis_token(c)
+        t, _ = c.get(f"{SGIS}/transformation/transcoord.json",
+                     {"accessToken": tok, "src": 4326, "dst": 5179, "posX": lon, "posY": lat})
     xy = _sgis_check(t, "좌표변환") or {}
     g, _ = c.get(f"{SGIS}/addr/rgeocode.json",
                  {"accessToken": tok, "x_coor": xy.get("posX"), "y_coor": xy.get("posY"), "addr_type": 20})

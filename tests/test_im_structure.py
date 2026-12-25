@@ -86,8 +86,9 @@ def test_operating_im_sections(tmp_path, name, sector, addr, occ):
     if name == "demo_op_office":
         assert deal.table("stacking")["rows"] and "층별 임차 현황(Stacking Plan)" in text
         assert "운용 전략" in text
-    else:                                               # 렌트롤 없는 호텔: Stacking·운용 전략 장과 탭이 빠짐
-        assert deal.table("stacking") is None and "Stacking Plan" not in text and "운용 전략" not in text
+    else:                                               # 렌트롤 없는 호텔: Stacking 이 빠지고 운용 전략 장에는 운영 지표가 남음
+        assert deal.table("stacking") is None and "Stacking Plan" not in text
+        assert "호텔 운영 지표" in text and deal.table("hotel_perf")["rows"]
 
 
 def test_development_risk_matrix(tmp_path):

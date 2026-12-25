@@ -475,6 +475,18 @@ def _green_to_deal(deal, green, blds):
             deal.set(f"building.{k}", f)
 
 
+CREDIT_DEBT_RATIO_WARN = 200     # 분석 기본값(공개 출처 없음) — 부채비율 확인 기준
+
+
+def _credit_signal(fin) -> str:
+    eq, oi, li = fin.get("equity"), fin.get("op_income"), fin.get("liabilities")
+    if (eq is not None and eq <= 0) or (oi is not None and oi < 0):
+        return "주의(영업손실·자본잠식)"
+    if eq and li is not None and li / eq * 100 > CREDIT_DEBT_RATIO_WARN:
+        return "확인(부채비율 높음)"
+    return "특이사항 없음"
+
+
 def collect_tenants(deal, c, status):
     """렌트롤 면적 상위 임차인 중 DART 상장사(이름 정확히 일치·종목코드 있음)만 재무 요약(매출·영업이익·부채비율).
 
@@ -494,9 +506,13 @@ def collect_tenants(deal, c, status):
         except (TypeError, ValueError):
             continue
     if not area:
-        return
-    tot = sum(area.values())
-    top = sorted(area, key=lambda k: -area[k])[:TENANT_MAX]
+        # 렌트롤이 없으면 사용자가 넣은 주요 임차인(parties.tenant)만 조회한다(면적 비중은 빈칸).
+        pt = deal.val("parties.tenant")
+        if not pt:
+            return
+        area = {str(pt): None}
+    tot = sum(v for v in area.values() if v) or None
+    top = sorted(area, key=lambda k: -(area[k] or 0))[:TENANT_MAX]
     rows, skipped = [], []
     for name in top:
         try:
@@ -527,9 +543,15 @@ def collect_tenants(deal, c, status):
               if fin.get("liabilities") is not None and fin.get("equity") else Fact.blank("%"))
         rows.append({"tenant": name, "corp": f"{fin.get('corp_name') or corp['name']} ({corp['stock']})",
                      "year": f"{fin['year']}({fin['basis']})",
-                     "share": Fact.model(round(area[name] / tot * 100, 1), "%", ["tables.rent_roll"], "임차인 면적 ÷ 렌트롤 면적 합"),
+                     "share": (Fact.model(round(area[name] / tot * 100, 1), "%", ["tables.rent_roll"], "임차인 면적 ÷ 렌트롤 면적 합")
+                               if tot and area[name] else Fact.blank("%", "렌트롤 없음")),
                      "revenue": eok(fin.get("revenue")), "op_income": eok(fin.get("op_income")),
-                     "liabilities": eok(fin.get("liabilities")), "equity": eok(fin.get("equity")), "debt_ratio": dr})
+                     "op_margin": (Fact.model(round(fin["op_income"] / fin["revenue"] * 100, 1), "%",
+                                              [f"tables.tenant_financials[{i}].op_income", f"tables.tenant_financials[{i}].revenue"],
+                                              "영업이익 ÷ 매출액")
+                                   if fin.get("op_income") is not None and fin.get("revenue") else Fact.blank("%")),
+                     "liabilities": eok(fin.get("liabilities")), "equity": eok(fin.get("equity")), "debt_ratio": dr,
+                     "signal": _credit_signal(fin)})
     status["dart_tenants"] = f"ok(상장 {len(rows)}곳)"
     if skipped:
         deal.review.append({"path": "tables.tenant_financials", "kind": "확인",
@@ -540,8 +562,13 @@ def collect_tenants(deal, c, status):
             {"key": "tenant", "label": "임차인", "w": 1.4}, {"key": "corp", "label": "회사(종목코드)", "w": 1.6},
             {"key": "year", "label": "기준"}, {"key": "share", "label": "면적 비중(%)", "fmt": ".1f"},
             {"key": "revenue", "label": "매출액", "fmt": ",.0f"}, {"key": "op_income", "label": "영업이익", "fmt": ",.0f"},
-            {"key": "liabilities", "label": "부채", "fmt": ",.0f"}, {"key": "equity", "label": "자본", "fmt": ",.0f"},
-            {"key": "debt_ratio", "label": "부채비율(%)", "fmt": ",.1f"}], rows, unit="억원, %")
+            {"key": "op_margin", "label": "영업이익률(%)", "fmt": ".1f"},
+            {"key": "debt_ratio", "label": "부채비율(%)", "fmt": ",.1f"}, {"key": "signal", "label": "신용 신호", "w": 1.4}],
+            rows, unit="억원, %",
+            note=f"신용 신호: 영업손실·자본잠식이면 '주의', 부채비율 {CREDIT_DEBT_RATIO_WARN}% 초과면 '확인', 그 밖은 '특이사항 없음' "
+                 "— 분석 기본값(공개 출처 없음), 신용등급 대신 쓰지 말 것")
+        n_warn = sum(1 for r in rows if r["signal"] != "특이사항 없음")
+        deal.set("tenancy.credit_flag_count", Fact.model(n_warn, "곳", ["tables.tenant_financials"]))
 
 
 LAND_MIN_M2 = 33.0      # 33㎡(10평) 미만 소규모 거래는 뺌(도로·자투리 땅)

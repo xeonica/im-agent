@@ -369,6 +369,12 @@ class Estimator:
         adr = round(revpar / (occ / 100), -2)
         self.put("adr_won", adr, "원", "CW_HOSPITALITY_2026",
                  f"C&W 서울 호텔 2025년 RevPAR 약 {revpar:,}원 ÷ 점유율 {occ}% = ADR 약 {adr:,.0f}원(전 등급 평균 — 등급·입지 보정 필요)")
+        sid = self._src("CW_HOSPITALITY_2026")
+        asof = str(bench()["sources"].get(sid, {}).get("as_of") or "") or None
+        for path, v, u, note in (("market.hotel_occ_pct", occ, "%", f"C&W 서울 호텔 2025년 객실 점유율 {occ}%"),
+                                 ("market.hotel_revpar_won", revpar, "원", f"C&W 서울 호텔 2025년 RevPAR 약 {revpar:,}원"),
+                                 ("market.hotel_adr_won", adr, "원", f"RevPAR {revpar:,}원 ÷ 점유율 {occ}%")):
+            self.deal.set(path, Fact(value=v, unit=u, source_id=sid, method="document", status="review", as_of=asof, note=note))
         for n, why in (("rooms", "객실 수: 건축물대장·운영 자료 필요"),
                        ("other_rev_pct", "부대매출 비율: 호텔 등급·식음 시설에 따라 달라 공개 기준값 없음"),
                        ("gop_margin_pct", "GOP 마진: 운영 실적 자료 필요(공개 기준값 없음)"),

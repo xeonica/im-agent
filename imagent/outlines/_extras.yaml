@@ -79,13 +79,18 @@
   slide:
     id: tenant_financials
     type: content
-    title: 상장 임차인 재무
-    short: 임차인 재무
+    title: 임차인 신용
+    short: 임차인 신용
     only_if: [tables.tenant_financials]
-    headline: '렌트롤 면적 상위 임차인 중 상장사 {tenancy.listed_tenants}곳의 매출·부채비율(OpenDART 사업보고서)'
-    footnote: '회사명이 DART 상장사와 정확히 같을 때만 조회. 비상장·이름 불일치 임차인은 검토 메모 참고 — 신용도 확인 필요. 금액 억원'
-    heights: [2.4]
+    headline: '상장 임차인 {tenancy.listed_tenants}곳 재무 점검 · 신용 신호 확인 대상 {tenancy.credit_flag_count}곳(OpenDART 사업보고서)'
+    footnote: '렌트롤 면적 상위 임차인(렌트롤이 없으면 입력한 주요 임차인) 중 회사명이 DART 상장사와 정확히 같을 때만 조회. 비상장·이름 불일치는 검토 메모 참고. 금액 억원'
+    heights: [0.5, 2.0]
     rows:
+    - - kind: bullets
+        title: 핵심 요약
+        items:
+        - '상장 임차인 {tenancy.listed_tenants}곳 · 확인 대상 {tenancy.credit_flag_count}곳'
+        - 영업이익률·부채비율로 임대료 지급 능력 1차 점검, 신용등급은 별도 확인
     - - {kind: table, name: tenant_financials, font: 8}
 - after: [sale_comps, location]
   slide:
@@ -218,3 +223,35 @@
     rows:
     - - {kind: chart, panel: '연도별 매입세액·환급·잔액(억원)', kind_: bar, table: vat_schedule, x: period, series: [paid, refund, peak], number_format: '#,##0'}
     - - {kind: table, name: vat_schedule, font: 8}
+- after: [strategy]
+  slide:
+    id: hotel_perf
+    type: content
+    title: 호텔 운영 지표
+    short: 운영 지표
+    only_if: [tables.hotel_perf]
+    headline: '1년차 RevPAR {revenue.revpar:,.0f}원 · 객실 점유율 {model_inputs.occupancy_pct}% · ADR {model_inputs.adr_won:,.0f}원'
+    footnote: 과거 실적이 아니라 가정으로 계산한 예상치. 최근 3년 운영 P&L 을 받으면 실적으로 바꿀 것. 시장값은 C&W 2025년 서울 전 등급 평균
+    heights: [1.0, 1.4]
+    rows:
+    - - {kind: table, name: hotel_kpis, w: 1.2}
+      - {kind: chart, panel: 연차별 총매출·NOI(억원), kind_: bar, table: hotel_perf, x: year, series: [total, noi], number_format: '#,##0', w: 1.3}
+    - - {kind: table, name: hotel_perf, font: 7.5}
+- after: [strategy]
+  slide:
+    id: upside
+    type: content
+    title: 업사이드
+    short: 업사이드
+    only_if: [tables.upside]
+    headline: '시장값까지 개선 시 가치 영향 합계 {returns.upside_value_total:,.1f}억원(매입가의 {returns.upside_value_pct}%) · 상방 시나리오 자기자본 IRR {returns.scen_up_irr_pct}%'
+    footnote: 시장값과 모델 가정의 차이만큼 NOI 가 바뀔 때 매각 Cap 으로 환원한 값. 항목별 독립 계산이라 더하면 겹칠 수 있음. 비용·임대 기간은 반영 안 함
+    heights: [0.6, 1.8]
+    rows:
+    - - kind: bullets
+        title: 핵심 요약
+        items:
+        - '업사이드 항목 {returns.upside_item_count}개 · 가치 영향 합계 {returns.upside_value_total:,.1f}억원'
+        - '상방 시나리오 자기자본 IRR {returns.scen_up_irr_pct}% · 기준 {returns.scen_base_irr_pct}%'
+    - - {kind: table, name: upside, font: 8, w: 1.7}
+      - {kind: chart, panel: 항목별 가치 영향(억원), kind_: barh, table: upside, x: item, series: [value], number_format: '#,##0', w: 1.0}

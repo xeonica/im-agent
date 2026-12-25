@@ -25,7 +25,8 @@ class Inputs:
 
 # 분양형(주거 중심) 모델 입력 정의: 이름 → (경로 우선순위, 단위, 설명)
 RESIDENTIAL_SALE = {
-    "site_area_m2": (["assumptions.site_area_m2", "site.parcels_area_m2"], "㎡", "사업 대지면적(획지·순대지 기준)"),
+    "site_area_m2": (["assumptions.site_area_m2", "site.zone_net_area_m2", "site.parcels_area_m2"], "㎡",
+                     "사업 대지면적(획지·순대지 기준). 대상지가 정비구역 안이면 구역 안 순대지 필지 합(근사)을 먼저 씀"),
     "far_pct": (["assumptions.far_pct", "planning.far_max_pct"], "%", "적용 용적률(없으면 고시 상한)"),
     "below_ratio_pct": (["assumptions.below_ratio_pct"], "%", "지하 연면적 ÷ 지상 연면적"),
     "resi_share_pct": (["assumptions.resi_share_pct", "planning.residential_ratio_min_pct"], "%", "지상 연면적 중 주거 비율"),

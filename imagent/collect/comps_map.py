@@ -193,10 +193,16 @@ def collect(deal, c, status, log=None):
         status["comps_map"] = "표시할 사례 없음"
         return
     png, msrc = None, None
-    try:
-        png, msrc = apis.vworld_map(c, lon, lat, zoom=MAP_ZOOM, size=SIZE)
-    except CollectError as e:
-        status["comps_map_base"] = str(e)
+    from . import osm_map
+    base = osm_map.base_png(deal, lon, lat, MAP_ZOOM, SIZE)                  # OSM 판넬 바탕이 있으면 그것을
+    if base:
+        png, msrc = base
+        status["comps_map_base"] = "ok(OSM)"
+    else:
+        try:
+            png, msrc = apis.vworld_map(c, lon, lat, zoom=MAP_ZOOM, size=SIZE)
+        except CollectError as e:
+            status["comps_map_base"] = str(e)
     img = draw(png, (lon, lat), lease_pts, sale_pts)
     if deal.path:
         p = deal.path.parent / "assets" / "comps_map.png"

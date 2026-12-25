@@ -336,6 +336,7 @@ class Estimator:
         for n in ("rent_growth_pct", "opex_growth_pct"):
             self.put(n, g["value"], "%", g["source"], g["note"])
         self.nla_from_register()
+        self.nla_from_notice()
         mg = self.value("mgmt_ppy")
         if mg is not None:      # 관리비 정산 관행: 임차인 관리비 ≈ 관리 운영비
             self.put("opex_ppy", mg, self.spec.get("opex_ppy", (0, "원/평/월"))[1], "MODEL",
@@ -447,6 +448,26 @@ class Estimator:
             if not p.startswith("estimates.") and not self.deal.get(p).is_blank:
                 return p
         return f"estimates.{name}"
+
+    def nla_from_notice(self):
+        """건축물대장을 못 받았을 때: 리서치사 임대안내문에 적힌 같은 주소 건물의 연면적(M2)."""
+        if "nla_py" not in self.spec or self.value("nla_py") is not None:
+            return
+        from ..collect import leasing
+        addrs = [self.deal.val("site.road_address"), self.deal.val("site.jibun_address"), self.deal.meta.get("address")]
+        hit = leasing.gfa_for(*[str(a) for a in addrs if a])
+        if not hit:
+            return
+        g = leasing.GFA_SOURCE
+        src = self.deal.add_source(Source(id="DOC_LEASING_GFA", title=g["title"], publisher=g["publisher"],
+                                          as_of=g["as_of"], method="document",
+                                          note=f"안내문: {hit['sources'].replace(';', ', ')}"))
+        self.deal.set("site.notice_gfa_m2", Fact(hit["gfa_m2"], "㎡", src.id, src.as_of, "document",
+                                                 note=f"임대안내문 주소 '{hit['address']}'의 연면적"))
+        self.put("nla_py", round(hit["gfa_m2"] / costcalc.M2_PER_PY, 1), "평", "MODEL",
+                 f"리서치사 임대안내문의 같은 주소({hit['address']}) 건물 연면적 {hit['gfa_m2']:,.1f}㎡ ÷ 3.3058 — "
+                 "건축물대장을 받지 못해 대체 경로로 씀. 국내 오피스 계약면적은 연면적과 거의 같음. 실제 임대면적은 면적표로 확인",
+                 ["site.notice_gfa_m2"])
 
     def nla_from_register(self):
         t = self.deal.table("existing_buildings") or {}

@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+import json
+
 import datetime as dt
 import statistics
 from pathlib import Path
@@ -36,6 +38,40 @@ def _api(deal, path, value, src: Source, unit=None, note=None):
         return _blank(deal, path, unit, note or f"{src.title} 응답에 값 없음")
     deal.add_source(src)
     deal.set(path, Fact(value=value, unit=unit, source_id=src.id, as_of=src.as_of, method="api", note=note))
+
+
+def _osm_panel(deal, c, lon, lat, status) -> bool:
+    """OpenStreetMap 판넬 지도(디자인 D1). 받아지면 위치도를 바꾸고, 안 되면 브이월드 배경지도를 그대로 둔다."""
+    from . import osm_map
+    try:
+        data, src = osm_map.fetch(c, lon, lat)
+        if not deal.path:
+            raise ValueError("딜 폴더 없음")
+        st = osm_map.stations(data, lon, lat)
+        png = osm_map.render(data, lon, lat)
+    except Exception as e:  # noqa: BLE001 — 접속 차단·시간 초과·형식 오류 모두 대체 지도로
+        status["map_panel"] = f"브이월드 대체({type(e).__name__}: {str(e)[:80]})"
+        if not deal.get("images.location_map").is_blank:
+            f = deal.get("images.location_map")
+            deal.set("images.map_credit", Fact("배경지도: 브이월드(국토교통부)", None, f.source_id, f.as_of, "api"))
+        return False
+    a = deal.path.parent / "assets"
+    a.mkdir(parents=True, exist_ok=True)
+    (a / "osm.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    (a / "location_panel.png").write_bytes(png)
+    deal.add_source(src)
+    deal.set("images.location_map", Fact("assets/location_panel.png", None, src.id, src.as_of, "api",
+                                         note="OpenStreetMap 데이터를 판넬 지도로 다시 그림. 대상지 윤곽은 좌표가 든 건물 윤곽(근사)"))
+    deal.set("images.map_credit", Fact(osm_map.CREDIT, None, src.id, src.as_of, "api"))
+    rows = [{"no": str(i), "name": Fact(r["name"], None, src.id, src.as_of, "api"),
+             "dist": Fact.model(round(r["dist_m"], -1), "m", ["site.lon", "site.lat"],
+                                "대상지 좌표에서 역 좌표(OpenStreetMap)까지 직선거리")} for i, r in enumerate(st, start=1)]
+    if rows:
+        deal.set_table("osm_stations", "주변 역(지도 번호)", [
+            {"key": "no", "label": "지도", "w": 0.4}, {"key": "name", "label": "역", "w": 2},
+            {"key": "dist", "label": "직선거리(m)", "fmt": ",.0f"}], rows, source_id=src.id)
+    status["map_panel"] = f"ok(OSM, 지물 {len(data.get('elements', []))}개)"
+    return True
 
 
 def months_back(n: int, today: dt.date | None = None) -> list[str]:
@@ -144,6 +180,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
         except CollectError as e:
             status["map"] = str(e)
             _note(deal, "images.location_map", e, "위치도")
+        _osm_panel(deal, c, lon, lat, status)
     else:
         _blank(deal, "site.lon"), _blank(deal, "site.lat")
     _blank(deal, "images.location_map", note="VWORLD_KEY 로 위치도 자동 생성, 또는 사람이 이미지 지정")

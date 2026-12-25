@@ -246,3 +246,84 @@ def zone_stats_latest(zone: str) -> tuple[dict | None, dict]:
 def all_zone_stats(path: str = str(DATASET)) -> list[dict]:
     zones = sorted({r["zone"] for r in load(path)})
     return [zone_stats(z, path) for z in zones]
+
+
+# ---------------------------------------------------------------- 건물 연면적(모델링 고도화 M2)
+# 임대안내문의 '연면적'을 주소별로 모아, 건축물대장을 못 받았을 때 임대면적 추정의 대체 경로로 쓴다.
+GFA_DATASET = DATA_DIR / "building_gfa.csv"
+GFA_SOURCE = {"title": "리서치 회사 오피스 임대안내문(2026년 11월) — 건물별 연면적", "publisher": "각 리서치·자문사(사용자 제공 드라이브 폴더)",
+              "as_of": "2026-11"}
+_GFA = re.compile(r"연면적(?:\s*\(GFA\))?\**\s*[:：]?\s*\**\s*([\d,]+(?:\.\d+)?)\s*(3\.3\s*㎡|3\.3\s*m²|평|m²|㎡|m2)")
+GFA_WINDOW = 700          # '연면적' 앞 이 글자 수 안의 가장 가까운 주소만(앞 건물 주소가 섞이지 않게)
+
+
+def parse_gfa(text: str, source: str) -> list[dict]:
+    """(주소, 연면적㎡) — 주소는 '연면적' 바로 앞(사이에 다른 '연면적' 없음)에 적힌 것만."""
+    text = scrub(text)
+    cues = [(m.start(), f"서울 {m.group(1)} {re.sub(r'\\s+', ' ', m.group(2))}") for m in _ADDR.finditer(text)]
+    hits = list(_GFA.finditer(text))
+    out, prev = [], -1
+    for m in hits:
+        before = [c for c in cues if prev < c[0] < m.start() and m.start() - c[0] <= GFA_WINDOW]
+        prev = m.start()
+        if not before:
+            continue
+        v = float(m.group(1).replace(",", ""))
+        unit = m.group(2).replace(" ", "")
+        m2 = v * 3.305785 if unit in ("3.3㎡", "3.3m²", "평") else v
+        if not 300 <= m2 <= 1_000_000:
+            continue
+        out.append({"address": before[-1][1], "gfa_m2": round(m2, 1), "source": source})
+    return out
+
+
+def build_gfa_index(text_dirs: list[Path], out_csv: Path = GFA_DATASET) -> dict:
+    rows = []
+    for d in text_dirs:
+        for f in sorted(Path(d).glob("*.txt")):
+            src = re.sub(r"\.drive$", "", f.stem).replace(" ", "_")
+            rows.extend(parse_gfa(f.read_text(encoding="utf-8", errors="ignore"), src))
+    by = {}
+    for r in rows:
+        by.setdefault(r["address"], []).append(r)
+    out = []
+    for a, rs in sorted(by.items()):
+        vals = sorted({r["gfa_m2"] for r in rs})
+        # 같은 주소에 연면적이 여럿(동별·타워별)이면 어느 건물인지 모르므로 쓰지 않는다
+        if max(vals) > min(vals) * 1.03:
+            continue
+        out.append({"address": a, "gfa_m2": round(st.median(vals), 1),
+                    "sources": ";".join(sorted({r["source"] for r in rs}))})
+    with open(out_csv, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=["address", "gfa_m2", "sources"])
+        w.writeheader()
+        w.writerows(out)
+    return {"rows": len(out), "raw": len(rows)}
+
+
+def norm_address(a: str) -> str:
+    a = re.sub(r"\s+", " ", (a or "").strip())
+    a = re.sub(r"^서울(특별시)?\s*", "서울 ", a)
+    a = re.sub(r"\s*\(.*?\)\s*$", "", a)              # '(역삼동)' 같은 참고항목
+    a = re.sub(r"\s+(지하\s*)?(\d+(-\d+)?)\s*(번지)?$", r" \2", a)
+    return a
+
+
+@lru_cache(maxsize=1)
+def _gfa_index(path: str = str(GFA_DATASET)) -> dict:
+    p = Path(path)
+    if not p.exists():
+        return {}
+    with open(p, encoding="utf-8") as fh:
+        return {norm_address(r["address"]): r for r in csv.DictReader(fh)}
+
+
+def gfa_for(*addresses: str) -> dict | None:
+    """주소(도로명·지번 아무거나)로 임대안내문 연면적을 찾는다. 반환: {address, gfa_m2, sources}."""
+    idx = _gfa_index()
+    for a in addresses:
+        if a:
+            r = idx.get(norm_address(a))
+            if r:
+                return {"address": r["address"], "gfa_m2": float(r["gfa_m2"]), "sources": r["sources"]}
+    return None

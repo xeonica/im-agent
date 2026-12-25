@@ -15,6 +15,7 @@ from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_SHAPE, MSO_CONNECTOR
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.oxml.ns import qn
@@ -291,6 +292,8 @@ class Builder:
                 self._log_static(seg.text)
 
     def tmpl(self, s):
+        if isinstance(s, str) and "배경지도: 브이월드" in s and not self.deal.get("images.map_credit").is_blank:
+            s = s.replace("배경지도: 브이월드", "{images.map_credit}")    # OSM 판넬 지도면 그 저작권 표시로
         return render_template(self.deal, self.tr(s)) if s else []
 
     # ================================================================ chrome
@@ -531,6 +534,41 @@ class Builder:
         p = tf.paragraphs[0]
         p.alignment = align
         self._run(p, text, size, bold, color, raw=raw)
+
+    def _legend(self, s, x, y, w, h, b: dict):
+        """지도 범례(태성 위치도 오른쪽 판넬): ◆ 점 · ━ 선 · ■ 면. items: [{mark, color(RRGGBB), label}]."""
+        from pptx.enum.shapes import MSO_SHAPE
+        from pptx.dml.color import RGBColor
+        top = y
+        if b.get("title"):
+            self._panel_title(s, x, y, w, b["title"])
+            top += 246888
+        row = 210312
+        for i, it in enumerate(b.get("items", [])):
+            yy = top + i * row
+            if yy + row > y + h:
+                break
+            col = RGBColor.from_string(it.get("color", "808080"))
+            mk = it.get("mark", "square")
+            if mk == "line":
+                sh = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, Emu(x + 45720), Emu(yy + row // 2 - 19050), Emu(228600), Emu(38100))
+            elif mk == "dash":
+                sh = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, Emu(x + 45720), Emu(yy + row // 2 - 12700), Emu(228600), Emu(25400))
+                sh.line.dash_style = MSO_LINE_DASH_STYLE.DASH
+            else:
+                shape = {"diamond": MSO_SHAPE.DIAMOND, "ring": MSO_SHAPE.DONUT, "circle": MSO_SHAPE.OVAL}.get(mk, MSO_SHAPE.RECTANGLE)
+                sh = s.shapes.add_shape(shape, Emu(x + 91440), Emu(yy + 45720), Emu(137160), Emu(137160))
+            sh.fill.solid()
+            sh.fill.fore_color.rgb = col
+            if mk == "outline":
+                sh.fill.background()
+                sh.line.color.rgb = col
+                sh.line.width = Emu(28575)
+            else:
+                sh.line.fill.background()
+            sh.shadow.inherit = False
+            self._text(s, x + 365760, yy, w - 365760, row, self.tmpl(it.get("label", "")), 9, False, self.t.text,
+                       anchor=MSO_ANCHOR.MIDDLE)
 
     def _kv(self, s, x, y, w, h, rows: list[dict], title: str | None = None):
         """[{label, value(템플릿)}] 2열 표."""
@@ -1293,6 +1331,8 @@ class Builder:
             self._labels(s, x, y, w, h, b)
         elif kind == "arrows":
             self._arrows(s, x, y, w, h, b)
+        elif kind == "legend":
+            self._legend(s, x, y, w, h, b)
         elif kind == "column":
             ov = self._grid(s, [[c] for c in b.get("blocks", [])], area=(x, y, w, h), heights=b.get("heights"))
             return ov[0] if ov else None

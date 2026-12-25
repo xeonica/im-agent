@@ -156,3 +156,27 @@ def test_price_crosscheck_warns_when_far_apart():
     est.value = lambda n: deal.get(f"estimates.{n}").value  # 테스트: 추정값만 본다
     est.purchase_price()
     assert any(r["kind"] == "주의" and "배 차이" in r["reason"] for r in deal.review)
+
+
+def test_nla_from_leasing_notice_when_register_missing():
+    from imagent.collect import leasing
+    from imagent.model import operating_hold
+    hit = leasing.gfa_for("서울특별시 강남구 역삼동 737")
+    assert hit and hit["gfa_m2"] > 100000                               # 임대안내문 연면적 색인
+    deal = Deal({"meta": {"deal_id": "t", "sector": "op_office", "address": "서울특별시 강남구 역삼동 737"}})
+    est = estimator.Estimator(deal, operating_hold.SPEC, "office")
+    est.nla_from_register()                                              # 대장 없음 → 그대로 빈칸
+    assert deal.get("estimates.nla_py").is_blank
+    est.nla_from_notice()
+    f = deal.get("estimates.nla_py")
+    assert f.value == round(hit["gfa_m2"] / costcalc.M2_PER_PY, 1) and "임대안내문" in f.note
+    assert deal.get("site.notice_gfa_m2").source_id.startswith("DOC_LEASING_GFA")
+
+
+def test_gfa_index_skips_ambiguous_and_parses_units():
+    from imagent.collect import leasing
+    t = ("주소 서울특별시 강남구 테헤란로 1\n연면적 1,000 평\n" + "x" * 50 +
+         "주소 서울특별시 강남구 테헤란로 2\n연면적(GFA)** 5,000.5m²\n" + "y" * 800 + "연면적 2,000평\n")
+    rs = leasing.parse_gfa(t, "s")
+    assert [(r["address"], r["gfa_m2"]) for r in rs] == [("서울 강남구 테헤란로 1", 3305.8), ("서울 강남구 테헤란로 2", 5000.5)]
+    assert leasing.norm_address("서울특별시 강남구 영동대로 511 (삼성동)") == "서울 강남구 영동대로 511"

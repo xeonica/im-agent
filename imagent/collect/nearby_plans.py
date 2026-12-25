@@ -171,8 +171,13 @@ def _plan_map(deal, c, lon, lat, plans, status):
     if not deal.path or not any(len(p.get("ring") or []) >= 3 for p in plans):
         return
     try:
-        from .apis import vworld_map
-        png, msrc = vworld_map(c, lon, lat, zoom=MAP_ZOOM, size=MAP_SIZE)
+        from . import osm_map
+        base = osm_map.base_png(deal, lon, lat, MAP_ZOOM, MAP_SIZE)          # OSM 판넬 바탕이 있으면 그것을
+        if base:
+            png, msrc = base
+        else:
+            from .apis import vworld_map
+            png, msrc = vworld_map(c, lon, lat, zoom=MAP_ZOOM, size=MAP_SIZE)
         img = overlay(png, lon, lat, plans)
     except Exception as e:  # noqa: BLE001 — 지도 실패는 표만 남김
         status["nearby_plans_map"] = f"{type(e).__name__}: {e}"[:120]
@@ -182,8 +187,30 @@ def _plan_map(deal, c, lon, lat, plans, status):
     p.write_bytes(img)
     deal.add_source(msrc)
     deal.set("images.plan_map", Fact("assets/plan_map.png", None, msrc.id, msrc.as_of, "api",
-                                     note="배경지도(브이월드) 위에 지구단위계획구역 경계(API_VWORLD_PLAN)를 좌표 환산해 그림 — 근사 위치"))
+                                     note=f"배경지도({'OpenStreetMap 판넬' if msrc.id == 'OSM_OVERPASS' else '브이월드'}) 위에 "
+                                          "지구단위계획구역 경계(API_VWORLD_PLAN)를 좌표 환산해 그림 — 근사 위치"))
     status["nearby_plans_map"] = "ok"
+
+
+def _zone_group(deal, c, plans, plan_src, status):
+    """대상지가 정비구역 안이면 구역 안 필지를 묶어 순대지 면적을 계산(M1)."""
+    from . import zone_parcels as zp
+    zone = zp.pick_zone(plans, deal.val("planning.zone_area_m2"))
+    if not zone:
+        status["zone_parcels"] = "대상지 포함 정비구역 경계 없음(또는 고시 구역면적과 안 맞음)"
+        return
+    try:
+        parcels, src = zp.parcels_in(c, zone["ring"])
+    except Exception as e:  # noqa: BLE001
+        status["zone_parcels"] = f"{type(e).__name__}: {e}"[:120]
+        deal.review.append({"path": "site.zone_net_area_m2", "kind": "수집",
+                            "reason": f"정비구역 필지 묶음 실패: {e} — 구역 안 필지 주소를 함께 넣으면 대지면적을 필지 합으로 계산"})
+        return
+    if not parcels:
+        status["zone_parcels"] = "구역 안 필지 없음"
+        return
+    area = zp.apply(deal, zone, parcels, src, plan_src.id)
+    status["zone_parcels"] = f"ok({len(parcels)}필지, 순대지 {area:,.0f}㎡)"
 
 
 def collect(deal, c, status):
@@ -217,6 +244,7 @@ def collect(deal, c, status):
                          "date": Fact(d["date"], None, src.id, src.as_of, "api") if d["date"] else Fact.blank(note="레이어에 고시일 없음")})
             status["nearby_plans"] = f"ok({n_plan}곳)" if plans else "반경 안 지구단위계획구역 없음"
             _plan_map(deal, c, lon, lat, plans[:MAX_ROWS], status)
+            _zone_group(deal, c, plans, src, status)
         except ApiError as e:
             status["nearby_plans"] = str(e)
             deal.review.append({"path": "tables.nearby_plans", "kind": "수집",

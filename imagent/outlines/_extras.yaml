@@ -309,3 +309,21 @@
         - '무차입 IRR {returns.unlevered_irr_pct}% → 자기자본 IRR {returns.levered_irr_pct}%'
     - - {kind: chart, panel: '매입가 → 매각가(억원, 폭포)', table: value_bridge, x: item, series: [amount], kind_: waterfall, number_format: '#,##0', total: {label: 매각가, fact: returns.exit_value}}
       - {kind: chart, panel: '자기자본 IRR 분해(%p, 폭포)', table: irr_bridge, x: item, series: [amount], kind_: waterfall, number_format: '0.0', total: {label: 자기자본 IRR, fact: returns.levered_irr_pct}}
+- after: [site]
+  slide:
+    id: zone_parcels
+    type: content
+    title: 정비구역 필지 구성
+    short: 구역 필지
+    only_if: [tables.zone_parcels]
+    headline: '{site.zone_name} 경계 안 {site.zone_parcel_count}필지 중 순대지 {site.zone_net_parcel_count}필지 · {site.zone_net_area_m2:,.0f}㎡(근사)'
+    footnote: '구역 경계(브이월드 지구단위계획구역 레이어) 안의 연속지적도 필지를 모아 면적을 지적도 경계로 계산(근사). 도로·하천·구거·공원 등 공공용지 지목은 순대지에서 제외. 토지대장·정비계획 획지면적으로 확인 필요'
+    heights: [0.55, 1.6]
+    rows:
+    - - kind: kpis
+        items:
+        - {label: 구역 경계 면적(근사), value: '{site.zone_boundary_area_m2:,.0f}㎡'}
+        - {label: 고시 구역면적, value: '{planning.zone_area_m2:,.0f}㎡'}
+        - {label: 순대지 합(근사), value: '{site.zone_net_area_m2:,.0f}㎡'}
+        - {label: 공시지가 합(순대지), value: '{site.zone_official_land_value:,.1f}억원'}
+    - - {kind: table, name: zone_parcels, title: 구역 안 필지(면적 큰 순), font: 8}

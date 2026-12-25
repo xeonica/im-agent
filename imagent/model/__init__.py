@@ -27,10 +27,25 @@ def spec_for(deal) -> dict:
     return model_for(deal).SPEC
 
 
+KEY_INPUT_ROWS = 12     # 본문 '핵심 가정' 장에 싣는 가정 수(나머지는 부록 전체 가정 표)
+
+
+def key_inputs(deal):
+    """가정 표가 길면 값이 있는 앞쪽 가정만 본문용 표(inputs_key)로 — 전체는 부록(개선 13)."""
+    t = deal.table("inputs") or {}
+    rows = t.get("rows") or []
+    if len(rows) <= KEY_INPUT_ROWS:
+        return
+    filled = [r for r in rows if not getattr(r.get("value"), "is_blank", True) and r.get("src") not in ("빈칸", "미반영")]
+    deal.set_table("inputs_key", "핵심 가정", t["columns"], filled[:KEY_INPUT_ROWS],
+                   note=f"전체 가정 {len(rows)}개는 부록 '전체 가정' 표")
+
+
 def run_model(deal) -> dict:
     prof = sectors.get(deal.meta.get("sector"))
     mod = MODELS[prof.model]
     res = mod.run(deal)
+    key_inputs(deal)
     if hasattr(mod, "sensitivity"):
         mod.sensitivity(deal, res)
     kind = "operating" if prof.model in ("operating_hold", "hotel_hold", "dc_hold", "office_lease") else "development"

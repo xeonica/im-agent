@@ -47,7 +47,7 @@ SLIDE_TYPES: dict[str, dict] = {
     "review": {"fields": [], "velora": []},
 }
 
-COMMON_FIELDS = ["id", "type", "chapter", "title", "short", "headline", "footnote", "sources", "only_if"]
+COMMON_FIELDS = ["id", "type", "chapter", "title", "short", "headline", "footnote", "sources", "only_if", "skip_if"]
 
 
 def validate_outline(outline: dict) -> list[str]:

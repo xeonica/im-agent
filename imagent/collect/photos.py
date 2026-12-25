@@ -18,7 +18,10 @@ KAKAO_IMG_URL = "https://dapi.kakao.com/v2/search/image"
 MAX_CARDS = 4                 # 템플릿 사진 비교 장(대상지 + 사례 3)
 MIN_SIDE = 240                # 이보다 작은 사진은 쓰지 않음(썸네일은 예외로 마지막에만)
 OUT_W = 960                   # 저장 폭(px). 장표 카드 폭에 충분
-BAD_SITES = ("youtube", "instagram", "facebook", "tiktok", "pinterest")  # 사람 얼굴·영상 캡처가 많음
+BAD_SITES = ("youtube", "instagram", "facebook", "tiktok", "pinterest",   # 사람 얼굴·영상 캡처가 많음
+             # 관광·맛집 사이트: 건물 외관보다 주변 명소·음식 사진이 많아 대상 건물이 아닐 수 있음
+             "관광", "visitseoul", "visitkorea", "tripadvisor", "트립어드바이저", "다이닝코드", "diningcode",
+             "망고플레이트", "mangoplate", "맛집", "레시피", "catchtable", "캐치테이블")
 
 
 def _gu(deal) -> str:

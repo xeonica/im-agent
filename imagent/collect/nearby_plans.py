@@ -19,7 +19,7 @@ RADIUS_M = 1000
 MAX_ROWS = 12
 NAME_KEYS = ("dgm_nm", "uname", "dgmNm", "name", "zone_nm", "znNm")
 DATE_KEYS = ("ntfc_de", "ntfdate", "ntfc_dt", "nt_date", "ntfcDe", "dgm_ntfc_de")
-REDEV = re.compile(r"재개발|재건축|정비|재정비|촉진|주거환경|도시환경")
+REDEV = re.compile(r"재개발|재건축|정비|재정비|촉진|주거환경|도시환경|\d+-\d+(?:-\d+)?(?:,\d+)*구역")  # 세운6-4-1구역 같은 하위 구역 번호
 TRANSIT = re.compile(r"도로|[광대중소]로\d|철도|광장|주차장|궤도|교통")
 
 
@@ -195,9 +195,24 @@ def _plan_map(deal, c, lon, lat, plans, status):
 def _zone_group(deal, c, plans, plan_src, status):
     """대상지가 정비구역 안이면 구역 안 필지를 묶어 순대지 면적을 계산(M1)."""
     from . import zone_parcels as zp
-    zone = zp.pick_zone(plans, deal.val("planning.zone_area_m2"))
+    notice_area = deal.val("planning.zone_area_m2")
+    zone = zp.pick_zone(plans, notice_area)
     if not zone:
-        status["zone_parcels"] = "대상지 포함 정비구역 경계 없음(또는 고시 구역면적과 안 맞음)"
+        flagged = zp.zone_flag(deal)
+        inside = [p for p in plans if p.get("inside") and p.get("kind") == "정비사업"]
+        if inside and notice_area:
+            status["zone_parcels"] = "대상지 포함 정비구역 경계가 고시 구역면적과 안 맞음"
+        elif inside:
+            status["zone_parcels"] = f"대상지 포함 정비구역 경계가 너무 큼(고시 구역면적 없음, {zp.NO_NOTICE_MAX_M2:,}㎡ 초과)"
+        elif flagged:
+            status["zone_parcels"] = f"토지이용계획상 {flagged} 안이지만 구역 경계 자료 없음 — 고시 지번 목록 필요"
+        else:
+            status["zone_parcels"] = "대상지 포함 정비구역 없음"
+        if flagged or inside:
+            deal.review.append({"path": "site.zone_net_area_m2", "kind": "수집",
+                                "reason": f"대상지가 {flagged or '정비구역'} 안인데 구역 필지를 자동으로 묶지 못함 — 대지면적이 "
+                                          "입력 필지만의 합. 정비(촉진)계획 고시문의 지번 목록을 함께 넣는 주소(extra_addresses)로 "
+                                          "넣거나 고시 구역면적(planning.zone_area_m2)을 넣으면 구역 전체로 계산"})
         return
     try:
         parcels, src = zp.parcels_in(c, zone["ring"])

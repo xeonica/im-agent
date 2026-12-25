@@ -13,6 +13,8 @@
 """
 from __future__ import annotations
 
+from ..labels import source as _src_name
+
 from ..facts import Fact
 from .finance import irr, annualize_monthly
 from .inputs import Inputs, RESIDENTIAL_SALE, RESIDENTIAL_SALE_OPTIONAL
@@ -273,7 +275,7 @@ def run(deal) -> dict:
         f = deal.get(path) if path else Fact.blank(unit=unit, note=f"가정 입력 필요: {desc} ({paths[0]})")
         deal.set(f"model_inputs.{name}", Fact(**{**f.__dict__, "inputs": list(f.inputs)}))
         in_rows.append({"desc": desc, "value": deal.get(f"model_inputs.{name}"),
-                        "unit": unit or "", "src": f.source_id or "빈칸"})
+                        "unit": unit or "", "src": _src_name(deal, f.source_id) or "빈칸"})
     deal.set_table("inputs", "사업수지 가정", [
         {"key": "desc", "label": "항목", "w": 3}, {"key": "value", "label": "값", "w": 1.2},
         {"key": "unit", "label": "단위", "w": 0.8}, {"key": "src", "label": "출처", "w": 1.4}], in_rows)

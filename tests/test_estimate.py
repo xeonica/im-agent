@@ -343,3 +343,58 @@ def test_sale_downside_and_bep(tmp_path):
         assert abs(row["profit"].value) < 5        # 사업이익 ≈ 0
         assert deal.get("returns.bep_sale_margin_pp").value == round(
             deal.get("model_inputs.sale_rate_pct").value - bep.value, 1)
+
+
+def test_floors_and_redev_far_warning():
+    """층수 추정(조례 건폐율·지하 바닥 비율)과 정비·촉진구역 안 용적률 경고."""
+    from imagent.deal import Deal as _D
+    from imagent.facts import Fact as _F, Source as _S
+    from imagent.estimate import estimator as _E
+    from imagent.model import pfv_runner as _R
+    deal = _D({"meta": {"deal_id": "t", "address": "서울특별시 강남구 역삼동 1"}})
+    deal.add_source(_S(id="API_LAND", title="t", method="api"))
+    deal.set_table("parcels", "필지", [{"key": "zoning", "label": "z"}, {"key": "area", "label": "a"}],
+                   [{"zoning": _F("일반상업지역", None, "API_LAND", "2026", "api"),
+                     "area": _F(1000.0, "㎡", "API_LAND", "2026", "api")}])
+    deal.set_table("land_use_plan", "t", [{"key": "name", "label": "n"}],
+                   [{"name": "재정비촉진지구", "relation": "포함"}], source_id="API_LAND")
+    deal.set("site.parcels_area_m2", _F.model(1000.0, "㎡", ["tables.parcels[0].area"], "t"))
+    est = _E.Estimator(deal, _R.COMMON, "office")
+    est.far_legal()
+    est.design_defaults()
+    est.floors()
+    assert deal.review[0]["kind"] == "용적률 확인(중요)" and "재정비촉진지구" in deal.get("estimates.far_warning").value
+    far = deal.get("estimates.far_pct").value
+    assert deal.get("estimates.floors_above").value == -(-1000 * far / 100 // (1000 * 0.6))
+    assert deal.get("estimates.floors_below").value == -(-(1000 * far / 100 * 0.3) // 850)
+
+
+def test_similar_size_sale_median():
+    from imagent.deal import Deal as _D
+    from imagent.facts import Fact as _F, Source as _S
+    from imagent.estimate import estimator as _E
+    from imagent.model import operating_hold as _O
+    deal = _D({"meta": {"deal_id": "t"}})
+    deal.add_source(_S(id="R", title="t", method="api"))
+    rows = [{"gfa": _F(g, "㎡", "R", "2026", "api"), "ppy": _F(p, "만원/평", "R", "2026", "api")}
+            for g, p in ((1200, 9000), (20000, 4000), (25000, 4200), (30000, 4400), (90000, 6000))]
+    deal.set_table("sale_comps", "t", [{"key": "gfa", "label": "g"}, {"key": "ppy", "label": "p"}], rows)
+    est = _E.Estimator(deal, _O.SPEC, "office")
+    assert est.similar_sale_ppy(25000) == (4200, 3)
+    assert est.similar_sale_ppy(1000) is None
+
+
+def test_register_picks_named_building_on_multi_building_lot():
+    from imagent.deal import Deal as _D
+    from imagent.facts import Fact as _F, Source as _S
+    from imagent.estimate import estimator as _E
+    from imagent.model import operating_hold as _O
+    deal = _D({"meta": {"deal_id": "t", "name": "트레이드타워"}})
+    deal.add_source(_S(id="API_BLD_TITLE", title="t", method="api"))
+    rows = [{"name": n, "tot_area": _F(a, "㎡", "API_BLD_TITLE", "2026", "api")}
+            for n, a in (("코엑스", 400000.0), ("트레이드타워", 99000.0), ("아셈타워", 110000.0))]
+    deal.set_table("existing_buildings", "t", [{"key": "name", "label": "n"}, {"key": "tot_area", "label": "a"}], rows)
+    est = _E.Estimator(deal, _O.SPEC, "office")
+    est.nla_from_register()
+    f = deal.get("estimates.nla_py")
+    assert f.value == round(99000 / 3.3058, 1) and "트레이드타워" in f.note

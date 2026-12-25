@@ -183,6 +183,17 @@ def building_titles(c: Client, pnu: str) -> tuple[list[dict], Source]:
     if rec:
         rsrc.id, rsrc.title = "API_BLD_RECAP", "건축HUB 건축물대장 총괄표제부"
         return rec, rsrc
+    if pnu[15:19] != "0000":            # 부속지번이면 건물이 본번 대장에 올라 있는 경우가 많다(대형 단지)
+        try:
+            main, msrc = _building_titles(c, pnu[:15] + "0000", BLD_TITLE_URL)
+        except ApiError:
+            return out, src
+        if main:
+            msrc.id = "API_BLD_TITLE_MAIN"
+            msrc.title = f"건축HUB 건축물대장 표제부(본번 {int(pnu[11:15])} — 입력 지번은 부속지번일 수 있음)"
+            for r in main:
+                r["main_lot"] = True
+            return main, msrc
     return out, src
 
 

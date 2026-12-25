@@ -131,7 +131,13 @@ def summary_items(report: dict, deal=None) -> list[dict]:
         items.append({"item": "빈칸(자료·가정 필요)", "value": str(blanks),
                       "verdict": "REVIEW" if blanks else "PASS", "basis": "검토 메모 참조"})
         for r in (deal.tables.get("model_checks") or {}).get("rows", []):
-            items.append({"item": r["item"], "value": format_value(getattr(r["value"], "value", r["value"]), None, ".6f")
-                          if hasattr(r["value"], "value") else str(r["value"]),
+            v = getattr(r["value"], "value", r["value"])
+            if isinstance(v, (int, float)) and abs(v) < 0.005:      # 검산 차이는 반올림 오차 수준이면 0 으로(0.000000 대신)
+                txt = "0"
+            elif isinstance(v, (int, float)):
+                txt = format_value(v, getattr(r["value"], "unit", None), ",.2f")
+            else:
+                txt = format_value(v, None) if hasattr(r["value"], "value") else str(r["value"])
+            items.append({"item": r["item"], "value": txt,
                           "verdict": r["verdict"], "basis": r.get("basis", "")})
     return items

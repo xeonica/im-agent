@@ -217,7 +217,7 @@ def collect(deal, c, status, log=None):
         lease_rows = [{"no": "-", "address": "반경 안 임대안내문 건물 없음", "dist": Fact.blank("km"),
                        "deposit": Fact.blank("만원/평"), "rent": Fact.blank("만원/평"), "mgmt": Fact.blank("만원/평")}]
     if not sale_rows:
-        sale_rows = [{"no": "-", "dong": "동 전체 매매 사례 없음", "count": Fact.blank("건"), "dist": Fact.blank("km")}]
+        sale_rows = [{"no": "-", "dong": "건물 한 동 전체 매매 사례 없음(같은 구 상업업무용 실거래)", "count": Fact.blank("건"), "dist": Fact.blank("km")}]
     deal.set_table("lease_comps_map", "임대 사례(지도 번호)", [
         {"key": "no", "label": "번호", "w": 0.4}, {"key": "address", "label": "주소", "w": 2.4},
         {"key": "dist", "label": "거리(km)", "fmt": ".2f"}, {"key": "deposit", "label": "보증금(만원/평)", "fmt": ",.1f"},

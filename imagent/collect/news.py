@@ -71,7 +71,7 @@ def terms(deal) -> list[tuple[str, str]]:
     if nm and len(nm) >= 3 and "가상" not in str(deal.meta.get("name")):
         out.append((nm, "사업"))
     for r in ((deal.table("existing_buildings") or {}).get("rows") or [])[:1]:
-        b = str(r.get("name") or "").strip()
+        b = str(r.get("name") or "").replace("(본번 대장)", "").strip()
         if len(b) >= 3 and b != "-":
             out.append((b, "건물"))
     for role, lab in (("contractor", "시공사"), ("developer", "시행사"), ("sponsor", "스폰서")):
@@ -87,12 +87,43 @@ def terms(deal) -> list[tuple[str, str]]:
         if t and not t.startswith("공실") and t not in names:
             names.append(t)
     out += [(t, "임차인") for t in names[:3]]
+    if not out:                          # 이름이 없으면: 대상지가 든 정비구역·지구단위계획 이름, 그다음 도로명 주소
+        out += _place_terms(deal)
     seen, uniq = set(), []
     for t, w in out:
         if t not in seen:
             seen.add(t)
             uniq.append((t, w))
     return uniq[:MAX_QUERIES]
+
+
+PLAN_SUFFIX = re.compile(r"\s*(지구단위계획구역|지구단위계획|정비구역|재정비촉진지구|구역)$")
+
+
+def _place_terms(deal) -> list[tuple[str, str]]:
+    def v(x):
+        return x.value if isinstance(x, Fact) else x
+    out = []
+    zn = v(deal.get("site.zone_name").value) if not deal.get("site.zone_name").is_blank else None
+    if zn:
+        out.append((str(zn), "구역"))
+    for r in ((deal.table("nearby_plans") or {}).get("rows") or []):
+        if "포함" in str(v(r.get("where")) or "") and v(r.get("kind")) in ("정비사업", "지구단위계획"):
+            nm = PLAN_SUFFIX.sub("", str(v(r.get("name")) or "")).strip()
+            if len(nm) >= 3:
+                out.append((nm, "구역"))
+    for r in ((deal.table("land_use_plan") or {}).get("rows") or []):
+        nm = str(v(r.get("name")) or "")
+        if "재정비촉진" in nm or nm.endswith("정비구역"):
+            dong = str(deal.val("site.dong") or "")
+            if dong:
+                out.append((f"{dong} 재개발", "구역"))
+            break
+    road = str(deal.val("site.road_address") or "")
+    m = re.search(r"([가-힣0-9]+(?:로|길)\s*\d+(?:-\d+)?)$", road)
+    if m:
+        out.append((m.group(1), "주소"))
+    return out[:2]
 
 
 def collect(deal, c, status):

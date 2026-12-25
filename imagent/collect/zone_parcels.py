@@ -21,6 +21,8 @@ from .nearby_plans import VW_FEATURE_URL, _first_ring, _inside, _num
 LAYER = "LP_PA_CBND_BUBUN"
 PUBLIC_JIMOK = {"도", "천", "구", "제", "유", "공", "철", "수"}   # 도로·하천·구거·제방·유지·공원·철도·수도
 MATCH_LO, MATCH_HI = 0.5, 1.5
+NO_NOTICE_MAX_M2 = 50_000      # 분석 기본값(공개 출처 없음) — 고시 구역면적이 없을 때 정비구역 하나로 볼 경계 면적 상한(촉진지구 전체를 잡지 않게)
+FLAG_NAMES = ("재정비촉진구역", "재정비촉진지구", "정비구역", "재개발구역", "재건축구역", "도시환경정비구역")
 MAX_PAGES = 5
 MAX_VERTS = 120
 
@@ -38,18 +40,30 @@ def ring_area_m2(ring) -> float:
 
 
 def pick_zone(plans: list[dict], zone_area_m2: float | None) -> dict | None:
-    """대상지를 포함한 정비사업 구역 중 고시 구역면적과 가장 가까운 것(±50% 밖이면 없음)."""
-    if not zone_area_m2:
-        return None
+    """대상지를 포함한 정비사업 구역 하나.
+    고시 구역면적이 있으면 ±50% 안에서 가장 가까운 것, 없으면 NO_NOTICE_MAX_M2 이하 중 가장 작은 것(하위 구역)."""
     best, gap = None, None
     for p in plans:
         if not p.get("inside") or p.get("kind") != "정비사업" or len(p.get("ring") or []) < 3:
             continue
         a = ring_area_m2(p["ring"])
-        r = a / zone_area_m2
-        if MATCH_LO <= r <= MATCH_HI and (gap is None or abs(r - 1) < gap):
-            best, gap = {**p, "area_m2": a}, abs(r - 1)
+        if zone_area_m2:
+            r = a / zone_area_m2
+            if MATCH_LO <= r <= MATCH_HI and (gap is None or abs(r - 1) < gap):
+                best, gap = {**p, "area_m2": a, "matched": "고시 구역면적 대조"}, abs(r - 1)
+        elif a <= NO_NOTICE_MAX_M2 and (gap is None or a < gap):
+            best, gap = {**p, "area_m2": a, "matched": "고시 구역면적 없음 — 대상지를 담은 가장 작은 정비 경계"}, a
     return best
+
+
+def zone_flag(deal) -> str | None:
+    """토지이용계획(용도지역·지구)에 정비구역·재정비촉진지구 지정이 있으면 그 이름."""
+    for r in ((deal.table("land_use_plan") or {}).get("rows") or []):
+        nm = r.get("name")
+        nm = str(nm.value if isinstance(nm, Fact) else nm or "")
+        if any(k in nm for k in FLAG_NAMES) and str(r.get("relation") or "포함").find("저촉") < 0:
+            return nm
+    return None
 
 
 def _jimok(jibun: str) -> str:
@@ -131,7 +145,8 @@ def apply(deal, zone: dict, parcels: list[dict], src: Source, plan_src_id: str):
     deal.set("site.zone_parcel_count", Fact.model(len(parcels), "필지", ["tables.zone_parcels"], "구역 경계 안 연속지적도 필지"))
     deal.set("site.zone_net_parcel_count", Fact.model(len(net), "필지", ["tables.zone_parcels"], "도로·하천·구거·공원 등 공공용지 지목 제외"))
     f = Fact.model(round(n_area, 1), "㎡", ["tables.zone_parcels"],
-                   "추정 — 확인 필요: 구역 안 순대지 필지 면적 합(지적도 경계로 계산한 근사값, 공공용지 지목 제외)")
+                   "추정 — 확인 필요: 구역 안 순대지 필지 면적 합(지적도 경계로 계산한 근사값, 공공용지 지목 제외)"
+                   + (f" · 구역 선택: {zone['matched']}" if zone.get("matched") else ""))
     f.status = "review"
     deal.set("site.zone_net_area_m2", f)
     if value:

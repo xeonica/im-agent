@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import re
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -104,6 +105,11 @@ class Builder:
     @staticmethod
     def _wanted(deal, spec) -> bool:
         """only_if: 경로(또는 목록) 중 하나라도 값·행이 있으면 장을 넣는다. 없으면 장을 빼서 빈 장이 나가지 않게."""
+        skip = spec.get("skip_if")              # skip_if: 경로 중 하나라도 값·행이 있으면 뺀다(다른 장이 같은 내용을 그릴 때)
+        for path in ([skip] if isinstance(skip, str) else (skip or [])):
+            t = deal.table(path[7:]) if path.startswith("tables.") else None
+            if (t and t.get("rows")) if path.startswith("tables.") else not deal.get(path).is_blank:
+                return False
         cond = spec.get("only_if")
         if not cond:
             return True
@@ -135,7 +141,7 @@ class Builder:
                 if o.get("kind") == "chart" and o.get("table"):
                     tables.add(o["table"])
                 for k, v in o.items():
-                    if k in ("only_if", "footnote", "sources", "id", "type", "chapter", "short"):
+                    if k in ("only_if", "skip_if", "footnote", "sources", "id", "type", "chapter", "short"):
                         continue
                     walk(v, k)
             elif isinstance(o, list):
@@ -600,6 +606,9 @@ class Builder:
 
     def _bullets(self, s, x, y, w, h, bullets: list, title: str | None = None, size=10):
         t = self.t
+        # 문장 전체가 경로 하나('{returns.fee_basis}' 같은 선택 문구)인데 비어 있으면 그 줄은 뺀다
+        bullets = [z for z in bullets if not (isinstance(z, str) and re.fullmatch(r"\{[\w.\[\]]+\}", z.strip())
+                                             and self._all_blank(z))]
         top = y
         if title:
             self._panel_title(s, x, y, w, title)
@@ -2278,11 +2287,28 @@ class Builder:
         self._text(s, 777240, 6236208, 10652760, 300000,
                    "STRICTLY PRIVATE & CONFIDENTIAL", 7.5, False, t.cover_note)
 
+    def _has_blank(self, z) -> bool:
+        return isinstance(z, str) and any(g.is_value and g.blank for g in self.tmpl(z))
+
+    def _clean_points(self, items):
+        """하이라이트 정리(개선 12): 제목에 빈칸이 있으면 alt 제목으로, 없으면 항목을 뺀다(2개 미만이 되면 그대로).
+        값이 전부 빈칸인 불릿은 뺀다."""
+        out = []
+        for it in items:
+            title = it.get("title", "")
+            if self._has_blank(title):
+                alt = next((a for a in (it.get("alt") or []) if not self._has_blank(a)), None)
+                if not alt:
+                    continue
+                title = alt
+            out.append({**it, "title": title, "bullets": [b for b in it.get("bullets", []) if not self._all_blank(b)]})
+        return out if len(out) >= 2 else items
+
     def _type_points(self, spec):
         """번호 항목(도산대로173 · VELORA Ver41): 3E3A39 번호 상자 · 골드 한 줄 · 괘선 · 본문."""
         t = self.t
         s = self._new_slide(spec)
-        items = spec.get("items", [])
+        items = self._clean_points(spec.get("items", []))
         y = 1371600 if not spec.get("headline") else 1828800
         step = (6035040 - y) // max(len(items), 1)
         sq = min(502920, step - 182880)
@@ -2322,7 +2348,7 @@ class Builder:
     def _drop_cells(self, spec):
         """칸 단위 only_if: 자료가 없는 칸(예: 키가 없어 못 그린 지도)은 빼고 남은 칸이 자리를 나눠 쓴다."""
         rows = [r if isinstance(r, list) else [r] for r in spec["rows"]]
-        if not any(isinstance(c, dict) and c.get("only_if") for r in rows for c in r):
+        if not any(isinstance(c, dict) and (c.get("only_if") or c.get("skip_if")) for r in rows for c in r):
             return spec
         hs = list(spec.get("heights") or [])
         nr, nh = [], []
@@ -2578,10 +2604,10 @@ class Builder:
         for src in self.deal.ledger:
             if src.id == "MODEL" or (spec.get("used_only", True) and src.id not in used):
                 continue
-            rows.append({"id": src.id, "title": src.title, "publisher": src.publisher or "",
+            rows.append({"id": str(len(rows) + 1), "title": src.title, "publisher": src.publisher or "",
                          "as_of": src.as_of or "", "method": {"api": "API", "document": "문서",
                                                                "human": "사람 입력"}.get(src.method, src.method)})
-        cols = [{"key": "id", "label": "ID", "w": 1}, {"key": "title", "label": "자료", "w": 5},
+        cols = [{"key": "id", "label": "번호", "w": 0.6}, {"key": "title", "label": "자료", "w": 5.4},
                 {"key": "publisher", "label": "기관", "w": 2}, {"key": "as_of", "label": "기준일", "w": 1.3},
                 {"key": "method", "label": "방법", "w": 1}]
         self._paged_table(spec, cols, rows, "sources")
@@ -2624,9 +2650,11 @@ class Builder:
         self.deal.tables[tmp] = {"title": "영역별 확인 항목 수", "unit": "건", "columns": cols, "rows": sum_rows[:14]}
         self._table(s, x, y, w * 45 // 100, h, tmp, max_font=8.5)
         del self.deal.tables[tmp]
+        from ..labels import path as _path_name
         order = {"확인": 0, "수집": 1, "빈칸": 2}
         top = sorted(rows, key=lambda r: (order.get(r["kind"], 1), not str(r["path"]).startswith(
             ("returns", "cost", "revenue", "funding", "planning")), str(r["path"])))[:14]
+        top = [{**r, "path": _path_name(self.deal, r["path"]) if r.get("path") else "-"} for r in top]
         tmp = "__review_top"
         self.deal.tables[tmp] = {"title": "먼저 확인할 항목", "unit": None,
                                  "columns": [{"key": "path", "label": "항목", "w": 2.4},

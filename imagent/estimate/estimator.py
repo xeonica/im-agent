@@ -100,6 +100,9 @@ def region_of(address: str | None) -> dict:
 PRICE_CHECK_RATIO = 1.5     # 분석 기본값(공개 출처 없음) — 직접환원 매입가와 실거래 환산가 차이 경고 배수
 
 
+SIZE_BAND = (1 / 3, 3.0)   # 분석 기본값(공개 출처 없음) — 매매 비교에 쓸 연면적 배율 범위
+
+
 class Estimator:
     def __init__(self, deal, spec: dict, kind: str | None, cost_kind: str | None = None):
         self.deal, self.spec, self.kind = deal, spec, kind
@@ -182,6 +185,7 @@ class Estimator:
             self.office_market(rg, scale=1e4, unit="원/평/월")
         self.far_legal()
         self.design_defaults()
+        self.floors()
         self.schedule()
         self.cost()
         for k in ("bridge_rate_pct", "bridge_fee_pct", "pf_rate_pct", "pf_fee_pct"):
@@ -466,7 +470,7 @@ class Estimator:
                                                  note=f"임대안내문 주소 '{hit['address']}'의 연면적"))
         self.put("nla_py", round(hit["gfa_m2"] / costcalc.M2_PER_PY, 1), "평", "MODEL",
                  f"리서치사 임대안내문의 같은 주소({hit['address']}) 건물 연면적 {hit['gfa_m2']:,.1f}㎡ ÷ 3.3058 — "
-                 "건축물대장을 받지 못해 대체 경로로 씀. 국내 오피스 계약면적은 연면적과 거의 같음. 실제 임대면적은 면적표로 확인",
+                 "건축물대장에서 대상 건물 연면적을 찾지 못해(대장 없음 또는 동을 특정 못 함) 대체 경로로 씀. 국내 오피스 계약면적은 연면적과 거의 같음. 실제 임대면적은 면적표로 확인",
                  ["site.notice_gfa_m2"])
 
     def nla_from_register(self):
@@ -475,6 +479,16 @@ class Estimator:
         idx = [i for i, r in enumerate(rows) if isinstance(r.get("tot_area"), Fact) and r["tot_area"].value]
         if not idx:
             return
+        # 한 필지에 여러 동: 딜 이름과 같은 이름의 동이 있으면 그 동만, 아니면 전부 합(대장에 오른 동 합계)
+        nm = str(self.deal.meta.get("name") or "").replace(" ", "")
+        hit = [i for i in idx if nm and len(nm) >= 2 and nm in str(rows[i].get("name") or "").replace(" ", "")]
+        if hit:
+            idx = hit
+        elif any(rows[i]["tot_area"].source_id == "API_BLD_TITLE_MAIN" for i in idx) and len(idx) > 1:
+            self.deal.review.append({"path": "model_inputs.nla_py", "kind": "수집",
+                                     "reason": f"입력 지번의 건축물대장이 없어 본번 대장을 봤는데 건물이 {len(idx)}동 — 어느 동인지 몰라 "
+                                               "연면적을 대장에서 잡지 않음. 딜 이름(name)을 건물 이름으로 넣거나 임대면적을 넣어야 함"})
+            return
         # 국내 오피스 임대면적(계약면적)은 지하 주차장·기계실 등 공용면적을 배분해 전체 연면적과 거의 같다.
         # 근거: 젠스타메이트 LM 임대안내문(2026.11·12)의 층별 임대면적 합계 ÷ 연면적 ≈ 1.0(동별 0.94~1.08).
         m2 = sum(rows[i]["tot_area"].value for i in idx)
@@ -482,8 +496,9 @@ class Estimator:
         share = ""
         if fa and len(fa) == len(idx):
             share = f", 용적률산정 연면적은 그중 {sum(rows[i]['far_area'].value for i in fa) / m2 * 100:,.0f}%"
+        which = (f"'{rows[idx[0]].get('name')}' 동 " if hit else (f"{len(idx)}개 동 합계 " if len(idx) > 1 else ""))
         self.put("nla_py", round(m2 / costcalc.M2_PER_PY, 1), "평", "MODEL",
-                 f"건축물대장 연면적 {m2:,.1f}㎡ ÷ 3.3058 — 국내 오피스 계약면적은 지하 주차장 등 공용면적을 배분한 연면적 기준"
+                 f"건축물대장 {which}연면적 {m2:,.1f}㎡ ÷ 3.3058 — 국내 오피스 계약면적은 지하 주차장 등 공용면적을 배분한 연면적 기준"
                  f"(리서치사 임대안내문의 층별 임대면적 합계가 연면적과 거의 같음{share}). 실제 임대면적은 임대 안내문·면적표로 확인",
                  [f"tables.existing_buildings[{i}].tot_area" for i in idx])
 
@@ -508,12 +523,26 @@ class Estimator:
                                               if self.value(n)])
         med = self.deal.get("market.sale_ppy_median")
         if not med.is_blank and v["nla_py"]:
-            alt = med.value * v["nla_py"] / 1e4
+            mv, basis = med.value, "전체"
+            sim = self.similar_sale_ppy(v["nla_py"] * costcalc.M2_PER_PY)
+            if sim:
+                mv, basis = sim[0], f"규모 비슷한(연면적 {SIZE_BAND[0]:.2g}~{SIZE_BAND[1]:.0f}배) {sim[1]}건"
+                self.deal.set("market.sale_ppy_similar", Fact.model(round(mv, 0), "만원/평", ["tables.sale_comps"],
+                                                                    f"대상 연면적 대비 {SIZE_BAND[0]:.2g}~{SIZE_BAND[1]:.0f}배 거래 {sim[1]}건 평당 중앙값"))
+            alt = mv * v["nla_py"] / 1e4
             far = alt and (price / alt > PRICE_CHECK_RATIO or alt / price > PRICE_CHECK_RATIO)
             self.deal.review.append({"path": "estimates.purchase_price", "kind": "주의" if far else "매입가 대조",
-                                     "reason": f"직접환원 {price:,.0f}억원 vs 인근 상업업무용 동 전체 실거래 연면적 평당 중앙값 "
-                                               f"{med.value:,.0f}만원 × {v['nla_py']:,.0f}평 = {alt:,.0f}억원(규모·연식 차이 큼)"
+                                     "reason": f"직접환원 {price:,.0f}억원 vs 같은 구 상업업무용 건물 한 동 전체 실거래({basis}) 연면적 평당 중앙값 "
+                                               f"{mv:,.0f}만원 × {v['nla_py']:,.0f}평 = {alt:,.0f}억원(연식·입지 차이 있음)"
                                                + (f" — {price / alt:,.1f}배 차이, 임대면적·임대료·Cap 가정 확인" if far else "")})
+
+    def similar_sale_ppy(self, area_m2):
+        """실물 매매 사례 중 대상과 연면적이 비슷한(SIZE_BAND) 거래의 평당 중앙값 — 3건 이상일 때만."""
+        import statistics
+        rows = (self.deal.table("sale_comps") or {}).get("rows") or []
+        vals = [r["ppy"].value for r in rows if isinstance(r.get("gfa"), Fact) and r["gfa"].value and isinstance(r.get("ppy"), Fact)
+                and SIZE_BAND[0] <= r["gfa"].value / area_m2 <= SIZE_BAND[1] and r["ppy"].value]
+        return (statistics.median(vals), len(vals)) if len(vals) >= 3 else None
 
     def land_cost(self):
         """개발 토지비: 같은 용도지역 토지 실거래 평당가 중앙값 × 사업 대지면적."""
@@ -635,17 +664,35 @@ class Estimator:
         if not tot:
             return
         far = round(acc / tot, 1)
+        from ..collect.zone_parcels import zone_flag
+        flag = zone_flag(self.deal)
+        if flag:                                                # 정비·촉진구역이면 조례 상한은 참고일 뿐 — 맨 위 경고
+            self.deal.review.insert(0, {"path": "estimates.far_pct", "kind": "용적률 확인(중요)",
+                                        "reason": f"대상지가 {flag} 안 — 용적률은 정비(촉진)계획 고시의 기준·허용·상한 용적률을 "
+                                                  f"따름. 지금 값 {far:,.0f}%는 조례 상한이라 연면적·분양수입·사업성이 크게 다를 수 있음 "
+                                                  "— 고시 용적률(assumptions.far_pct)을 넣어야 함"})
         if seoul:
             self.put("far_pct", far, "%", "SEOUL_FAR_ORDINANCE",
                      "고시문 용적률이 없어 서울시 도시계획 조례 제55조 용도지역별 용적률(면적 가중): " + ", ".join(dict.fromkeys(used))
                      + (" — 종로·중구는 역사도심(한양도성 안) 상업지역 상한 적용, 도성 밖이면 더 높음" if historic else "")
-                     + " — 지구단위계획·정비(촉진)계획 고시의 기준·허용·상한 용적률이 우선(인센티브로 더 높을 수 있음)")
+                     + " — 지구단위계획·정비(촉진)계획 고시의 기준·허용·상한 용적률이 우선(인센티브로 더 높을 수 있음)"
+                     + (f" — 대상지가 {flag} 안이므로 이 값은 참고용(고시 용적률로 바꿔야 함)" if flag else ""))
             self.deal.review.append({"path": "estimates.far_pct", "kind": "용적률 확인",
                                      "reason": f"조례 용적률 {far:,.0f}%로 추정 — 지구단위계획·정비계획 고시 용적률로 바꿔야 함"})
+            self._far_warning(flag)
             return
         self.put("far_pct", far, "%", "LAW_FAR_LIMIT",
                  "고시문 용적률이 없어 필지 용도지역의 법정 상한(면적 가중): " + ", ".join(dict.fromkeys(used))
                  + " — 시·군 조례·지구단위계획 상한이 더 낮을 수 있음")
+        self._far_warning(flag)
+
+    def _far_warning(self, flag):
+        """정비·촉진구역 안이면 건축 규모 장 맨 위에 띄울 경고 문장(숫자 없음)."""
+        f = self.deal.get("estimates.far_pct")
+        if flag and not f.is_blank:
+            self.deal.set("estimates.far_warning", Fact(
+                f"주의: 대상지가 {flag} 안 — 적용 용적률은 조례 상한 추정, 고시 용적률로 바꿔야 함",
+                None, f.source_id, f.as_of, "document"))
 
     # ---------------------------------------------------------------- 공사비
     def _gfa(self):
@@ -658,6 +705,38 @@ class Estimator:
             return None, None
         above = site * far / 100
         return above * (1 + br / 100), above
+
+    # 서울시 도시계획 조례 제54조 건폐율(%) — 층수 추정용(지구단위계획·정비계획이 우선)
+    SEOUL_BCR = (("제1종전용주거", 50), ("제2종전용주거", 40), ("제1종일반주거", 60), ("제2종일반주거", 60),
+                 ("제3종일반주거", 50), ("준주거", 60), ("중심상업", 60), ("일반상업", 60), ("근린상업", 60),
+                 ("유통상업", 60), ("전용공업", 60), ("일반공업", 60), ("준공업", 60), ("녹지", 20))
+    BASEMENT_PLATE = 0.85      # 분석 기본값(공개 출처 없음) — 지하층 바닥면적 ÷ 대지면적
+
+    def floors(self):
+        """층수가 비면: 지상 = 지상 연면적 ÷ (대지 × 조례 건폐율) 올림(최소 층수), 지하 = 지하 연면적 ÷ (대지 × 0.85) 올림."""
+        if "floors_above" not in self.spec:
+            return
+        tot, above = self._gfa()
+        site = self.value("site_area_m2")
+        addr = self.deal.meta.get("address") or self.deal.get("site.address_input").value or ""
+        if not (tot and above and site) or region_of(addr)["sido"] != "서울":     # 조례 건폐율은 서울만 보유
+            return
+        rows = (self.deal.table("parcels") or {}).get("rows") or []
+        zs = [str(getattr(r.get("zoning"), "value", r.get("zoning")) or "") for r in rows]
+        lims = [v for z in zs for k, v in [self._zone_lim(self.SEOUL_BCR, z)] if v]
+        import math
+        if lims and self.known("floors_above") is None:
+            bcr = min(lims)
+            n = math.ceil(above / (site * bcr / 100))
+            self.put("floors_above", n, "층", "SEOUL_BCR_ORDINANCE",
+                     f"지상 연면적 {above:,.0f}㎡ ÷ (대지 {site:,.0f}㎡ × 조례 건폐율 {bcr}%) 올림 — 건폐율을 다 채운 최소 층수. "
+                     "타워형이면 바닥면적이 작아 층수가 더 많고, 고시 최고높이를 넘지 않아야 함(설계안으로 바꿀 것)")
+        below = tot - above
+        if below > 0 and self.known("floors_below") is None:
+            n = math.ceil(below / (site * self.BASEMENT_PLATE))
+            self.put("floors_below", n, "층", "ANALYSIS_DEFAULT",
+                     f"분석 기본값(공개 출처 없음) — 지하 연면적 {below:,.0f}㎡ ÷ (대지 {site:,.0f}㎡ × 지하층 바닥 비율 "
+                     f"{self.BASEMENT_PLATE:.0%}) 올림. 주차 계획·설계안으로 바꿀 것")
 
     def design_defaults(self):
         """설계안이 없을 때: 지하비율·평형(분석 기본값)과 그로부터 세대수. 용적률·대지면적을 알 때만."""

@@ -21,6 +21,8 @@ Agentic-Assets/agent-skills 의 cre-excel-underwriting 참고 문서(매각가 =
 """
 from __future__ import annotations
 
+from ..labels import source as _src_name
+
 from ..facts import Fact
 from . import krtax
 from .finance import irr
@@ -725,7 +727,7 @@ def read_inputs_for(deal, spec, optional):
     return p, ins
 
 
-_OWN_REVIEW = {"model_flags", "tables.expiry_profile", "tenancy.top_tenant_share_pct"}
+_OWN_REVIEW = {"model_flags", "tables.expiry_profile", "tenancy.top_tenant_share_pct", "returns.fee_basis"}
 
 
 def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue, deposits_fn=lease_deposits,
@@ -754,6 +756,14 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
     rep = ("만기 일시상환(보유기간 동안 이자만)" if not A_ else
            (f"거치 {int(p.get('io_years') or 0)}년 뒤 " if p.get("io_years") else "") + f"{A_}년 원리금 균등상환(연 단위)")
     deal.set("finance.repayment", Fact.model(rep, None, ins.paths("amort_years", "io_years") or ["model.loan_terms"]))
+    fee_keys = [k for k in ("am_fee_pct", "trustee_fee_pct", "admin_fee_pct", "sales_fee_pct") if k in spec]
+    missing_fees = [spec[k][2].split(" ÷")[0] for k in fee_keys if not p.get(k)]
+    if res is not None and missing_fees:                 # 보수율 공개 기준값이 없어 비우면 수익률이 보수 전 — 장에 명시
+        deal.set("returns.fee_basis", Fact.model(
+            "수익률은 " + "·".join(missing_fees) + " 미반영(보수 전) — 보수율을 넣으면 반영", None, ["model.operating_hold"]))
+        deal.review.append({"path": "returns.fee_basis", "kind": "가정",
+                            "reason": "펀드 보수율(" + ", ".join(missing_fees) + ")은 회사·상품마다 달라 공개 기준값이 없어 비움 — "
+                                      "IRR·배당수익률이 보수 전 값. assumptions.am_fee_pct 등을 넣으면 반영"})
 
     # 매입 시점 자금 사용·조달
     uses = [("매입가", "price"), ("취득부대비용", "acq"), ("대출 수수료", "loan_fee")]
@@ -926,7 +936,7 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
         else:
             f = Fact.blank(unit=unit, note=f"가정 입력 필요: {desc} ({paths[0]})")
         deal.set(f"model_inputs.{nm}", Fact(**{**f.__dict__, "inputs": list(f.inputs)}))
-        src = f.source_id or ("미반영" if nm in optional else "빈칸")
+        src = _src_name(deal, f.source_id) or ("미반영" if nm in optional else "빈칸")
         if path and path.startswith("estimates."):
             src = "추정·확인 필요"
         if nm in QUIET and not path:

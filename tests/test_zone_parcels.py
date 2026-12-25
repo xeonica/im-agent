@@ -21,7 +21,20 @@ def test_pick_zone_matches_notice_area():
     other = {"name": "지구단위계획", "kind": "지구단위계획", "inside": True, "ring": sq(LON, LAT, 70)}
     assert zp.pick_zone([big, small, other], 19418)["name"] == "6-4-1구역"
     assert zp.pick_zone([big], 19418) is None                     # 지구 전체는 구역으로 잡지 않음
-    assert zp.pick_zone([small], None) is None                   # 고시 구역면적 없으면 안 씀
+    z = zp.pick_zone([big, small], None)                          # 고시 면적 없으면 상한 이하 중 가장 작은 경계
+    assert z["name"] == "6-4-1구역" and "고시 구역면적 없음" in z["matched"]
+    assert zp.pick_zone([big], None) is None                      # 촉진지구 전체(64만㎡)는 상한 초과
+
+
+def test_redev_name_and_zone_flag():
+    assert nearby_plans.kind_of("6-3-4구역(세운푸르지오헤리시티)") == "정비사업"
+    assert nearby_plans.kind_of("세운6-4-22,23구역") == "정비사업"
+    assert nearby_plans.kind_of("퇴계로변 지구단위계획구역") == "지구단위계획"
+    d = Deal()
+    d.add_source(Source(id="S", title="t"))
+    d.set_table("land_use_plan", "t", [{"key": "name", "label": "n"}, {"key": "relation", "label": "r"}],
+                [{"name": "일반상업지역", "relation": "포함"}, {"name": "재정비촉진지구", "relation": "포함"}], source_id="S")
+    assert zp.zone_flag(d) == "재정비촉진지구"
 
 
 def _feat(pnu, jibun, ring, jiga):

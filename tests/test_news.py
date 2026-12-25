@@ -60,3 +60,15 @@ def test_collect_failure_no_table():
     st = {}
     news.collect(d, FakeClient(fail=True), st)
     assert d.table("news") is None and st["news"].startswith("뉴스 검색 실패")
+
+
+def test_terms_fall_back_to_plan_and_road():
+    from imagent.collect import news as _n
+    from imagent.deal import Deal as _D
+    from imagent.facts import Fact as _F, Source as _S
+    d = _D({"meta": {"deal_id": "t"}})
+    d.add_source(_S(id="S", title="t", method="api"))
+    d.set("site.road_address", _F("서울 강남구 영동대로 511", None, "S", "2026", "api"))
+    d.set_table("nearby_plans", "t", [{"key": "name", "label": "n"}],
+                [{"name": "국제교류복합지구 지구단위계획구역", "kind": "지구단위계획", "where": "대상지 포함"}], source_id="S")
+    assert _n.terms(d) == [("국제교류복합지구", "구역"), ("영동대로 511", "주소")]

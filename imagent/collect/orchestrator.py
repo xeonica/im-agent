@@ -271,7 +271,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
             bl, src = _building_titles(c, pn, status)
             deal.add_source(src)
             for b in bl:
-                blds.append({"name": b["name"] or "-", "use": b["use"] or "",
+                blds.append({"name": (b["name"] or "-") + (" (본번 대장)" if b.get("main_lot") else ""), "use": b["use"] or "",
                              "tot_area": Fact(b["tot_area"], "㎡", src.id, src.as_of, "api") if b["tot_area"] is not None else Fact.blank("㎡"),
                              "far_area": (Fact(b["far_area"], "㎡", src.id, src.as_of, "api") if b.get("far_area")
                                           else Fact.blank("㎡", "대장에 기재 없음")),

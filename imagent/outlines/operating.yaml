@@ -78,6 +78,7 @@ slides:
       - 선순위 대출 {finance.loan}억원(LTV {model_inputs.ltv_pct}%) · 보증금 승계 {finance.deposits}억원
       - 보유 {model_inputs.hold_years}년 후 매각가 {returns.exit_value}억원(Cap {model_inputs.exit_cap_pct}%)
       - 자기자본 배수 {returns.equity_multiple}배 · 평균 배당수익률 {returns.avg_coc_pct}% · 최저 DSCR {returns.min_dscr}배
+      - '{returns.fee_basis}'
       title: 핵심 조건
 - id: termsheet
   chapter: 투자 하이라이트
@@ -262,6 +263,7 @@ slides:
     - kind: table
       name: rent_roll
       w: 1.4
+      skip_if: [tables.stacking]     # 층별 임차 현황 장이 임차인 표·도넛을 그리면 여기서는 임대 조건만
   - - kind: chart
       panel: 임차인별 면적 비중
       kind_: pie
@@ -270,6 +272,7 @@ slides:
       series: [area]
       number_format: '#,##0'
       only_if: [tables.tenant_mix]
+      skip_if: [tables.stacking]
     - kind: bullets
       title: 임차 구성
       w: 1.4
@@ -415,7 +418,7 @@ slides:
   short: 매매 사례 비교
   type: content
   only_if: [tables.sale_comps]
-  headline: '동 전체 거래 {market.sale_comps_count}건 · 연면적 평당 중앙값 {market.sale_ppy_median}만원'
+  headline: '건물 한 동 전체 거래 {market.sale_comps_count}건 · 연면적 평당 중앙값 {market.sale_ppy_median}만원'
   footnote: '국토부 상업업무용 실거래 중 거래유형 일반(동 전체)·연면적 1,000㎡ 이상. 공개 실거래에는 Cap rate·임대현황이 없어 리서치사 거래 사례로 보완 필요'
   tables: [sale_comps]
 - id: exit_cap_basis
@@ -632,6 +635,7 @@ slides:
   short: 투자구조
   table: structure
 - id: assumptions
+  skip_if: [tables.inputs_key]
   chapter: 투자 구조·재원
   title: 매입·운용 가정
   short: 가정
@@ -639,6 +643,16 @@ slides:
   rows:
   - - kind: table
       name: inputs
+      w: 1.4
+- id: assumptions_key
+  only_if: [tables.inputs_key]
+  chapter: 투자 구조·재원
+  title: 핵심 가정
+  short: 핵심 가정
+  type: content
+  rows:
+  - - kind: table
+      name: inputs_key
       w: 1.4
 - id: parties
   chapter: 투자 구조·재원
@@ -1166,6 +1180,16 @@ slides:
   - narrative.risk_1
   - narrative.risk_2
   - narrative.risk_3
+- id: assumptions_full
+  only_if: [tables.inputs_key]
+  chapter: Appendix
+  title: 전체 가정
+  short: 전체 가정
+  type: content
+  rows:
+  - - kind: table
+      name: inputs
+      w: 1.4
 - id: checks
   type: checks
   chapter: Appendix

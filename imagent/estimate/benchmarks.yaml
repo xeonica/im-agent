@@ -121,6 +121,12 @@ sources:
     url: https://www.law.go.kr/자치법규/서울특별시도시계획조례
     as_of: 2026-07
     rank: 2
+  SEOUL_BCR_ORDINANCE:
+    title: 서울특별시 도시계획 조례 제54조 — 용도지역별 건폐율. 지구단위계획·정비계획 고시가 우선
+    publisher: 서울특별시 조례(2026-07-13 시행본)
+    url: https://www.law.go.kr/자치법규/서울특별시도시계획조례
+    as_of: 2026-07
+    rank: 2
   ANALYSIS_DEFAULT:
     title: 분석 기본값 — 공개 출처 없음(사용자가 바꿀 값)
     publisher: IM 에이전트 기본값

@@ -261,7 +261,8 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
             f = Fact.blank(unit=unit, note=f"가정 입력 필요: {desc} ({paths[0]})")
         deal.set(f"model_inputs.{nm}", Fact(**{**f.__dict__, "inputs": list(f.inputs)}))
         if path or nm not in optional:
-            src_label = ("추정·확인 필요" if path and path.startswith("estimates.") else f.source_id) or "빈칸"
+            from ..labels import source as _src_name
+            src_label = ("추정·확인 필요" if path and path.startswith("estimates.") else _src_name(deal, f.source_id)) or "빈칸"
             in_rows.append({"desc": desc, "value": deal.get(f"model_inputs.{nm}"), "unit": unit or "",
                             "src": src_label})
     deal.set_table("inputs", "사업수지 가정", [

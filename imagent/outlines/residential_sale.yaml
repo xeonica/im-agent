@@ -191,6 +191,7 @@ slides:
       w: 1.2
 
 - id: notice
+  only_if: [planning.notice_no, planning.notice_date, planning.far_max_pct, planning.height_max_m, planning.zone_area_m2]   # 고시가 없으면 장을 뺌(개선 14)
   chapter: 도시계획·추진 현황
   title: 정비계획 고시 주요 내용
   short: 고시 주요 내용
@@ -274,6 +275,7 @@ slides:
     - kind: bullets
       title: 산정 방법
       items:
+      - '{estimates.far_warning}'
       - 지상 연면적 = 대지면적 × 적용 용적률
       - 주거·비주거 배분은 가정값(주거 비율), 분양면적은 전용 대비 분양 비율 가정을 곱함
       - 설계안이 나오면 설계 면적표로 교체
@@ -389,6 +391,7 @@ slides:
       name: cost_breakdown
 
 - id: assumptions
+  skip_if: [tables.inputs_key]
   chapter: 사업수지
   title: 사업수지 가정
   short: 수지 가정
@@ -396,6 +399,16 @@ slides:
   rows:
   - - kind: table
       name: inputs
+      w: 1.4
+- id: assumptions_key
+  only_if: [tables.inputs_key]
+  chapter: 사업수지
+  title: 핵심 가정
+  short: 핵심 가정
+  type: content
+  rows:
+  - - kind: table
+      name: inputs_key
       w: 1.4
 
 - id: sources_uses
@@ -503,6 +516,16 @@ slides:
         bullets:
         - '{narrative.risk_3}'
 
+- id: assumptions_full
+  only_if: [tables.inputs_key]
+  chapter: Appendix
+  title: 전체 가정
+  short: 전체 가정
+  type: content
+  rows:
+  - - kind: table
+      name: inputs
+      w: 1.4
 - id: checks
   type: checks
   chapter: Appendix

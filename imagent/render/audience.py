@@ -57,7 +57,7 @@ DROP = {
 # 투자심의 요약: 본문에 남길 장(없는 id 는 무시). 나머지 본문은 빼고 근거 부록만 남긴다.
 IC_BODY = ["points", "dashboard", "termsheet", "summary_returns", "pnl_summary", "sources_uses", "lender_terms",
            "cashflow", "returns", "sensitivity", "tornado", "sale_downside", "risk_scores", "risk_matrix", "ic_qa"]
-IC_APPX = ["assumptions", "estimates", "key_sources", "sources"]
+IC_APPX = ["assumptions", "assumptions_full", "estimates", "key_sources", "sources"]
 HEADLINE = {
     "equity": "출자자 관점: 자산·임대차와 자기자본 수익률·배당·회수 시점 중심으로 구성",
     "lender": "대주 관점: 담보가치 대비 대출(LTV·LTC)·상환 재원·하방 시나리오 중심으로 구성",

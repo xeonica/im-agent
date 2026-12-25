@@ -1102,6 +1102,18 @@ def _rerun(base, chg):
                    base.get("leases"), base.get("opex_fixed", True), solve=False)
 
 
+def _irr_or_none(base, chg):
+    from . import tornado
+    p = dict(base["params"])
+    for k, v in chg.items():
+        if p.get(k) is None:
+            return None
+        p[k] = p[k] + v[1] if isinstance(v, tuple) else p[k] * v
+    r = compute(tornado._cap(p), base.get("rev", lease_revenue), base.get("deposits_fn", lease_deposits),
+                base.get("leases"), base.get("opex_fixed", True), solve=False)
+    return r["levered_irr_pct"]
+
+
 def sensitivity_grid(base: dict, occ_key: str = "occupancy_pct") -> list[list]:
     """금리 × 공실 격자(자기자본 IRR %). [[금리 변화, IRR, IRR, ...], ...]"""
     out = []
@@ -1129,6 +1141,9 @@ def sensitivity(deal, base: dict, cases=None, occ_key: str = "occupancy_pct", oc
         {"key": "u_irr", "label": "무차입 IRR(%)", "fmt": ".2f"}, {"key": "l_irr", "label": "자기자본 IRR(%)", "fmt": ".2f"},
         {"key": "dscr", "label": "최소 DSCR(배)", "fmt": ".2f"}],
         rows, unit="억원, %")
+    if base.get("result") is not None:
+        from . import tornado
+        tornado.build(deal, lambda chg: _irr_or_none(base, chg), cases, "자기자본 IRR", "%p", "model.operating_hold")
     grid = sensitivity_grid(base, occ_key) if base.get("result") is not None else []
     base["grid"] = grid
     cols = [{"key": "rate", "label": "금리 변화"}] + [{"key": f"v{i}", "label": f"{occ_label} −{v:g}%p", "fmt": ".2f"}

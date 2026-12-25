@@ -444,6 +444,10 @@ def sensitivity(deal, base, name, cases, grid=None):
         {"key": "case", "label": "시나리오", "w": 1.6}, {"key": "profit", "label": "사업이익(억원)", "fmt": ",.2f"},
         {"key": "margin", "label": "이익률(%)", "fmt": ".2f"}, {"key": "eq_irr", "label": "자기자본 IRR(%)", "fmt": ".2f"}],
         rows, unit="억원, %")
+    if ok:
+        from . import tornado
+        tornado.build(deal, lambda chg: pfv_dev.compute(tornado._cap(scale(base["params"], chg)), base["kind"])["profit"],
+                      cases, "사업이익", "억원", src)
     if grid:
         (rlabel, rkeys, rsteps), (clabel, ckeys, csteps) = grid
         g_rows = []

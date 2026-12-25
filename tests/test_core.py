@@ -95,6 +95,8 @@ class FakeClient:
             return {"response": {"header": {"resultCode": "00"}, "body": {"items": {"item": [
                 {"bldNm": "시험빌딩", "mainPurpsCdNm": "업무시설", "totArea": "500.25", "grndFlrCnt": "5",
                  "ugrndFlrCnt": "1", "useAprDay": "19900101"}]}}}}, ts
+        if "ArchPmsHubService" in url:                         # 인허가: 허가 없음
+            return {"response": {"header": {"resultCode": "00"}, "body": {"items": "", "totalCount": "0"}}}, ts
         if "RTMSDataSvc" in url:
             items = "".join(
                 f"<item><aptNm>시험아파트{i % 2}</aptNm><excluUseAr>84.9</excluUseAr><dealAmount>{150000 + i * 1000:,}</dealAmount>"

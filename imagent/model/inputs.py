@@ -50,7 +50,12 @@ RESIDENTIAL_SALE = {
     "deposit_pct": (["assumptions.deposit_pct"], "%", "계약금 비율"),
     "middle_pct": (["assumptions.middle_pct"], "%", "중도금 비율"),
     "start_date": (["assumptions.start_date"], None, "착공·PF 기표 예정월(YYYY-MM)"),
+    "resi_large_share_pct": (["assumptions.resi_large_share_pct"], "%",
+                             "주거 분양면적 중 85㎡ 초과 몫(부가세 과세분, 비우면 0 — 국민주택 규모 이하 면세)"),
+    "bldg_ratio_pct": (["assumptions.bldg_ratio_pct"], "%",
+                       "분양가 중 건물분 비율(부가세는 건물분에만, 비우면 분양 부가세를 빼지 않음)"),
 }
+RESIDENTIAL_SALE_OPTIONAL = {"start_date", "resi_large_share_pct", "bldg_ratio_pct"}
 
 OFFICE_LEASE = {
     "tdc": (["assumptions.tdc", "cost.tdc"], "억원", "총사업비"),

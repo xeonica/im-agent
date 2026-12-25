@@ -327,3 +327,80 @@
         - {label: 순대지 합(근사), value: '{site.zone_net_area_m2:,.0f}㎡'}
         - {label: 공시지가 합(순대지), value: '{site.zone_official_land_value:,.1f}억원'}
     - - {kind: table, name: zone_parcels, title: 구역 안 필지(면적 큰 순), font: 8}
+- after: [buildings, site]
+  slide:
+    id: permits
+    type: content
+    title: 인허가 현황
+    short: 인허가
+    only_if: [tables.permits]
+    headline: '대상 필지 건축인허가 {permit.count}건 · 최근 허가 {permit.latest_date} · 사용승인 전 {permit.open_count}건'
+    footnote: '건축HUB 건축인허가 기본개요(국토교통부) 기재값. 정비계획·사업시행인가·관리처분인가 등 정비사업 인가 단계는 이 API에 없어 고시문으로 확인 필요'
+    heights: [0.55, 1.6]
+    rows:
+    - - kind: kpis
+        items:
+        - {label: 인허가 건수, value: '{permit.count}건'}
+        - {label: 가장 최근 허가일, value: '{permit.latest_date}'}
+        - {label: 사용승인 전, value: '{permit.open_count}건'}
+    - - {kind: table, name: permits, title: 건축인허가 이력(최근 순), font: 8}
+- after: [cost, pnl_summary]
+  slide:
+    id: recon_charge
+    type: content
+    title: 재건축초과이익 부담금
+    short: 재건축부담금
+    only_if: [tables.recon_charge]
+    headline: '조합원 1인당 재건축부담금 {recon.charge_per_member:,.0f}만원(감면 전) · 합계 {recon.charge_total:,.1f}억원'
+    footnote: '「재건축초과이익 환수에 관한 법률」 부과율(1인당 평균이익 8천만원 이하 면제, 5천만원 구간마다 10~50%). 조합원이 내는 부담금이라 PFV 사업수지에는 넣지 않음. 1세대1주택 장기보유 감면 미반영'
+    heights: [2.2]
+    rows:
+    - - {kind: table, name: recon_charge, font: 9}
+- after: [sensitivity]
+  slide:
+    id: tornado
+    type: content
+    title: 토네이도 민감도
+    short: 토네이도
+    only_if: [tables.tornado]
+    headline: '{sens.tornado_metric}에 가장 크게 작용하는 변수는 {sens.tornado_top} — 위아래 같은 폭에서 {sens.tornado_top_swing:,.2f}{sens.tornado_unit} 차이'
+    footnote: '민감도 시나리오의 변수별 최대 폭을 위아래로 같게 적용해 다시 계산한 값(나머지 가정은 기본안). 막대는 기본안 대비 변화'
+    heights: [2.4]
+    rows:
+    - - {kind: chart, panel: 변수별 변화(기본안 대비), table: tornado, x: driver, series: [low, high], kind_: barh_stacked, w: 1.5, number_format: '#,##0.0'}
+      - {kind: table, name: tornado, font: 8, w: 1}
+- after: [sale_comps, exit_cap_basis]
+  slide:
+    id: cost_approach
+    type: content
+    title: 원가법 교차검증
+    short: 원가법
+    only_if: [valuation.cost_value]
+    headline: '원가법 가치 {valuation.cost_value:,.0f}억원 = 매입가의 {valuation.cost_vs_price_pct:,.0f}% · 토지 {valuation.cost_land:,.0f}억원 + 건물 잔존 {valuation.cost_remain_pct:,.0f}%'
+    footnote: '토지는 인근 같은 용도지역 토지 실거래 평당 중앙값, 건물은 공사비 템플릿 단가표 재조달원가의 정액 감가(법인세법 기준내용연수 40년). 매입가 근거가 아닌 대조값 — 감정평가서로 확인 필요'
+    heights: [0.55, 1.7]
+    rows:
+    - - kind: kpis
+        items:
+        - {label: 토지 가치, value: '{valuation.cost_land:,.0f}억원'}
+        - {label: 재조달원가, value: '{valuation.cost_rcn:,.0f}억원'}
+        - {label: 경과연수, value: '{valuation.cost_age}년'}
+        - {label: 원가법 ÷ 매입가, value: '{valuation.cost_vs_price_pct:,.0f}%'}
+    - - {kind: table, name: cost_approach, font: 8}
+- after: [lease_market, comps, market]
+  slide:
+    id: supply_pipeline
+    type: content
+    title: 공급 예정 물량
+    short: 공급 예정
+    only_if: [tables.supply_pipeline]
+    headline: '같은 법정동 같은 용도 공급 예정 {market.pipeline_count}건 · 연면적 {market.pipeline_gfa_m2:,.0f}㎡ · 그중 공사 중 {market.pipeline_under_construction}건'
+    footnote: '건축HUB 건축인허가 기본개요: 최근 6년 허가, 사용승인 전(대상지 제외). 철회·장기 미착공 건이 섞일 수 있고, 권역 순흡수 면적은 공개 API가 없어 리서치사 분기 보고서로 확인 필요'
+    heights: [0.55, 1.6]
+    rows:
+    - - kind: kpis
+        items:
+        - {label: 공급 예정, value: '{market.pipeline_count}건'}
+        - {label: 연면적 합, value: '{market.pipeline_gfa_m2:,.0f}㎡'}
+        - {label: 공사 중, value: '{market.pipeline_under_construction}건'}
+    - - {kind: table, name: supply_pipeline, font: 8}

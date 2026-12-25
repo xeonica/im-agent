@@ -40,6 +40,53 @@ def _api(deal, path, value, src: Source, unit=None, note=None):
     deal.set(path, Fact(value=value, unit=unit, source_id=src.id, as_of=src.as_of, method="api", note=note))
 
 
+def _building_titles(c, pn, status):
+    """건축물대장 표제부(모델링7). 일시 장애는 apis 쪽에서 다시 부르고, 그래도 실패하면 최근 보관본을 쓴다."""
+    from . import snapshot
+    try:
+        bl, src = apis.building_titles(c, pn)
+    except CollectError as e:
+        snap = None if isinstance(e, MissingKey) else snapshot.load("bld_title", pn)
+        if not snap:
+            raise
+        day = snap.get("as_of") or (snap.get("retrieved_at") or "")[:10]
+        status["building"] = f"보관본({day}) 사용: {e}"
+        src = Source(id="API_BLD_TITLE_SNAPSHOT", title="건축HUB 건축물대장 표제부(보관본)", publisher="국토교통부",
+                     url=apis.BLD_TITLE_URL, retrieved_at=snap.get("retrieved_at"), as_of=day, method="api",
+                     note=f"건축HUB 응답 실패([{e.kind}])로 {day}에 받아 둔 보관본을 씀 — 최신 아님, 확인 필요")
+        return snap["rows"], src
+    if bl:
+        snapshot.save("bld_title", pn, bl, src)
+    return bl, src
+
+
+def _permits_to_deal(deal, permits):
+    """건축인허가 이력(구성2): 표 permits + 건수·가장 최근 허가일."""
+    rows = []
+    for p in sorted(permits, key=lambda r: r.get("permit") or "", reverse=True)[:20]:
+        s = p["src"]
+        f = lambda v, u=None: Fact(v, u, s.id, s.as_of, "api") if v not in (None, "") else Fact.blank(u, "인허가 개요에 기재 없음")
+        rows.append({"jibun": p["pnu"][11:15].lstrip("0") + ("-" + p["pnu"][15:].lstrip("0") if p["pnu"][15:].strip("0") else ""),
+                     "name": p["name"] or "-", "kind": p["kind"] or "-", "use": p["use"] or "-",
+                     "tot_area": f(p["tot_area"], "㎡"), "permit": p["permit"] or "-",
+                     "start": p["start"] or (p["start_sched"] and f"{p['start_sched']}(예정)") or "-",
+                     "approved": p["approved"] or "-"})
+    deal.set_table("permits", "건축인허가 이력(건축HUB)", [
+        {"key": "jibun", "label": "지번"}, {"key": "name", "label": "건물명", "w": 2}, {"key": "kind", "label": "구분"},
+        {"key": "use", "label": "주용도"}, {"key": "tot_area", "label": "연면적(㎡)", "fmt": ",.0f"},
+        {"key": "permit", "label": "허가일"}, {"key": "start", "label": "착공일"}, {"key": "approved", "label": "사용승인"}],
+        rows, unit="㎡")
+    if rows:
+        s = permits[0]["src"]
+        deal.set("permit.count", Fact(len(permits), "건", s.id, s.as_of, "api"))
+        latest = max((p["permit"] for p in permits if p.get("permit")), default="")
+        deal.set("permit.latest_date", Fact(latest, None, s.id, s.as_of, "api") if latest
+                 else Fact.blank(None, "허가일 기재 없음"))
+        live = [p for p in permits if p.get("permit") and not p.get("approved")]
+        deal.set("permit.open_count", Fact.model(len(live), "건", ["tables.permits"],
+                                                 "허가는 났고 사용승인 전인 건(착공 전·공사 중)"))
+
+
 def _osm_panel(deal, c, lon, lat, status) -> bool:
     """OpenStreetMap 판넬 지도(디자인 D1). 받아지면 위치도를 바꾸고, 안 되면 브이월드 배경지도를 그대로 둔다."""
     from . import osm_map
@@ -191,7 +238,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
         _collect_area_stats(deal, c, lon, lat, status)
 
     # 3) 필지별 토지특성·토지이용계획·건축물 ---------------------------------
-    parcels, uses, blds, green = [], [], [], []
+    parcels, uses, blds, green, permits = [], [], [], [], []
     for pn in pnus:
         row = {"pnu": pn}
         try:
@@ -221,7 +268,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
             status["landuse"] = str(e)
             _note(deal, "tables.land_use_plan", e, "토지이용계획")
         try:
-            bl, src = apis.building_titles(c, pn)
+            bl, src = _building_titles(c, pn, status)
             deal.add_source(src)
             for b in bl:
                 blds.append({"name": b["name"] or "-", "use": b["use"] or "",
@@ -239,6 +286,16 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
         except CollectError as e:
             status["building"] = str(e)
             _note(deal, "tables.existing_buildings", e, "건축물대장")
+        try:
+            pm, psrc = apis.building_permits(c, pn)
+            if pm:
+                deal.add_source(psrc)
+                for r in pm:
+                    r["src"] = psrc
+                permits.extend(pm)
+            status.setdefault("permits", "ok" if pm else "인허가 이력 없음")
+        except CollectError as e:
+            status["permits"] = str(e)
     deal.set_table("parcels", "대상 필지", [
         {"key": "jibun", "label": "지번"}, {"key": "area", "label": "면적(㎡)", "fmt": ",.1f"},
         {"key": "category", "label": "지목"}, {"key": "zoning", "label": "용도지역"},
@@ -256,6 +313,9 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
         {"key": "pnu", "label": "필지"}, {"key": "name", "label": "지역·지구", "w": 3},
         {"key": "relation", "label": "저촉"}], uses)
     _green_to_deal(deal, green, blds)
+    _permits_to_deal(deal, permits)
+    from . import pipeline
+    pipeline.build(deal, c, pnus[0] if pnus else None, status)
     deal.set_table("existing_buildings", "기존 건축물(건축물대장)", [
         {"key": "name", "label": "건물"}, {"key": "use", "label": "주용도"},
         {"key": "tot_area", "label": "연면적(㎡)", "fmt": ",.1f"},

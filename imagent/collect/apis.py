@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 
 from ..facts import Source
-from .http import Client, key, xml_items, to_num, ApiError
+from .http import Client, key, xml_items, to_num, ApiError, CollectError
 
 JUSO_URL = "https://business.juso.go.kr/addrlink/addrLinkApi.do"
 VW_ADDR_URL = "https://api.vworld.kr/req/address"
@@ -16,6 +16,9 @@ VW_DATA = "https://api.vworld.kr/ned/data/"
 VW_IMAGE_URL = "https://api.vworld.kr/req/image"
 BLD_TITLE_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo"
 BLD_RECAP_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrRecapTitleInfo"   # 총괄표제부(여러 동 단지)
+ARCH_PMS_URL = "https://apis.data.go.kr/1613000/ArchPmsHubService/getApBasisOulnInfo"     # 건축인허가 기본개요
+# 공공데이터포털 일시 장애 코드(서비스 지연·접속 초과·시스템 오류) — 잠깐 뒤 다시 부르면 되는 경우
+TRANSIENT_CODES = ("01", "02", "04", "05", "22", "99")
 RTMS = {
     "apt_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade", "아파트 매매"),
     "apt_rent": ("https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent", "아파트 전월세"),
@@ -146,9 +149,31 @@ def _pos(v):
     return x if x else None
 
 
+def transient(e: Exception) -> bool:
+    """HTTP 5xx·연결 실패·일시 장애 코드면 True(다시 부를 만함). 키 오류·잘못된 요청은 False."""
+    from .http import NetworkError
+    if isinstance(e, NetworkError):
+        return True
+    m = str(e)
+    return bool(re.search(r"HTTP 5\d\d", m)) or any(re.search(rf"(:|=)\s*{c}\b", m) for c in TRANSIENT_CODES)
+
+
+def with_retry(fn, *args, tries: int = 3, wait: float = 2.0, sleep=None):
+    """일시 장애면 tries 번까지 간격을 늘려 다시 부른다."""
+    import time
+    sleep = sleep or time.sleep
+    for i in range(tries):
+        try:
+            return fn(*args)
+        except CollectError as e:
+            if i == tries - 1 or not transient(e):
+                raise
+            sleep(wait * (i + 1))
+
+
 def building_titles(c: Client, pnu: str) -> tuple[list[dict], Source]:
-    """표제부. 표제부가 비어 있으면(대형 단지 등) 총괄표제부로 한 번 더 찾는다."""
-    out, src = _building_titles(c, pnu, BLD_TITLE_URL)
+    """표제부. 표제부가 비어 있으면(대형 단지 등) 총괄표제부로 한 번 더 찾는다. 일시 장애는 다시 부른다."""
+    out, src = with_retry(_building_titles, c, pnu, BLD_TITLE_URL)
     if out:
         return out, src
     try:
@@ -190,6 +215,61 @@ def _building_titles(c: Client, pnu: str, url: str) -> tuple[list[dict], Source]
             "smart_score": _pos(i.get("itgBldCert"))} for i in items]
     src = Source(id="API_BLD_TITLE", title="건축HUB 건축물대장 표제부", publisher="국토교통부",
                  url=url, retrieved_at=ts, as_of=ts[:10], method="api")
+    return out, src
+
+
+def _ymd(v) -> str:
+    t = re.sub(r"\D", "", str(v or ""))
+    return f"{t[:4]}-{t[4:6]}-{t[6:8]}" if len(t) >= 8 and t[:4] != "0000" else ""
+
+
+def _permit_rows(data, pnu_of):
+    header = (data.get("response") or {}).get("header") or {}
+    if header.get("resultCode") not in (None, "00"):
+        raise ApiError(f"건축인허가: {header.get('resultCode')} {header.get('resultMsg')}")
+    body = (data.get("response") or {}).get("body") or {}
+    items = body.get("items") or {}
+    items = items.get("item") if isinstance(items, dict) else items
+    items = items or []
+    if isinstance(items, dict):
+        items = [items]
+    out = [{"pnu": pnu_of(i), "name": i.get("bldNm") or "", "kind": i.get("archGbCdNm") or "",
+            "use": i.get("mainPurpsCdNm") or "", "tot_area": to_num(i.get("totArea")),
+            "plat_area": to_num(i.get("platArea")), "floors_above": to_num(i.get("grndFlrCnt")),
+            "households": to_num(i.get("hhldCnt")), "permit": _ymd(i.get("archPmsDay")),
+            "start_sched": _ymd(i.get("stcnsSchedDay")), "start": _ymd(i.get("realStcnsDay")),
+            "approved": _ymd(i.get("useAprDay"))} for i in items]
+    return out, int(to_num(body.get("totalCount")) or len(out))
+
+
+def _arch_src(ts):
+    return Source(id="API_ARCH_PMS", title="건축HUB 건축인허가 기본개요", publisher="국토교통부",
+                  url=ARCH_PMS_URL, retrieved_at=ts, as_of=ts[:10], method="api")
+
+
+def building_permits_dong(c: Client, sigungu: str, bjdong: str, page: int = 1):
+    """법정동 전체 인허가 한 쪽(100건). 반환: (rows, src, 전체 건수)."""
+    data, ts = with_retry(lambda: c.get(ARCH_PMS_URL, {"serviceKey": key("DATA_GO_KR_KEY"), "sigunguCd": sigungu,
+                                                         "bjdongCd": bjdong, "numOfRows": 100, "pageNo": page,
+                                                         "_type": "json"}))
+    def pnu_of(i):
+        plat = "2" if str(i.get("platGbCd") or "0") == "1" else "1"
+        return f"{sigungu}{bjdong}{plat}{str(i.get('bun') or '0').zfill(4)}{str(i.get('ji') or '0').zfill(4)}"
+    rows, total = _permit_rows(data, pnu_of)
+    return rows, _arch_src(ts), total
+
+
+def building_permits(c: Client, pnu: str) -> tuple[list[dict], Source]:
+    """건축인허가 기본개요(건축HUB): 허가일·착공(예정)일·사용승인일·주용도·연면적. 일시 장애는 다시 부른다."""
+    def call():
+        data, ts = c.get(ARCH_PMS_URL, {"serviceKey": key("DATA_GO_KR_KEY"), "sigunguCd": pnu[:5],
+                                        "bjdongCd": pnu[5:10], "platGbCd": "1" if pnu[10] == "2" else "0",
+                                        "bun": pnu[11:15], "ji": pnu[15:19], "numOfRows": 100, "pageNo": 1,
+                                        "_type": "json"})
+        return data, ts
+    data, ts = with_retry(call)
+    out, _ = _permit_rows(data, lambda i: pnu)
+    src = _arch_src(ts)
     return out, src
 
 

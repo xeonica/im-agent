@@ -262,13 +262,23 @@ slides:
     - kind: table
       name: rent_roll
       w: 1.4
-  - - kind: bullets
+  - - kind: chart
+      panel: 임차인별 면적 비중
+      kind_: pie
+      table: tenant_mix
+      x: tenant
+      series: [area]
+      number_format: '#,##0'
+      only_if: [tables.tenant_mix]
+    - kind: bullets
       title: 임차 구성
+      w: 1.4
       items:
       - '{narrative.tenancy}'
+      - '최대 임차인 비중 {tenancy.top_tenant_share_pct}% · WALE(면적) {tenancy.wale_area_yr:.1f}년'
   heights:
-  - 2.3
-  - 0.7
+  - 1.6
+  - 1.4
 - id: stacking
   chapter: 투자 대상 부동산
   title: 층별 임차 현황(Stacking Plan)
@@ -312,9 +322,12 @@ slides:
       items:
       - '{tenancy.max_expiry_year}년 만기 면적 {tenancy.max_expiry_share_pct}% 집중 · 재임대 대응 시점'
       - '재임대 비용(공실·TI·LC) 보유기간 합계 {leasing.rollover_cost_total}억원 · NOI 대비 {leasing.rollover_cost_noi_pct}%'
-  - - kind: table
-      name: expiry_profile
+  - - kind: column
       w: 1.9
+      heights: [1.5, 1.4]
+      blocks:
+      - {kind: chart, panel: 연도별 만기 면적(평), kind_: bar, table: expiry_profile, x: year, series: [area], number_format: '#,##0'}
+      - {kind: table, name: expiry_profile, font: 8}
     - kind: meters
       title: 만기 집중도
       w: 1
@@ -386,6 +399,7 @@ slides:
   chapter: 시장 분석
   title: 매매 사례
   short: 매매 사례 목록
+  only_if: [tables.comps]
   type: content
   rows:
   - - kind: table
@@ -412,7 +426,7 @@ slides:
   headline: 리서치사 기준 {market.exit_cap_research_pct}% · 적용 매각 Cap {model_inputs.exit_cap_pct}% · 매입 Cap {returns.going_in_cap_pct}%
   footnote: 리서치사 분기 리포트의 권역·섹터 Cap. 공개 실거래에는 Cap 이 없어 동 전체 거래 평당가로 보완. DCF 는 직접환원 매입가 검증용
   type: content
-  heights: [0.5, 1.8]
+  heights: [0.5, 0.6, 1.25]
   rows:
   - - kind: bullets
       title: 핵심 요약
@@ -420,15 +434,15 @@ slides:
       - '적용 매각 Cap 과 매입 Cap 차이 {returns.exit_spread_pct}%p · 손익분기 매각 Cap {returns.breakeven_exit_cap_pct}%'
       - 'DCF 가치 {returns.dcf_value}억원 · 매입가 대비 {returns.dcf_gap_pct}%'
   - - kind: kpis
-      title: Cap 비교
       items:
       - {label: 리서치사 기준 Cap, value: '{market.exit_cap_research_pct}%'}
       - {label: 적용 매각 Cap, value: '{model_inputs.exit_cap_pct}%'}
       - {label: 매입 Cap, value: '{returns.going_in_cap_pct}%'}
       - {label: 손익분기 매각 Cap, value: '{returns.breakeven_exit_cap_pct}%'}
-    - kind: table
+  - - kind: table
       name: dcf_check
-      w: 1.2
+      title: DCF 대조(직접환원 매입가 검증)
+      font: 8
 - id: rates
   chapter: 시장 분석
   title: 금리 환경

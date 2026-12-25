@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from . import residential_sale, office_lease, operating_hold, housing_pfv, datacenter_dev, office_dev
 from . import hotel_hold, dc_hold, logistics_dev, risks, narrative, ic_pack, dd_check, rate_scen, key_sources, vehicle, op_upside
-from . import op_advanced, op_detail, op_monthly
+from . import op_advanced, op_detail, op_monthly, cost_approach
 from .. import sectors
 
 MODELS = {
@@ -39,6 +39,7 @@ def run_model(deal) -> dict:
         op_monthly.build(deal, res)
         op_detail.build(deal, res)
         op_upside.build(deal, res)
+        cost_approach.build(deal, res)
     risks.build(deal, kind)
     ic_pack.build(deal, kind)
     dd_check.build(deal, kind)

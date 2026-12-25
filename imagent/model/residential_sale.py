@@ -15,7 +15,8 @@ from __future__ import annotations
 
 from ..facts import Fact
 from .finance import irr, annualize_monthly
-from .inputs import Inputs, RESIDENTIAL_SALE
+from .inputs import Inputs, RESIDENTIAL_SALE, RESIDENTIAL_SALE_OPTIONAL
+from . import krtax
 
 M2_PER_PY = 3.305785
 SPEC = RESIDENTIAL_SALE
@@ -32,8 +33,16 @@ def compute(p: dict) -> dict:
     comm_gfa = gfa_above - resi_gfa
     resi_sale_py = resi_gfa * p["resi_sale_ratio_pct"] / 100 / M2_PER_PY
     comm_sale_py = comm_gfa * p["comm_sale_ratio_pct"] / 100 / M2_PER_PY
-    rev_resi = resi_sale_py * p["resi_price_ppy"] / 1e4            # 만원 → 억원
-    rev_comm = comm_sale_py * p["comm_price_ppy"] / 1e4
+    gross_resi = resi_sale_py * p["resi_price_ppy"] / 1e4          # 만원 → 억원(분양가, 과세분은 VAT 포함)
+    gross_comm = comm_sale_py * p["comm_price_ppy"] / 1e4
+    # 분양 부가세: 85㎡ 초과 주거·비주거 분양가 중 건물분에 VAT 10% 포함 → 공급가액 = 포함가 ÷ 1.1
+    bldg = (p.get("bldg_ratio_pct") or 0) / 100
+    large = (p.get("resi_large_share_pct") or 0) / 100
+    vat = krtax.RATES["vat"]
+    vat_resi = gross_resi * large * bldg * vat / (1 + vat)
+    vat_comm = gross_comm * bldg * vat / (1 + vat)
+    rev_resi = gross_resi - vat_resi
+    rev_comm = gross_comm - vat_comm
     revenue = rev_resi + rev_comm
 
     land = p["land_cost"]
@@ -146,6 +155,7 @@ def compute(p: dict) -> dict:
         "resi_gfa_m2": resi_gfa, "comm_gfa_m2": comm_gfa,
         "resi_sale_py": resi_sale_py, "comm_sale_py": comm_sale_py,
         "rev_resi": rev_resi, "rev_comm": rev_comm, "revenue": revenue,
+        "gross_sale": gross_resi + gross_comm, "vat_deducted": vat_resi + vat_comm,
         "land": land, "acq": acq, "constr": constr, "design": design, "other": other,
         "sales_cost": sales_cost, "pf_fee": fee, "interest": sum(interest_m), "finance": finance,
         "tdc": tdc, "profit": profit, "margin_pct": profit / revenue * 100 if revenue else None,
@@ -169,6 +179,8 @@ OUTPUTS = [
     ("rev_resi", "revenue.resi", "억원", 2, ["resi_price_ppy"]),
     ("rev_comm", "revenue.comm", "억원", 2, ["comm_price_ppy"]),
     ("revenue", "revenue.total", "억원", 2, ["resi_price_ppy", "comm_price_ppy"]),
+    ("gross_sale", "revenue.gross_sale", "억원", 2, ["resi_price_ppy", "comm_price_ppy"]),
+    ("vat_deducted", "revenue.vat_deducted", "억원", 2, ["bldg_ratio_pct", "resi_large_share_pct"]),
     ("land", "cost.land", "억원", 2, ["land_cost"]),
     ("acq", "cost.acq_tax", "억원", 2, ["land_cost", "acq_tax_pct"]),
     ("constr", "cost.construction", "억원", 2, ["construction_ppy"]),
@@ -190,7 +202,7 @@ def read_inputs(deal) -> tuple[dict, Inputs]:
     ins = Inputs(deal)
     p = {}
     for name, (paths, unit, desc) in RESIDENTIAL_SALE.items():
-        p[name] = ins.get(name, *paths, required=name != "start_date")
+        p[name] = ins.get(name, *paths, required=name not in RESIDENTIAL_SALE_OPTIONAL)
     return p, ins
 
 
@@ -274,6 +286,12 @@ def run(deal) -> dict:
         {"layer": "사업", "name": "주거 분양", "detail": "분양수입 {revenue.resi}억원"},
         {"layer": "사업", "name": "비주거 분양", "detail": "분양수입 {revenue.comm}억원"}])
     deal.meta["model"] = {"name": "residential_sale", "missing_inputs": ins.missing, "inputs_used": ins.used}
+    if res and p.get("bldg_ratio_pct") is None and (p["comm_price_ppy"] or p.get("resi_large_share_pct")):
+        deal.review.append({"path": "revenue.vat_deducted", "kind": "검토",
+                            "reason": "분양 부가세 미반영: 건물분 비율(bldg_ratio_pct)이 빈칸이라 비주거·85㎡ 초과 분양가의 "
+                                      "건물분 VAT를 빼지 않았음 — 분양가 토지·건물 배분(감정평가) 필요"})
+    from . import recon_charge
+    recon_charge.apply(deal)
     return {"result": res, "params": p, "missing": ins.missing}
 
 

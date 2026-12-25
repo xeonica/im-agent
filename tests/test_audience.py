@@ -63,7 +63,7 @@ def test_purpose_composition_differs():
         o = load_outline(ROOT / f)
         full = _body(o)
         le, eq, fw, ic = (audience.apply(o, a) for a in ("lender", "equity", "forward", "ic"))
-        assert len(_body(ic)) <= 14 < len(_body(le)) < len(full)
+        assert len(_body(ic)) <= 15 < len(_body(le)) < len(full)
         assert len(_body(eq)) > len(_body(le))
         for x in (le, eq, fw):                                   # 외부 배포본에 내부 점검 장 없음
             assert not {"ic_qa", "checks", "review"} & set(_ids(x))

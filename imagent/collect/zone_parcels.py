@@ -112,7 +112,7 @@ def apply(deal, zone: dict, parcels: list[dict], src: Source, plan_src_id: str):
     deal.add_source(src)
     net = [q for q in parcels if q["jimok"] not in PUBLIC_JIMOK]
     rows = []
-    for q in sorted(parcels, key=lambda q: -q["area_m2"])[:40]:
+    for q in sorted(parcels, key=lambda q: -q["area_m2"])[:14]:
         rows.append({"jibun": Fact(q["jibun"] or q["pnu"][-8:], None, src.id, src.as_of, "api"),
                      "jimok": q["jimok"] or "-",
                      "net": "순대지" if q["jimok"] not in PUBLIC_JIMOK else "제외(공공용지)",

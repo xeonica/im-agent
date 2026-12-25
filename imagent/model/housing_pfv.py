@@ -42,9 +42,12 @@ EXTRA = [("resi_rev", "revenue.resi", "억원", 2), ("comm_rev", "revenue.comm",
 
 
 def run(deal):
-    return R.run(deal, NAME, KIND, SPEC, OPTIONAL, EXTRA, [
+    from . import recon_charge
+    res = R.run(deal, NAME, KIND, SPEC, OPTIONAL, EXTRA, [
         {"layer": "사업", "name": "공동주택 분양", "detail": "분양수입 {revenue.resi}억원"},
         {"layer": "사업", "name": "근린생활시설 분양", "detail": "분양수입 {revenue.comm}억원"}])
+    recon_charge.apply(deal)       # 재건축 사업이면 조합원 부담금 표(사업수지 밖)
+    return res
 
 
 def sensitivity(deal, base):

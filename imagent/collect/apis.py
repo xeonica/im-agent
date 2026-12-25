@@ -15,6 +15,7 @@ VW_ADDR_URL = "https://api.vworld.kr/req/address"
 VW_DATA = "https://api.vworld.kr/ned/data/"
 VW_IMAGE_URL = "https://api.vworld.kr/req/image"
 BLD_TITLE_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo"
+BLD_RECAP_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrRecapTitleInfo"   # 총괄표제부(여러 동 단지)
 RTMS = {
     "apt_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade", "아파트 매매"),
     "apt_rent": ("https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent", "아파트 전월세"),
@@ -146,9 +147,24 @@ def _pos(v):
 
 
 def building_titles(c: Client, pnu: str) -> tuple[list[dict], Source]:
+    """표제부. 표제부가 비어 있으면(대형 단지 등) 총괄표제부로 한 번 더 찾는다."""
+    out, src = _building_titles(c, pnu, BLD_TITLE_URL)
+    if out:
+        return out, src
+    try:
+        rec, rsrc = _building_titles(c, pnu, BLD_RECAP_URL)
+    except ApiError:
+        return out, src
+    if rec:
+        rsrc.id, rsrc.title = "API_BLD_RECAP", "건축HUB 건축물대장 총괄표제부"
+        return rec, rsrc
+    return out, src
+
+
+def _building_titles(c: Client, pnu: str, url: str) -> tuple[list[dict], Source]:
     sigungu, bjdong = pnu[:5], pnu[5:10]
     plat = "1" if pnu[10] == "2" else "0"
-    data, ts = c.get(BLD_TITLE_URL, {"serviceKey": key("DATA_GO_KR_KEY"), "sigunguCd": sigungu,
+    data, ts = c.get(url, {"serviceKey": key("DATA_GO_KR_KEY"), "sigunguCd": sigungu,
                                       "bjdongCd": bjdong, "platGbCd": plat, "bun": pnu[11:15],
                                       "ji": pnu[15:19], "numOfRows": 100, "pageNo": 1, "_type": "json"})
     body = (data.get("response") or {}).get("body") or {}
@@ -172,7 +188,7 @@ def building_titles(c: Client, pnu: str) -> tuple[list[dict], Source]:
             "green_score": _pos(i.get("gnBldCert")), "smart_grade": _grade(i.get("itgBldGrade")),
             "smart_score": _pos(i.get("itgBldCert"))} for i in items]
     src = Source(id="API_BLD_TITLE", title="건축HUB 건축물대장 표제부", publisher="국토교통부",
-                 url=BLD_TITLE_URL, retrieved_at=ts, as_of=ts[:10], method="api")
+                 url=url, retrieved_at=ts, as_of=ts[:10], method="api")
     return out, src
 
 

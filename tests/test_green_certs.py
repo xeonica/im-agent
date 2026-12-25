@@ -58,3 +58,22 @@ def test_green_to_deal_and_dd_row():
     d3 = Deal()
     dd_check.build(d3, "development")
     assert not any(r["item"] == "에너지효율·녹색건축 인증" for r in d3.table("dd_checklist")["rows"])
+
+
+class RecapClient:
+    """표제부는 비고 총괄표제부에만 값이 있는 대형 단지."""
+    def __init__(self):
+        self.urls = []
+
+    def get(self, url, params):
+        self.urls.append(url)
+        items = [{"bldNm": "단지", "mainPurpsCdNm": "업무시설", "totArea": "212000"}] if url == apis.BLD_RECAP_URL else []
+        return {"response": {"header": {"resultCode": "00"}, "body": {"items": {"item": items} if items else ""}}}, "2026-12-25T00:00:00"
+
+
+def test_building_titles_falls_back_to_recap(monkeypatch):
+    monkeypatch.setenv("DATA_GO_KR_KEY", "x")
+    c = RecapClient()
+    out, src = apis.building_titles(c, "1168010500101590001")
+    assert c.urls == [apis.BLD_TITLE_URL, apis.BLD_RECAP_URL]
+    assert out[0]["tot_area"] == 212000 and src.id == "API_BLD_RECAP" and src.url == apis.BLD_RECAP_URL

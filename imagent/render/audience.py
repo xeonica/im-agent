@@ -38,7 +38,7 @@ LEAD = {
 }
 # 대주용은 본문 25장 안팎: 세부 근거 장은 부록으로 보낸다.
 LENDER_APPX = ["equity", "structure", "parties", "tenant_financials", "tic_detail", "cost_estimate", "land_comps",
-               "acq_tax", "estimates", "fs_cf_is", "vat_schedule", "notice_candidates", "comps_list", "rate_scenarios",
+               "acq_tax", "estimates", "fs_cf_is", "vat_schedule", "notice_candidates", "notice_detail", "comps_list", "rate_scenarios",
                "comps_map", "access", "nearby_plans", "opex_detail", "scenarios", "stacking", "rollover", "leasing_costs",
                "hotel_perf", "uses", "lease_market"]
 TO_APPENDIX = {"lender": LENDER_APPX, "equity": ["lender_terms", "pf_tranches"], "forward": ["lender_terms", "pf_tranches"]}

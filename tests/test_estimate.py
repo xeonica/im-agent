@@ -289,7 +289,7 @@ def test_seoul_far_ordinance_and_design_defaults(tmp_path):
     deal.set("site.parcels_area_m2", _F.model(5000.0, "㎡", ["tables.parcels[0].area"], "t"))
     deal.set("market.land_ppy_median", _F.model(30000, "만원/평", [], "t"))
     deal.save(d / "deal.json")
-    res = _cli.run(d, "서울특별시 중구 인현동2가 181-22", "t", "dev_residential", collect_data=False, log=lambda *a: None)
+    res = _cli.run(d, "서울특별시 중구 인현동2가 181-99", "t", "dev_residential", collect_data=False, log=lambda *a: None)
     deal = _D.load(d / "deal.json")
     e = lambda k: deal.get(f"estimates.{k}")  # noqa: E731
     assert e("far_pct").value == 600 and e("far_pct").source_id == "SEOUL_FAR_ORDINANCE"
@@ -330,7 +330,7 @@ def test_sale_downside_and_bep(tmp_path):
     deal.set("site.parcels_area_m2", _F.model(5000.0, "㎡", ["tables.parcels[0].area"], "t"))
     deal.set("market.land_ppy_median", _F.model(10000, "만원/평", [], "t"))
     deal.save(d / "deal.json")
-    res = _cli.run(d, "서울특별시 중구 인현동2가 181-22", "t", "dev_residential", collect_data=False, log=lambda *a: None)
+    res = _cli.run(d, "서울특별시 중구 인현동2가 181-99", "t", "dev_residential", collect_data=False, log=lambda *a: None)
     deal = _D.load(d / "deal.json")
     t = deal.table("sale_downside")
     assert t and t["rows"][0]["case"].startswith("기준") and res["check"]["pass"]

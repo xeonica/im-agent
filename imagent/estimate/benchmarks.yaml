@@ -64,6 +64,12 @@ sources:
     url: https://www.cbre.com/press-releases/seoul-hotel-investment
     as_of: 2026-03
     rank: 1
+  CBRE_APAC_CAP_2026_Q1:
+    title: CBRE Research 「Asia Pacific Cap Rate Survey Q1 2026」(2026.4) — 서울 쇼핑몰 핵심입지 5.25~5.75%·근린 5.90~8.00%, 도심 호텔 4.65~5.50%, 임대주택(Multifamily/BTR) 4.75~5.75%(2026년 3월 조사)
+    publisher: CBRE Research
+    url: https://mktgdocs.cbre.com/2299/4357acb8-96a7-40e3-8e07-70f66441a7e8-1626262587/Asia_Pacific_Cap_Rate_Survey_Q.pdf
+    as_of: 2026-03
+    rank: 1
   CBRE_DC_2026_05:
     title: CBRE Research 「2026 Asia Pacific Data Centre Trends & Outlook」(2026.5) — 수도권 데이터센터 Indicative Cap rate 5.25~6.00%(2026년 1분기, 하단 셸앤코어·상단 운영 자산)
     publisher: CBRE Research
@@ -167,6 +173,10 @@ values:
                   note: '프라임 안정화 자산 2026년 전망치(5% 내외). 저온·지방·공실 자산은 더 높을 수 있음'}
       hotel: {source: CBRE_HOTEL_2026_11, by_region: {서울: 5.1},
               note: '서울 호텔 시장 기준(2026년 3월). 등급·운영 방식 구분 없음'}
+      retail: {source: CBRE_APAC_CAP_2026_Q1, by_region: {서울: 5.5},
+               note: '서울 쇼핑몰 핵심입지 범위 5.25~5.75%의 중간값(분석 기본값). 근린 상권은 5.90~8.00%로 더 높고, 가두상가(high street)는 집계 없음'}
+      residential: {source: CBRE_APAC_CAP_2026_Q1, by_region: {서울: 5.25},
+                    note: '서울 임대주택(Multifamily/Build-to-Rent) 범위 4.75~5.75%의 중간값(분석 기본값). 기숙사·코리빙 구분 없음'}
       datacenter: {source: CBRE_DC_2026_05, by_region: {수도권: 6.0},
                    note: '범위 5.25~6.00% 중 운영 자산 기준인 상단. 셸앤코어 매각이면 5.25%'}
 

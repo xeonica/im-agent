@@ -10,10 +10,10 @@ from .pfv_runner import _mf
 NAME, KIND = "housing_pfv", "housing"
 SPEC = dict(R.COMMON)
 SPEC.update(dict([
-    R.A("units_small", "세대", "85㎡ 이하 세대수"),
+    R.A("units_small", "세대", "85㎡ 이하 분양 세대수", "planning.units_sale_small"),
     R.A("area_small_m2", "㎡", "85㎡ 이하 세대당 공급면적"),
     R.A("price_small_ppy", "만원/평", "85㎡ 이하 분양가(공급평당)"),
-    R.A("units_large", "세대", "85㎡ 초과 세대수"),
+    R.A("units_large", "세대", "85㎡ 초과 분양 세대수", "planning.units_sale_large"),
     R.A("area_large_m2", "㎡", "85㎡ 초과 세대당 공급면적"),
     R.A("price_large_ppy", "만원/평", "85㎡ 초과 분양가(공급평당, VAT 포함)"),
     R.A("comm_area_py", "평", "근린생활시설 분양(계약)면적"),

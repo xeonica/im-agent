@@ -294,7 +294,7 @@ def rtms(c: Client, kind: str, lawd_cd: str, ymd: str) -> tuple[list[dict], Sour
         if (i.get("cdealType") or "").strip() == "O":       # 해제된 거래 제외
             continue
         area = to_num(i.get("excluUseAr") or i.get("buildingAr") or i.get("dealArea"))
-        amount = to_num(i.get("dealAmount"))                 # 만원
+        amount = to_num(i.get("dealAmount") or i.get("deposit"))   # 만원(전월세는 보증금)
         out.append({"name": i.get("aptNm") or i.get("offiNm") or i.get("buildingUse") or "",
                     "dong": i.get("umdNm"), "jibun": i.get("jibun"),
                     "area_m2": area, "amount_10k": amount,
@@ -303,7 +303,8 @@ def rtms(c: Client, kind: str, lawd_cd: str, ymd: str) -> tuple[list[dict], Sour
                     "use": (i.get("buildingUse") or "").strip(),
                     "plottage_m2": to_num(i.get("plottageAr")), "land_use": (i.get("landUse") or "").strip(),
                     "btype": (i.get("buildingType") or "").strip(), "jimok": (i.get("jimok") or "").strip(),
-                    "share": (i.get("shareDealingType") or "").strip()})
+                    "share": (i.get("shareDealingType") or "").strip(),
+                    "monthly_10k": to_num(i.get("monthlyRent")) if kind.endswith("_rent") else None})
     src = Source(id=f"API_RTMS_{kind.upper()}", title=f"국토교통부 실거래가 ({label})", publisher="국토교통부",
                  url=url, retrieved_at=ts, as_of=f"{ymd[:4]}-{ymd[4:]}", method="api")
     return out, src

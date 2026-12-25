@@ -16,7 +16,7 @@ LIFE = Source(id="LAW_CIT_LIFE", title="법인세법 시행규칙 별표5 건축
               publisher="법제처 국가법령정보센터", url="https://www.law.go.kr/법령/법인세법시행규칙", as_of="2025-03-21",
               retrieved_at="2026-12-26", method="document", note="기준내용연수 40년(하한 30·상한 50)")
 LIFE_YEARS = 40
-USE = {"op_office": "업무시설(오피스)", "op_logistics": "창고"}
+USE = {"op_office": "업무시설(오피스)", "op_logistics": "창고", "op_retail": "근린생활시설", "op_rental_housing": "아파트"}
 
 
 def _year(s) -> int | None:
@@ -48,7 +48,7 @@ def build(deal, res=None):
     main = max(blds, key=lambda r: r["tot_area"].value)
     built = _year(main.get("approved"))
     age = None if built is None else max(dt.date.today().year - built, 0)
-    rc = costcalc.rough(above, below, use, 0, 0, escalation_pct=0)
+    rc = costcalc.rough(above, below, use, 0, 0, escalation_pct=0, index_kind="res" if use == "아파트" else "nonres")
     rcn = rc["total_ex_vat"] / 1e8
     land = ppy.value * site.value / costcalc.M2_PER_PY / 1e4
     remain = None if age is None else max(0.0, 1 - age / LIFE_YEARS)

@@ -1,16 +1,5 @@
-# 세운6-4-1구역 — 서울시 고시에서 사람이 옮긴 값. 모두 원문 대조 전(status: review).
-sources:
-  - id: DOC_SEOUL_2026_530
-    title: 서울특별시 고시 제2026-530호 세운6-4-1구역 재정비촉진계획 변경
-    publisher: 서울특별시
-    as_of: '2026-09-17'
-    url: 'https://urban.seoul.go.kr/UpisArchive/DATA/PM/pdf/11140TTC202609210003/%EC%84%B8%EC%9A%B46-4-1%EA%B5%AC%EC%97%AD%20%EA%B3%A0%EC%8B%9C%20%EC%9E%90%EB%A3%8C%20%EC%84%9C%EA%B3%A0%EC%8B%9C%282026-530%ED%98%B8%29.pdf'
-    method: document
-facts:
-  planning.notice_no: {value: '서울특별시 고시 제2026-530호', source_id: DOC_SEOUL_2026_530, status: review}
-  planning.notice_date: {value: '2026. 9. 17.', source_id: DOC_SEOUL_2026_530, status: review}
-  planning.zone_area_m2: {value: 19418, unit: '㎡', source_id: DOC_SEOUL_2026_530, status: review, note: '구역면적(인현동2가 181-22번지 일대)'}
-  planning.units_planned: {value: 999, unit: '세대', source_id: DOC_SEOUL_2026_530, status: review, note: '공동주택 세대수'}
-  planning.far_max_pct: {value: 1086, unit: '%', source_id: DOC_SEOUL_2026_530, status: review, note: '용적률 상한'}
-  planning.height_max_m: {value: 180, unit: 'm', source_id: DOC_SEOUL_2026_530, status: review, note: '최고높이 이하'}
-  planning.residential_ratio_min_pct: {value: 50, unit: '%', source_id: DOC_SEOUL_2026_530, status: review, note: '지상 연면적의 50% 이상 주거'}
+# 세운6-4-1구역 — 고시 값(구역면적·획지면적·용적률·세대 구성·공공기여)은
+# imagent/collect/notice_registry.yaml(서울특별시고시 제2026-531호, 원문 대조)에서 주소로 자동 반영된다.
+# 여기에는 그 밖에 사람이 문서에서 옮긴 값을 넣는다(출처 필수, status: review). 같은 경로를 넣으면 이 값이 우선.
+sources: []
+facts: {}

@@ -341,8 +341,12 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
                     break
     else:
         _note(deal, "tables.comps", "법정동코드 없음 — 주소 API(JUSO_KEY) 필요", "실거래가")
+    rents = [c for c in comps if c["src"].id.endswith("_RENT")]       # 전월세(임대주택 섹터) — 매매 비교사례와 따로
+    comps = [c for c in comps if not c["src"].id.endswith("_RENT")]
     _comps_to_deal(deal, comps, comps_filter or {})
     _sale_comps_to_deal(deal, comps)
+    if any(k.endswith("_rent") for k in rtms_kinds):
+        _rent_comps_to_deal(deal, rents)
 
     # 4-1) 토지 매입 사례(개발) -----------------------------------------------------
     if land_comps:
@@ -754,6 +758,45 @@ def _sale_comps_to_deal(deal, comps: list[dict]):
     else:
         _blank(deal, "market.sale_comps_count", "건", "동 전체 거래 없음 또는 미수집")
         _blank(deal, "market.sale_ppy_median", "만원/평", "동 전체 거래 없음 또는 미수집")
+
+
+RENT_MIN_N = 5          # 월세 중앙값을 쓰는 최소 표본 수(분석 기본값)
+
+
+def _rent_comps_to_deal(deal, rents: list[dict]):
+    """아파트 전월세 실거래 → 월세 비교사례 표 + 전용평당 월세·보증금 중앙값(임대주택 섹터의 임대료 근거)."""
+    rows = []
+    for it in rents:
+        if not it.get("area_m2") or not it.get("monthly_10k") or it.get("amount_10k") is None:
+            continue                                    # 전세(월세 0)는 월세 단가 계산에서 뺌
+        src = it["src"]
+        rows.append({"name": it["name"], "date": it["date"],
+                     "area": Fact(it["area_m2"], "㎡", src.id, src.as_of, "api"),
+                     "deposit": Fact(it["amount_10k"], "만원", src.id, src.as_of, "api"),
+                     "monthly": Fact(it["monthly_10k"], "만원", src.id, src.as_of, "api")})
+    rows.sort(key=lambda r: r["date"], reverse=True)
+    rows = rows[:200]
+    for i, r in enumerate(rows):
+        py = r["area"].value / M2_PER_PY
+        r["rent_ppy"] = Fact.model(round(r["monthly"].value * 1e4 / py, 0), "원/평/월",
+                                   [f"tables.rent_comps[{i}].monthly", f"tables.rent_comps[{i}].area"], "월세 ÷ 전용평")
+        r["dep_ppy"] = Fact.model(round(r["deposit"].value * 1e4 / py, 0), "원/평",
+                                  [f"tables.rent_comps[{i}].deposit", f"tables.rent_comps[{i}].area"], "보증금 ÷ 전용평")
+    deal.set_table("rent_comps", "주변 아파트 월세 실거래", [
+        {"key": "name", "label": "단지", "w": 2}, {"key": "date", "label": "계약일"},
+        {"key": "area", "label": "전용(㎡)", "fmt": ",.2f"}, {"key": "deposit", "label": "보증금(만원)", "fmt": ",.0f"},
+        {"key": "monthly", "label": "월세(만원)", "fmt": ",.0f"}, {"key": "rent_ppy", "label": "전용평당 월세(원)", "fmt": ",.0f"}],
+        rows, note="국토부 아파트 전월세 실거래 중 월세 계약(보증금부 월세 포함). 전세는 제외")
+    if len(rows) >= RENT_MIN_N:
+        rp = [r["rent_ppy"].value for r in rows]
+        dp = [r["dep_ppy"].value for r in rows]
+        deal.set("market.res_rent_count", Fact.model(len(rows), "건", ["tables.rent_comps"]))
+        deal.set("market.res_rent_ppy_median", Fact.model(round(statistics.median(rp), 0), "원/평/월",
+                                                          ["tables.rent_comps[*].rent_ppy"], "전용평당 월세 중앙값"))
+        deal.set("market.res_deposit_ppy_median", Fact.model(round(statistics.median(dp), 0), "원/평",
+                                                             ["tables.rent_comps[*].dep_ppy"], "전용평당 보증금 중앙값"))
+    else:
+        _blank(deal, "market.res_rent_ppy_median", "원/평/월", f"월세 실거래 {len(rows)}건 — {RENT_MIN_N}건 미만이라 중앙값을 쓰지 않음")
 
 
 def _comps_to_deal(deal, comps: list[dict], flt: dict):

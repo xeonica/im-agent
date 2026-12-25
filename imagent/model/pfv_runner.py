@@ -13,7 +13,8 @@ def A(name, unit, desc, *fallback):
 
 
 COMMON = dict([
-    A("site_area_m2", "㎡", "사업 대지면적(정비구역 안이면 구역 순대지 필지 합 근사)", "site.zone_net_area_m2", "site.parcels_area_m2"),
+    A("site_area_m2", "㎡", "사업 대지면적(고시 획지면적 → 정비구역 순대지 필지 합 근사 → 필지 합)", "planning.lot_area_m2",
+      "site.zone_net_area_m2", "site.parcels_area_m2"),
     A("far_pct", "%", "적용 용적률(연면적 직접 입력 시 생략)", "planning.far_max_pct"),
     A("below_ratio_pct", "%", "지하 연면적 ÷ 지상 연면적(연면적 직접 입력 시 생략)"),
     A("gfa_total_m2", "㎡", "공사비 산정 연면적(지상+지하) 직접 입력"),

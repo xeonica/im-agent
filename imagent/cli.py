@@ -32,6 +32,7 @@ from .collect.orchestrator import collect
 from . import sectors
 from .model import run_model, spec_for, MODELS
 from .estimate import estimator
+from .collect import notice_registry
 from .render.pptx_builder import build_pptx
 from .render.themes import THEMES, get_theme
 from .render.check import check, summary_items
@@ -137,6 +138,7 @@ def apply_inputs(deal: Deal, folder: Path, log=print):
     for s in d.get("sources") or []:
         deal.add_source(Source(**{"method": "document", **s}))
     m = 0
+    deal.meta["document_paths"] = list((d.get("facts") or {}).keys())
     for path, f in (d.get("facts") or {}).items():
         deal.set(path, Fact(value=f.get("value"), unit=f.get("unit"), source_id=f.get("source_id"),
                             as_of=f.get("as_of"), method=f.get("method", "document"),
@@ -199,6 +201,9 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
 
     log("[1/5] 입력 반영")
     apply_inputs(deal, folder, log)
+    sid = notice_registry.apply(deal, address or deal.meta.get("address") or "")
+    if sid:
+        log(f"  고시 값 반영: {sid}(원문 대조한 공개 고시)")
 
     status = {}
     if collect_data:

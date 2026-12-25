@@ -26,6 +26,9 @@ COST_METHOD = {
     "office": ("detailed", "업무시설 통합(일반청사+대형청사)", "nonres", "주택 외 건축"),
     "datacenter": ("detailed", "첨단연구시설", "nonres", "주택 외 건축"),
     "logistics": ("rough", "창고", "nonres", "주택 외 건축"),
+    "hotel": ("detailed", "기숙사", "nonres", "주택 외 건축"),
+    "retail": ("rough", "근린생활시설", "nonres", "주택 외 건축"),
+    "rental_housing": ("rough", "아파트", "res", "주택(신축)"),
 }
 COST_METHOD_NOTE = {
     "housing": "조달청 DB에 공동주택 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '아파트' × 주거용 공사비지수 보정)를 씀. "
@@ -34,6 +37,12 @@ COST_METHOD_NOTE = {
     "datacenter": "템플릿 산출방식 1(조달청 DB '첨단연구시설'). 수변전·UPS·냉각 등 데이터센터 전용 설비는 별도공사로 넣어야 함",
     "logistics": "조달청 DB에 물류창고 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '창고' × 비주거 공사비지수)를 씀. "
                  "저온 냉동·냉장 설비, 램프·도크 특수 사양은 별도공사로 넣어야 함",
+    "hotel": "조달청 DB·단가표에 호텔 유형이 없어 객실형 숙박 구조가 가장 가까운 '기숙사'(템플릿 산출방식 1)를 대용. "
+             "연회·주방·FF&E·브랜드 사양은 별도공사로 넣어야 함",
+    "retail": "조달청 DB에 판매시설 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '근린생활시설' × 비주거 공사비지수)를 씀. "
+              "대형 쇼핑몰의 아트리움·에스컬레이터·주차 램프 사양은 별도공사로 넣어야 함",
+    "rental_housing": "조달청 DB에 공동주택 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '아파트' × 주거용 공사비지수)를 씀. "
+                      "기숙사·코리빙의 공용 라운지·가구 사양은 별도공사로 넣어야 함",
 }
 OFFICE_GU = {"CBD": ("중구", "종로구"), "GBD": ("강남구", "서초구"), "YBD": ("영등포구", "마포구")}
 
@@ -183,6 +192,8 @@ class Estimator:
             self.office_market(rg)
         if self.deal.meta.get("sector") == "op_office":     # 실물 오피스: 단가가 원/평/월
             self.office_market(rg, scale=1e4, unit="원/평/월")
+        if self.deal.meta.get("sector") in self.RES_RENT:   # 임대주택: 아파트 월세 실거래
+            self.residential_rent()
         self.far_legal()
         self.design_defaults()
         self.floors()
@@ -204,7 +215,7 @@ class Estimator:
                        ("price_per_mw", "MW당 매각가: 공개 거래 사례 미확보"),
                        ("nla_py", "임대면적: 설계 면적표 필요"),
                        ("opex_ppy", "운영비: 공개 기준값 미확보"),
-                       ("exit_cap_pct", "매각 Cap: 이 섹터·지역의 리서치사 기준값이 없음(리테일, 서울 밖 오피스 등)"),
+                       ("exit_cap_pct", "매각 Cap: 이 섹터·지역의 리서치사 기준값이 없음(서울 밖 리테일·임대주택·오피스 등)"),
                        ("permit_cost", "인허가·영향평가 용역: 템플릿 값은 예시값(출처 아님)이라 쓰지 않음"),
                        ("cost_escalation_pct", "공사비 물가상승: 추정 공사비 단가에 이미 공사 중간시점까지 물가가 반영돼 있어 따로 넣지 않음(계약가 기준 단가를 넣을 때만 입력)"),
                        ("compensation_cost", "보상비: 조서·감정평가 필요(공개 기준값 없음)"),
@@ -321,32 +332,46 @@ class Estimator:
                                "대용(리테일은 가산금리가 더 붙을 수 있음)", True),
                  "op_hotel": (5.0, "ETODAY_LOAN_2026_12", "호텔 담보대출 공개 통계 없음 — 서울 오피스 2026년 11월 5%대 하단 5.0%를 "
                               "대용(호텔은 운영 위험으로 가산금리가 더 붙을 수 있음)", True),
+                 "op_hotel_lease": (5.0, "ETODAY_LOAN_2026_12", "호텔 담보대출 공개 통계 없음 — 서울 오피스 2026년 11월 5%대 하단 "
+                                    "5.0%를 대용(임차형은 임차인 신용에 따라 달라짐)", True),
+                 "op_rental_housing": (5.0, "ETODAY_LOAN_2026_12", "임대주택 담보대출 공개 통계 없음 — 서울 오피스 2026년 11월 5%대 "
+                                       "하단 5.0%를 대용(주택도시기금 융자·보증 상품이면 더 낮을 수 있음)", True),
                  "op_logistics": (4.74, "ALSQUARE_LOAN_2026_Q2", "물류센터 선순위 담보대출 2026년 1분기 4.74%(올인 비용 미공개 — "
                                   "수수료 별도 확인). 최신 분기 물류 통계 없음 — 오피스는 11월 5%대로 상승 보도", False)}
     # CBRE Seoul Figures 2026 Q2 서울 A급 명목·실질 임대료(원/㎡/월)
     CBRE_NOMINAL, CBRE_EFFECTIVE = 41496, 39036
-    LEASE_KIND = ("op_office", "op_logistics", "op_retail", "op_datacenter")
+    LEASE_KIND = ("op_office", "op_logistics", "op_retail", "op_datacenter", "op_hotel_lease")
 
     def operating(self, rg):
         """실물 매입 딜의 빈 가정: 건축물대장 연면적, 법정 세율·중개보수, 물가목표, 리서치사 대출금리, 직접환원 매입가."""
         c = bench()["constants"]
         tax, fee = c["acq_tax_pct"], c["brokerage_pct"]
         self._src(tax["source"])
-        self.put("acq_cost_pct", round(tax["value"] + fee["value"], 2), "%", fee["source"],
+        sec = self.deal.meta.get("sector") or ""
+        if sec == "op_rental_housing":
+            self.blank_reason("acq_cost_pct", "취득 부대비용: 법인의 주택 취득은 지방세법 제13조의2 중과 대상이고 임대사업자·리츠 감면에 따라 "
+                                              "세율이 크게 달라 추정하지 않음 — 세무 확인 후 입력")
+            self.blank_reason("nla_py", "임대(전용)면적 합계: 건축물대장 연면적은 공용면적을 포함해 주택 월세 단가(전용평당)와 맞지 않음 — "
+                                        "세대별 전용면적 표 필요")
+            self.blank_reason("opex_ppy", "운영비: 임대주택 관리·수선·임대관리 수수료의 공개 기준값 없음 — 운영 실적 필요")
+            self.blank_reason("occupancy_pct", "임대율: 임대주택 공실률 공개 통계 없음 — 운영 실적 필요")
+        if sec == "op_hotel_lease":
+            self.blank_reason("rent_ppy", "임차형 호텔 임대료: 마스터리스 계약 조건이 공개되지 않음 — 임대차계약(고정·변동 임대료) 필요")
+        self.put("acq_cost_pct", None if sec == "op_rental_housing" else round(tax["value"] + fee["value"], 2), "%", fee["source"],
                  f"취득세 등 {tax['value']}%(지방세법 4%+농특세 0.2%+지방교육세 0.4%) + 중개보수 상한 {fee['value']}%"
                  "(공인중개사법 시행규칙) — 실사·법률 자문비 제외, 과밀억제권역 법인 중과 여부는 세무 확인")
         self.put("exit_cost_pct", fee["value"], "%", fee["source"], f"매각 중개보수 법정 상한 {fee['value']}% — 매각 자문·실사비 제외")
         g = c["inflation_target_pct"]
         for n in ("rent_growth_pct", "opex_growth_pct"):
             self.put(n, g["value"], "%", g["source"], g["note"])
-        self.nla_from_register()
-        self.nla_from_notice()
+        if sec != "op_rental_housing":
+            self.nla_from_register()
+            self.nla_from_notice()
         mg = self.value("mgmt_ppy")
         if mg is not None:      # 관리비 정산 관행: 임차인 관리비 ≈ 관리 운영비
             self.put("opex_ppy", mg, self.spec.get("opex_ppy", (0, "원/평/월"))[1], "MODEL",
                      f"임차인 관리비 {mg:,.0f}원/평/월(임대안내문 중앙값)과 같게 둠 — 관리비로 운영비를 정산하는 관행 가정. "
                      "재산세·보험료·PM 보수가 관리비 밖이면 더해야 함", ["estimates.mgmt_ppy"])
-        sec = self.deal.meta.get("sector") or ""
         lr = self.LOAN_RATE.get(sec)
         if lr:
             if self.put("loan_rate_pct", lr[0], "%", lr[1], f"{lr[2]} — 실행 시점 금리로 바꿀 것") and lr[3]:
@@ -552,6 +577,15 @@ class Estimator:
         if ppy.is_blank or not site:
             return
         py = site / costcalc.M2_PER_PY
+        from ..collect.zone_parcels import zone_flag
+        flag = self.deal.get("planning.zone_area_m2").value or zone_flag(self.deal)
+        if flag:     # 정비구역: 소필지 평당가를 획지 전체에 곱하면 오차가 큼 — 맨 위 경고
+            ratio = self.deal.get("planning.est_ratio_pct")
+            self.deal.review.insert(0, {"path": "estimates.land_cost", "kind": "토지비 확인(중요)",
+                                        "reason": "정비(촉진)구역 사업 — 토지비를 인근 소필지 실거래 평당가 × 획지 전체로 추정해 "
+                                                  "오차가 큼(정비사업 토지가치는 종전자산 감정평가·보상·현물출자로 정해짐)"
+                                                  + (f". 고시 추정비례율 {ratio.value}% 참고" if not ratio.is_blank else "")
+                                                  + " — 감정평가액·매입 협의가(assumptions.land_cost)를 넣어야 함"})
         self.put("land_cost", round(ppy.value * py / 1e4, 1), "억원", "MODEL",
                  f"인근 같은 용도지역 토지 실거래 평당 중앙값 {ppy.value:,.0f}만원 × 대지 {py:,.1f}평 — "
                  "정비사업 프리미엄·보상비·명도비 미반영, 매입 협의가·감정가 확인 필요",
@@ -559,14 +593,34 @@ class Estimator:
 
     # 섹터 프로필 → 매각 Cap 기준값 섹터
     CAP_SECTOR = {"op_office": "office", "dev_office": "office", "op_logistics": "logistics",
-                  "dev_logistics": "logistics", "op_hotel": "hotel", "op_datacenter": "datacenter"}
+                  "dev_logistics": "logistics", "op_hotel": "hotel", "op_datacenter": "datacenter",
+                  "op_hotel_lease": "hotel", "dev_hotel": "hotel", "op_retail": "retail", "dev_retail": "retail",
+                  "op_rental_housing": "residential", "dev_rental_housing": "residential"}
+    RES_RENT = ("op_rental_housing", "dev_rental_housing")
+
+    def residential_rent(self):
+        """임대주택: 주변 아파트 월세 실거래의 전용평당 월세·보증금 중앙값(수집 단계에서 계산)."""
+        d = self.deal
+        rp, dp, n = (d.get(p) for p in ("market.res_rent_ppy_median", "market.res_deposit_ppy_median", "market.res_rent_count"))
+        if rp.is_blank:
+            self.blank_reason("rent_ppy", "월세: 주변 아파트 월세 실거래가 부족함(국토부 전월세 실거래) — 임대 조건 필요")
+            return
+        unit = self.spec.get("rent_ppy", (0, "원/평/월"))[1]
+        scale = 1e-4 if unit.startswith("만원") else 1
+        basis = f"같은 시군구 아파트 월세 실거래 {n.value:,}건의 전용평당 월세 중앙값 — 신축·브랜드·가구 포함 여부 차이는 반영 안 됨"
+        self.put("rent_ppy", round(rp.value * scale, 2), unit, "MODEL", basis, ["market.res_rent_ppy_median"])
+        if not dp.is_blank and "deposit_ppy" in self.spec:
+            du = self.spec["deposit_ppy"][1]
+            self.put("deposit_ppy", round(dp.value * (1e-4 if du.startswith("만원") else 1), 0), du, "MODEL",
+                     f"같은 표본의 전용평당 보증금 중앙값 {dp.value:,.0f}원", ["market.res_deposit_ppy_median"])
 
     def exit_cap(self, rg):
         sec = self.CAP_SECTOR.get(self.deal.meta.get("sector") or "")
         if not sec:
             return
         b = bench()["values"]["exit_cap_pct"]["by_sector"][sec]
-        reg = {"office": rg.get("office"),
+        seoul = "서울" if rg.get("sido") == "서울" else None
+        reg = {"office": rg.get("office"), "retail": seoul, "residential": seoul,
                "logistics": "수도권" if rg.get("sido") in ("서울", "경기", "인천") else None,
                "hotel": "서울" if rg.get("sido") == "서울" else None,
                "datacenter": "수도권" if rg.get("sido") in ("서울", "경기", "인천") else None}[sec]
@@ -750,6 +804,10 @@ class Estimator:
         self.put("area_small_m2", round(ex / (er / 100), 1), "㎡", "ANALYSIS_DEFAULT",
                  f"분석 기본값(공개 출처 없음) — 전용 {ex}㎡(국민주택규모 대표 평형) ÷ 전용률 {er}% = 세대당 공급면적. "
                  "평형 구성이 나오면 바꿀 것")
+        if self.known("units_large") and "area_large_m2" in self.spec:
+            self.put("area_large_m2", round(85 / (er / 100), 1), "㎡", "ANALYSIS_DEFAULT",
+                     f"분석 기본값(공개 출처 없음) — 85㎡ 초과 구간의 하한(전용 85㎡) ÷ 전용률 {er}%. 실제 평형이 크면 "
+                     "분양수입이 늘어남(평형 구성 자료로 바꿀 것)")
         area = self.value("area_small_m2")
         planned = self.deal.get("planning.units_planned")
         if not planned.is_blank and not self.known("units_large"):

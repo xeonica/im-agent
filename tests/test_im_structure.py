@@ -103,7 +103,10 @@ def test_development_risk_matrix(tmp_path):
 def test_operating_outlines_use_industry_chapters():
     for f in ("operating", "operating_hotel", "operating_dc"):
         o = yaml.safe_load((ROOT / "imagent" / "outlines" / f"{f}.yaml").read_text(encoding="utf-8"))
-        assert o["chapters"][:3] == ["투자 하이라이트", "투자 대상 부동산", "투자 개요"]
+        assert o["chapters"] == ["투자 하이라이트", "투자 대상 부동산", "시장 분석", "운용 전략", "투자 구조·재원",
+                                 "수익성 분석", "리스크 요인"]
+        ids = [s["id"] for s in o["slides"]]
+        assert ids.index("sources_uses") < ids.index("cashflow") and ids.index("comps") < ids.index("uses")
         chs = {s.get("chapter") for s in o["slides"]} - {None}
         assert chs <= set(o["chapters"]) | {"Appendix"}
 

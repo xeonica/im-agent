@@ -90,10 +90,12 @@ def assumption_fields(sector: str) -> dict:
 def make_im(address: str, sector: str, name: str | None = None, assumptions: dict | None = None,
             parties: dict | None = None, narrative: dict | None = None, collect: bool = True,
             estimate: bool = True, theme: str | None = None, audience: str | None = None,
-            summary: bool = False, lang: str | None = None, assumptions_xlsx_b64: str | None = None) -> dict:
+            summary: bool = False, lang: str | None = None, assumptions_xlsx_b64: str | None = None,
+            extra_addresses: list[str] | None = None) -> dict:
     """주소 → 공개자료 수집 → 빈칸 추정 → 사업수지 모델 → IM PPT·엑셀·검토 메모.
 
     address: 지번 주소 권장(예: 서울특별시 중구 인현동2가 181-22)
+    extra_addresses: 함께 개발하는 다른 필지의 지번 주소 목록(통합 개발). 대지면적·공시지가·용도지역을 필지 합으로 계산.
     sector: list_sectors 의 id(예: dev_office, op_office, dev_residential)
     assumptions: {가정 이름: 값 또는 {value, note}} — assumption_fields 참고. 넣은 값이 추정보다 우선.
         숫자가 아닌 선택 항목: vehicle = 리츠 | 펀드 | PFV (투자 구조도의 투자기구, 없으면 개발 PFV·실물 펀드).
@@ -132,7 +134,7 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     from .cli import run
     res = run(folder, address, name, prof.id, collect_data=collect, estimate=estimate,
               log=lambda m: print(m, file=log), theme=theme, audience=audience, summary=summary,
-              lang=lang)
+              lang=lang, extra_addresses=extra_addresses)
     deal = Deal.load(folder / "deal.json")
     links = storage.publish([res["pptx"], res["xlsx"], folder / "out" / "review.md"]
                             + ([res["summary_pptx"]] if res.get("summary_pptx") else [])

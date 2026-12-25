@@ -50,7 +50,7 @@ def months_back(n: int, today: dt.date | None = None) -> list[str]:
 def collect(deal, address: str, client: Client | None = None, pnus: list[str] | None = None,
             notice_pdf: str | Path | None = None, notice_source: Source | None = None,
             rtms_kinds=("apt_trade",), rtms_months: int = 12, comps_filter: dict | None = None,
-            land_comps: bool = False,
+            land_comps: bool = False, extra_addresses: list[str] | None = None,
             log=print) -> dict:
     c = client or Client(cache_dir=(deal.path.parent / "cache") if deal.path else None)
     status = {}
@@ -87,6 +87,22 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
         for p in ("site.road_address", "site.jibun_address", "site.legal_dong_code", "site.pnu"):
             _blank(deal, p, note="KAKAO_REST_KEY 또는 JUSO_KEY 필요")
     pnus = list(pnus or ([pnu] if pnu else []))
+    # 여러 필지(통합 개발): 추가 지번 주소를 PNU 로 바꿔 함께 수집
+    bad = []
+    for ad in extra_addresses or []:
+        try:
+            try:
+                ex, _ = apis.juso_lookup(c, ad)
+            except CollectError:
+                ex, _ = apis_ext.kakao_address(c, ad)
+            if ex and ex.get("pnu") and ex["pnu"] not in pnus:
+                pnus.append(ex["pnu"])
+        except CollectError as e:
+            bad.append(f"{ad}({e})")
+    if extra_addresses:
+        status["extra_parcels"] = "ok" if not bad else "일부 실패: " + ", ".join(bad)
+        if bad:
+            _note(deal, "tables.parcels", "추가 필지 주소를 지번코드로 못 바꿈: " + ", ".join(bad), "필지")
     if pnus and not pnu:
         deal.set("site.pnu", Fact(value=pnus[0], source_id="USER_INPUT", method="human"))
     if j.get("dong"):

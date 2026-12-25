@@ -41,14 +41,17 @@ def test_op_office_address_only_runs_with_estimates(tmp_path):
     assert e("nla_py").value == round(10000 / costcalc.M2_PER_PY, 1)
     assert e("acq_cost_pct").value == 5.5 and e("exit_cost_pct").value == 0.9
     assert e("rent_growth_pct").value == 2.0 and e("rent_growth_pct").source_id == "BOK_INFLATION_TARGET"
-    assert e("loan_rate_pct").value == 4.43 and e("loan_fee_pct").value == 0.0
+    assert e("loan_rate_pct").value == 5.0 and e("loan_fee_pct").value == 0.0
+    assert e("rent_free_months").value == 0.7 and e("rent_free_months").source_id == "CBRE_SEOUL_FIGURES_2026_Q2"
+    assert e("lc_months").value > 0.9
     assert e("deposit_ppy").unit == "원/평" and e("deposit_ppy").value > e("rent_ppy").value
     assert e("opex_ppy").value == e("mgmt_ppy").value
-    for k in ("hold_years", "ltv_pct", "capex_pct", "rent_free_months"):
+    for k in ("hold_years", "ltv_pct", "capex_pct"):
         assert e(k).source_id == "ANALYSIS_DEFAULT"
     # 직접환원: NOI ÷ Cap
     v = {k: e(k).value for k in ("nla_py", "rent_ppy", "mgmt_ppy", "occupancy_pct", "opex_ppy", "exit_cap_pct")}
-    noi = v["nla_py"] * 12 * ((v["rent_ppy"] + v["mgmt_ppy"]) * v["occupancy_pct"] / 100 - v["opex_ppy"]) / 1e8
+    rf = e("rent_free_months").value
+    noi = v["nla_py"] * 12 * ((v["rent_ppy"] * (1 - rf / 12) + v["mgmt_ppy"]) * v["occupancy_pct"] / 100 - v["opex_ppy"]) / 1e8
     assert e("purchase_price").value == round(noi / (v["exit_cap_pct"] / 100), 0)
     for k in deal.meta["estimates"]["filled"]:
         assert e(k).status == "review" and e(k).note.startswith("추정 — 확인 필요")
@@ -88,3 +91,26 @@ def test_dev_land_cost_from_land_comps():
     est.land_cost()
     f = deal.get("estimates.land_cost")
     assert f.value == 200.0 and f.status == "review" and "토지 실거래" in f.note
+
+
+def test_op_office_holding_tax_and_building_ratio(tmp_path):
+    from imagent.model import krtax
+
+    def extra(deal):
+        deal.add_source(Source(id="API_LAND", title="토지특성(테스트)", method="api"))
+        deal.set_table("parcels", "대상 필지", [{"key": "price", "label": "공시지가"}, {"key": "area", "label": "면적"}],
+                       [{"price": Fact(50_000_000, "원/㎡", "API_LAND", "2026-01", "api"),
+                         "area": Fact(2000.0, "㎡", "API_LAND", "2026-01", "api")}])
+        deal.set("site.parcels_area_m2", Fact.model(2000.0, "㎡", ["tables.parcels[0].area"], "필지 면적 합"))
+        deal.set("market.land_ppy_median", Fact.model(10000, "만원/평", [], "테스트"))
+    res, deal = _addr_only(tmp_path, gfa=30000.0, extra=extra)
+    e = lambda k: deal.get(f"estimates.{k}")  # noqa: E731
+    mil = 50_000_000 * 2000 / 1e6
+    assert e("holding_tax").value == round((krtax.land_property_tax(mil, False) + krtax.land_comprehensive_tax(mil)) / 100, 2)
+    land = 10000 * 2000 / costcalc.M2_PER_PY / 1e4
+    assert e("bldg_ratio_pct").value == round((1 - land / e("purchase_price").value) * 100, 1)
+    assert res["check"]["pass"] and res["model"]["missing"] == []
+    r = res["model"]["result"]
+    assert r["vat"] > 0 and r["after_tax_irr_pct"] is not None and r["dcf_value"] > 0
+    assert deal.table("after_tax")["rows"] and deal.table("dcf_check")["rows"] and deal.table("opex_detail")["rows"]
+    assert all(abs(v) < 1e-6 for v in r["checks"].values())

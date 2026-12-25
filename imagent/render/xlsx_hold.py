@@ -25,7 +25,7 @@ INPUTS = [
     ("매입", [("purchase_price", True), ("acq_cost_pct", True)]),
     ("면적·임대", [("nla_py", True), ("rent_ppy", True), ("mgmt_ppy", True), ("deposit_ppy", True),
                 ("occupancy_pct", True), ("rent_free_months", True), ("other_income", False)]),
-    ("비용", [("opex_ppy", True), ("capex_pct", True), ("am_fee_pct", False)]),
+    ("비용", [("opex_ppy", True), ("holding_tax", False), ("insurance", False), ("capex_pct", True), ("am_fee_pct", False)]),
     ("성장률", [("rent_growth_pct", True), ("rent_step_years", False), ("opex_growth_pct", True)]),
     ("보유·매각", [("hold_years", True), ("exit_cap_pct", True), ("exit_cost_pct", True)]),
     ("대출", [("ltv_pct", True), ("loan_rate_pct", True), ("loan_fee_pct", True), ("amort_years", False),
@@ -242,7 +242,7 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
         line("mgmt", "관리비 수입", lambda y, c: f"nla_py*mgmt_ppy*12/1E8*occupancy_pct/100*(1+opex_growth_pct/100)^({ref('year', c)}-1)")
     line("other", "기타수입", lambda y, c: f"N(other_income)*(1+rent_growth_pct/100)^({ref('year', c)}-1)")
     line("egi", "총수입(EGI)", lambda y, c: f"{ref('rent', c)}+{ref('mgmt', c)}+{ref('other', c)}", bold=True)
-    line("opex", "운영비용", lambda y, c: f"nla_py*opex_ppy*12/1E8*(1+opex_growth_pct/100)^({ref('year', c)}-1)")
+    line("opex", "운영비용", lambda y, c: f"(nla_py*opex_ppy*12/1E8+N(holding_tax)+N(insurance))*(1+opex_growth_pct/100)^({ref('year', c)}-1)")
     line("noi", "NOI", lambda y, c: f"{ref('egi', c)}-{ref('opex', c)}", bold=True)
     line("capex", "자본적지출", lambda y, c: f"{ref('egi', c)}*capex_pct/100")
     line("am", "운용보수", lambda y, c: "am_amt")
@@ -368,7 +368,8 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
     ws["A1"] = f"매입·보유·매각 수지 — {title}".strip(" —")
     ws["A1"].font = Font(bold=True, size=14)
     ws["A2"] = ("모든 값은 Inputs 가정에서 수식으로 계산됩니다. '엔진 값'은 프로그램이 이 파일을 만든 시점의 파이썬 "
-                "계산값이고, 가정을 바꾸면 차이가 생기는 게 정상입니다.")
+                "계산값이고, 가정을 바꾸면 차이가 생기는 게 정상입니다. 매입 부가세·중순위·변동금리·약정 유보·DSRA·펀드 보수·"
+                "보증금 예치·리파이낸싱·재임대 비용은 엔진에만 있어 넣으면 차이가 납니다.")
     ws["A2"].font = F_NOTE
     _head(ws, 3, ["항목", "값", "단위", "엔진 값", "차이"], [36, 16, 8, 14, 12])
     rr = [4]

@@ -22,6 +22,7 @@ Agentic-Assets/agent-skills 의 cre-excel-underwriting 참고 문서(매각가 =
 from __future__ import annotations
 
 from ..facts import Fact
+from . import krtax
 from .finance import irr
 from .inputs import Inputs
 
@@ -65,8 +66,40 @@ FUND_SPEC = {
     "hurdle_pct": (["assumptions.hurdle_pct"], "%", "성과보수 기준수익률(연, 투자자 우선 수익)"),
     "carry_pct": (["assumptions.carry_pct"], "%", "성과보수율(기준수익률 초과 이익 중 운용사 몫)"),
 }
+# 세금·보유비용 — 비우면 미반영. 보유세·보험료는 운영비에 더하고(비용 상승률로 증가), 건물분 비율이 있으면
+# 매입 부가세(건물분 10%, 1년차 환급)와 감가상각(세후 참고 지표)을 계산한다.
+TAX_SPEC = {
+    "holding_tax": (["assumptions.holding_tax"], "억원", "보유세(토지분 재산세·종부세 등, 연)"),
+    "insurance": (["assumptions.insurance"], "억원", "보험료(재산종합보험 등, 연)"),
+    "bldg_ratio_pct": (["assumptions.bldg_ratio_pct"], "%", "건물분 비율(매입가 중, 부가세·감가상각 안분)"),
+}
+# 자본구조 심화 — 중순위·변동금리·헤지·약정(현금 유보)·중도상환수수료·DSRA·보증금 운용. 비우면 미반영.
+CAPSTACK_SPEC = {
+    "mezz_ltv_pct": (["assumptions.mezz_ltv_pct"], "%", "중순위 대출 ÷ 매입가(만기 일시상환)"),
+    "mezz_rate_pct": (["assumptions.mezz_rate_pct"], "%", "중순위 대출 금리(연)"),
+    "mezz_fee_pct": (["assumptions.mezz_fee_pct"], "%", "중순위 취급수수료 ÷ 중순위 대출액"),
+    "rate_change_pct": (["assumptions.rate_change_pct"], "%p", "변동금리 변화(2년차부터, 선순위 헤지 안 된 부분)"),
+    "hedge_ratio_pct": (["assumptions.hedge_ratio_pct"], "%", "금리 헤지(고정) 비율 ÷ 선순위 대출"),
+    "dscr_covenant": (["assumptions.dscr_covenant"], "배", "DSCR 약정(미달한 해 배당을 유보, 매각 때 해제)"),
+    "ltv_covenant_pct": (["assumptions.ltv_covenant_pct"], "%", "LTV 약정(초과한 해 배당을 유보, 매각 때 해제)"),
+    "prepay_fee_pct": (["assumptions.prepay_fee_pct"], "%", "중도상환수수료 ÷ 상환 잔액(만기 전 매각·차환 때)"),
+    "dsra_months": (["assumptions.dsra_months"], "개월", "이자유보계좌(DSRA, 첫해 이자 몇 개월분, 매각 때 해제)"),
+    "deposit_reserve_pct": (["assumptions.deposit_reserve_pct"], "%", "보증금 중 재원으로 쓰지 않고 예치하는 비율"),
+    "deposit_yield_pct": (["assumptions.deposit_yield_pct"], "%", "예치 보증금 운용 수익률(연)"),
+}
+# 펀드·리츠 보수(운용보수 외) — 회사·상품마다 달라 공개 기준값이 없다. 비우면 미반영.
+FEES_SPEC = {
+    "acq_fee_pct": (["assumptions.acq_fee_pct"], "%", "매입보수 ÷ 매입가(매입 때 1회)"),
+    "trustee_fee_pct": (["assumptions.trustee_fee_pct"], "%", "신탁(수탁)보수 ÷ 매입가(연)"),
+    "admin_fee_pct": (["assumptions.admin_fee_pct"], "%", "사무관리보수 ÷ 매입가(연)"),
+    "sales_fee_pct": (["assumptions.sales_fee_pct"], "%", "판매보수 ÷ 매입가(연)"),
+    "setup_fee": (["assumptions.setup_fee"], "억원", "설정·설립비(매입 때 1회)"),
+}
 DEBT_SPEC.update(REFI_SPEC)
 DEBT_SPEC.update(FUND_SPEC)
+DEBT_SPEC.update(TAX_SPEC)
+DEBT_SPEC.update(CAPSTACK_SPEC)
+DEBT_SPEC.update(FEES_SPEC)
 # 재임대 비용 — 임대형만. 렌트롤이 있으면 임차인 만기 면적, 없으면 임대면적 ÷ 평균 임대 기간을 매년 재임대 면적으로 본다.
 LEASING_SPEC = {
     "ti_ppy": (["assumptions.ti_ppy"], "원/평", "재임대 임차인 유치비(TI, 새 임차 면적당)"),
@@ -91,7 +124,7 @@ SPEC.update(LEASING_SPEC)
 SPEC.update(RETAIL_SPEC)
 OPTIONAL = {"other_income", "am_fee_pct", "rent_step_years", *DEBT_SPEC, *LEASING_SPEC, *RETAIL_SPEC}
 # 입력이 없으면 가정표에 줄을 만들지 않는 선택 항목(가정표가 빈 줄로 길어지지 않게)
-QUIET = {*REFI_SPEC, *FUND_SPEC, *LEASING_SPEC, *RETAIL_SPEC, *HOTEL_FEE_SPEC}   # 빈칸이면 '미반영', 계산에서 뺀다
+QUIET = {*REFI_SPEC, *FUND_SPEC, *LEASING_SPEC, *RETAIL_SPEC, *HOTEL_FEE_SPEC, *TAX_SPEC, *CAPSTACK_SPEC, *FEES_SPEC}   # 빈칸이면 '미반영', 계산에서 뺀다
 
 # 판정 기준 — 내부 점검용 참고선(회사 기준 아님, 바꿔 쓸 것)
 THRESH = {"irr_ok": 8.0, "irr_low": 5.0, "dscr_min": 1.2, "exit_spread_warn": -0.5, "equity_min_pct": 5.0}
@@ -244,6 +277,11 @@ def annuity(loan: float, r: float, n: int) -> float:
     return loan / n if r == 0 else loan * r / (1 - (1 + r) ** -n)
 
 
+def _g(p, k):
+    """선택 입력(빈칸이면 0)."""
+    return p.get(k) or 0.0
+
+
 def _project(p, rev, deposits_fn, leases):
     """매입 시점 자금과 연도별 원장(보유기간 + A&R 용 여유 연도 + 매각 다음 해)."""
     N = int(p["hold_years"])
@@ -260,13 +298,26 @@ def _project(p, rev, deposits_fn, leases):
     else:
         deposits = deposits_fn(p) if deposits_fn else 0.0
         rev_fn = rev
-    am = price * (p.get("am_fee_pct") or 0.0) / 100
-    equity = price + acq + fee - loan - deposits
+    am = price * _g(p, "am_fee_pct") / 100
+    fund_fee = price * (_g(p, "trustee_fee_pct") + _g(p, "admin_fee_pct") + _g(p, "sales_fee_pct")) / 100
+    acq_fee = price * _g(p, "acq_fee_pct") / 100
+    setup = _g(p, "setup_fee")
+    bldg = _g(p, "bldg_ratio_pct") / 100
+    vat = price * bldg * 0.10                       # 건물분 부가세(토지는 면세), 1년차 환급
+    mezz = price * _g(p, "mezz_ltv_pct") / 100
+    rm = _g(p, "mezz_rate_pct") / 100
+    mezz_fee = mezz * _g(p, "mezz_fee_pct") / 100
     r = p["loan_rate_pct"] / 100
+    dsra = _g(p, "dsra_months") / 12 * (loan * r + mezz * rm)
+    reserve = deposits * _g(p, "deposit_reserve_pct") / 100
+    equity = price + acq + acq_fee + setup + vat + fee + mezz_fee + dsra + reserve - loan - mezz - deposits
     A = int(p.get("amort_years") or 0)
     io = int(p.get("io_years") or 0) if A else 0
     pay = annuity(loan, r, A) if A else 0.0
     bal = loan
+    float_add = _g(p, "rate_change_pct") / 100 * (1 - _g(p, "hedge_ratio_pct") / 100)
+    prepay = _g(p, "prepay_fee_pct") / 100
+    go = p["opex_growth_pct"] / 100
     lease_kind = leases is not None or rev is lease_revenue
     ry = int(p.get("refi_year") or 0)
     refi = None
@@ -274,45 +325,71 @@ def _project(p, rev, deposits_fn, leases):
         refi = {"year": ry, "ltv": p["refi_ltv_pct"] / 100, "rate": (p.get("refi_rate_pct") if p.get("refi_rate_pct") is not None
                                                                   else p["loan_rate_pct"]) / 100,
                 "fee": (p.get("refi_fee_pct") or 0.0) / 100}
+    refied = False
     years = []
     for y in range(1, Y + 1):
         x = rev_fn(p, y)
         lc = leasing_costs(p, y, leases) if lease_kind else leasing_costs({}, y, None)
-        rent, mgmt, other, opex = x["rent"] - lc["downtime"], x["mgmt"], x["other"], x["opex"]
+        hold_cost = (_g(p, "holding_tax") + _g(p, "insurance")) * (1 + go) ** (y - 1)
+        rent, mgmt, other, opex = x["rent"] - lc["downtime"], x["mgmt"], x["other"], x["opex"] + hold_cost
         egi = rent + mgmt + other
         noi = egi - opex
         capex = egi * p["capex_pct"] / 100
         leasing = lc["ti"] + lc["lc"]
-        interest = bal * r
+        ry_rate = r if (refied or y == 1) else r + float_add
+        interest = bal * ry_rate
+        mezz_int = mezz * rm
         principal = min(max(pay - interest, 0.0), bal) if (A and io < y <= io + A) else 0.0
         bal -= principal
-        ds = interest + principal
+        ds = interest + principal + mezz_int
         refi_in = refi_fee = 0.0
         refi_value = None
         if refi and y == refi["year"]:
             x2 = rev_fn(p, y + 1)
-            refi_value = (x2["rent"] + x2["mgmt"] + x2["other"] - x2["opex"]) / (p["exit_cap_pct"] / 100)
+            refi_value = (x2["rent"] + x2["mgmt"] + x2["other"] - x2["opex"]
+                          - (_g(p, "holding_tax") + _g(p, "insurance")) * (1 + go) ** y) / (p["exit_cap_pct"] / 100)
             new_loan = refi_value * refi["ltv"]
-            refi_in, refi_fee = new_loan - bal, new_loan * refi["fee"]
-            bal, r, A, pay = new_loan, refi["rate"], 0, 0.0          # 차환 뒤는 새 금리·만기 일시상환
+            refi_in, refi_fee = new_loan - bal, new_loan * refi["fee"] + bal * prepay
+            bal, r, A, pay, refied = new_loan, refi["rate"], 0, 0.0, True          # 차환 뒤는 새 금리·만기 일시상환
         dep_end = rr_deposit_balance(p, y, leases) if leases is not None else deposits
         dep_beg = years[-1]["dep_end"] if years else deposits
+        cfbd = noi - capex - am - fund_fee - leasing
+        dep_income = reserve * _g(p, "deposit_yield_pct") / 100
+        vat_in = vat if y == 1 else 0.0
+        cash = cfbd - ds + (dep_end - dep_beg) + refi_in - refi_fee + dep_income + vat_in
+        # 약정 위반(DSCR 미달·LTV 초과)이면 그 해 배당가능 현금을 유보 → 매각 때 해제
+        trap = 0.0
+        dcov, lcov = p.get("dscr_covenant"), p.get("ltv_covenant_pct")
+        if (dcov or lcov) and cash > 0:
+            nxt = rev_fn(p, y + 1)
+            val = (nxt["rent"] + nxt["mgmt"] + nxt["other"] - nxt["opex"]
+                   - (_g(p, "holding_tax") + _g(p, "insurance")) * (1 + go) ** y) / (p["exit_cap_pct"] / 100)
+            breach = (dcov and ds and noi / ds < dcov) or (lcov and val > 0 and (bal + mezz) / val * 100 > lcov)
+            if breach:
+                trap = cash
         years.append({"dep_beg": dep_beg, "dep_end": dep_end, "dep_in": dep_end - dep_beg, "year": y, "rent": rent, "mgmt": mgmt, "other": other, "egi": egi, "opex": opex,
-                      "noi": noi, "noi_exit": noi + lc["downtime"], "capex": capex, "am_fee": am,
+                      "noi": noi, "noi_exit": noi + lc["downtime"], "capex": capex, "am_fee": am, "fund_fee": fund_fee,
+                      "hold_cost": hold_cost,
                       "pct_rent": x.get("pct", 0.0), "incentive": x.get("incentive", 0.0), "gop": x.get("gop"),
                       "base_fee": x.get("base_fee"), "agop": x.get("agop"), "priority": x.get("priority"),
                       "turnover_py": lc["turnover_py"], "downtime": lc["downtime"], "ti": lc["ti"], "lc": lc["lc"],
-                      "leasing_cost": leasing, "cfbd": noi - capex - am - leasing,
-                      "interest": interest, "principal": principal, "debt_service": ds, "bal_end": bal,
+                      "leasing_cost": leasing, "cfbd": cfbd,
+                      "interest": interest, "mezz_interest": mezz_int, "rate": ry_rate,
+                      "principal": principal, "debt_service": ds, "bal_end": bal,
                       "refi_in": refi_in, "refi_fee": refi_fee, "refi_value": refi_value, "refi_net": refi_in - refi_fee,
+                      "dep_income": dep_income, "vat_in": vat_in, "trap_in": trap,
                       "dscr": noi / ds if ds else None})
     return {"N": N, "price": price, "acq": acq, "loan": loan, "fee": fee, "deposits": deposits, "am": am,
-            "equity": equity, "years": years, "rev_fn": rev_fn, "refi": refi}
+            "equity": equity, "years": years, "rev_fn": rev_fn, "refi": refi, "acq_fee": acq_fee, "setup": setup,
+            "vat": vat, "mezz": mezz, "mezz_fee": mezz_fee, "dsra": dsra, "reserve": reserve, "prepay": prepay,
+            "bldg": bldg, "fund_fee": fund_fee}
 
 
 def _eq_cf(y: dict) -> float:
-    """연도별 자기자본 현금흐름(매각 제외): 대출 전 현금흐름 − 원리금 + 보증금 증감 + 리파이낸싱 순수령."""
-    return y["cfbd"] - y["debt_service"] + y["dep_in"] + y.get("refi_net", 0.0)
+    """연도별 자기자본 현금흐름(매각 제외): 대출 전 현금흐름 − 원리금 + 보증금 증감 + 리파이낸싱 순수령
+    + 예치 보증금 이자 + 부가세 환급 − 약정 위반 유보."""
+    return (y["cfbd"] - y["debt_service"] + y["dep_in"] + y.get("refi_net", 0.0) + y.get("dep_income", 0.0)
+            + y.get("vat_in", 0.0) - y.get("trap_in", 0.0))
 
 
 COMPARE_HOLDS = (3, 5, 7)
@@ -325,11 +402,14 @@ def _exit(P, p, n):
     ev = fwd / (p["exit_cap_pct"] / 100)
     ec = ev * p["exit_cost_pct"] / 100
     net = ev - ec
-    unlev = [-(P["price"] + P["acq"])] + [y["cfbd"] for y in yrs[:n]]
+    basis = P["price"] + P["acq"] + P.get("acq_fee", 0.0) + P.get("setup", 0.0) + P.get("vat", 0.0)
+    unlev = [-basis] + [y["cfbd"] + y.get("vat_in", 0.0) for y in yrs[:n]]
     unlev[-1] += net
     # 보증금: 보유 중 증감(재임대·임대율 변화)은 자기자본 현금흐름에, 매각 때 기말 잔액은 매수자가 승계
     lev = [-P["equity"]] + [_eq_cf(y) for y in yrs[:n]]
-    lev[-1] += net - yrs[n - 1]["bal_end"] - yrs[n - 1]["dep_end"]
+    debt = yrs[n - 1]["bal_end"] + P.get("mezz", 0.0)
+    released = sum(y.get("trap_in", 0.0) for y in yrs[:n]) + P.get("dsra", 0.0) + P.get("reserve", 0.0)
+    lev[-1] += net - debt - debt * P.get("prepay", 0.0) - yrs[n - 1]["dep_end"] + released
     return ev, ec, unlev, lev
 
 
@@ -358,10 +438,13 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
     y1 = hold[0]
     going_in = y1["noi"] / price * 100
     checks = {
-        "조달 합계 = 사용 합계(매입 시점)": round((equity + loan + deposits) - (price + acq + fee), 9),
+        "조달 합계 = 사용 합계(매입 시점)": round((equity + loan + P["mezz"] + deposits) - (price + acq + fee + P["acq_fee"]
+                                             + P["setup"] + P["vat"] + P["mezz_fee"] + P["dsra"] + P["reserve"]), 9),
         "NOI = 총수입 − 운영비(보유기간 합)": round(sum(y["noi"] for y in hold) - sum(y["egi"] - y["opex"] for y in hold), 9),
         "자기자본 현금흐름 합 = 무차입 합 − 대출 수수료 − 이자": round(
-            sum(lev) - (sum(unlev) - fee - sum(y["interest"] + y["refi_fee"] for y in hold)), 6),
+            sum(lev) - (sum(unlev) - fee - P["mezz_fee"] - sum(y["interest"] + y["mezz_interest"] + y["refi_fee"]
+                                                            - y["dep_income"] for y in hold)
+                        - (hold[-1]["bal_end"] + P["mezz"]) * P["prepay"]), 6),
         "대출 원금 상환 + 매각 시 잔액 = 대출액": round(sum(y["principal"] for y in hold) + hold[-1]["bal_end"] - loan
                                                 - sum(y["refi_in"] for y in hold), 9),
     }
@@ -411,10 +494,76 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
         "years": hold, "years_all": years, "unlevered_cf": unlev, "levered_cf": lev, "checks": checks,
         "hold_table": hold_tbl, "max_price": None, "max_price_note": None,
     }
+    res.update({"mezz": P["mezz"], "mezz_fee": P["mezz_fee"], "vat": P["vat"], "acq_fee": P["acq_fee"], "setup": P["setup"],
+                "dsra": P["dsra"], "reserve": P["reserve"], "fund_fee_y1": P["fund_fee"],
+                "trap_total": sum(y["trap_in"] for y in hold),
+                "trap_years": [y["year"] for y in hold if y["trap_in"] > 0]})
+    at = after_tax(P, p, N, lev)
+    res["after_tax"] = at
+    res["after_tax_irr_pct"] = at["after_tax_irr_pct"] if at else None
+    dc = dcf(P, p, N)
+    res["dcf"] = dc
+    res["dcf_value"] = dc["value"] if dc else None
+    res["dcf_gap_pct"] = dc["gap_pct"] if dc else None
     if solve:
         res["max_price"], res["max_price_note"] = max_price(p, rev, deposits_fn, leases, opex_fixed)
     res["flags"] = flags(res, p)
     return res
+
+
+BLDG_LIFE_YEARS = 40        # 법인세법 시행규칙 별표5: 철근콘크리트·철골 건축물 기준내용연수
+NOL_LIMIT = 0.80            # 이월결손금 공제한도(일반 법인, 각 사업연도 소득의 80%)
+
+
+def after_tax(P: dict, p: dict, n: int, lev: list[float]) -> dict | None:
+    """SPC(일반 법인) 과세를 가정한 법인세·배당가능이익. 건물분 비율이 없으면 None.
+    리츠·부동산투자회사·PFV 는 배당가능이익 90% 이상 배당 때 소득공제(법인세법 제51조의2), 부동산펀드(투자신탁)는
+    펀드 단계 과세가 없어 세전 IRR 이 기준 — 이 값은 참고치."""
+    if not P.get("bldg"):
+        return None
+    basis = P["price"] + P["acq"] + P["acq_fee"]
+    depr = basis * P["bldg"] / BLDG_LIFE_YEARS
+    yrs, nol, rows, taxes = P["years"][:n], 0.0, [], []
+    for i, y in enumerate(yrs):
+        pre = (y["noi"] - y["capex"] - y["am_fee"] - y["fund_fee"] - y["leasing_cost"] - y["interest"]
+               - y["mezz_interest"] - y["refi_fee"] + y["dep_income"] - depr)
+        if i == 0:
+            pre -= P["fee"] + P["mezz_fee"] + P["setup"]          # 금융·설립 비용은 첫해 비용 처리(단순화)
+        gain = 0.0
+        if i == n - 1:
+            ev, ec, _, _ = _exit(P, p, n)
+            debt = y["bal_end"] + P["mezz"]
+            gain = (ev - ec) - (basis - depr * n) - debt * P["prepay"]
+        base = pre + gain
+        if base < 0:
+            nol += -base
+            taxable = 0.0
+        else:
+            use = min(nol, base * NOL_LIMIT)
+            nol -= use
+            taxable = base - use
+        tax = krtax.corporate_tax(taxable * 100) / 100           # 억원 ↔ 백만원
+        taxes.append(tax)
+        cash = _eq_cf(y)
+        tax_op = tax * pre / (pre + gain) if (gain and pre + gain > 0 and pre > 0) else (0.0 if gain and pre <= 0 else tax)
+        rows.append({"year": y["year"], "pre": pre, "gain": gain, "tax": tax, "net": pre + gain - tax,
+                     "cash": cash, "excess": cash - (pre - tax_op)})   # 초과배당 = 운용 현금 − 운용 순이익(감가상각 등)
+    at = [lev[0]] + [c - t for c, t in zip(lev[1:], taxes)]
+    x = irr(at)
+    return {"depr": depr, "rows": rows, "after_tax_cf": at, "after_tax_irr_pct": _pct(x), "tax_total": sum(taxes)}
+
+
+def dcf(P: dict, p: dict, n: int) -> dict | None:
+    """DCF 대조: 할인율 = 매각 Cap + 임대료 상승률(고든 성장 모형의 요구수익률). 대출 전 현금흐름과 매각 순수령의 현재가치."""
+    d = (p["exit_cap_pct"] + (p.get("rent_growth_pct") or 0.0)) / 100
+    if d <= 0:
+        return None
+    ev, ec, _, _ = _exit(P, p, n)
+    pv_cf = sum(y["cfbd"] / (1 + d) ** y["year"] for y in P["years"][:n])
+    pv_exit = (ev - ec) / (1 + d) ** n
+    v = pv_cf + pv_exit
+    return {"rate_pct": d * 100, "pv_cf": pv_cf, "pv_exit": pv_exit, "value": v,
+            "gap_pct": (v / P["price"] - 1) * 100 if P["price"] else None}
 
 
 def max_price(p, rev=lease_revenue, deposits_fn=lease_deposits, leases=None, opex_fixed=True):
@@ -500,6 +649,10 @@ OUTPUTS = [
     ("max_price", "returns.max_price_at_target", "억원", 1),
     ("avg_dscr", "returns.avg_dscr", "배", 2), ("exit_ppy", "returns.exit_ppy", "만원/평", 0),
     ("price_cagr_pct", "returns.price_cagr_pct", "%", 2),
+    ("mezz", "finance.mezz_loan", "억원", 2), ("vat", "cost.acq_vat", "억원", 2),
+    ("after_tax_irr_pct", "returns.after_tax_irr_pct", "%", 2),
+    ("dcf_value", "returns.dcf_value", "억원", 1), ("dcf_gap_pct", "returns.dcf_gap_pct", "%", 1),
+    ("trap_total", "finance.cash_trap_total", "억원", 2),
 ]
 
 
@@ -559,7 +712,14 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
     # 매입 시점 자금 사용·조달
     uses = [("매입가", "price"), ("취득부대비용", "acq"), ("대출 수수료", "loan_fee")]
     srcs = [("자기자본", "equity"), ("선순위 대출", "loan"), ("임대보증금 승계", "deposits")]
-    tot_u = None if res is None else res["price"] + res["acq"] + res["loan_fee"]
+    if res:     # 입력이 있는 항목만 줄을 더한다
+        for lab, k in (("매입 부가세(건물분, 1년차 환급)", "vat"), ("매입보수", "acq_fee"), ("설정·설립비", "setup"),
+                       ("중순위 수수료", "mezz_fee"), ("이자유보계좌(DSRA)", "dsra"), ("보증금 예치분", "reserve")):
+            if res.get(k):
+                uses.append((lab, k))
+        if res.get("mezz"):
+            srcs.insert(2, ("중순위 대출", "mezz"))
+    tot_u = None if res is None else sum(res[k] for _, k in uses)
     cols = [{"key": "item", "label": "항목", "w": 2}, {"key": "amount", "label": "금액(억원)", "fmt": ",.2f"},
             {"key": "share", "label": "비중(%)", "fmt": ".1f"}]
 
@@ -578,7 +738,7 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
     if res:
         for y in res["years"]:
             ann.append({"year": f"{y['year']}년차", "egi": _mf(y["egi"]), "opex": _mf(-y["opex"]), "noi": _mf(y["noi"]),
-                        "capex": _mf(-(y["capex"] + y["am_fee"])), "interest": _mf(-y["debt_service"]),
+                        "capex": _mf(-(y["capex"] + y["am_fee"] + y["fund_fee"])), "interest": _mf(-y["debt_service"]),
                         "eq": _mf(y["equity_cf"]), "coc": _mf(y["equity_cf"] / res["equity"] * 100 if res["equity"] > 0 else None, "%"),
                         "dscr": _mf(y["dscr"], "배")})
     deal.set_table("annual_cf", "연도별 운용 현금흐름(매각 제외)", [
@@ -588,6 +748,8 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
         {"key": "eq", "label": "배당가능", "fmt": ",.1f"}, {"key": "coc", "label": "배당수익률(%)", "fmt": ".1f"},
         {"key": "dscr", "label": "DSCR(배)", "fmt": ".2f"}],
         ann, unit="억원")
+
+    _tax_tables(deal, p, res, name)
 
     # 보유기간별 수익률(A&R)
     ar = []
@@ -734,6 +896,85 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
     return {"result": res, "params": p, "missing": ins.missing, "rev": rev, "deposits_fn": deposits_fn,
             "leases": leases, "rent_roll": rr, "rent_roll_metrics": rrm, "opex_fixed": opex_fixed,
             "kind": "lease" if (rev is lease_revenue and name == "operating_hold") else name}
+
+
+def _tax_tables(deal, p: dict, res: dict | None, name: str) -> None:
+    """운영비 세부(보유세·보험료·보수), 세후·배당가능이익, DCF 대조, 자본구조 심화 요약. 값이 없으면 표가 빈다(only_if)."""
+    src = [f"model.{name}"]
+    od = []
+    if res:
+        y1 = res["years"][0]
+        base_opex = y1["opex"] - y1["hold_cost"]
+        items = [("운영비(관리·운영)", base_opex, "임대면적 × 운영비 단가" if p.get("opex_ppy") is not None else "수입 함수"),
+                 ("보유세(재산세·종부세 등)", _g(p, "holding_tax"), "가정 입력 또는 공시지가 추정"),
+                 ("보험료", _g(p, "insurance"), "가정 입력"),
+                 ("운용보수", y1["am_fee"], f"매입가 × {_g(p, 'am_fee_pct')}%"),
+                 ("신탁·사무관리·판매보수", y1["fund_fee"], "매입가 × 보수율 합"),
+                 ("자본적지출(CapEx)", y1["capex"], f"총수입 × {p.get('capex_pct')}%"),
+                 ("임차인 유치비·중개수수료", y1["leasing_cost"], "재임대 면적 기준")]
+        tot = sum(v for _, v, _ in items)
+        for lab, v, b in items:
+            od.append({"item": lab, "amount": _mf(v, inputs=src), "share": _mf(v / tot * 100 if tot else None, "%", 1, src),
+                       "ppy": _mf(v * 1e8 / p["nla_py"] / 12 if p.get("nla_py") else None, "원/평/월", 0, src), "basis": b})
+        od.append({"item": "합계", "amount": _mf(tot, inputs=src), "share": _mf(100.0 if tot else None, "%", 1, src),
+                   "ppy": _mf(tot * 1e8 / p["nla_py"] / 12 if p.get("nla_py") else None, "원/평/월", 0, src), "basis": ""})
+    deal.set_table("opex_detail", "운용비용 세부(1년차)", [
+        {"key": "item", "label": "항목", "w": 2}, {"key": "amount", "label": "금액(억원)", "fmt": ",.2f"},
+        {"key": "share", "label": "비중(%)", "fmt": ".1f"}, {"key": "ppy", "label": "평당(원/월)", "fmt": ",.0f"},
+        {"key": "basis", "label": "산식", "w": 2}], od if (res and (p.get("holding_tax") or p.get("insurance")
+                                                                 or res["fund_fee_y1"])) else [], unit="억원")
+    at = (res or {}).get("after_tax")
+    rows = []
+    if at:
+        for r in at["rows"]:
+            rows.append({"year": f"{r['year']}년차", "pre": _mf(r["pre"], inputs=src), "gain": _mf(r["gain"] or None, inputs=src),
+                         "tax": _mf(-r["tax"], inputs=src), "net": _mf(r["net"], inputs=src), "cash": _mf(r["cash"], inputs=src),
+                         "excess": _mf(r["excess"], inputs=src)})
+        deal.set("returns.depreciation_annual", Fact.model(round(at["depr"], 2), "억원", src,
+                                                           f"(매입가+취득부대비용) × 건물분 {p.get('bldg_ratio_pct')}% ÷ {BLDG_LIFE_YEARS}년"))
+    deal.set_table("after_tax", "세후 수익·배당가능이익(SPC 과세 가정 참고)", [
+        {"key": "year", "label": "연차"}, {"key": "pre", "label": "세전이익(운용)", "fmt": ",.1f"},
+        {"key": "gain", "label": "매각차익", "fmt": ",.1f"}, {"key": "tax", "label": "법인세", "fmt": ",.1f"},
+        {"key": "net", "label": "당기순이익", "fmt": ",.1f"}, {"key": "cash", "label": "배당가능 현금", "fmt": ",.1f"},
+        {"key": "excess", "label": "초과배당(현금−이익)", "fmt": ",.1f"}], rows, unit="억원",
+        note=f"감가상각 정액 {BLDG_LIFE_YEARS}년(법인세법 시행규칙 별표5), 이월결손금 소득의 80% 한도, 법인세+지방소득세. "
+             "리츠·PFV 는 90% 이상 배당 때 소득공제(법인세법 제51조의2), 부동산펀드는 펀드 단계 과세 없음 → 세전 IRR 이 기준. "
+             "리츠는 감가상각비 범위에서 이익 초과배당 가능(부동산투자회사법 제28조)")
+    dc = (res or {}).get("dcf")
+    drows = []
+    if dc:
+        drows = [{"item": "할인율(매각 Cap + 임대료 상승률)", "value": _mf(dc["rate_pct"], "%", 2, src)},
+                 {"item": "보유 중 현금흐름 현재가치", "value": _mf(dc["pv_cf"], inputs=src)},
+                 {"item": "매각 순수령 현재가치", "value": _mf(dc["pv_exit"], inputs=src)},
+                 {"item": "DCF 가치", "value": _mf(dc["value"], inputs=src)},
+                 {"item": "매입가", "value": _mf(res["price"], inputs=src)},
+                 {"item": "DCF 가치 ÷ 매입가 − 1", "value": _mf(dc["gap_pct"], "%", 1, src)}]
+    deal.set_table("dcf_check", "DCF 대조(직접환원 매입가 검증)", [
+        {"key": "item", "label": "항목", "w": 2.5}, {"key": "value", "label": "값", "fmt": ",.2f"}], drows, unit="억원, %",
+        note="할인율은 고든 성장 모형의 요구수익률(Cap + 성장률)로 둔 분석 기준. ±5% 안이면 직접환원 가치와 일관")
+    if dc and dc["gap_pct"] is not None and abs(dc["gap_pct"]) > 10:
+        deal.review.append({"kind": "검토", "path": "returns.dcf_gap_pct",
+                            "reason": f"DCF 가치가 매입가와 {dc['gap_pct']:+.1f}% 차이 — 임대료 경로·매각 Cap·보유비용 가정 확인"})
+    cs = []
+    if res and (res.get("mezz") or p.get("rate_change_pct") or p.get("dscr_covenant") or p.get("ltv_covenant_pct")
+                or res.get("dsra") or p.get("prepay_fee_pct")):
+        y = res["years"]
+        cs = [{"item": "선순위 대출", "value": f"{res['loan']:,.1f}억원 · {p['loan_rate_pct']}%"
+               + (f" → 2년차부터 {y[1]['rate'] * 100:.2f}%(변동 {p.get('rate_change_pct'):+}%p, 헤지 {_g(p, 'hedge_ratio_pct'):.0f}%)"
+                  if p.get("rate_change_pct") and len(y) > 1 else "")},
+              {"item": "중순위 대출", "value": f"{res['mezz']:,.1f}억원 · {_g(p, 'mezz_rate_pct')}%" if res["mezz"] else "없음"},
+              {"item": "약정(DSCR·LTV)", "value": " · ".join(x for x in (
+                  f"DSCR {p['dscr_covenant']}배 이상" if p.get("dscr_covenant") else "",
+                  f"LTV {p['ltv_covenant_pct']}% 이하" if p.get("ltv_covenant_pct") else "") if x) or "없음"},
+              {"item": "약정 위반 배당 유보", "value": (f"{res['trap_total']:,.1f}억원({', '.join(f'{v}년차' for v in res['trap_years'])}, 매각 때 해제)"
+                                                     if res["trap_total"] else "없음")},
+              {"item": "이자유보계좌(DSRA)", "value": f"{res['dsra']:,.1f}억원" if res["dsra"] else "없음"},
+              {"item": "중도상환수수료", "value": f"상환 잔액의 {p['prepay_fee_pct']}%" if p.get("prepay_fee_pct") else "없음"}]
+        if res["trap_total"]:
+            deal.review.append({"kind": "주의", "path": "finance.cash_trap_total",
+                                "reason": f"약정 위반으로 {', '.join(f'{v}년차' for v in res['trap_years'])} 배당 유보 {res['trap_total']:,.1f}억원"})
+    deal.set_table("capital_stack", "대출 구조·약정", [
+        {"key": "item", "label": "항목", "w": 1.5}, {"key": "value", "label": "내용", "w": 3}], cs)
 
 
 def _leasing_refi(deal, p: dict, res: dict | None, name: str, args: dict) -> None:

@@ -9,14 +9,13 @@ scale: '연면적 {building.gfa_total_m2}㎡ · 대지 {model_inputs.site_area_m
 chapters:
 - 투자 요약
 - 사업·입지
-- 도시계획
+- 도시계획·추진 현황
 - 건축 계획
-- 시장·수익
-- 사업비
-- 투자구조
+- 시장 분석
+- 사업수지
+- 자금 조달·투자구조
 - 성과·리스크
 slides:
-# ── 1. 투자 요약 ─────────────────────────────────────────────
 - id: points
   type: points
   chapter: 투자 요약
@@ -39,6 +38,7 @@ slides:
   - title: '주변 시세 근거: 실거래 {market.comps_count}건, 전용평당 중위 {market.comps_ppy_median}만원'
     bullets:
     - '{narrative.pricing}'
+
 - id: dashboard
   type: content
   chapter: 투자 요약
@@ -83,6 +83,7 @@ slides:
       - {label: 프로젝트 IRR, value: '{returns.project_irr_pct}%'}
       - {label: Multiple, value: '{returns.equity_multiple}배'}
       - {label: 추가 출자(최대), value: '{returns.peak_shortfall}억원'}
+
 - id: summary_returns
   type: content
   chapter: 투자 요약
@@ -111,9 +112,152 @@ slides:
       - {label: 자기자본 IRR, sub: 출자자 현금흐름, value: '{returns.equity_irr_pct}%', note: '최초 자기자본 {funding.equity}억원'}
       - {label: Equity Multiple, sub: 회수액 ÷ 출자액, value: '{returns.equity_multiple}x', note: '추가 출자 {funding.extra_equity}억원'}
       - {label: 민감도 이익 범위, sub: 하방 ~ 상방 시나리오, value: '{returns.sens_profit_min} ~ {returns.sens_profit_max}억원', note: '이익률 {returns.sens_margin_min}% ~ {returns.sens_margin_max}%'}
+
+- id: site
+  type: content
+  chapter: 사업·입지
+  title: 사업지 개요
+  short: 사업지 개요
+  headline: '{site.address_input} · 필지 면적 합 {site.parcels_area_m2}㎡'
+  heights: [1, 1]
+  rows:
+  - - kind: kv
+      title: 대상지
+      w: 1.2
+      rows:
+      - {label: 입력 주소, value: '{site.address_input}'}
+      - {label: 도로명 주소, value: '{site.road_address}'}
+      - {label: 지번 주소, value: '{site.jibun_address}'}
+      - {label: 대표 필지코드, value: '{site.pnu}'}
+      - {label: 필지 면적 합, value: '{site.parcels_area_m2}㎡'}
+      - {label: 좌표(경도·위도), value: '{site.lon:.6f}, {site.lat:.6f}'}
+    - kind: cards
+      title: 계획 지표(고시)
+      items:
+      - {label: 구역면적, value: '{planning.zone_area_m2}㎡'}
+      - {label: 용적률 상한, value: '{planning.far_max_pct}%'}
+      - {label: 최고높이, value: '{planning.height_max_m}m'}
+  - - {kind: table, name: parcels, title: 필지 목록, w: 1.6}
+    - kind: bullets
+      title: 입지 요약
+      items:
+      - '{narrative.location}'
+      - '{narrative.access}'
+
+- id: location
+  type: content
+  chapter: 사업·입지
+  title: 위치도와 교통
+  short: 위치도
+  rows:
+  - - {kind: image, label: 위치도, w: 1.5, fact: images.location_map, caption: '배경지도: 브이월드', note: '지도 API 키(VWORLD_KEY) 설정 시 자동 삽입'}
+    - kind: kv
+      title: 접근성(공공 API)
+      rows:
+      - {label: 최근접 지하철역, value: '{location.nearest_station}'}
+      - {label: 직선거리, value: '{location.nearest_station_m:,.0f}m'}
+      - {label: 행정동, value: '{location.adm_name}'}
+
+- id: access
+  type: content
+  chapter: 사업·입지
+  title: 교통·배후 수요
+  short: 교통·배후 수요
+  only_if: [tables.nearby_stations, location.population]
+  footnote: '지하철역은 카카오 로컬(직선거리), 인구·가구·사업체는 통계지리정보서비스 총조사(행정동). 도보 시간은 현장 확인 필요'
+  heights: [0.5, 1, 2]
+  rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '{location.adm_name} 인구 {location.population}명 · 종사자 {location.workers}명({location.stats_year} 기준)'
+      - '최근접 역 {location.nearest_station} · 직선거리 {location.nearest_station_m}m'
+  - - kind: kpis
+      items:
+      - {label: '인구({location.stats_year})', value: '{location.population}명'}
+      - {label: 가구, value: '{location.households}가구'}
+      - {label: 사업체, value: '{location.businesses}개'}
+      - {label: 종사자, value: '{location.workers}명'}
+  - - {kind: table, name: nearby_stations, title: 주변 지하철역, w: 1.4}
+    - kind: kv
+      title: 대상지 주변
+      rows:
+      - {label: 최근접역, value: '{location.nearest_station}'}
+      - {label: 직선거리, value: '{location.nearest_station_m:,.0f}m'}
+      - {label: 행정동, value: '{location.adm_name}'}
+
+- id: buildings
+  type: content
+  chapter: 사업·입지
+  title: 토지이용계획과 기존 건축물
+  short: 기존 건축물
+  rows:
+  - - {kind: table, name: land_use_plan, title: 토지이용계획(지역·지구)}
+    - {kind: table, name: existing_buildings, title: 기존 건축물, w: 1.3}
+
+- id: notice
+  type: content
+  chapter: 도시계획·추진 현황
+  title: 정비계획 고시 주요 내용
+  short: 고시 주요 내용
+  headline: '{planning.notice_no} ({planning.notice_date}) · 상한 용적률 {planning.far_max_pct}% · 최고높이 {planning.height_max_m}m'
+  footnote: 고시문에서 읽은 값은 원문 대조 전까지 확인 필요 상태
+  heights: [1.1, 1]
+  rows:
+  - - kind: cards
+      title: 건축 계획 지표(고시 원문 대조 필요)
+      items:
+      - {label: 용적률 상한, value: '{planning.far_max_pct}%', sub: '적용 용적률(모델) {model_inputs.far_pct}%'}
+      - {label: 최고높이, value: '{planning.height_max_m}m'}
+      - {label: 계획 세대수, value: '{planning.units_planned}세대', sub: '주거 비율 {planning.residential_ratio_min_pct}% 이상'}
+  - - kind: meters
+      title: 고시 한도 대비
+      items:
+      - {label: 적용 용적률(모델), value: '{model_inputs.far_pct}%', bar: model_inputs.far_pct, max: planning.far_max_pct,
+         note: '막대 = 고시 상한 {planning.far_max_pct}% 대비'}
+      - {label: 주거 비율 하한, value: '{planning.residential_ratio_min_pct}%', bar: planning.residential_ratio_min_pct,
+         note: 막대 = 지상 연면적 대비}
+      - {label: 구역면적, value: '{planning.zone_area_m2}㎡', note: 정비구역 전체 면적(고시)}
+    - kind: bullets
+      title: 계획 요지
+      items:
+      - '{narrative.planning}'
+
+- id: notice_candidates
+  type: content
+  chapter: 도시계획·추진 현황
+  title: 고시문에서 읽은 계획 지표 후보
+  short: 고시 지표 후보
+  only_if: [tables.notice_candidates]
+  tables: [notice_candidates]
+
+- id: progress
+  type: content
+  chapter: 도시계획·추진 현황
+  title: 사업 추진 현황
+  short: 추진 현황
+  only_if: [planning.notice_no, model_inputs.months_to_start]
+  headline: '{planning.notice_no}({planning.notice_date}) · 인허가 완료 {model_inputs.permit_done_month}개월 후 · 착공 {model_inputs.months_to_start}개월 후'
+  footnote: 인허가 단계·토지 확보율은 공개자료로 확인되지 않으면 빈칸. assumptions 에 permit_stage(단계 이름)·land_secured_pct(%)를 넣으면 채워짐
+  rows:
+  - - kind: labels
+      title: 인허가·토지
+      items:
+      - {label: 도시계획 고시, text: '{planning.notice_no} · {planning.notice_date}'}
+      - {label: 현재 인허가 단계, text: '{assumptions.permit_stage}'}
+      - {label: 토지 확보율, text: '{assumptions.land_secured_pct}%'}
+      - {label: 인허가 완료(모델), text: '토지 취득 후 {model_inputs.permit_done_month}개월'}
+      - {label: 착공(모델), text: '토지 취득 후 {model_inputs.months_to_start}개월'}
+    - kind: bullets
+      title: 확인할 것
+      items:
+      - 사업시행인가·건축허가 단계와 남은 심의(교통·환경·경관)
+      - 토지 매매계약·소유권 이전 비율과 미확보 필지의 보상·명도 일정
+      - '{narrative.schedule}'
+
 - id: schedule
   type: content
-  chapter: 투자 요약
+  chapter: 도시계획·추진 현황
   title: 사업 추진 일정
   short: 사업 일정
   only_if: [model_inputs.construction_months]
@@ -148,123 +292,6 @@ slides:
       - 날짜가 아닌 모델 월차로 표시. 실제 일정은 인허가·PF 확약 후 확정
       - '{narrative.schedule}'
 
-# ── 2. 사업·입지 ─────────────────────────────────────────────
-- id: site
-  type: content
-  chapter: 사업·입지
-  title: 사업지 개요
-  short: 사업지 개요
-  headline: '{site.address_input} · 필지 면적 합 {site.parcels_area_m2}㎡'
-  heights: [1, 1]
-  rows:
-  - - kind: kv
-      title: 대상지
-      w: 1.2
-      rows:
-      - {label: 입력 주소, value: '{site.address_input}'}
-      - {label: 도로명 주소, value: '{site.road_address}'}
-      - {label: 지번 주소, value: '{site.jibun_address}'}
-      - {label: 대표 필지코드, value: '{site.pnu}'}
-      - {label: 필지 면적 합, value: '{site.parcels_area_m2}㎡'}
-      - {label: 좌표(경도·위도), value: '{site.lon:.6f}, {site.lat:.6f}'}
-    - kind: cards
-      title: 계획 지표(고시)
-      items:
-      - {label: 구역면적, value: '{planning.zone_area_m2}㎡'}
-      - {label: 용적률 상한, value: '{planning.far_max_pct}%'}
-      - {label: 최고높이, value: '{planning.height_max_m}m'}
-  - - {kind: table, name: parcels, title: 필지 목록, w: 1.6}
-    - kind: bullets
-      title: 입지 요약
-      items:
-      - '{narrative.location}'
-      - '{narrative.access}'
-- id: location
-  type: content
-  chapter: 사업·입지
-  title: 위치도와 교통
-  short: 위치도
-  rows:
-  - - {kind: image, label: 위치도, w: 1.5, fact: images.location_map, caption: '배경지도: 브이월드', note: '지도 API 키(VWORLD_KEY) 설정 시 자동 삽입'}
-    - kind: kv
-      title: 접근성(공공 API)
-      rows:
-      - {label: 최근접 지하철역, value: '{location.nearest_station}'}
-      - {label: 직선거리, value: '{location.nearest_station_m:,.0f}m'}
-      - {label: 행정동, value: '{location.adm_name}'}
-- id: access
-  type: content
-  chapter: 사업·입지
-  title: 교통·배후 수요
-  short: 교통·배후 수요
-  only_if: [tables.nearby_stations, location.population]
-  footnote: '지하철역은 카카오 로컬(직선거리), 인구·가구·사업체는 통계지리정보서비스 총조사(행정동). 도보 시간은 현장 확인 필요'
-  heights: [0.5, 1, 2]
-  rows:
-  - - kind: bullets
-      title: 핵심 요약
-      items:
-      - '{location.adm_name} 인구 {location.population}명 · 종사자 {location.workers}명({location.stats_year} 기준)'
-      - '최근접 역 {location.nearest_station} · 직선거리 {location.nearest_station_m}m'
-  - - kind: kpis
-      items:
-      - {label: '인구({location.stats_year})', value: '{location.population}명'}
-      - {label: 가구, value: '{location.households}가구'}
-      - {label: 사업체, value: '{location.businesses}개'}
-      - {label: 종사자, value: '{location.workers}명'}
-  - - {kind: table, name: nearby_stations, title: 주변 지하철역, w: 1.4}
-    - kind: kv
-      title: 대상지 주변
-      rows:
-      - {label: 최근접역, value: '{location.nearest_station}'}
-      - {label: 직선거리, value: '{location.nearest_station_m:,.0f}m'}
-      - {label: 행정동, value: '{location.adm_name}'}
-- id: buildings
-  type: content
-  chapter: 사업·입지
-  title: 토지이용계획과 기존 건축물
-  short: 기존 건축물
-  rows:
-  - - {kind: table, name: land_use_plan, title: 토지이용계획(지역·지구)}
-    - {kind: table, name: existing_buildings, title: 기존 건축물, w: 1.3}
-
-# ── 3. 도시계획 ─────────────────────────────────────────────
-- id: notice
-  type: content
-  chapter: 도시계획
-  title: 정비계획 고시 주요 내용
-  short: 고시 주요 내용
-  headline: '{planning.notice_no} ({planning.notice_date}) · 상한 용적률 {planning.far_max_pct}% · 최고높이 {planning.height_max_m}m'
-  footnote: 고시문에서 읽은 값은 원문 대조 전까지 확인 필요 상태
-  heights: [1.1, 1]
-  rows:
-  - - kind: cards
-      title: 건축 계획 지표(고시 원문 대조 필요)
-      items:
-      - {label: 용적률 상한, value: '{planning.far_max_pct}%', sub: '적용 용적률(모델) {model_inputs.far_pct}%'}
-      - {label: 최고높이, value: '{planning.height_max_m}m'}
-      - {label: 계획 세대수, value: '{planning.units_planned}세대', sub: '주거 비율 {planning.residential_ratio_min_pct}% 이상'}
-  - - kind: meters
-      title: 고시 한도 대비
-      items:
-      - {label: 적용 용적률(모델), value: '{model_inputs.far_pct}%', bar: model_inputs.far_pct, max: planning.far_max_pct,
-         note: '막대 = 고시 상한 {planning.far_max_pct}% 대비'}
-      - {label: 주거 비율 하한, value: '{planning.residential_ratio_min_pct}%', bar: planning.residential_ratio_min_pct,
-         note: 막대 = 지상 연면적 대비}
-      - {label: 구역면적, value: '{planning.zone_area_m2}㎡', note: 정비구역 전체 면적(고시)}
-    - kind: bullets
-      title: 계획 요지
-      items:
-      - '{narrative.planning}'
-- id: notice_candidates
-  type: content
-  chapter: 도시계획
-  title: 고시문에서 읽은 계획 지표 후보
-  short: 고시 지표 후보
-  only_if: [tables.notice_candidates]
-  tables: [notice_candidates]
-
-# ── 4. 건축 계획 ────────────────────────────────────────────
 - id: building
   type: content
   chapter: 건축 계획
@@ -313,10 +340,9 @@ slides:
     - {kind: section, title: 개략 단면, above: model_inputs.floors_above, below: model_inputs.floors_below,
        above_label: '지상 {model_inputs.floors_above}층 · {tables.floor_program[0].gfa:,.1f}㎡', below_label: '지하 {model_inputs.floors_below}층 · {tables.floor_program[1].gfa:,.1f}㎡'}
 
-# ── 5. 시장·수익 ────────────────────────────────────────────
 - id: comps
   type: content
-  chapter: 시장·수익
+  chapter: 시장 분석
   title: 주변 아파트 실거래가
   short: 실거래 비교
   headline: '최근 거래 {market.comps_count}건 · 전용평당 중위 {market.comps_ppy_median}만원 · 상위 25% {market.comps_ppy_p75}만원'
@@ -334,15 +360,155 @@ slides:
       - {label: 분양가 가정(소형), value: '{model_inputs.price_small_ppy}만원/평'}
   - - {kind: chart, panel: 단지별 전용평당 가격, table: comps_by_complex, x: name, series: [ppy], kind_: barh, number_format: '#,##0', w: 1.2}
     - {kind: table, name: comps_by_complex, title: 단지별 요약}
+
 - id: comps_list
   type: content
-  chapter: 시장·수익
+  chapter: 시장 분석
   title: 실거래 사례
   short: 실거래 사례
   tables: [comps]
+
+- id: sale_market
+  type: content
+  chapter: 시장 분석
+  title: 분양 시장
+  short: 분양 시장
+  only_if: [market.hug_price_ppy, market.hug_initial_sale_pct]
+  headline: 'HUG {market.hug_price_region} 평균 분양가 {market.hug_price_ppy:,.0f}만원/평 · 초기분양률 {market.hug_initial_sale_pct}% · 대상 분양가 가정 {model_inputs.price_small_ppy:,.0f}만원/평'
+  footnote: HUG 민간아파트 분양가격 동향(12개월 평균)과 초기분양률(분기). 청약 경쟁률·미분양·입주 물량은 수집기가 없어 빈칸
+  heights: [0.6, 1.6]
+  rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '분양가 가정은 HUG {market.hug_price_region} 평균 대비 확인 필요 · 분양률 가정 {model_inputs.sale_rate_pct}%'
+      - '{narrative.pricing}'
+  - - kind: kpis
+      title: 분양 시장 지표
+      items:
+      - {label: HUG 평균 분양가, value: '{market.hug_price_ppy:,.0f}만원/평'}
+      - {label: HUG 초기분양률, value: '{market.hug_initial_sale_pct}%'}
+      - {label: 청약 경쟁률, value: '{market.subscription_ratio}배'}
+      - {label: 미분양, value: '{market.unsold_units}세대'}
+    - kind: labels
+      title: 대상 사업 가정
+      items:
+      - {label: 분양가(85㎡ 이하), text: '{model_inputs.price_small_ppy:,.0f}만원/평'}
+      - {label: 분양률, text: '{model_inputs.sale_rate_pct}%'}
+      - {label: 분양 기간, text: '{model_inputs.sale_months}개월'}
+      - {label: 입주 예정 물량, text: '{market.supply_units}세대'}
+
+- id: rates
+  type: content
+  chapter: 시장 분석
+  title: 금리 환경
+  short: 금리 환경
+  only_if: [tables.rates]
+  headline: '기준금리 {market.rate_base_pct}% · 국고채 3년 {market.rate_ktb3y_pct}% · 회사채(AA-) 3년 {market.rate_corp_aa3y_pct}%'
+  footnote: '한국은행 ECOS 월평균. 대출금리 가정은 별도(이 표에서 자동으로 정하지 않음)'
+  heights: [0.5, 0.8, 2.2]
+  rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - 'PF 금리 가정 {model_inputs.pf_rate_pct}% · 1%p 오르면 이자 {finance.rate_up1_interest_delta}억원 증가'
+      - '국고채 3년 최근 12개월 {market.rate_ktb3y_chg12m_pp}%p 변화'
+  - - kind: cards
+      items:
+      - {label: 기준금리, value: '{market.rate_base_pct}%'}
+      - {label: 국고채 3년, value: '{market.rate_ktb3y_pct}%'}
+      - {label: 회사채(AA-) 3년, value: '{market.rate_corp_aa3y_pct}%'}
+      - {label: 본PF 금리(가정), value: '{model_inputs.pf_rate_pct}%'}
+  - - {kind: chart, panel: 월평균 금리 추이, table: rates, x: month, series: [base, ktb3y, ktb10y, corp_aa3y, cd91], kind_: line, number_format: '0.00', w: 1.5}
+    - {kind: table, name: rates, title: 월별 금리, font: 7.5}
+
+- id: pnl_summary
+  type: content
+  chapter: 사업수지
+  title: 사업수지 요약
+  short: 사업수지 요약
+  only_if: [tables.pnl_summary]
+  headline: '총수입 {revenue.total}억원 − 총사업비 {cost.tdc}억원 − 법인세 {cost.corp_tax}억원 = 사업이익 {returns.profit}억원'
+  heights: [0.5, 2]
+  rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '매출 대비 이익률 {returns.margin_pct}% · 사업비 대비 {returns.margin_on_cost_pct}% · 자기자본 IRR {returns.equity_irr_pct}%'
+  - - kind: table
+      name: pnl_summary
+      w: 1.4
+    - kind: chart
+      panel: 총사업비 구성
+      kind_: pie
+      table: cost_breakdown_items
+      x: item
+      series: [amount]
+      number_format: '#,##0'
+
+- id: revenue
+  type: content
+  chapter: 사업수지
+  title: 수익 구조
+  short: 수익 구조
+  headline: '총수입 {revenue.total}억원 (주거 {revenue.resi}억원 · 근생 {revenue.comm}억원)'
+  heights: [0.9, 2]
+  rows:
+  - - kind: cards
+      items:
+      - {label: 주거 분양수입, value: '{revenue.resi}억원'}
+      - {label: 근생 분양수입, value: '{revenue.comm}억원'}
+      - {label: 총수입, value: '{revenue.total}억원', sub: '부가세 차감 {revenue.vat_deducted}억원'}
+  - - {kind: table, name: revenue_summary, title: 수입 산정, w: 1.6}
+    - kind: bullets
+      title: 근거
+      items:
+      - '{narrative.pricing}'
+
+- id: cost
+  type: content
+  chapter: 사업수지
+  title: 총투자비
+  short: 총투자비
+  headline: '총투자비 {cost.tdc}억원 (금융비 제외 {cost.tdc_ex_finance}억원)'
+  heights: [0.8, 2.2]
+  rows:
+  - - kind: kpis
+      items:
+      - {label: 토지비, value: '{cost.land}억원'}
+      - {label: 공사비, value: '{cost.construction}억원'}
+      - {label: 설계·기타, value: '{cost.design}억원'}
+      - {label: 금융비, value: '{cost.finance}억원'}
+      - {label: 총투자비, value: '{cost.tdc}억원'}
+  - - {kind: chart, panel: 총투자비 누적(폭포), table: cost_breakdown_items, x: item, series: [amount], kind_: waterfall, number_format: '#,##0', total: {label: 총투자비, fact: cost.tdc}}
+    - {kind: table, name: cost_breakdown, title: 항목별 금액, w: 1.1}
+
+- id: tic_detail
+  type: content
+  chapter: 사업수지
+  title: 총투자비 세부 ①
+  short: 총투자비 세부
+  tables: [tic_detail]
+
+- id: tic_detail_2
+  type: content
+  chapter: 사업수지
+  title: 총투자비 세부 ②
+  short: 총투자비 세부 ②
+  tables: [tic_detail_2]
+
+- id: cost_estimate
+  type: content
+  chapter: 사업수지
+  title: 공사비 산정(사용자 템플릿)
+  short: 공사비 산정
+  rows:
+  - - {kind: table, name: cost_estimate, title: 공사비 산정}
+    - {kind: table, name: cost_trades, title: 공종별 직접공사비}
+
 - id: land_comps
   type: content
-  chapter: 시장·수익
+  chapter: 사업수지
   title: 토지 매입 사례
   short: 토지 매입 사례
   only_if: [tables.land_comps]
@@ -362,9 +528,10 @@ slides:
       - {label: 본건 토지비 평당, value: '{cost.land_ppy}만원'}
       - {label: 중앙값 대비, value: '{market.land_premium_pct}%'}
   - - {kind: table, name: land_comps, title: 최근 토지 거래}
+
 - id: land_bid
   type: content
-  chapter: 시장·수익
+  chapter: 사업수지
   title: 토지비 역산(최대 토지비)
   short: 토지비 역산
   only_if: [cost.land_breakeven]
@@ -404,104 +571,40 @@ slides:
       font: 8
       w: 1.6
   footnote: 공사비·분양가·일정은 그대로 두고 토지비만 바꿈. 대지 평당은 사업 대지면적 기준
-- id: rates
-  type: content
-  chapter: 시장·수익
-  title: 금리 환경
-  short: 금리 환경
-  only_if: [tables.rates]
-  headline: '기준금리 {market.rate_base_pct}% · 국고채 3년 {market.rate_ktb3y_pct}% · 회사채(AA-) 3년 {market.rate_corp_aa3y_pct}%'
-  footnote: '한국은행 ECOS 월평균. 대출금리 가정은 별도(이 표에서 자동으로 정하지 않음)'
-  heights: [0.5, 0.8, 2.2]
-  rows:
-  - - kind: bullets
-      title: 핵심 요약
-      items:
-      - 'PF 금리 가정 {model_inputs.pf_rate_pct}% · 1%p 오르면 이자 {finance.rate_up1_interest_delta}억원 증가'
-      - '국고채 3년 최근 12개월 {market.rate_ktb3y_chg12m_pp}%p 변화'
-  - - kind: cards
-      items:
-      - {label: 기준금리, value: '{market.rate_base_pct}%'}
-      - {label: 국고채 3년, value: '{market.rate_ktb3y_pct}%'}
-      - {label: 회사채(AA-) 3년, value: '{market.rate_corp_aa3y_pct}%'}
-      - {label: 본PF 금리(가정), value: '{model_inputs.pf_rate_pct}%'}
-  - - {kind: chart, panel: 월평균 금리 추이, table: rates, x: month, series: [base, ktb3y, ktb10y, corp_aa3y, cd91], kind_: line, number_format: '0.00', w: 1.5}
-    - {kind: table, name: rates, title: 월별 금리, font: 7.5}
-- id: revenue
-  type: content
-  chapter: 시장·수익
-  title: 수익 구조
-  short: 수익 구조
-  headline: '총수입 {revenue.total}억원 (주거 {revenue.resi}억원 · 근생 {revenue.comm}억원)'
-  heights: [0.9, 2]
-  rows:
-  - - kind: cards
-      items:
-      - {label: 주거 분양수입, value: '{revenue.resi}억원'}
-      - {label: 근생 분양수입, value: '{revenue.comm}억원'}
-      - {label: 총수입, value: '{revenue.total}억원', sub: '부가세 차감 {revenue.vat_deducted}억원'}
-  - - {kind: table, name: revenue_summary, title: 수입 산정, w: 1.6}
-    - kind: bullets
-      title: 근거
-      items:
-      - '{narrative.pricing}'
 
-# ── 6. 사업비 ───────────────────────────────────────────────
-- id: cost
+- id: acq_tax
   type: content
-  chapter: 사업비
-  title: 총투자비
-  short: 총투자비
-  headline: '총투자비 {cost.tdc}억원 (금융비 제외 {cost.tdc_ex_finance}억원)'
-  heights: [0.8, 2.2]
+  chapter: 사업수지
+  title: 토지 취득세 시나리오
+  short: 취득세 시나리오
+  only_if: [tables.acq_tax_scenarios]
+  headline: '현재 가정 토지 취득세율 {model_inputs.acq_tax_pct}% 기준 사업이익 {returns.profit}억원 — 중과 적용 시 변화'
+  footnote: '세율은 지방세법 표준(일반 4.6%, 과밀억제권역 중과 9.4%, 농특세·지방교육세 포함) — 딜별 중과 배제·감면 적용 여부 확인 필요'
+  heights: [1.6, 1]
   rows:
-  - - kind: kpis
-      items:
-      - {label: 토지비, value: '{cost.land}억원'}
-      - {label: 공사비, value: '{cost.construction}억원'}
-      - {label: 설계·기타, value: '{cost.design}억원'}
-      - {label: 금융비, value: '{cost.finance}억원'}
-      - {label: 총투자비, value: '{cost.tdc}억원'}
-  - - {kind: chart, panel: 총투자비 누적(폭포), table: cost_breakdown_items, x: item, series: [amount], kind_: waterfall, number_format: '#,##0', total: {label: 총투자비, fact: cost.tdc}}
-    - {kind: table, name: cost_breakdown, title: 항목별 금액, w: 1.1}
-- id: tic_detail
-  type: content
-  chapter: 사업비
-  title: 총투자비 세부 ①
-  short: 총투자비 세부
-  tables: [tic_detail]
-- id: tic_detail_2
-  type: content
-  chapter: 사업비
-  title: 총투자비 세부 ②
-  short: 총투자비 세부 ②
-  tables: [tic_detail_2]
-- id: cost_estimate
-  type: content
-  chapter: 사업비
-  title: 공사비 산정(사용자 템플릿)
-  short: 공사비 산정
-  rows:
-  - - {kind: table, name: cost_estimate, title: 공사비 산정}
-    - {kind: table, name: cost_trades, title: 공종별 직접공사비}
+  - - {kind: table, name: acq_tax_scenarios, title: 세율별 사업이익·IRR, w: 1.5}
+    - {kind: chart, panel: 시나리오별 사업이익(억원), table: acq_tax_scenarios, x: case, series: [profit], kind_: bar, number_format: '#,##0'}
+
 - id: assumptions
   type: content
-  chapter: 사업비
+  chapter: 사업수지
   title: 사업수지 가정
   short: 수지 가정
   tables: [inputs]
+
 - id: estimates
   type: content
-  chapter: 사업비
+  chapter: 사업수지
   title: 추정 가정값(확인 필요)
   short: 추정 가정값
   headline: 비어 있던 가정을 공개자료·법령·사용자 공사비 템플릿으로 추정 · 직접 넣은 값이 있으면 그 값 우선
   rows:
   - - {kind: table, name: estimates, title: 추정해 채운 값, w: 1.6}
     - {kind: table, name: estimates_blank, title: 추정하지 않은 빈칸}
+
 - id: sources_uses
   type: content
-  chapter: 사업비
+  chapter: 자금 조달·투자구조
   title: 자금 조달
   short: 자금 조달
   headline: '자기자본 {funding.equity}억원 · 브릿지 {funding.bridge_senior}억원 · 본PF Tr.A {funding.pf_a}억원 · Tr.B {funding.pf_b}억원'
@@ -536,9 +639,10 @@ slides:
       - {label: 브릿지, text: '금리 {model_inputs.bridge_rate_pct}% · 수수료 {model_inputs.bridge_fee_pct}%'}
       - {label: 본PF, text: '금리 연 {model_inputs.pf_rate_pct}% · 취급수수료 {model_inputs.pf_fee_pct}%'}
       - {label: 청산, text: '준공 후 {model_inputs.months_after_completion}개월'}
+
 - id: phase_funding
   type: content
-  chapter: 사업비
+  chapter: 자금 조달·투자구조
   title: 단계별 재원 조달·사용
   short: 단계별 재원
   only_if: [tables.phase_funding]
@@ -553,16 +657,16 @@ slides:
   - - {kind: chart, kind_: barh_stacked, transpose: true, panel: 단계별 조달 구성(억원), table: phase_funding, x: item, series: [p0, p1, p2], rows: [5, 6, 7, 8, 9, 10], strip: '[조달]', number_format: '#,##0', w: 1}
     - {kind: table, name: phase_funding, title: 단계별 조달·사용, w: 1.45, font: 7}
 
-# ── 7. 투자구조 ─────────────────────────────────────────────
 - id: structure
   type: structure
-  chapter: 투자구조
+  chapter: 자금 조달·투자구조
   title: 투자구조
   short: 투자구조
   table: structure
+
 - id: equity
   type: content
-  chapter: 투자구조
+  chapter: 자금 조달·투자구조
   title: 출자자별 배당
   short: 출자자 배당
   headline: '자기자본 IRR {returns.equity_irr_pct}% · Multiple {returns.equity_multiple}배'
@@ -580,9 +684,10 @@ slides:
       - {label: 추가 출자(최대), value: '{returns.peak_shortfall}억원'}
   - - {kind: table, name: equity_returns, title: 출자자별 배당, emph: [irr], w: 1.35}
     - {kind: chart, panel: 출자액·시행이익(억원)과 IRR(%), table: equity_returns, x: name, series: [equity, profit, irr], line: [irr], number_format: '#,##0', line_format: '0.0'}
+
 - id: pref_waterfall
   type: content
-  chapter: 투자구조
+  chapter: 자금 조달·투자구조
   title: 우선주·보통주 분배 워터폴
   short: 우선주 워터폴
   only_if: [tables.pref_waterfall]
@@ -603,16 +708,16 @@ slides:
       - {label: 보통주 IRR, value: '{returns.com_irr_pct}%'}
   - - {kind: table, name: pref_waterfall, title: 분배 순서별 금액, w: 1.4}
     - {kind: chart, panel: 순서별 분배액(억원), table: pref_waterfall, x: tier, series: [amount], kind_: barh, rows: [0, 1, 2, 3], number_format: '#,##0'}
+
 - id: parties
   type: content
-  chapter: 투자구조
+  chapter: 자금 조달·투자구조
   title: 참여사 재무
   short: 참여사 재무
   only_if: [tables.party_financials]
   tables: [party_financials]
   footnote: 'OpenDART 사업보고서 주요계정(억원). 같은 이름 회사가 여럿이면 검토 메모 확인'
 
-# ── 8. 성과·리스크 ──────────────────────────────────────────
 - id: returns
   type: content
   chapter: 성과·리스크
@@ -628,6 +733,7 @@ slides:
       - '법인세 {cost.corp_tax}억원 반영'
   - - {kind: chart, panel: 연도별 유입·유출, table: annual_cf, x: year, series: [inflow, cost, net], kind_: bar, number_format: '#,##0'}
   - - {kind: table, name: annual_cf, title: 연도별 현금흐름}
+
 - id: sensitivity
   type: content
   chapter: 성과·리스크
@@ -644,18 +750,7 @@ slides:
   - - {kind: table, name: sensitivity, title: 시나리오별 사업이익·IRR, w: 1.2, emph: [eq_irr]}
     - {kind: chart, panel: 시나리오별 사업이익(억원), table: sensitivity, x: case, series: [profit], kind_: barh, number_format: '#,##0'}
   - - {kind: table, name: sensitivity_grid, title: 사업이익 민감도(2차원), heat: true}
-- id: acq_tax
-  type: content
-  chapter: 성과·리스크
-  title: 토지 취득세 시나리오
-  short: 취득세 시나리오
-  only_if: [tables.acq_tax_scenarios]
-  headline: '현재 가정 토지 취득세율 {model_inputs.acq_tax_pct}% 기준 사업이익 {returns.profit}억원 — 중과 적용 시 변화'
-  footnote: '세율은 지방세법 표준(일반 4.6%, 과밀억제권역 중과 9.4%, 농특세·지방교육세 포함) — 딜별 중과 배제·감면 적용 여부 확인 필요'
-  heights: [1.6, 1]
-  rows:
-  - - {kind: table, name: acq_tax_scenarios, title: 세율별 사업이익·IRR, w: 1.5}
-    - {kind: chart, panel: 시나리오별 사업이익(억원), table: acq_tax_scenarios, x: case, series: [profit], kind_: bar, number_format: '#,##0'}
+
 - id: risk_matrix
   type: content
   chapter: 성과·리스크
@@ -665,6 +760,7 @@ slides:
   heights: [2.6]
   rows:
   - - {kind: table, name: risk_matrix, font: 8}
+
 - id: risks
   type: content
   heights: [2.2, 0.8]
@@ -681,7 +777,6 @@ slides:
       - {title: 공사비·금융, bullets: ['{narrative.risk_3}']}
       - {title: 출구·청산, bullets: ['{narrative.risk_4}']}
 
-# ── 부록 ────────────────────────────────────────────────────
   - - kind: kpis
       title: 리스크 점검 지표
       items:
@@ -689,16 +784,19 @@ slides:
       - {label: 최대 자금 부족, value: '{returns.peak_shortfall}억원'}
       - {label: LTC, value: '{finance.ltc_pct}%'}
       - {label: 금리 1%p 상승 시 이자, value: '+{finance.rate_up1_interest_delta}억원'}
+
 - id: checks
   type: checks
   chapter: Appendix
   title: 모델 검산과 숫자 대조
   short: 검산
+
 - id: sources
   type: sources
   chapter: Appendix
   title: 출처 장부
   short: 출처
+
 - id: review
   type: review
   chapter: Appendix

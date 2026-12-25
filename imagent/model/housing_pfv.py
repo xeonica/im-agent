@@ -30,12 +30,13 @@ SPEC.update(dict([
     R.A("agency_pct", "%", "분양대행 수수료 ÷ 공동주택 분양수입"),
     R.A("mh_cost", "억원", "모델하우스 임차·건설·운영 합계"),
     R.A("mid_loan_rate_pct", "%", "중도금 대출 금리(이자후불제, 시행사 부담)"),
+    R.A("unsold_discount_pct", "%", "미분양분 할인율(분양률 밖 몫을 청산월에 할인 매각, 비우면 매각 안 함)"),
 ]))
 OPTIONAL = R.COMMON_OPTIONAL | {"units_large", "area_large_m2", "price_large_ppy", "comm_area_py", "comm_price_ppy",
                                 "comm_sale_start_month", "comm_sale_months", "middle_count", "middle_months", "contractor_deferred_pct",
-                                "ad_pct", "agency_pct", "mh_cost", "mid_loan_rate_pct"}
+                                "ad_pct", "agency_pct", "mh_cost", "mid_loan_rate_pct", "unsold_discount_pct"}
 EXTRA = [("resi_rev", "revenue.resi", "억원", 2), ("comm_rev", "revenue.comm", "억원", 2),
-         ("vat_collected", "revenue.vat_deducted", "억원", 2)]
+         ("vat_collected", "revenue.vat_deducted", "억원", 2), ("unsold_rev", "revenue.unsold_sale", "억원", 2)]
 
 
 def run(deal):

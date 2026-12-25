@@ -47,6 +47,11 @@ COMMON = dict([
     A("profit_share_b", "%", "출자자 B 이익배분 비율"),
     A("profit_share_c", "%", "출자자 C 이익배분 비율"),
     A("trust_fee_pct", "%", "담보신탁 수수료 ÷ 토지비"),
+    A("mgmt_trust_fee_pct", "%", "관리형·책임준공형 토지신탁 수수료 ÷ 매출(착공~청산 균등)"),
+    A("cost_escalation_pct", "%", "공사비 물가상승률(연, 기성 월까지 복리)"),
+    A("compensation_cost", "억원", "보상비(토지·지장물, 착공 전 균등)"),
+    A("eviction_cost", "억원", "명도·이주비(착공 전 균등)"),
+    A("public_contribution_cost", "억원", "공공기여·기부채납 비용(공사기간 균등)"),
     A("bridge_senior", "억원", "브릿지론 선순위(후순위는 부족분으로 자동 산정)"),
     A("bridge_rate_pct", "%", "브릿지론 금리(연)"),
     A("bridge_fee_pct", "%", "브릿지론 수수료(기간 전체)"),
@@ -62,7 +67,11 @@ COMMON_OPTIONAL = {"floors_above", "floors_below", "permit_cost", "far_pct", "be
                    "land_price_growth_pct", "start_date", "permit_done_month", "contingency_pct", "advisory_cost",
                    "amc_fee_pct", "levies", "art_cost", "admin_monthly", "overcrowded_zone", "equity_b", "equity_c",
                    "profit_share_a", "profit_share_b", "profit_share_c", "trust_fee_pct", "bridge_senior",
-                   "bridge_rate_pct", "bridge_fee_pct", "pf_b_limit", "pf_b_rate_pct", "target_irr_pct", "target_margin_pct"}
+                   "bridge_rate_pct", "bridge_fee_pct", "pf_b_limit", "pf_b_rate_pct", "target_irr_pct", "target_margin_pct",
+                   "mgmt_trust_fee_pct", "cost_escalation_pct", "compensation_cost", "eviction_cost",
+                   "public_contribution_cost"}
+# 분양가상한제 적용지역(민간택지) — 2023-01-05 국토부 발표 기준. 최신 지정 여부는 확인 필요
+PRICE_CAP_GU = ("강남구", "서초구", "송파구", "용산구")
 
 KIND_LABEL = {"housing": "분양수입", "datacenter": "매각수입", "office": "매각·운영수입"}
 
@@ -144,6 +153,22 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
             {"key": "share", "label": "비중(%)", "fmt": ".1f"}]
     deal.set_table("cost_breakdown", "총투자비 구성", cols, rows, unit="억원")
     deal.set_table("cost_breakdown_items", "총투자비 구성(합계 제외)", cols, rows[:-1], unit="억원")
+    # 사업수지 요약(매출 − 사업비 − 세금 = 이익)
+    g = (lambda k: res.get(k) if res else None)
+    gfa_py = (res["gfa_total_m2"] / 3.305785) if res and res.get("gfa_total_m2") else None
+    pnl = [("총수입(" + KIND_LABEL[kind] + ")", mf(g("revenue")), "억원", "VAT 차감 매출"),
+           ("총사업비(금융비 제외)", mf(g("tic_ex_finance")), "억원", "토지·공사·용역·제세·판매관리"),
+           ("금융비용", mf(g("finance")), "억원", "신탁·브릿지·본PF 이자·수수료"),
+           ("총사업비", mf(tdc), "억원", "연면적 평당 " + (f"{tdc * 1e4 / gfa_py:,.0f}만원" if tdc and gfa_py else "[ ]")),
+           ("법인세", mf(g("corp_tax")), "억원", "PFV 배당 소득공제 전 기준"),
+           ("사업이익", mf(g("profit")), "억원", "총수입 − 총사업비 − 법인세"),
+           ("매출 대비 이익률", mf(g("margin_pct"), "%"), "%", "사업이익 ÷ 총수입"),
+           ("사업비 대비 이익률", mf(g("margin_on_cost_pct"), "%"), "%", "사업이익 ÷ 총사업비"),
+           ("자기자본 IRR", mf(g("equity_irr_pct"), "%"), "%", "월별 출자·배당 기준")]
+    deal.set_table("pnl_summary", "사업수지 요약", [
+        {"key": "item", "label": "항목", "w": 2}, {"key": "value", "label": "값", "fmt": ",.2f"},
+        {"key": "unit", "label": "단위", "w": 0.6}, {"key": "basis", "label": "산정", "w": 2.2}],
+        [{"item": a, "value": b, "unit": u, "basis": c} for a, b, u, c in pnl] if res else [])
     dcols = [{"key": "cat", "label": "구분", "w": 1.6}, {"key": "item", "label": "항목", "w": 2.2},
              {"key": "amount", "label": "금액(억원)", "fmt": ",.2f"}, {"key": "share", "label": "비중(%)", "fmt": ".1f"}]
     first = {"토지비 등", "공사비", "용역비 및 부대비용"}
@@ -242,6 +267,9 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
         rev_rows = [("공동주택 분양수입(VAT 차감)", mf(rv.get("resi_rev")), "세대수×공급면적×평당 분양가×분양률"),
                     ("근생 분양수입(VAT 차감)", mf(rv.get("comm_rev")), "계약면적×평당 분양가"),
                     ("건물분 VAT 차감액", mf(rv.get("vat_collected")), "85㎡ 초과·근생 분양가×10%×건물 비율"),
+                    *([("미분양분 할인 매각(VAT 차감)", mf(rv.get("unsold_rev")),
+                        f"분양률 밖 몫 × (1 − 할인율 {p.get('unsold_discount_pct')}%), 청산월 일괄")]
+                      if rv.get("unsold_rev") else []),
                     ("최종 분양률(%)", I("sale_rate_pct"), "가정"), ("분양 기간(개월)", I("sale_months"), "가정"),
                     ("계약금(%)", I("deposit_pct"), "분양 계약 월에 납부"),
                     ("중도금(%)", I("middle_pct"),
@@ -257,7 +285,9 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
                     ("안정화 NOI(억원/년)", mf(rv.get("noi_fwd")), "임대료+관리비 수입−운영비, 12개월"),
                     ("매각 Cap(%)", I("exit_cap_pct"), "가정"),
                     ("매각가(억원)", mf(rv.get("sale_value")), "안정화 NOI ÷ 매각 Cap"),
-                    ("준공 후 운영 NOI 합계(억원)", mf(res and res["op_income"]), "준공~청산, 렌트프리 반영")]
+                    ("준공 후 운영 NOI 합계(억원)", mf(res and res["op_income"]),
+                     "준공~청산, 렌트프리" + (f"·임대 안정화 {int(p['leaseup_months'])}개월" if p.get("leaseup_months") else "")
+                     + " 반영")]
     deal.set_table("revenue_summary", "수익 구조", [
         {"key": "item", "label": "항목", "w": 2.2}, {"key": "value", "label": "값", "fmt": ",.2f"},
         {"key": "basis", "label": "산정", "w": 2.6}],
@@ -269,6 +299,18 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
          {"layer": "조달", "name": "본PF 대주", "detail": "Tr.A {funding.pf_a}억원 · Tr.B {funding.pf_b}억원"},
          {"layer": "사업주체", "name": "PFV(프로젝트금융투자회사)", "detail": "총투자비 {cost.tdc}억원", "emphasis": True}]
         + (structure_rows or []))
+    zone, parc = deal.val("planning.zone_area_m2"), deal.val("site.parcels_area_m2")
+    if isinstance(zone, (int, float)) and isinstance(parc, (int, float)) and parc > 0 and zone > parc * 1.5:
+        deal.review.append({"kind": "검토", "path": "site.parcels_area_m2",
+                            "reason": f"고시 구역면적 {zone:,.0f}㎡가 수집한 필지 합 {parc:,.0f}㎡보다 훨씬 큼 — 통합 개발이면 "
+                                      "다른 필지 주소를 함께 넣어야 대지면적·토지비가 맞음(구역면적엔 도로·공원도 포함)"})
+    if kind == "housing":
+        addr = str(deal.val("site.jibun_address") or deal.val("site.road_address") or deal.meta.get("address") or "")
+        gu = next((g for g in PRICE_CAP_GU if g in addr), None)
+        if gu:
+            deal.review.append({"kind": "검토", "path": "model_inputs.price_small_ppy",
+                                "reason": f"{gu}는 분양가상한제 적용지역(민간택지, 2023-01-05 국토부 발표 기준) — "
+                                          "분양가가 상한(기본형건축비+택지비) 안인지, 최신 지정 여부 확인 필요"})
     notes = list(res["notes"]) if res else []
     if res and res["shortfall_total"] > 1e-6:
         notes.append(f"자기자본·브릿지·PF로 모자란 {res['shortfall_total']:,.1f}억원을 추가 출자로 가정함")

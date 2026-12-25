@@ -7,11 +7,11 @@ im_kind: 개발사업
 chapters:
 - 투자 요약
 - 사업·입지
-- 도시계획
+- 도시계획·추진 현황
 - 건축 계획
-- 시장·분양
-- 사업비
-- 투자구조
+- 시장 분석
+- 사업수지
+- 자금 조달·투자구조
 - 성과·리스크
 slides:
 - id: cover
@@ -21,15 +21,18 @@ slides:
   address: '{site.address_input}'
   date: '{deal.date}'
   tagline: INFORMATION MEMORANDUM · DRAFT
+
 - id: disclaimer
   type: disclaimer
   text:
   - 본 자료는 공개자료와 사람이 입력한 가정으로 자동 생성한 검토용 초안입니다.
   - 모든 수치는 출처 장부(부록)에 기준일·방법과 함께 기록되어 있으며, 출처가 없는 값은 빈칸 "[ ]" 으로 남겼습니다.
   - 고시·문서에서 읽은 값은 원문 대조 전까지 '확인 필요' 상태입니다. 투자 판단 전 반드시 원문과 대조하십시오.
+
 - id: toc
   type: toc
   title: 목차
+
 - id: points
   type: points
   chapter: 투자 요약
@@ -47,6 +50,7 @@ slides:
   - title: 투자 논리
     bullets:
     - '{narrative.thesis}'
+
 - id: dashboard
   chapter: 투자 요약
   title: 투자 개요
@@ -80,6 +84,7 @@ slides:
       - 자기자본 {model_inputs.equity}억원 · 본PF {model_inputs.pf_loan}억원
       - 추가 출자 필요(최대) {returns.peak_shortfall}억원
       title: 핵심 조건
+
 - id: site
   chapter: 사업·입지
   title: 사업지 개요
@@ -105,6 +110,7 @@ slides:
       title: 입지 설명
       items:
       - '{narrative.location}'
+
 - id: location
   type: image
   chapter: 사업·입지
@@ -117,6 +123,7 @@ slides:
     note: 지도 API 키(VWORLD_KEY) 설정 시 자동 삽입
   bullets:
   - '{narrative.access}'
+
 - id: access
   chapter: 사업·입지
   title: 교통·배후 수요
@@ -154,6 +161,7 @@ slides:
     - kind: table
       name: nearby_stations
       w: 1.4
+
 - id: buildings
   chapter: 사업·입지
   title: 토지·건축물 현황
@@ -167,8 +175,9 @@ slides:
       name: existing_buildings
       title: 건축물 현황(건축물대장)
       w: 1.2
+
 - id: notice
-  chapter: 도시계획
+  chapter: 도시계획·추진 현황
   title: 정비계획 고시 주요 내용
   short: 고시 주요 내용
   headline: '{planning.notice_no} ({planning.notice_date})'
@@ -191,8 +200,9 @@ slides:
       title: 계획 요지
       items:
       - '{narrative.planning}'
+
 - id: land_use
-  chapter: 도시계획
+  chapter: 도시계획·추진 현황
   title: 토지이용계획
   short: 토지이용계획
   type: content
@@ -200,6 +210,31 @@ slides:
   - - kind: table
       name: land_use_plan
       w: 1.4
+
+- id: progress
+  type: content
+  chapter: 도시계획·추진 현황
+  title: 사업 추진 현황
+  short: 추진 현황
+  only_if: [planning.notice_no, model_inputs.months_to_start]
+  headline: '{planning.notice_no}({planning.notice_date}) · 인허가 완료 {model_inputs.permit_done_month}개월 후 · 착공 {model_inputs.months_to_start}개월 후'
+  footnote: 인허가 단계·토지 확보율은 공개자료로 확인되지 않으면 빈칸. assumptions 에 permit_stage(단계 이름)·land_secured_pct(%)를 넣으면 채워짐
+  rows:
+  - - kind: labels
+      title: 인허가·토지
+      items:
+      - {label: 도시계획 고시, text: '{planning.notice_no} · {planning.notice_date}'}
+      - {label: 현재 인허가 단계, text: '{assumptions.permit_stage}'}
+      - {label: 토지 확보율, text: '{assumptions.land_secured_pct}%'}
+      - {label: 인허가 완료(모델), text: '토지 취득 후 {model_inputs.permit_done_month}개월'}
+      - {label: 착공(모델), text: '토지 취득 후 {model_inputs.months_to_start}개월'}
+    - kind: bullets
+      title: 확인할 것
+      items:
+      - 사업시행인가·건축허가 단계와 남은 심의(교통·환경·경관)
+      - 토지 매매계약·소유권 이전 비율과 미확보 필지의 보상·명도 일정
+      - '{narrative.schedule}'
+
 - id: building
   chapter: 건축 계획
   title: 건축 규모(모델 산정)
@@ -228,8 +263,9 @@ slides:
       - 지상 연면적 = 대지면적 × 적용 용적률
       - 주거·비주거 배분은 가정값(주거 비율), 분양면적은 전용 대비 분양 비율 가정을 곱함
       - 설계안이 나오면 설계 면적표로 교체
+
 - id: comps
-  chapter: 시장·분양
+  chapter: 시장 분석
   title: 주변 아파트 실거래가
   short: 실거래 비교
   headline: 최근 거래 {market.comps_count}건 · 전용평당 중위 {market.comps_ppy_median}만원 · 상위 25% {market.comps_ppy_p75}만원
@@ -248,8 +284,9 @@ slides:
       number_format: '#,##0'
     - kind: table
       name: comps_by_complex
+
 - id: comps_list
-  chapter: 시장·분양
+  chapter: 시장 분석
   title: 실거래 사례
   short: 실거래 사례
   type: content
@@ -257,8 +294,35 @@ slides:
   - - kind: table
       name: comps
       w: 1.4
+
+- id: pricing
+  chapter: 시장 분석
+  title: 분양가 가정
+  short: 분양가 가정
+  type: content
+  rows:
+  - - kind: kv
+      title: 가정(검토자 입력)
+      rows:
+      - label: 주거 분양가
+        value: '{model_inputs.resi_price_ppy}만원/평(공급)'
+      - label: 비주거 분양가
+        value: '{model_inputs.comm_price_ppy}만원/평'
+      - label: 주변 실거래 중위
+        value: '{market.comps_ppy_median}만원/전용평'
+      - label: 주변 실거래 상위25%
+        value: '{market.comps_ppy_p75}만원/전용평'
+      - label: 분양 시작
+        value: 착공 후 {model_inputs.sale_start_month}개월
+      - label: 초기 계약률
+        value: '{model_inputs.initial_sale_pct}%'
+    - kind: bullets
+      title: 근거
+      items:
+      - '{narrative.pricing}'
+
 - id: rates
-  chapter: 시장·분양
+  chapter: 시장 분석
   title: 금리 환경
   short: 금리 환경
   only_if:
@@ -288,33 +352,9 @@ slides:
       - corp_aa3y
       - cd91
       number_format: '0.00'
-- id: pricing
-  chapter: 시장·분양
-  title: 분양가 가정
-  short: 분양가 가정
-  type: content
-  rows:
-  - - kind: kv
-      title: 가정(검토자 입력)
-      rows:
-      - label: 주거 분양가
-        value: '{model_inputs.resi_price_ppy}만원/평(공급)'
-      - label: 비주거 분양가
-        value: '{model_inputs.comm_price_ppy}만원/평'
-      - label: 주변 실거래 중위
-        value: '{market.comps_ppy_median}만원/전용평'
-      - label: 주변 실거래 상위25%
-        value: '{market.comps_ppy_p75}만원/전용평'
-      - label: 분양 시작
-        value: 착공 후 {model_inputs.sale_start_month}개월
-      - label: 초기 계약률
-        value: '{model_inputs.initial_sale_pct}%'
-    - kind: bullets
-      title: 근거
-      items:
-      - '{narrative.pricing}'
+
 - id: cost
-  chapter: 사업비
+  chapter: 사업수지
   title: 총사업비
   short: 총사업비
   headline: 총사업비 {cost.tdc}억원
@@ -333,8 +373,9 @@ slides:
       number_format: '#,##0'
     - kind: table
       name: cost_breakdown
+
 - id: assumptions
-  chapter: 사업비
+  chapter: 사업수지
   title: 사업수지 가정
   short: 수지 가정
   type: content
@@ -342,8 +383,9 @@ slides:
   - - kind: table
       name: inputs
       w: 1.4
+
 - id: sources_uses
-  chapter: 사업비
+  chapter: 자금 조달·투자구조
   title: 자금 조달
   short: 자금 조달
   type: content
@@ -362,8 +404,16 @@ slides:
     - kind: table
       name: sources_uses
       w: 1.4
+
+- id: structure
+  type: structure
+  chapter: 자금 조달·투자구조
+  title: 투자구조
+  short: 투자구조
+  table: structure
+
 - id: parties
-  chapter: 투자구조
+  chapter: 자금 조달·투자구조
   title: 참여사 재무
   short: 참여사 재무
   only_if:
@@ -374,12 +424,7 @@ slides:
   - - kind: table
       name: party_financials
       w: 1.4
-- id: structure
-  type: structure
-  chapter: 투자구조
-  title: 투자구조
-  short: 투자구조
-  table: structure
+
 - id: returns
   chapter: 성과·리스크
   title: 연도별 현금흐름
@@ -409,6 +454,7 @@ slides:
       number_format: '#,##0'
   - - kind: table
       name: annual_cf
+
 - id: sensitivity
   chapter: 성과·리스크
   title: 민감도 분석
@@ -423,6 +469,7 @@ slides:
       title: 해석
       items:
       - '{narrative.sensitivity}'
+
 - id: risks
   chapter: 성과·리스크
   title: 주요 리스크와 대응
@@ -441,16 +488,19 @@ slides:
       - title: 출구·매각
         bullets:
         - '{narrative.risk_3}'
+
 - id: checks
   type: checks
   chapter: Appendix
   title: 모델 검산과 숫자 대조
   short: 검산
+
 - id: sources
   type: sources
   chapter: Appendix
   title: 출처 장부
   short: 출처
+
 - id: review
   type: review
   chapter: Appendix

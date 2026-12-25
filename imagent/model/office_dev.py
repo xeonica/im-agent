@@ -14,12 +14,13 @@ SPEC.update(dict([
     R.A("occupancy_pct", "%", "임대율"),
     R.A("opex_ppy", "만원/평", "월 운영비(PM·FM·보험·제세공과 등, 평당)"),
     R.A("rent_free_months", "개월", "준공 후 렌트프리 개월 수"),
+    R.A("leaseup_months", "개월", "준공 후 임대 안정화 기간(입주율 선형 증가)"),
     R.A("exit_cap_pct", "%", "매각 Cap Rate"),
     R.A("sale_cost_pct", "%", "매각 수수료 ÷ 매각가"),
     R.A("senior_ltv_pct", "%", "준공 후 선순위 대출 LTV(준공가치 기준)"),
     R.A("senior_rate_pct", "%", "선순위 대출 금리"),
 ]))
-OPTIONAL = R.COMMON_OPTIONAL | {"mgmt_ppy", "rent_free_months", "sale_cost_pct", "senior_ltv_pct", "senior_rate_pct"}
+OPTIONAL = R.COMMON_OPTIONAL | {"mgmt_ppy", "rent_free_months", "leaseup_months", "sale_cost_pct", "senior_ltv_pct", "senior_rate_pct"}
 EXTRA = [("sale_value", "revenue.sale_value", "억원", 2), ("noi_fwd", "revenue.noi_stabilized", "억원", 2),
          ("op_income", "revenue.operating_noi", "억원", 2)]
 

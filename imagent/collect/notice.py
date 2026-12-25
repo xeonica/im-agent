@@ -23,6 +23,7 @@ PATTERNS = {
     "height_max_m": (rf"높이[^m\n]{{0,30}}?{NUM}\s*(?:m|ｍ|미터)", "m", "max"),
     "units_planned": (rf"{NUM}\s*세대", "세대", "max"),
     "residential_ratio_min_pct": (rf"주거[^%\n]{{0,30}}?{NUM}\s*%\s*이상", "%", "first"),
+    "public_contribution_pct": (rf"(?:공공기여|기부채납)[^%\n]{{0,30}}?{NUM}\s*%", "%", "first"),
 }
 NOTICE_NO = re.compile(r"고시\s*제\s*(\d{4})\s*[-－]\s*(\d+)\s*호")
 DATE = re.compile(r"(20\d{2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?")

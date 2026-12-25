@@ -163,7 +163,7 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
         notice: str | None = None, offline: bool = False, collect_data: bool = True,
         outline_path: str | None = None, rtms_months: int = 12, estimate: bool = True, log=print,
         theme: str | None = None, audience: str | None = None, summary: bool = False,
-        lang: str | None = None) -> dict:
+        lang: str | None = None, extra_addresses: list[str] | None = None) -> dict:
     th = get_theme(theme)
     if lang not in (None, "ko", "en"):
         raise SystemExit(f"lang 은 ko 또는 en: {lang}")
@@ -206,7 +206,7 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
         client = Client(cache_dir=folder / "cache", offline=offline)
         status = collect(deal, address, client=client, notice_pdf=notice, rtms_months=rtms_months,
                          rtms_kinds=prof.rtms_kinds, comps_filter=prof.comps, log=log,
-                         land_comps=prof.track == "development")
+                         land_comps=prof.track == "development", extra_addresses=extra_addresses)
         deal.meta["collect_status"] = status
     else:
         deal.meta["address"] = address
@@ -352,6 +352,8 @@ def main(argv=None):
     r.add_argument("--deal", required=True, help="딜 폴더 (예: deals/seun641)")
     r.add_argument("--address")
     r.add_argument("--name")
+    r.add_argument("--extra-address", action="append", default=None,
+                   help="함께 개발하는 다른 필지의 지번 주소(여러 번 쓸 수 있음)")
     r.add_argument("--sector", choices=list(sectors.PROFILES) + list(sectors.ALIASES),
                    help="섹터 프로필 (python -m imagent sectors 로 목록 확인)")
     r.add_argument("--notice", help="정비계획 고시문 PDF 경로(있으면 계획 지표 후보를 읽음)")
@@ -404,7 +406,7 @@ def main(argv=None):
     if a.cmd == "run":
         res = run(Path(a.deal), a.address, a.name, a.sector, a.notice, a.offline, not a.no_collect,
                   a.outline, a.months, estimate=not a.no_estimate, theme=a.theme,
-                  audience=a.audience, summary=a.summary, lang=a.lang)
+                  audience=a.audience, summary=a.summary, lang=a.lang, extra_addresses=a.extra_address)
         return 0 if res["check"]["pass"] else 1
     if a.cmd == "regen":
         r = regen(Path(a.deal), Path(a.xlsx), theme=a.theme, audience=a.audience)

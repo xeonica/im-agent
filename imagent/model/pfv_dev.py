@@ -140,12 +140,18 @@ def _housing_revenue(p, T, S, comp, X, area):
         cm = int(p.get("comm_sale_months") or 4)
         comm_coll, _, comm_rows = schedule(comm_rev, cs, cm, 0)
     inflow = [a + b for a, b in zip(resi_coll, comm_coll)]
+    # 미분양분 할인 매각(선택): 분양률 밖 몫을 할인율만큼 깎아 청산월에 일괄 매각
+    unsold_rev = 0.0
+    if p.get("unsold_discount_pct") is not None and sale_rate < 1:
+        unsold_rev = (small + large_gross - large_vat) * (1 - sale_rate) * (1 - p["unsold_discount_pct"] / 100)
+        inflow[X] += unsold_rev
     # 분양보증 대상: 공동주택 계약금+중도금
     guarantee_base = sum(sum(r[3]) for r in resi_rows if r[0] != "잔금")
     sale_end = min(s0 + int(p["sale_months"]) - 1, T - 1)
     return {
-        "revenue": resi_rev + comm_rev, "resi_rev": resi_rev, "comm_rev": comm_rev,
-        "vat_collected": (large_vat * sale_rate + comm_vat),
+        "revenue": resi_rev + comm_rev + unsold_rev, "resi_rev": resi_rev, "comm_rev": comm_rev,
+        "unsold_rev": unsold_rev,
+        "vat_collected": (large_vat * (sale_rate if not unsold_rev else 1.0) + comm_vat),
         "inflow": inflow, "resi_inflow": resi_coll, "comm_inflow": comm_coll,
         "contract_rate": resi_rate, "resi_rows": resi_rows, "comm_rows": comm_rows,
         "guarantee_base": guarantee_base, "sale_start": s0, "sale_end": sale_end,
@@ -168,10 +174,12 @@ def _office_revenue(p, T, S, comp, X, area):
     nla = p["nla_py"]
     occ = p["occupancy_pct"] / 100
     rf = int(p.get("rent_free_months") or 0)
+    lu = int(p.get("leaseup_months") or 0)
 
-    def month_noi(k):            # 운영 k번째 달(0부터)
-        rent = nla * occ * p["rent_ppy"] / 1e4 * (0 if k < rf else 1)
-        mgmt = nla * occ * (p.get("mgmt_ppy") or 0) / 1e4
+    def month_noi(k):            # 운영 k번째 달(0부터) — 임대 안정화 기간 동안 입주율 선형 증가
+        o = occ * min(1.0, (k + 1) / lu) if lu > 0 else occ
+        rent = nla * o * p["rent_ppy"] / 1e4 * (0 if k < rf else 1)
+        mgmt = nla * o * (p.get("mgmt_ppy") or 0) / 1e4
         opex = nla * p["opex_ppy"] / 1e4
         return rent + mgmt - opex
     op = [0.0] * T
@@ -240,6 +248,9 @@ def compute(p: dict, kind: str) -> dict:
     a = line("토지비 등", "등기 법무사 보수"); a[0] = krtax.registry_fee(land * MIL) / MIL
     equity_total = p["equity"] + (p.get("equity_b") or 0) + (p.get("equity_c") or 0)
     a = line("토지비 등", "PFV 설립비"); a[0] = krtax.pfv_setup_cost(equity_total * MIL) / MIL
+    pre = _months_between(0, S - 1) or [0]
+    a = line("토지비 등", "보상비"); _spread(a, p.get("compensation_cost") or 0, pre)
+    a = line("토지비 등", "명도·이주비"); _spread(a, p.get("eviction_cost") or 0, pre)
 
     # 2 공사비 (표준공정률)
     constr = gfa_total_py * p["construction_ppy"] / 1e4
@@ -253,6 +264,12 @@ def compute(p: dict, kind: str) -> dict:
     a = line("공사비", "공사 예비비")
     for i, w in enumerate(curve):
         a[S + i] += cont * w
+    # 공사비 물가상승(선택): 기성 월까지 연 상승률 복리 — 착공 전 계약가 대비 오르는 몫을 별도 줄로
+    esc = (p.get("cost_escalation_pct") or 0) / 100
+    a = line("공사비", "공사비 물가상승분")
+    if esc:
+        for i, w in enumerate(curve):
+            a[S + i] += (constr + cont) * w * ((1 + esc) ** ((S + i) / 12) - 1)
 
     # 3 용역비 및 부대비용
     design = gfa_above_py * p["design_ppy"] / 1e4
@@ -269,6 +286,7 @@ def compute(p: dict, kind: str) -> dict:
     # 4 제세공과금
     levies = p.get("levies") or 0
     a = line("제세공과금", "각종 부담금"); a[min(S, T - 1)] += levies
+    a = line("제세공과금", "공공기여(기부채납) 비용"); _spread(a, p.get("public_contribution_cost") or 0, _months_between(S, comp))
     a = line("제세공과금", "인입공사분담금"); a[comp] += gfa_above_py * krtax.RATES["utility_connection_won_per_py"] / 1e8
     if kind == "housing":
         school = rv["resi_rev"] * krtax.RATES["school_levy"] if (p.get("units_small") or 0) + (p.get("units_large") or 0) >= 100 else 0.0
@@ -337,6 +355,9 @@ def compute(p: dict, kind: str) -> dict:
     else:
         a = line("판매비 및 관리비", "매각 수수료"); a[X] += revenue * (p.get("sale_cost_pct") or 0) / 100
     a = line("판매비 및 관리비", "관리운영비"); _spread(a, (p.get("admin_monthly") or 0) * T, _months_between(0, X))
+    # 관리형·책임준공형 토지신탁 수수료(선택): 매출 × 요율, 착공~청산 균등
+    a = line("판매비 및 관리비", "관리형토지신탁 수수료")
+    _spread(a, revenue * (p.get("mgmt_trust_fee_pct") or 0) / 100, _months_between(S, X))
 
     # AMC 매입보수: 총사업비(금융비 제외)의 % — 자기 자신을 포함하므로 닫힌 식으로 품
     base_ex_amc = sum(sum(v) for v in rows.values())

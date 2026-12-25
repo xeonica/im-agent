@@ -47,12 +47,17 @@ def apply(deal, address: str) -> str | None:
     sid = e["id"]
     deal.add_source(Source(id=sid, title=e["title"], publisher=e.get("publisher"), as_of=e.get("as_of"),
                            url=e.get("url"), method="document"))
+    for x in e.get("extra_sources") or []:
+        deal.add_source(Source(id=x["id"], title=x["title"], publisher=x.get("publisher"), as_of=x.get("as_of"),
+                               url=x.get("url"), method="document"))
     mine = set(deal.meta.get("document_paths") or [])
     for path, f in (e.get("facts") or {}).items():
         cur = deal.get(path)
         if path in mine or (not cur.is_blank and cur.method == "human"):     # 사람이 넣은 값이 우선
             continue
-        deal.set(path, Fact(value=f["value"], unit=f.get("unit"), source_id=sid, method="document",
+        if f.get("source") and f["source"] not in {x["id"] for x in e.get("extra_sources") or []}:
+            raise ValueError(f"notice_registry: {path} 의 source {f['source']} 가 extra_sources 에 없음")
+        deal.set(path, Fact(value=f["value"], unit=f.get("unit"), source_id=f.get("source") or sid, method="document",
                             status="review", note=f.get("note")))
     for name, t in (e.get("tables") or {}).items():
         cur = deal.table(name)

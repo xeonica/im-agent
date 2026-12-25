@@ -18,6 +18,8 @@ SPEC.update(dict([
     R.A("price_large_ppy", "만원/평", "85㎡ 초과 분양가(공급평당, VAT 포함)"),
     R.A("comm_area_py", "평", "근린생활시설 분양(계약)면적"),
     R.A("comm_price_ppy", "만원/평", "근생 분양가(계약평당, VAT 포함)"),
+    R.A("other_sale_rev", "억원", "비주거(오피스텔·업무·판매) 분양수입 합계(근생과 같은 일정, VAT 구분 없음)", "planning.rev_nonres_100m"),
+    R.A("rental_sale_rev", "억원", "임대주택 매각 수입(임대 후 분양·지자체 매각, 청산월 일괄)", "planning.rev_rental_100m"),
     R.A("sale_start_month", "개월", "토지 취득 → 공동주택 분양 시작 개월 수"),
     R.A("sale_months", "개월", "공동주택 분양 기간"),
     R.A("sale_rate_pct", "%", "최종 분양률"),
@@ -36,16 +38,20 @@ SPEC.update(dict([
 ]))
 OPTIONAL = R.COMMON_OPTIONAL | {"units_large", "area_large_m2", "price_large_ppy", "comm_area_py", "comm_price_ppy",
                                 "comm_sale_start_month", "comm_sale_months", "middle_count", "middle_months", "contractor_deferred_pct",
-                                "ad_pct", "agency_pct", "mh_cost", "mid_loan_rate_pct", "unsold_discount_pct"}
+                                "ad_pct", "agency_pct", "mh_cost", "mid_loan_rate_pct", "unsold_discount_pct",
+                                "other_sale_rev", "rental_sale_rev"}
 EXTRA = [("resi_rev", "revenue.resi", "억원", 2), ("comm_rev", "revenue.comm", "억원", 2),
-         ("vat_collected", "revenue.vat_deducted", "억원", 2), ("unsold_rev", "revenue.unsold_sale", "억원", 2)]
+         ("vat_collected", "revenue.vat_deducted", "억원", 2), ("unsold_rev", "revenue.unsold_sale", "억원", 2),
+         ("other_rev", "revenue.nonres", "억원", 2), ("rental_rev", "revenue.rental_sale", "억원", 2),
+         ("nonres_all", "revenue.nonres_all", "억원", 2)]
 
 
 def run(deal):
     from . import recon_charge
     res = R.run(deal, NAME, KIND, SPEC, OPTIONAL, EXTRA, [
         {"layer": "사업", "name": "공동주택 분양", "detail": "분양수입 {revenue.resi}억원"},
-        {"layer": "사업", "name": "근린생활시설 분양", "detail": "분양수입 {revenue.comm}억원"}])
+        {"layer": "사업", "name": "근린생활시설 분양", "detail": "분양수입 {revenue.comm}억원"},
+        {"layer": "사업", "name": "비주거·임대주택 매각", "detail": "오피스텔·판매 {revenue.nonres}억원 · 임대주택 {revenue.rental_sale}억원"}])
     recon_charge.apply(deal)       # 재건축 사업이면 조합원 부담금 표(사업수지 밖)
     return res
 

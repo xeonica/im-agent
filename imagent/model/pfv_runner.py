@@ -29,7 +29,7 @@ COMMON = dict([
     A("permit_done_month", "개월", "토지 취득 → 인허가 완료 개월 수(없으면 착공월)"),
     A("construction_months", "개월", "공사기간"),
     A("months_after_completion", "개월", "준공 → 청산(매각) 개월 수"),
-    A("floors_above", "층", "지상 층수(공사기간 산정공식용)"),
+    A("floors_above", "층", "지상 층수(공사기간 산정공식용)", "planning.floors_above"),
     A("floors_below", "층", "지하 층수(공사기간 산정공식용)"),
     A("construction_ppy", "만원/평", "공사비(연면적 평당)"),
     A("contingency_pct", "%", "공사 예비비 ÷ 공사비"),
@@ -123,6 +123,33 @@ OUTPUTS = [
     ("senior", "funding.senior", "억원", 2),
     ("shortfall_total", "funding.extra_equity", "억원", 2),
 ]
+
+
+NONRES_COVER_MIN = 0.8     # 분양 면적 ÷ 지상 연면적이 이보다 작으면 비주거 수입 누락 경고(판정 기준일 뿐 가정값 아님)
+
+
+def nonres_check(deal, p, res, src):
+    """주택개발: 비주거 분양수입이 없는데 분양 면적이 지상 연면적보다 한참 작으면 맨 위 경고 + 수지 장 문구.
+    고시 사업수입표가 있으면 모델 총수입·총사업비와 나란히 놓는 대조 메모."""
+    rv = (res or {}).get("rv") or {}
+    gfa = deal.val("building.gfa_above_m2")
+    covered = ((p.get("units_small") or 0) * (p.get("area_small_m2") or 0)
+               + (p.get("units_large") or 0) * (p.get("area_large_m2") or 0)
+               + (p.get("comm_area_py") or 0) * pfv_dev.M2_PER_PY)
+    warn = None
+    if res and not rv.get("other_rev") and isinstance(gfa, (int, float)) and gfa > 0 and covered < gfa * NONRES_COVER_MIN:
+        warn = (f"비주거 수입 미반영 — 분양 면적 {covered:,.0f}㎡가 지상 연면적 {gfa:,.0f}㎡의 {covered / gfa * 100:.0f}%뿐이라 "
+                "나머지(오피스텔·업무·판매·임대주택) 수입이 빠져 사업이익이 낮게 나올 수 있음")
+        deal.review.insert(0, {"kind": "비주거 수입 미반영(중요)", "path": "revenue.nonres",
+                               "reason": warn + ". 용도별 면적·분양가를 넣거나 비주거 분양수입 합계"
+                                                "(assumptions.other_sale_rev, 억원)를 넣을 것"})
+    deal.set("revenue.nonres_warning", Fact.model(warn, None, [src]) if warn else Fact.blank(note="비주거 수입 반영됨 또는 판정 불가"))
+    A_, B_ = deal.val("planning.notice_rev_total_100m"), deal.val("planning.notice_cost_total_100m")
+    if res and isinstance(A_, (int, float)) and isinstance(B_, (int, float)):
+        deal.review.append({"kind": "고시 대조", "path": "revenue.total",
+                            "reason": f"고시 추정비례율 근거표 총수입 {A_:,.0f}억원·총지출 {B_:,.0f}억원(비례율 산정용 추정) vs "
+                                      f"모델 총수입 {res['revenue']:,.0f}억원·총사업비 {res['tdc']:,.0f}억원 — "
+                                      "차이는 분양가·공사비·토지비·금융비 가정 차이(고시 비례율은 토지를 종전자산으로 따로 셈)"})
 
 
 def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None):
@@ -275,6 +302,10 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
     if kind == "housing":
         rev_rows = [("공동주택 분양수입(VAT 차감)", mf(rv.get("resi_rev")), "세대수×공급면적×평당 분양가×분양률"),
                     ("근생 분양수입(VAT 차감)", mf(rv.get("comm_rev")), "계약면적×평당 분양가"),
+                    *([("비주거 분양수입(오피스텔·판매 등)", mf(rv.get("other_rev")),
+                        "입력 합계 그대로(VAT 구분 없음), 근생과 같은 일정으로 회수")] if rv.get("other_rev") else []),
+                    *([("임대주택 매각 수입", mf(rv.get("rental_rev")), "임대 후 분양·지자체 매각 가정, 청산월 일괄")]
+                      if rv.get("rental_rev") else []),
                     ("건물분 VAT 차감액", mf(rv.get("vat_collected")), "85㎡ 초과·근생 분양가×10%×건물 비율"),
                     *([("미분양분 할인 매각(VAT 차감)", mf(rv.get("unsold_rev")),
                         f"분양률 밖 몫 × (1 − 할인율 {p.get('unsold_discount_pct')}%), 청산월 일괄")]
@@ -326,6 +357,8 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
             deal.review.append({"kind": "검토", "path": "model_inputs.price_small_ppy",
                                 "reason": f"{gu}는 분양가상한제 적용지역(민간택지, 2023-01-05 국토부 발표 기준) — "
                                           "분양가가 상한(기본형건축비+택지비) 안인지, 최신 지정 여부 확인 필요"})
+    if kind == "housing":
+        nonres_check(deal, p, res, src)
     notes = list(res["notes"]) if res else []
     if res and res["shortfall_total"] > 1e-6:
         notes.append(f"자기자본·브릿지·PF로 모자란 {res['shortfall_total']:,.1f}억원을 추가 출자로 가정함")

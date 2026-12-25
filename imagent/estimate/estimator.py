@@ -585,6 +585,8 @@ class Estimator:
                                         "reason": "정비(촉진)구역 사업 — 토지비를 인근 소필지 실거래 평당가 × 획지 전체로 추정해 "
                                                   "오차가 큼(정비사업 토지가치는 종전자산 감정평가·보상·현물출자로 정해짐)"
                                                   + (f". 고시 추정비례율 {ratio.value}% 참고" if not ratio.is_blank else "")
+                                                  + (f". 고시 종전자산 평가액 {self.deal.get('planning.prior_asset_100m').value:,.1f}억원(비례율 산정용) 참고"
+                                                     if not self.deal.get("planning.prior_asset_100m").is_blank else "")
                                                   + " — 감정평가액·매입 협의가(assumptions.land_cost)를 넣어야 함"})
         self.put("land_cost", round(ppy.value * py / 1e4, 1), "억원", "MODEL",
                  f"인근 같은 용도지역 토지 실거래 평당 중앙값 {ppy.value:,.0f}만원 × 대지 {py:,.1f}평 — "
@@ -831,8 +833,10 @@ class Estimator:
         method, typ, ixk, env = COST_METHOD[self.cost_kind]
         tot, above = self._gfa()
         ms = self.value("months_to_start") or 0
-        fa = self.deal.get("assumptions.floors_above").value
-        fb = self.deal.get("assumptions.floors_below").value
+        # 지상 층수는 사용자·공개 자료 값만(최소 층수 추정으로는 공기를 잡지 않음), 지하는 그때 추정값도 씀
+        fa = self.known("floors_above") if "floors_above" in self.spec else self.deal.get("assumptions.floors_above").value
+        fb = (self.value("floors_below") if "floors_below" in self.spec else self.deal.get("assumptions.floors_below").value) \
+            if fa is not None else None
         # 공사기간: 층수를 알면 국토부 산정공식, 아니면 주택은 건산연 3년
         cm_known = self.known("construction_months")
         res = None
@@ -845,7 +849,7 @@ class Estimator:
                 self.put("construction_months", d["months"], "개월", "MODEL",
                          f"국토부 2026 적정 공사기간 가이드라인 부록5 {d['formula']} + 준비45·정리30일 "
                          f"(지상 {fa}층·지하 {fb or 0}층, 공사비 {res['est_amount_pre_esc'] / 1e8:,.0f}억원)",
-                         ["assumptions.floors_above", "assumptions.floors_below"])
+                         [self._path("floors_above")] + ([self._path("floors_below")] if fb is not None and "floors_below" in self.spec else []))
                 res = self._calc(method, typ, ixk, env, tot, above, d["months"], ms)
         if self.kind == "housing":
             self.const("construction_months", "housing_construction_months")

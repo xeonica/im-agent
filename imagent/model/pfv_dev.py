@@ -139,7 +139,18 @@ def _housing_revenue(p, T, S, comp, X, area):
         cs = int(p.get("comm_sale_start_month") if p.get("comm_sale_start_month") is not None else max(comp - 3, s0))
         cm = int(p.get("comm_sale_months") or 4)
         comm_coll, _, comm_rows = schedule(comm_rev, cs, cm, 0)
-    inflow = [a + b for a, b in zip(resi_coll, comm_coll)]
+    # 비주거(오피스텔·업무·판매) 분양수입 합계(억원, 선택 입력): 근생과 같은 일정(계약금 → 잔금 준공)으로 회수.
+    # 입력값을 그대로 씀(VAT 구분 없음) — 고시 사업수입표처럼 합계만 아는 경우용
+    other_rev = p.get("other_sale_rev") or 0.0
+    other_coll, other_rows = [0.0] * T, []
+    if other_rev:
+        cs = int(p.get("comm_sale_start_month") if p.get("comm_sale_start_month") is not None else max(comp - 3, s0))
+        other_coll, _, other_rows = schedule(other_rev, cs, int(p.get("comm_sale_months") or 4), 0)
+    # 임대주택 매각(임대 후 분양·지자체 매각, 억원, 선택 입력): 청산월 일괄 유입
+    rental_rev = p.get("rental_sale_rev") or 0.0
+    inflow = [a + b + c for a, b, c in zip(resi_coll, comm_coll, other_coll)]
+    if rental_rev:
+        inflow[X] += rental_rev
     # 미분양분 할인 매각(선택): 분양률 밖 몫을 할인율만큼 깎아 청산월에 일괄 매각
     unsold_rev = 0.0
     if p.get("unsold_discount_pct") is not None and sale_rate < 1:
@@ -149,8 +160,9 @@ def _housing_revenue(p, T, S, comp, X, area):
     guarantee_base = sum(sum(r[3]) for r in resi_rows if r[0] != "잔금")
     sale_end = min(s0 + int(p["sale_months"]) - 1, T - 1)
     return {
-        "revenue": resi_rev + comm_rev + unsold_rev, "resi_rev": resi_rev, "comm_rev": comm_rev,
-        "unsold_rev": unsold_rev,
+        "revenue": resi_rev + comm_rev + unsold_rev + other_rev + rental_rev, "resi_rev": resi_rev, "comm_rev": comm_rev,
+        "unsold_rev": unsold_rev, "other_rev": other_rev, "rental_rev": rental_rev,
+        "nonres_all": comm_rev + other_rev + rental_rev, "other_inflow": other_coll, "other_rows": other_rows,
         "vat_collected": (large_vat * (sale_rate if not unsold_rev else 1.0) + comm_vat),
         "inflow": inflow, "resi_inflow": resi_coll, "comm_inflow": comm_coll,
         "contract_rate": resi_rate, "resi_rows": resi_rows, "comm_rows": comm_rows,

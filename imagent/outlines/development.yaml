@@ -259,6 +259,8 @@ slides:
       - '사업 대지면적 = 획지1 {planning.lot_area_m2:,.1f}㎡(구역면적 {planning.zone_area_m2:,.1f}㎡에는 공공용지·도로 포함)'
       - '분양 세대 85㎡ 이하 {planning.units_sale_small:,.0f}세대 · 85㎡ 초과 {planning.units_sale_large:,.0f}세대(임대 {planning.units_rental:,.0f}세대 제외)'
       - '고시 추정비례율 {planning.est_ratio_pct}% · 토지비는 감정평가·협의가로 바꿀 것'
+      - '오피스텔·판매 수입 {planning.rev_nonres_100m:,.1f}억원 · 임대주택 매각 {planning.rev_rental_100m:,.1f}억원은 고시 사업수입표 값 그대로'
+      - '지상 {planning.floors_above:,.0f}층은 언론 보도값(고시문엔 층수 없음) — 공사기간 산정에 씀'
 
 - id: notice_candidates
   type: content
@@ -472,6 +474,7 @@ slides:
   - - kind: bullets
       title: 핵심 요약
       items:
+      - '{revenue.nonres_warning}'
       - '매출 대비 이익률 {returns.margin_pct}% · 사업비 대비 {returns.margin_on_cost_pct}% · 자기자본 IRR {returns.equity_irr_pct}%'
   - - kind: table
       name: pnl_summary
@@ -489,18 +492,20 @@ slides:
   chapter: 사업수지
   title: 수익 구조
   short: 수익 구조
-  headline: '총수입 {revenue.total}억원 (주거 {revenue.resi}억원 · 근생 {revenue.comm}억원)'
+  headline: '총수입 {revenue.total}억원 (주거 {revenue.resi}억원 · 비주거·임대 {revenue.nonres_all}억원)'
   heights: [0.9, 2]
   rows:
   - - kind: cards
       items:
       - {label: 주거 분양수입, value: '{revenue.resi}억원'}
-      - {label: 근생 분양수입, value: '{revenue.comm}억원'}
+      - {label: 비주거·임대 수입, value: '{revenue.nonres_all}억원', sub: '근생 {revenue.comm} · 오피스텔·판매 {revenue.nonres} · 임대주택 {revenue.rental_sale}억원'}
       - {label: 총수입, value: '{revenue.total}억원', sub: '부가세 차감 {revenue.vat_deducted}억원'}
   - - {kind: table, name: revenue_summary, title: 수입 산정, w: 1.6}
+    - {kind: table, name: notice_revenue, title: 고시 사업수입표(대조), w: 1.1, font: 8, only_if: [tables.notice_revenue]}
     - kind: bullets
       title: 근거
       items:
+      - '{revenue.nonres_warning}'
       - '{narrative.pricing}'
 
 - id: cost

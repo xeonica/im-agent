@@ -84,7 +84,8 @@ def build(deal, kind):
     if kind == "development":
         det = "대상지 {site.parcels_area_m2}㎡" if _exists(deal, "site.parcels_area_m2") else "대상지"
         if _exists(deal, "revenue.resi"):
-            det += " · 분양수입 주거 {revenue.resi}억원 · 비주거 {revenue.comm}억원"
+            det += (" · 분양수입 주거 {revenue.resi}억원 · 비주거 "
+                    + ("{revenue.nonres_all}" if _exists(deal, "revenue.nonres_all") else "{revenue.comm}") + "억원")
         add("asset", "개발 사업", det, "개발·분양/매각")
     else:
         det = "매입가 {cost.purchase_price}억원" + (" · 보증금 {finance.deposits}억원" if _exists(deal, "finance.deposits") else "")

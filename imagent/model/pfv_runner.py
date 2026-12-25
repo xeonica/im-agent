@@ -316,6 +316,9 @@ def _solve_land(p, kind, metric, target, base_land):
     return (lo + hi) / 2, None
 
 
+LAND_STEPS = (-20, -10, 0, 10, 20)       # 토지비 증감(%) 표
+
+
 def land_bid(deal, p, kind, res, src):
     """토지비 역산 — 손익분기(사업이익 0)·목표 이익률·목표 자기자본 IRR 을 맞추는 최대 토지비(억원)."""
     rows = []
@@ -344,6 +347,24 @@ def land_bid(deal, p, kind, res, src):
         {"key": "gap_pct", "label": "증감(%)", "fmt": ".1f"}, {"key": "ppy", "label": "대지 평당(만원)", "fmt": ",.0f"}],
         rows, unit="억원",
         note="토지비만 바꿔 다시 계산(취득세·브릿지 이자 등 토지비 연동 비용 포함). 공사비·분양가·일정은 그대로")
+    # 토지비 증감별 사업이익·이익률·IRR(같은 방식으로 토지비만 바꿈)
+    srows = []
+    for st in LAND_STEPS:
+        r = None
+        if res is not None and land is not None:
+            try:
+                r = pfv_dev.compute({**p, "land_cost": land * (1 + st / 100)}, kind)
+            except (ValueError, ZeroDivisionError):
+                r = None
+        srows.append({"case": "현 토지비" if st == 0 else f"토지비 {st:+d}%",
+                      "land": Fact.model(None if land is None else round(land * (1 + st / 100), 1), "억원", [src]),
+                      "profit": Fact.model(None if r is None else round(r["profit"], 1), "억원", [src]),
+                      "margin": Fact.model(None if r is None or r.get("margin_pct") is None else round(r["margin_pct"], 2), "%", [src]),
+                      "irr": Fact.model(None if r is None or r.get("equity_irr_pct") is None else round(r["equity_irr_pct"], 2), "%", [src])})
+    deal.set_table("land_sens", "토지비 증감별 수익성", [
+        {"key": "case", "label": "토지비 변화", "w": 1.2}, {"key": "land", "label": "토지비(억원)", "fmt": ",.1f"},
+        {"key": "profit", "label": "사업이익(억원)", "fmt": ",.1f"}, {"key": "margin", "label": "이익률(%)", "fmt": ".1f"},
+        {"key": "irr", "label": "자기자본 IRR(%)", "fmt": ".1f"}], srows, unit="억원, %")
 
 
 def scale(p, chg):

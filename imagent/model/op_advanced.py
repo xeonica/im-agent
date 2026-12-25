@@ -67,8 +67,29 @@ def scenarios(deal, base, rk):
         {"key": "l_irr", "label": "자기자본 IRR(%)", "fmt": ".2f"}, {"key": "em", "label": "멀티플(배)", "fmt": ".2f"},
         {"key": "dscr", "label": "최소 DSCR(배)", "fmt": ".2f"}], rows, unit="억원, %",
         note="네 가정을 함께 움직임. 움직이는 폭은 내부 기본값(추정 — 확인 필요)")
+    # 시나리오별 가정 값(기준 대비 바꾼 뒤 실제 값)
+    bp = base.get("params") or {}
+    unit_rev = {"rent_ppy": "원/평/월", "adr_won": "원", "rent_kw_won": "원/kW/월"}.get(rk, "")
+    drv = [(lab, unit_rev, rk, lambda v, x: v * x[0], ",.0f"),
+           (OCC_LABEL.get(rk, "임대율"), "%", "occupancy_pct", lambda v, x: min(100.0, max(0.0, v + x[1])), ".1f"),
+           ("대출 금리", "%", "loan_rate_pct", lambda v, x: max(0.0, v + x[2]), ".2f"),
+           ("매각 Cap", "%", "exit_cap_pct", lambda v, x: max(0.5, v + x[3]), ".2f")]
+    drows = []
+    for dl, du, k, fn, fmt in drv:
+        v0 = bp.get(k) if (ok and k) else None
+        row = {"driver": dl, "unit": du, "_fmt": fmt}
+        for name, *chg in SCENARIOS:
+            key = {"하방": "down", "기준": "base", "상방": "up"}[name]
+            nd = 0 if fmt == ",.0f" else (1 if fmt == ".1f" else 2)
+            row[key] = _m(None if v0 is None else fn(v0, chg), du, nd)
+        drows.append(row)
+    deal.set_table("scenario_drivers", "시나리오별 가정 값", [
+        {"key": "driver", "label": "가정", "w": 1.1}, {"key": "unit", "label": "단위", "w": 0.8},
+        {"key": "down", "label": "하방", "fmt": ",.2f"}, {"key": "base", "label": "기준", "fmt": ",.2f"},
+        {"key": "up", "label": "상방", "fmt": ",.2f"}], drows, unit="가정별 단위")
     for name, key in (("하방", "down"), ("기준", "base"), ("상방", "up")):
         r = out.get(name)
+        deal.set(f"returns.scen_{key}_exit", _m(None if r is None else r["exit_value"], "억원", 1))
         deal.set(f"returns.scen_{key}_irr_pct", _m(None if r is None else r["levered_irr_pct"], "%"))
         deal.set(f"returns.scen_{key}_dscr", _m(None if r is None else r["min_dscr"], "배"))
     d, u = out.get("하방"), out.get("상방")

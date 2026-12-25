@@ -415,7 +415,8 @@ class Builder:
                 v = r.get(c["key"])
                 cell = gt.cell(i, j)
                 if isinstance(v, Fact):
-                    txt = format_value(v.value, v.unit, c.get("fmt"))
+                    fmt = (r.get("_fmt") if j else None) or c.get("fmt")      # 행마다 단위가 다른 표(가정 값 표 등)
+                    txt = format_value(v.value, v.unit, fmt)
                     num = isinstance(v.value, (int, float))
                     if heat_rng and num and j:
                         bg = self._heat(v.value, *heat_rng)
@@ -423,7 +424,7 @@ class Builder:
                     self._cell(cell, txt, font, v.is_blank or j == 0 or total or emph,
                                t.blank if v.is_blank else t.accent_text if emph else t.text, bg,
                                PP_ALIGN.RIGHT if num else PP_ALIGN.CENTER if j else PP_ALIGN.LEFT, raw=True)
-                    self._log_value(f"tables.{tname}[{start + i - 1}].{c['key']}", txt, v, c.get("fmt"))
+                    self._log_value(f"tables.{tname}[{start + i - 1}].{c['key']}", txt, v, fmt)
                 else:
                     txt = "" if v is None else str(v)
                     self._cell(cell, txt, font, j == 0 or total, t.text, bg, PP_ALIGN.LEFT if j == 0 else PP_ALIGN.CENTER)
@@ -1605,23 +1606,24 @@ class Builder:
         t = self.t
         lw = 1463040
         self._box(s, x, y, lw, h - 64008, fill=t.highlight, line=t.accent)
-        self._text(s, x, y, lw, h - 64008, title or "핵심 요약", 9.5, True, t.accent_text, PP_ALIGN.CENTER,
+        self._text(s, x, y, lw, h - 64008, title or "핵심 요약", 11, True, t.accent_text, PP_ALIGN.CENTER,
                    MSO_ANCHOR.MIDDLE)
+        # 글자 크기: 템플릿 제목 아래 요약(22.8pt, 25.4in 폭) ≈ 이 장(13.3in) 12pt — 4줄이 들어가게 11pt
         paras = [[Segment("▪  ", color=t.accent_text)] + self.tmpl(z) for z in items]
-        box = self._text(s, x + lw + 91440, y, w - lw - 91440, h - 64008, paras, 9, False, t.text,
+        box = self._text(s, x + lw + 91440, y, w - lw - 91440, h - 64008, paras, 11, False, t.text,
                          anchor=MSO_ANCHOR.MIDDLE)
         for p in box.text_frame.paragraphs:
             p.space_after = Pt(2)
         self._box(s, x, y + h - 27432, w, 9144, fill=t.rule)
 
     def _strip_height(self, items, w):
-        """불릿 글자 수로 줄 수를 어림해 요약 띠 높이를 정한다(9pt 한 줄 ≈ 0.19in)."""
-        per_line = max(int((w - 1554480) / 120000), 30)
+        """불릿 글자 수로 줄 수를 어림해 요약 띠 높이를 정한다(11pt 한 줄 ≈ 0.23in)."""
+        per_line = max(int((w - 1554480) / 145000), 30)
         lines = 0
         for z in items:
             txt = "".join(seg.text for seg in self.tmpl(z)) if isinstance(z, str) else str(z)
             lines += max(1, -(-len(txt) // per_line))
-        return min(max(lines, 2) * 173736 + 118872, 1188720)
+        return min(max(lines, 2) * 210312 + 128016, 1325880)
 
     TONES = ("primary", "grey4", "accent", "note", "grey6")
 

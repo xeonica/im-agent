@@ -75,11 +75,23 @@ LEASING_SPEC = {
     "renewal_pct": (["assumptions.renewal_pct"], "%", "만기 임차인 재계약 비율(재계약분은 TI·LC·공실 없음)"),
     "lease_term_years": (["assumptions.lease_term_years"], "년", "평균 임대 기간(재임대 주기)"),
 }
+# 리테일 매출 연동 임대료 — 임차인 매출 × 요율이 기본 임대료보다 크면 그 차액(초과 임대료)을 더 받는다.
+RETAIL_SPEC = {
+    "sales_ppy": (["assumptions.sales_ppy"], "원/평/월", "(리테일) 임차인 매출(임대면적 평당, 월)"),
+    "pct_rent_pct": (["assumptions.pct_rent_pct"], "%", "(리테일) 매출 연동 임대료율(매출 대비)"),
+    "sales_growth_pct": (["assumptions.sales_growth_pct"], "%", "(리테일) 임차인 매출 상승률(연, 비우면 임대료 상승률)"),
+}
+# 호텔 운영사 인센티브 보수 — hotel_hold 가 쓴다(가정표 숨김 처리를 위해 여기 둔다).
+HOTEL_FEE_SPEC = {
+    "incentive_fee_pct": (["assumptions.incentive_fee_pct"], "%", "운영사 인센티브 보수율(조정 GOP 중 소유주 우선수익 초과분 대비)"),
+    "owner_priority_pct": (["assumptions.owner_priority_pct"], "%", "소유주 우선수익 ÷ 매입가(연, 인센티브 산정 전 공제)"),
+}
 SPEC.update(DEBT_SPEC)
 SPEC.update(LEASING_SPEC)
-OPTIONAL = {"other_income", "am_fee_pct", "rent_step_years", *DEBT_SPEC, *LEASING_SPEC}
+SPEC.update(RETAIL_SPEC)
+OPTIONAL = {"other_income", "am_fee_pct", "rent_step_years", *DEBT_SPEC, *LEASING_SPEC, *RETAIL_SPEC}
 # 입력이 없으면 가정표에 줄을 만들지 않는 선택 항목(가정표가 빈 줄로 길어지지 않게)
-QUIET = {*REFI_SPEC, *FUND_SPEC, *LEASING_SPEC}       # 빈칸이면 '미반영'으로 표시하고 계산에서 뺀다
+QUIET = {*REFI_SPEC, *FUND_SPEC, *LEASING_SPEC, *RETAIL_SPEC, *HOTEL_FEE_SPEC}   # 빈칸이면 '미반영', 계산에서 뺀다
 
 # 판정 기준 — 내부 점검용 참고선(회사 기준 아님, 바꿔 쓸 것)
 THRESH = {"irr_ok": 8.0, "irr_low": 5.0, "dscr_min": 1.2, "exit_spread_warn": -0.5, "equity_min_pct": 5.0}
@@ -99,13 +111,36 @@ def rent_factor(p: dict, y: int) -> float:
     return (1 + p["rent_growth_pct"] / 100) ** ((y - 1) // rent_step(p))
 
 
+def pct_rent_on(p: dict) -> bool:
+    return bool(p.get("sales_ppy")) and bool(p.get("pct_rent_pct"))
+
+
+def sales_ppy(p: dict, y: int) -> float:
+    g = p.get("sales_growth_pct")
+    g = p["rent_growth_pct"] if g is None else g
+    return p["sales_ppy"] * (1 + g / 100) ** (y - 1)
+
+
+def overage_ppy(p: dict, y: int) -> float:
+    """y년차 평당 월 초과 임대료(원): max(0, 매출 × 요율 − 기본 임대료). 입력이 없으면 0."""
+    if not pct_rent_on(p) or p.get("rent_ppy") is None:
+        return 0.0
+    return max(0.0, sales_ppy(p, y) * p["pct_rent_pct"] / 100 - p["rent_ppy"] * rent_factor(p, y))
+
+
+def pct_rent(p: dict, y: int) -> float:
+    """y년차 매출 연동 초과 임대료(억원, 임대 중인 면적 = 임대면적 × 임대율 기준)."""
+    return p["nla_py"] * p["occupancy_pct"] / 100 * overage_ppy(p, y) * 12 / 1e8 if pct_rent_on(p) else 0.0
+
+
 def lease_revenue(p: dict, y: int) -> dict:
-    """임대형(오피스·물류·리테일): 임대면적 × 단가 × 임대율."""
+    """임대형(오피스·물류·리테일): 임대면적 × 단가 × 임대율 (+ 리테일 매출 연동 초과 임대료)."""
     occ = p["occupancy_pct"] / 100
     rf = p["rent_free_months"] / 12
     g, go = p["rent_growth_pct"] / 100, p["opex_growth_pct"] / 100
     area = p["nla_py"]
-    return {"rent": area * p["rent_ppy"] * 12 / 1e8 * occ * (1 - rf) * rent_factor(p, y),
+    pr = pct_rent(p, y)
+    return {"pct": pr, "rent": pr + area * p["rent_ppy"] * 12 / 1e8 * occ * (1 - rf) * rent_factor(p, y),
             "mgmt": area * p["mgmt_ppy"] * 12 / 1e8 * occ * (1 + go) ** (y - 1),
             "other": (p.get("other_income") or 0.0) * (1 + g) ** (y - 1),
             "opex": area * p["opex_ppy"] * 12 / 1e8 * (1 + go) ** (y - 1)}
@@ -129,7 +164,8 @@ def rr_revenue(p: dict, y: int, leases: list[dict]) -> dict:
     vac = max(p["nla_py"] - sum(L["area"] for L in leases), 0.0)
     rent += vac * p["rent_ppy"] * 12 / 1e8 * gy * occ * (1 - rf)
     mgmt += vac * p["mgmt_ppy"] * 12 / 1e8 * goy * occ
-    return {"rent": rent, "mgmt": mgmt, "other": (p.get("other_income") or 0.0) * (1 + p["rent_growth_pct"] / 100) ** (y - 1),
+    pr = pct_rent(p, y)
+    return {"pct": pr, "rent": rent + pr, "mgmt": mgmt, "other": (p.get("other_income") or 0.0) * (1 + p["rent_growth_pct"] / 100) ** (y - 1),
             "opex": p["nla_py"] * p["opex_ppy"] * 12 / 1e8 * goy}
 
 
@@ -263,6 +299,8 @@ def _project(p, rev, deposits_fn, leases):
         dep_beg = years[-1]["dep_end"] if years else deposits
         years.append({"dep_beg": dep_beg, "dep_end": dep_end, "dep_in": dep_end - dep_beg, "year": y, "rent": rent, "mgmt": mgmt, "other": other, "egi": egi, "opex": opex,
                       "noi": noi, "noi_exit": noi + lc["downtime"], "capex": capex, "am_fee": am,
+                      "pct_rent": x.get("pct", 0.0), "incentive": x.get("incentive", 0.0), "gop": x.get("gop"),
+                      "base_fee": x.get("base_fee"), "agop": x.get("agop"), "priority": x.get("priority"),
                       "turnover_py": lc["turnover_py"], "downtime": lc["downtime"], "ti": lc["ti"], "lc": lc["lc"],
                       "leasing_cost": leasing, "cfbd": noi - capex - am - leasing,
                       "interest": interest, "principal": principal, "debt_service": ds, "bal_end": bal,

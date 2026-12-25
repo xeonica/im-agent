@@ -369,6 +369,7 @@ slides:
   short: 토지비 역산
   only_if: [cost.land_breakeven]
   headline: 손익분기 토지비 {cost.land_breakeven}억원 · 현 토지비 {model_inputs.land_cost}억원
+  heights: [1.15, 1.05]
   rows:
   - - kind: bullets
       title: 역산 요약
@@ -388,6 +389,19 @@ slides:
       name: land_bid
       emph: [land]
       font: 7.5
+      w: 1.6
+  - - kind: chart
+      panel: 토지비 증감별 사업이익(억원)
+      kind_: bar
+      table: land_sens
+      x: case
+      series: [profit]
+      number_format: '#,##0'
+      w: 1
+    - kind: table
+      name: land_sens
+      emph: [irr]
+      font: 8
       w: 1.6
   footnote: 공사비·분양가·일정은 그대로 두고 토지비만 바꿈. 대지 평당은 사업 대지면적 기준
 - id: rates

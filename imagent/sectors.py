@@ -61,10 +61,10 @@ PROFILES: dict[str, Profile] = {p.id: p for p in [
             "상온·저온 구분은 임대료 가정을 면적 가중평균으로 넣음"),
     Profile("op_retail", "operating", "리테일", "operating_hold", "operating", "ready",
             ("nrg_trade",), {"use_keywords": ["판매", "근린"], "area_label": "연면적"}, OP_NARR,
-            "매출 연동 임대료는 아직 없음(고정 임대료만)"),
+            "매출 연동 임대료(선택): 임차인 매출 × 요율이 기본 임대료를 넘는 몫을 초과 임대료로"),
     Profile("op_hotel", "operating", "호텔", "hotel_hold", "operating_hotel", "ready",
             ("nrg_trade",), {"use_keywords": ["숙박"], "area_label": "연면적"}, OP_NARR,
-            "위탁운영형: 객실 수×ADR×점유율, GOP 마진, 운영사 기본보수. 인센티브 보수·임차형 호텔은 아직 없음"),
+            "위탁운영형: 객실 수×ADR×점유율, GOP 마진, 운영사 기본보수·인센티브 보수(선택). 임차형 호텔은 아직 없음"),
     Profile("op_datacenter", "operating", "데이터센터", "dc_hold", "operating_dc", "ready",
             ("nrg_trade",), {}, OP_NARR, "IT 용량(MW)×kW당 임대료, 전력비는 임차인 부담(pass-through)으로 봄"),
 ]}

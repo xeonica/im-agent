@@ -5,7 +5,9 @@
 - 총매출 = 객실매출 × (1 + 부대매출 비율)   (식음·연회·부대시설)
 - 운영비용 = 총매출 × (1 − GOP 마진) + 운영사 기본보수(총매출의 %) + 고정비(재산세·보험 등, 연 억원)
 - NOI = 총매출 − 운영비용, FF&E 적립 = 총매출 × FF&E 비율(자본적지출 자리)
-- 매각가 = (N+1)년 NOI ÷ 매각 Cap. 성과보수(인센티브 보수)·임차형(고정 임대료) 호텔은 아직 없음
+- 인센티브 보수(선택) = max(0, 조정 GOP − 소유주 우선수익) × 인센티브 보수율. 조정 GOP = GOP − 기본보수 − 고정비,
+  소유주 우선수익 = 매입가 × 우선수익률. 보수율을 비우면 미반영
+- 매각가 = (N+1)년 NOI ÷ 매각 Cap. 임차형(고정 임대료) 호텔은 아직 없음
 """
 from __future__ import annotations
 
@@ -34,16 +36,23 @@ SPEC = {
     "am_fee_pct": (["assumptions.am_fee_pct"], "%", "운용보수 ÷ 매입가(연, 없으면 빈칸)"),
 }
 SPEC.update(O.DEBT_SPEC)
-OPTIONAL = {"am_fee_pct", *O.DEBT_SPEC}
+SPEC.update(O.HOTEL_FEE_SPEC)
+OPTIONAL = {"am_fee_pct", *O.DEBT_SPEC, *O.HOTEL_FEE_SPEC}
 
 
 def revenue(p: dict, y: int) -> dict:
     g, go = p["rent_growth_pct"] / 100, p["opex_growth_pct"] / 100
     rooms_rev = p["rooms"] * p["adr_won"] * 365 * p["occupancy_pct"] / 100 / 1e8 * (1 + g) ** (y - 1)
     total = rooms_rev * (1 + p["other_rev_pct"] / 100)
-    opex = (total * (1 - p["gop_margin_pct"] / 100) + total * p["mgmt_fee_pct"] / 100
-            + p["fixed_charges"] * (1 + go) ** (y - 1))
-    return {"rent": rooms_rev, "mgmt": 0.0, "other": total - rooms_rev, "opex": opex}
+    gop = total * p["gop_margin_pct"] / 100
+    base = total * p["mgmt_fee_pct"] / 100
+    fixed = p["fixed_charges"] * (1 + go) ** (y - 1)
+    agop = gop - base - fixed
+    prio = (p.get("purchase_price") or 0.0) * (p.get("owner_priority_pct") or 0.0) / 100
+    inc = max(0.0, agop - prio) * (p.get("incentive_fee_pct") or 0.0) / 100
+    opex = (total - gop) + base + fixed + inc
+    return {"rent": rooms_rev, "mgmt": 0.0, "other": total - rooms_rev, "opex": opex,
+            "gop": gop, "base_fee": base, "agop": agop, "priority": prio, "incentive": inc}
 
 
 def post(res, p):

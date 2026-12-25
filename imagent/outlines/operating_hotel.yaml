@@ -397,6 +397,45 @@ slides:
       number_format: '#,##0'
   - - kind: table
       name: annual_cf
+- id: hotel_fees
+  chapter: 투자 개요
+  title: 운영사 보수(기본·인센티브)
+  short: 운영사 보수
+  only_if: [hotel.incentive_y1]
+  headline: 1년차 기본보수 {hotel.base_fee_y1}억원 · 인센티브 {hotel.incentive_y1}억원 · 보유기간 보수 합계 {hotel.fee_total}억원
+  type: content
+  heights: [1.25, 1.0]
+  rows:
+  - - kind: bullets
+      title: 보수 구조 요약
+      items:
+      - 조정 GOP(GOP − 기본보수 − 고정비) 1년차 {hotel.agop_y1}억원 · 총매출 대비 {hotel.agop_margin_pct}%
+      - 소유주 우선수익(매입가의 {model_inputs.owner_priority_pct}%) 초과분의 {model_inputs.incentive_fee_pct}% 인센티브 지급
+      - 인센티브 반영 전 자기자본 IRR {hotel.irr_without_incentive:.2f}% → 반영 후 {returns.levered_irr_pct}%
+    - kind: chart
+      panel: 연도별 운영사 보수(억원)
+      kind_: stacked
+      table: hotel_fees
+      x: year
+      series: [base, inc]
+      number_format: '#,##0.0'
+      w: 1.2
+    - kind: kpis
+      w: 1
+      items:
+      - label: 기본보수(1년차)
+        value: '{hotel.base_fee_y1}억원'
+      - label: 인센티브(1년차)
+        value: '{hotel.incentive_y1}억원'
+      - label: 인센티브 합계
+        value: '{hotel.incentive_total}억원'
+      - label: 보수 합계
+        value: '{hotel.fee_total}억원'
+  - - kind: table
+      name: hotel_fees
+      emph: [inc]
+      font: 8
+  footnote: 인센티브 = max(0, 조정 GOP − 소유주 우선수익) × 인센티브 보수율. 운영비용에 포함해 NOI 계산. 보수율·우선수익률은 운영계약서 확인 필요
 - id: exit
   chapter: 투자 개요
   title: 매각 가정과 수익률
@@ -565,6 +604,7 @@ slides:
   short: 시나리오
   headline: 하방 {returns.scen_down_irr_pct}% · 기준 {returns.scen_base_irr_pct}% · 상방 {returns.scen_up_irr_pct}%(자기자본 IRR)
   type: content
+  heights: [1.2, 1.0]
   rows:
   - - kind: bullets
       title: 시나리오 요약
@@ -585,6 +625,21 @@ slides:
       emph: [l_irr]
       font: 7.5
       w: 1.9
+  - - kind: table
+      name: scenario_drivers
+      font: 8
+      w: 1.6
+    - kind: kpis
+      w: 1.1
+      items:
+      - label: 하방 매각가
+        value: '{returns.scen_down_exit:,.0f}억원'
+      - label: 기준 매각가
+        value: '{returns.scen_base_exit:,.0f}억원'
+      - label: 상방 매각가
+        value: '{returns.scen_up_exit:,.0f}억원'
+      - label: 하방 최소 DSCR
+        value: '{returns.scen_down_dscr:.2f}배'
   footnote: 움직이는 폭은 내부 기본값(추정 — 확인 필요). 다른 가정은 그대로 두고 네 가정만 함께 바꿔 다시 계산
 - id: irr_dist
   chapter: 투자 개요

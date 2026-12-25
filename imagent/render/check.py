@@ -36,8 +36,9 @@ def slide_texts(slide, skip_nav=False) -> list[str]:
                 for c in r.cells:
                     out.append(c.text)
         elif getattr(sh, "has_chart", False) and sh.has_chart:
-            for se in sh.chart.plots[0].series:
-                out.extend("" if v is None else repr(v) for v in se.values)
+            for pl in sh.chart.plots:  # 막대+꺾은선 혼합 차트는 꺾은선이 두 번째 plot 에 있다
+                for se in pl.series:
+                    out.extend("" if v is None else repr(v) for v in se.values)
         elif getattr(sh, "has_text_frame", False) and sh.has_text_frame:
             t = sh.text_frame.text
             if t.strip() != "‹#›":

@@ -19,5 +19,7 @@ assumptions:
   loan_rate_pct: {value: 5.0, note: '가상 값'}
   loan_fee_pct: {value: 1.0, note: '가상 값'}
   am_fee_pct: null
+  incentive_fee_pct: {value: 10, note: '가상 값'}
+  owner_priority_pct: {value: 3, note: '가상 값(매입가 대비 연)'}
 narrative:
   thesis: (가상 예시) 도심 비즈니스 호텔, 인바운드 수요 회복

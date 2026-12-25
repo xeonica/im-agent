@@ -65,7 +65,7 @@ def test_collect_saves_photos_with_sources(tmp_path, monkeypatch):
     d = _deal(tmp_path)
     st = {}
     photos.collect(d, FakeClient(), st)
-    assert st["photos"] == "ok(3/4장)"
+    assert st["photos"] == "ok(웹 3 + 항공 0 / 4장)"
     rows = d.table("photo_cards")["rows"]
     assert rows[0]["site"].value == "뉴스" and rows[2]["site"].is_blank          # 막힌 원본은 건너뛰고, 없는 단지는 빈칸
     f = d.get("images.photo_1")
@@ -107,3 +107,38 @@ def test_photo_slide_renders_cards(tmp_path, monkeypatch):
     assert len(pics) == 3
     texts = " ".join(sh.text_frame.text for sh in s.shapes if sh.has_text_frame)
     assert "사진 자리" in texts and "래미안 A" in texts and "사진: 뉴스" in texts
+
+
+class AerialClient(FakeClient):
+    def get(self, url, params, kind="json", retries=2, headers=None, secrets=()):
+        from imagent.collect.apis import VW_IMAGE_URL
+        if url == VW_IMAGE_URL:
+            self.basemap = params["basemap"]
+            buf = io.BytesIO()
+            Image.new("RGB", (90, 60), (30, 90, 30)).save(buf, "PNG")
+            return buf.getvalue(), "2026-12-26T04:00:00+0900"
+        return super().get(url, params, kind, retries, headers, secrets)
+
+
+def test_site_card_uses_aerial_photo_first(tmp_path, monkeypatch):
+    monkeypatch.setenv("VWORLD_KEY", "v")
+    monkeypatch.delenv("KAKAO_REST_KEY", raising=False)
+    d = _deal(tmp_path)
+    d.set("site.lon", Fact(127.03, None, "API_X", None, "api"))
+    d.set("site.lat", Fact(37.50, None, "API_X", None, "api"))
+    c, st = AerialClient(), {}
+    photos.collect(d, c, st)
+    assert c.basemap == "PHOTO"
+    f = d.get("images.photo_1")
+    assert f.value == "assets/aerial_1.png" and f.source_id == "API_VWORLD_PHOTO"
+    rows = d.table("photo_cards")["rows"]
+    assert rows[0]["site"].value == "브이월드 항공사진" and rows[1]["site"].is_blank   # 카카오 키 없으면 사례는 사진 자리
+    assert d.val("market.photo_count") == 1
+    monkeypatch.setenv("KAKAO_REST_KEY", "k")                     # 키가 있으면 사례는 웹 사진, 대상지는 그대로 항공사진
+    d2 = _deal(tmp_path)
+    d2.set("site.lon", Fact(127.03, None, "API_X", None, "api"))
+    d2.set("site.lat", Fact(37.50, None, "API_X", None, "api"))
+    st2 = {}
+    photos.collect(d2, AerialClient(), st2)
+    assert d2.get("images.photo_1").source_id == "API_VWORLD_PHOTO" and d2.get("images.photo_2").source_id == "WEB_PHOTO_2"
+    assert st2["photos"].startswith("ok(웹 2 + 항공 1")

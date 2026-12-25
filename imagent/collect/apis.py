@@ -218,14 +218,18 @@ def rtms(c: Client, kind: str, lawd_cd: str, ymd: str) -> tuple[list[dict], Sour
     return out, src
 
 
-def vworld_map(c: Client, lon: float, lat: float, zoom: int = 17, size=(1024, 640)) -> tuple[bytes, Source]:
+def vworld_map(c: Client, lon: float, lat: float, zoom: int = 17, size=(1024, 640),
+               basemap: str = "GRAPHIC") -> tuple[bytes, Source]:
+    """브이월드 정적 지도. basemap: GRAPHIC(배경지도) 또는 PHOTO(항공사진)."""
     data, ts = c.get(VW_IMAGE_URL, {"service": "image", "request": "getmap", "key": key("VWORLD_KEY"),
-                                    "format": "png", "basemap": "GRAPHIC", "center": f"{lon},{lat}",
+                                    "format": "png", "basemap": basemap, "center": f"{lon},{lat}",
                                     "crs": "epsg:4326", "zoom": zoom, "size": f"{size[0]},{size[1]}",
                                     "marker": "on"}, kind="bytes")
     if not data[:4] == b"\x89PNG":
         raise ApiError("지도 이미지가 PNG 가 아님(키·도메인 확인)")
-    src = Source(id="API_VWORLD_MAP", title="브이월드 배경지도", publisher="국토교통부",
+    photo = basemap.startswith("PHOTO")
+    src = Source(id="API_VWORLD_PHOTO" if photo else "API_VWORLD_MAP",
+                 title="브이월드 항공사진" if photo else "브이월드 배경지도", publisher="국토교통부",
                  url=VW_IMAGE_URL, retrieved_at=ts, as_of=ts[:10], method="api")
     return data, src
 

@@ -88,6 +88,8 @@ class Builder:
         # 영문판: 고정 문구만 통째 번역(값은 같은 모델 숫자). 회사명도 영문으로.
         self.tr = Translator(lang, {self.b.ko: self.b.en_title, self.b.ko_corp: self.b.en_title,
                                      "개발사업": "Development", "실물자산 매입": "Asset Acquisition"})
+        self.demoted: list[str] = []
+        self.outline["slides"] = self._demote_blank(self.outline["slides"])
         self.prs = Presentation()
         self.prs.slide_width, self.prs.slide_height = Emu(EMU_W), Emu(EMU_H)
         self.layout = self.prs.slide_layouts[6]
@@ -112,6 +114,64 @@ class Builder:
             elif not deal.get(path).is_blank:
                 return True
         return False
+
+    # 빈칸 장 정리(디자인 D2): 값 자리의 절반 넘게 '[ ]' 이면 본문에서 빼 부록 앞으로 옮긴다.
+    TABLE_MAX_ROWS = 14             # 한 쪽에 그리는 표 본문 행 수 상한(태성 템플릿 표 밀도). 넘치면 이어지는 쪽
+    BLANK_DEMOTE_SHARE = 0.5        # 분석 기본값(공개 출처 없음) — 장을 부록으로 옮기는 빈칸 비율
+    BLANK_DEMOTE_MIN = 4            # 값 자리가 이보다 적으면 비율을 보지 않음(작은 장 보호)
+    DEMOTABLE = {"content", "chart", "image"}
+
+    def _value_slots(self, spec) -> tuple[int, int]:
+        """(값 자리 수, 그중 빈칸 수). 문장 템플릿의 {경로} 와 장이 그리는 표의 값 칸을 센다."""
+        tot = blank = 0
+        tables: set[str] = set()
+
+        def walk(o, key=None):
+            nonlocal tot, blank
+            if isinstance(o, dict):
+                if o.get("kind") == "table" and o.get("name"):
+                    tables.add(o["name"])
+                if o.get("kind") == "chart" and o.get("table"):
+                    tables.add(o["table"])
+                for k, v in o.items():
+                    if k in ("only_if", "footnote", "sources", "id", "type", "chapter", "short"):
+                        continue
+                    walk(v, k)
+            elif isinstance(o, list):
+                for v in o:
+                    walk(v, key)
+            elif isinstance(o, str) and "{" in o:
+                for g in render_template(self.deal, o):
+                    if g.is_value:
+                        tot += 1
+                        blank += bool(g.blank)
+        walk(spec)
+        for tn in tables | set(spec.get("tables") or []):
+            tb = self.deal.table(tn)
+            for r in (tb or {}).get("rows") or []:
+                for v in r.values():
+                    if isinstance(v, Fact):
+                        tot += 1
+                        blank += v.is_blank
+        return tot, blank
+
+    def _demote_blank(self, slides: list[dict]) -> list[dict]:
+        keep, moved = [], []
+        for sl in slides:
+            if sl.get("type") in self.DEMOTABLE and not sl.get("keep") and sl.get("chapter") != "Appendix":
+                tot, bl = self._value_slots(sl)
+                if tot >= self.BLANK_DEMOTE_MIN and bl / tot > self.BLANK_DEMOTE_SHARE:
+                    sl = {**sl, "chapter": "Appendix",
+                          "footnote": ((sl.get("footnote") or "") + " · " if sl.get("footnote") else "")
+                          + f"값 {tot}개 중 {bl}개가 빈칸이라 부록으로 옮김(자료가 채워지면 본문으로)"}
+                    moved.append(sl)
+                    self.demoted.append(sl.get("id") or sl.get("title"))
+                    continue
+            keep.append(sl)
+        if not moved:
+            return slides
+        i = next((k for k, sl in enumerate(keep) if sl.get("chapter") == "Appendix"), len(keep))
+        return keep[:i] + moved + keep[i:]
 
     # ================================================================ public
     def build(self, out_path: str | Path) -> Path:
@@ -388,7 +448,11 @@ class Builder:
         # 행이 적으면 행 높이를 키워 영역을 채운다(빈 여백 줄이기). 큰 행에는 글자도 반 포인트 키움.
         row_h = max(min(avail // max(n, 1), 393192), 160000)
         max_rows = max(int(avail // row_h) - 1, 1)
-        if 0 < len(rows) - max_rows <= 2 and avail // n >= 128016:
+        cap = self.TABLE_MAX_ROWS if self.deal.table(tname) and not heat else None
+        if cap and max_rows > cap and len(rows) > cap + 2:   # 긴 표(디자인 D1): 한 쪽 14행까지, 나머지는 '(계속)' 쪽
+            max_rows = cap
+            row_h = max(min(avail // (cap + 1), 393192), 160000)
+        elif 0 < len(rows) - max_rows <= 2 and avail // n >= 128016:
             row_h, max_rows = avail // n, len(rows)       # 1~2행만 넘치면 다음 쪽 대신 행을 줄여 한 쪽에
         shown = rows[:max_rows]
         font = (max_font + 0.5 if row_h >= 347472 else max_font) if row_h >= 240000 else max(max_font - 2, 6.5)
@@ -553,7 +617,7 @@ class Builder:
         받침 높이는 앞 항목들의 누계(그리기용)라 숫자 대조에서는 '파생값'으로 둔다."""
         t = self.t
         key = ch["series"][0]
-        cats, vals, base, run = [], [], [], 0.0
+        cats, vals, base, run, neg, neg_txt = [], [], [], 0.0, [], []
         for i, r in enumerate(tb["rows"]):
             v = r.get(key)
             if not (isinstance(v, Fact) and isinstance(v.value, (int, float))):
@@ -564,6 +628,10 @@ class Builder:
             self._log_value(f"tables.{ch['table']}[{i}].{key}", format_value(v.value, v.unit, "raw"), v, "raw")
             base.append(round(run if v.value >= 0 else run + v.value, 6))
             vals.append(abs(v.value))
+            if v.value < 0:
+                neg.append(len(vals) - 1)
+                neg_txt.append(f"{cats[-1]} {format_value(v.value, v.unit, 'raw')}")
+                self._log_static(repr(abs(v.value)))       # 감소 막대 높이(= 같은 값의 절댓값, 그리기용)
             run += v.value
         if not vals:
             self._image(s, x, y, w, h, {"kind": "차트", "note": "값이 모두 빈칸이라 그릴 수 없음"})
@@ -598,6 +666,12 @@ class Builder:
         s1.data_labels.font.size = Pt(7)
         s1.data_labels.number_format = ch.get("number_format", "#,##0.0")
         s1.data_labels.number_format_is_linked = False
+        if neg_txt:                                         # 막대는 크기만 보이므로 감소 금액(부호 포함)을 글로 덧붙임
+            self._text(s, x, y, w, 182880, "▼ 감소(회색): " + " · ".join(neg_txt), 7, False, t.note, PP_ALIGN.RIGHT)
+        for k in neg:                                       # 감소 항목은 회색으로 구분
+            pt = s1.points[k]
+            pt.format.fill.solid()
+            pt.format.fill.fore_color.rgb = rgb(t.grey4)
         if tv is not None:
             pt = s1.points[len(vals) - 1]
             pt.format.fill.solid()
@@ -2205,8 +2279,24 @@ class Builder:
         self._footnote(s, spec)
         self._continue(spec, ov)
 
+    def _drop_cells(self, spec):
+        """칸 단위 only_if: 자료가 없는 칸(예: 키가 없어 못 그린 지도)은 빼고 남은 칸이 자리를 나눠 쓴다."""
+        rows = [r if isinstance(r, list) else [r] for r in spec["rows"]]
+        if not any(isinstance(c, dict) and c.get("only_if") for r in rows for c in r):
+            return spec
+        hs = list(spec.get("heights") or [])
+        nr, nh = [], []
+        for i, r in enumerate(rows):
+            kept = [c for c in r if not isinstance(c, dict) or self._wanted(self.deal, c)]
+            if kept:
+                nr.append(kept)
+                if i < len(hs):
+                    nh.append(hs[i])
+        return {**spec, "rows": nr, **({"heights": nh} if hs else {})}
+
     def _type_content(self, spec):
         if spec.get("rows"):
+            spec = self._drop_cells(spec)
             s = self._new_slide(spec)
             rows, heights, area = self._lift_bullets(s, spec)
             if spec.get("footnote"):          # '※ 각주'·'출처' 두 줄이 본문 바로 아래 붙지 않게 여백

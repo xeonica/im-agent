@@ -112,9 +112,78 @@ def plan_areas(c, lon: float, lat: float, radius_m: int = RADIUS_M) -> tuple[lis
             dist = 0.0 if inside else min(_km(lon, lat, q[0], q[1]) for q in pts)
         else:
             dist = None
-        out.append({"name": name, "kind": kind_of(name), "date": _date(props), "inside": inside, "dist_km": dist})
+        out.append({"name": name, "kind": kind_of(name), "date": _date(props), "inside": inside, "dist_km": dist,
+                    "ring": pts})
     out.sort(key=lambda d: (not d["inside"], d["dist_km"] if d["dist_km"] is not None else 99))
     return out, src
+
+
+MAP_ZOOM = 15                    # 반경 1km 구역이 한 장에 들어오는 확대 단계(가로 약 4.8km)
+MAP_SIZE = (1024, 640)
+KIND_COLOR = {"정비사업": (214, 69, 65), "역세권": (230, 145, 30), "지구단위계획": (40, 100, 190)}
+
+
+def _px(lon, lat, zoom):
+    """웹 메르카토르(256px 타일) 화소 좌표."""
+    w = 256 * 2 ** zoom
+    x = (lon + 180) / 360 * w
+    s = math.sin(math.radians(lat))
+    y = (0.5 - math.log((1 + s) / (1 - s)) / (4 * math.pi)) * w
+    return x, y
+
+
+def overlay(png: bytes, lon: float, lat: float, plans: list[dict], zoom: int = MAP_ZOOM) -> bytes:
+    """배경지도 위에 주변 구역 경계와 번호, 대상지 표시를 그린다(디자인 D5). 번호 = 표의 '번호' 열."""
+    import io
+    from PIL import Image, ImageDraw, ImageFont
+    im = Image.open(io.BytesIO(png)).convert("RGBA")
+    lay = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    cx, cy = _px(lon, lat, zoom)
+    W, H = im.size
+    to = lambda q: (_px(q[0], q[1], zoom)[0] - cx + W / 2, _px(q[0], q[1], zoom)[1] - cy + H / 2)  # noqa: E731
+    try:
+        font = ImageFont.load_default(size=max(14, W // 60))
+    except TypeError:                                     # 오래된 Pillow
+        font = ImageFont.load_default()
+    for k, pl in enumerate(plans, start=1):
+        ring = pl.get("ring") or []
+        if len(ring) < 3:
+            continue
+        col = KIND_COLOR.get(pl.get("kind"), KIND_COLOR["지구단위계획"])
+        pts = [to(q) for q in ring]
+        d.polygon(pts, fill=col + (40,), outline=col + (230,))
+        d.line(pts + [pts[0]], fill=col + (230,), width=3)
+        mx, my = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+        mx, my = min(max(mx, 14), W - 14), min(max(my, 14), H - 14)
+        r = max(11, W // 80)
+        d.ellipse((mx - r, my - r, mx + r, my + r), fill=col + (255,), outline=(255, 255, 255, 255), width=2)
+        d.text((mx, my), str(k), fill=(255, 255, 255, 255), font=font, anchor="mm")
+    r = max(9, W // 100)                                   # 대상지
+    d.rectangle((W / 2 - r, H / 2 - r, W / 2 + r, H / 2 + r), fill=(20, 20, 20, 255), outline=(255, 255, 255, 255), width=3)
+    out = Image.alpha_composite(im, lay).convert("RGB")
+    buf = io.BytesIO()
+    out.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _plan_map(deal, c, lon, lat, plans, status):
+    if not deal.path or not any(len(p.get("ring") or []) >= 3 for p in plans):
+        return
+    try:
+        from .apis import vworld_map
+        png, msrc = vworld_map(c, lon, lat, zoom=MAP_ZOOM, size=MAP_SIZE)
+        img = overlay(png, lon, lat, plans)
+    except Exception as e:  # noqa: BLE001 — 지도 실패는 표만 남김
+        status["nearby_plans_map"] = f"{type(e).__name__}: {e}"[:120]
+        return
+    p = deal.path.parent / "assets" / "plan_map.png"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(img)
+    deal.add_source(msrc)
+    deal.set("images.plan_map", Fact("assets/plan_map.png", None, msrc.id, msrc.as_of, "api",
+                                     note="배경지도(브이월드) 위에 지구단위계획구역 경계(API_VWORLD_PLAN)를 좌표 환산해 그림 — 근사 위치"))
+    status["nearby_plans_map"] = "ok"
 
 
 def collect(deal, c, status):
@@ -127,7 +196,7 @@ def collect(deal, c, status):
         nm = r["name"].value if isinstance(r.get("name"), Fact) else None
         if nm and TRANSIT.search(nm) and nm not in seen:
             seen.add(nm)
-            rows.append({"name": r["name"], "kind": "도시계획시설(교통)",
+            rows.append({"no": "-", "name": r["name"], "kind": "도시계획시설(교통)",
                          "dist": Fact.model(0.0, "km", [f"tables.land_use_plan[{i}].name"], "대상지 필지에 지정"),
                          "where": "대상지 " + (r.get("relation") or "저촉"), "date": Fact.blank(note="토지이용계획에 고시일 없음")})
     n_plan = n_redev = 0
@@ -140,13 +209,14 @@ def collect(deal, c, status):
             for d in plans[:MAX_ROWS]:
                 n_plan += 1
                 n_redev += d["kind"] == "정비사업"
-                rows.append({"name": Fact(d["name"], None, src.id, src.as_of, "api"), "kind": d["kind"],
+                rows.append({"no": str(n_plan), "name": Fact(d["name"], None, src.id, src.as_of, "api"), "kind": d["kind"],
                              "dist": (Fact.model(round(d["dist_km"], 2), "km", ["site.lon", "site.lat"],
                                                  "대상지에서 구역 경계까지 직선거리(대상지가 구역 안이면 0)")
                                       if d["dist_km"] is not None else Fact.blank("km", "경계 좌표 없음")),
                          "where": "대상지 포함" if d["inside"] else f"반경 {RADIUS_M / 1000:g}km",
                          "date": Fact(d["date"], None, src.id, src.as_of, "api") if d["date"] else Fact.blank(note="레이어에 고시일 없음")})
             status["nearby_plans"] = f"ok({n_plan}곳)" if plans else "반경 안 지구단위계획구역 없음"
+            _plan_map(deal, c, lon, lat, plans[:MAX_ROWS], status)
         except ApiError as e:
             status["nearby_plans"] = str(e)
             deal.review.append({"path": "tables.nearby_plans", "kind": "수집",
@@ -156,7 +226,7 @@ def collect(deal, c, status):
     if not rows:
         return
     deal.set_table("nearby_plans", "주변 지구단위계획·정비구역과 교통 도시계획시설", [
-        {"key": "name", "label": "구역·시설", "w": 3}, {"key": "kind", "label": "구분"},
+        {"key": "no", "label": "지도", "w": 0.4}, {"key": "name", "label": "구역·시설", "w": 3}, {"key": "kind", "label": "구분"},
         {"key": "where", "label": "위치"}, {"key": "dist", "label": "거리(km)", "fmt": ".2f"},
         {"key": "date", "label": "고시일"}], rows,
         note="철도망·도로 신설 계획 고시는 자동 수집 항목 아님 — 확인 필요")

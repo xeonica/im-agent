@@ -430,6 +430,31 @@ def _exit(P, p, n):
     return ev, ec, unlev, lev
 
 
+def _bridges(deal, res, name):
+    """폭포 차트용 표(디자인 D3): 매입가 → 매각가 가치 다리, 자기자본 IRR 분해. 각 표의 항목 합 = 합계(검산)."""
+    cols = [{"key": "item", "label": "항목", "w": 2}, {"key": "amount", "label": "금액(억원)", "fmt": ",.1f"}]
+    vb, ib = [], []
+    if res and res["going_in_cap_pct"] and res["going_in_cap_pct"] > 0:
+        at_entry = res["noi_fwd"] / (res["going_in_cap_pct"] / 100)      # 매각 NOI 를 매입 Cap 으로 평가한 값
+        vb = [{"item": "매입가", "amount": _mf(res["price"])},
+              {"item": "NOI 변화(매입 Cap 유지)", "amount": _mf(at_entry - res["price"])},
+              {"item": "Cap 변화(매입→매각)", "amount": _mf(res["exit_value"] - at_entry)}]
+        deal.set("returns.value_bridge_noi", Fact.model(at_entry - res["price"], "억원", [f"model.{name}"],
+                                                        "매각 다음 해 NOI ÷ 매입 Cap − 매입가"))
+        deal.set("returns.value_bridge_cap", Fact.model(res["exit_value"] - at_entry, "억원", [f"model.{name}"],
+                                                        "매각가 − 매각 NOI ÷ 매입 Cap"))
+    deal.set_table("value_bridge", "매입가 → 매각가 가치 다리", cols, vb, unit="억원")
+    icols = [{"key": "item", "label": "항목", "w": 2}, {"key": "amount", "label": "기여(%p)", "fmt": ",.2f"}]
+    i, u, l = (res or {}).get("income_irr_pct"), (res or {}).get("unlevered_irr_pct"), (res or {}).get("levered_irr_pct")
+    if None not in (i, u, l):
+        ib = [{"item": "운영수익(매각가 = 매입원가 가정)", "amount": _mf(i, "%p")},
+              {"item": "가치 상승(매각 차익)", "amount": _mf(u - i, "%p")},
+              {"item": "레버리지 효과", "amount": _mf(l - u, "%p")}]
+        deal.set("returns.irr_from_income_pct", Fact.model(i, "%", [f"model.{name}"], "매각가를 매입 원가로 둔 무차입 IRR"))
+        deal.set("returns.irr_leverage_pp", Fact.model(l - u, "%p", [f"model.{name}"], "자기자본 IRR − 무차입 IRR"))
+    deal.set_table("irr_bridge", "자기자본 IRR 분해", icols, ib, unit="%p")
+
+
 def _multiple(lev, equity):
     return sum(c for c in lev[1:] if c > 0) / equity if equity > 0 else None
 
@@ -451,6 +476,10 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
     for i, y in enumerate(hold):
         y["equity_cf"] = _eq_cf(y)
     u_irr, l_irr = irr(unlev), irr(lev)
+    # IRR 분해용: 매각가를 매입 원가 그대로 둔 무차입 IRR(= 운영수익만의 수익률). 나머지는 가치 상승분
+    inc = unlev[:]
+    inc[-1] += -exit_net - unlev[0]
+    i_irr = irr(inc)
     coc = [y["equity_cf"] / equity * 100 for y in hold] if equity > 0 else []
     y1 = hold[0]
     going_in = y1["noi"] / price * 100
@@ -493,7 +522,7 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
         "price": price, "acq": acq, "loan": loan, "loan_fee": fee, "deposits": deposits, "equity": equity,
         "noi_y1": y1["noi"], "egi_y1": y1["egi"], "noi_fwd": fwd["noi_exit"], "going_in_cap_pct": going_in,
         "exit_value": exit_value, "exit_cost": exit_cost,
-        "unlevered_irr_pct": _pct(u_irr), "levered_irr_pct": _pct(l_irr),
+        "unlevered_irr_pct": _pct(u_irr), "levered_irr_pct": _pct(l_irr), "income_irr_pct": _pct(i_irr),
         "equity_multiple": _multiple(lev, equity),
         "coc_y1_pct": coc[0] if coc else None,
         "avg_coc_pct": sum(coc) / len(coc) if coc else None,
@@ -750,6 +779,8 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
     deal.set_table("uses_items", "자금 사용(합계 제외)", cols, u_rows, unit="억원")
     deal.set_table("uses", "자금 사용(Uses)", cols, u_rows + [{"item": "합계", "amount": _mf(tot_u), "share": _mf(100.0 if res else None, "%")}], unit="억원")
     deal.set_table("sources_uses", "자금 조달(Sources)", cols, s_rows + [{"item": "합계", "amount": _mf(tot_u), "share": _mf(100.0 if res else None, "%")}], unit="억원")
+
+    _bridges(deal, res, name)
 
     ann = []
     if res:

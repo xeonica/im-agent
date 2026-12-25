@@ -112,12 +112,33 @@ def fetch_one(c, docs: list[dict]):
     return None, None
 
 
+AERIAL_ZOOM = 18                 # 대상지 항공사진 확대 단계(브이월드 최대 부근, 건물 윤곽이 보이는 수준)
+
+
+def aerial(deal, c, n: str) -> Fact | None:
+    """대상지 항공사진(디자인 D4): 좌표가 있으면 브이월드 항공사진을 기본 사진으로. 실패하면 None(웹 사진으로)."""
+    lon, lat = deal.val("site.lon"), deal.val("site.lat")
+    if lon is None or lat is None or not deal.path:
+        return None
+    try:
+        from .apis import vworld_map
+        png, src = vworld_map(c, lon, lat, zoom=AERIAL_ZOOM, size=(900, 600), basemap="PHOTO")
+    except Exception:  # noqa: BLE001 — 키 없음·점검 중이면 웹 사진으로
+        return None
+    p = deal.path.parent / "assets" / f"aerial_{n}.png"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(png)
+    deal.add_source(src)
+    return Fact(f"assets/aerial_{n}.png", None, src.id, src.as_of, "api", note="항공사진(브이월드) — 촬영 시점 확인")
+
+
 def collect(deal, c, status, log=None):
     try:
         key("KAKAO_REST_KEY")
-    except Exception:  # noqa: BLE001 — 키 없으면 사진 자리만
-        status["photos"] = "KAKAO_REST_KEY 없음(사진 자리로 표시)"
-        return
+        has_kakao = True
+    except Exception:  # noqa: BLE001 — 키 없으면 항공사진만, 나머지는 사진 자리
+        has_kakao = False
+        status["photos"] = "KAKAO_REST_KEY 없음(항공사진 외에는 사진 자리로 표시)"
     if not deal.path:
         status["photos"] = "저장 위치 없음"
         return
@@ -125,7 +146,7 @@ def collect(deal, c, status, log=None):
     if not cands:
         status["photos"] = "사진을 찾을 대상 없음"
         return
-    rows, got = [], 0
+    rows, got, aerials = [], 0, 0
     for i, cd in enumerate(cands, start=1):
         n = str(i)
         pf = cd.get("price")
@@ -133,6 +154,16 @@ def collect(deal, c, status, log=None):
                  if isinstance(pf, Fact) and isinstance(pf.value, (int, float)) else None)
         row = {"no": n, "kind": cd["kind"], "name": cd["name"], "basis": cd.get("basis") or "-",
                "price": price, "site": Fact.blank()}
+        af = aerial(deal, c, n) if cd["kind"] == "대상지" else None
+        if af:                                             # 대상지는 항공사진이 기본, 웹 사진은 보조
+            deal.set(f"images.photo_{n}", af)
+            row["site"] = Fact("브이월드 항공사진", None, af.source_id, af.as_of, "api")
+            aerials += 1
+            rows.append(row)
+            continue
+        if not has_kakao:
+            rows.append(row)
+            continue
         try:
             docs, ts = search(c, cd["query"])
             jpg, d = fetch_one(c, docs) if docs else (None, None)
@@ -153,6 +184,8 @@ def collect(deal, c, status, log=None):
             row["site"] = Fact(sitename, None, sid, (ts or "")[:10] or None, "api")
             got += 1
         rows.append(row)
+    if not has_kakao and not aerials:
+        return
     deal.set_table("photo_cards", "사진 비교 대상", [
         {"key": "no", "label": "번호", "w": 0.4}, {"key": "kind", "label": "구분"},
         {"key": "name", "label": "이름", "w": 2}, {"key": "basis", "label": "단가 기준"},
@@ -160,5 +193,8 @@ def collect(deal, c, status, log=None):
     if got:
         deal.review.append({"path": "tables.photo_cards", "kind": "사진",
                             "reason": f"웹 사진 {got}장 — 같은 건물인지, 사용권(저작권)이 있는지 확인 필요"})
-    deal.set("market.photo_count", Fact.model(got, "장", ["tables.photo_cards"]))
-    status["photos"] = f"ok({got}/{len(cands)}장)" if got else f"사진 못 찾음(0/{len(cands)})"
+    deal.set("market.photo_count", Fact.model(got + aerials, "장", ["tables.photo_cards"]))
+    if got or aerials:
+        status["photos"] = f"ok(웹 {got} + 항공 {aerials} / {len(cands)}장)"
+    elif has_kakao:
+        status["photos"] = f"사진 못 찾음(0/{len(cands)})"

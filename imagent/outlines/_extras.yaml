@@ -57,7 +57,8 @@
         title: 핵심 요약
         items:
         - '정비사업 {planning.nearby_redev_count}곳 · 완료 시 배후 수요·경쟁 공급 함께 점검'
-    - - {kind: table, name: nearby_plans, font: 8}
+    - - {kind: image, label: 주변 계획 지도, fact: images.plan_map, only_if: [images.plan_map], w: 1.0, caption: '배경지도: 브이월드 · ■ 대상지 · 번호 = 표의 지도 번호(빨강 정비사업, 파랑 지구단위계획)', note: '지도 API 키(VWORLD_KEY) 설정 시 구역 경계를 지도에 표시'}
+      - {kind: table, name: nearby_plans, font: 8, w: 1.2}
 - after: [rates, lender_terms]
   slide:
     id: rate_scenarios
@@ -113,11 +114,11 @@
     title: 사례 사진 비교
     short: 사진 비교
     only_if: [images.photo_1]
-    headline: '대상지와 비교 사례 사진 {market.photo_count}장 — 이름으로 웹 이미지 검색, 카드마다 사진 출처 표기'
-    footnote: '사진: 카카오(다음) 이미지 검색 첫 결과 — 같은 건물인지·사용권 확인 후 외부 배포'
+    headline: '대상지와 비교 사례 사진 {market.photo_count}장 — 대상지는 항공사진, 사례는 웹 이미지 검색, 카드마다 출처 표기'
+    footnote: '대상지: 브이월드 항공사진(좌표 기준). 사례: 카카오(다음) 이미지 검색 첫 결과 — 같은 건물인지·사용권 확인 후 외부 배포'
     heights: [1.55, 1.45]
     rows:
-    - - {kind: bullets, title: 사진 비교, items: ['대상지·실거래 단지·임대 사례 건물 순서로 최대 4곳', '사진 아래: 이름 · 사진을 가져온 사이트', '원문 주소는 출처 목록·검토 메모에 기록']}
+    - - {kind: bullets, title: 사진 비교, items: ['대상지(항공사진)·실거래 단지·임대 사례 건물 순서로 최대 4곳', '사진 아래: 이름 · 사진을 가져온 사이트', '원문 주소는 출처 목록·검토 메모에 기록']}
       - {kind: photos, table: photo_cards, n: 4}
     - - {kind: table, name: photo_cards, font: 7, emph: [price]}
 - after: [risk_matrix]
@@ -290,3 +291,21 @@
         - '브릿지론 → 본PF 차환 {finance.refi_month}개월차 · 본PF 트랜치 {finance.pf_tranche_count}개'
         - 'LTC {finance.ltc_pct}% · 상환 재원 배수 {finance.repay_cover_x}배'
     - - {kind: table, name: pf_tranches, font: 8}
+- after: [exit]
+  slide:
+    id: return_bridge
+    type: content
+    title: 가치 다리와 수익률 분해
+    short: 수익 분해
+    only_if: [tables.value_bridge, tables.irr_bridge]
+    headline: '매각가 {returns.exit_value}억원 = 매입가 {cost.purchase_price}억원에 NOI 변화 {returns.value_bridge_noi}억원과 Cap 변화 {returns.value_bridge_cap}억원을 더한 값'
+    footnote: 'NOI 변화 = 매각 다음 해 NOI ÷ 매입 Cap − 매입가, Cap 변화 = 나머지. IRR 분해: 운영수익 = 매각가를 매입 원가로 둔 무차입 IRR, 레버리지 효과 = 자기자본 IRR − 무차입 IRR'
+    heights: [0.5, 2.0]
+    rows:
+    - - kind: bullets
+        title: 핵심 요약
+        items:
+        - '운영수익만의 수익률 {returns.irr_from_income_pct}% · 레버리지 효과 {returns.irr_leverage_pp}%p'
+        - '무차입 IRR {returns.unlevered_irr_pct}% → 자기자본 IRR {returns.levered_irr_pct}%'
+    - - {kind: chart, panel: '매입가 → 매각가(억원, 폭포)', table: value_bridge, x: item, series: [amount], kind_: waterfall, number_format: '#,##0', total: {label: 매각가, fact: returns.exit_value}}
+      - {kind: chart, panel: '자기자본 IRR 분해(%p, 폭포)', table: irr_bridge, x: item, series: [amount], kind_: waterfall, number_format: '0.0', total: {label: 자기자본 IRR, fact: returns.levered_irr_pct}}

@@ -107,6 +107,7 @@ LEASING_SPEC = {
     "downtime_months": (["assumptions.downtime_months"], "개월", "재임대 공실 기간(만기 뒤 새 임차인 입주까지)"),
     "renewal_pct": (["assumptions.renewal_pct"], "%", "만기 임차인 재계약 비율(재계약분은 TI·LC·공실 없음)"),
     "lease_term_years": (["assumptions.lease_term_years"], "년", "평균 임대 기간(재임대 주기)"),
+    "wale_yr": (["assumptions.wale_yr"], "년", "잔여 가중평균 임대기간(WALE, 렌트롤이 없을 때 첫 만기를 0~2×WALE 년에 고르게 분산)"),
 }
 # 리테일 매출 연동 임대료 — 임차인 매출 × 요율이 기본 임대료보다 크면 그 차액(초과 임대료)을 더 받는다.
 RETAIL_SPEC = {
@@ -252,9 +253,23 @@ def turnover_area(p: dict, y: int, leases: list[dict] | None) -> float:
                     break
                 r += T
         return a
+    if p.get("wale_yr"):
+        return turnover_area(p, y, wale_leases(p))
     if not T:
         return 0.0
     return p["nla_py"] * p["occupancy_pct"] / 100 / T
+
+
+def wale_buckets(p: dict) -> int:
+    """WALE 로 만든 첫 만기 묶음 수(연 단위). 만기를 1~n 년차 말에 고르게 두면 평균이 WALE 근처((n+1)/2)."""
+    return max(1, int(round(2 * p["wale_yr"] - 1)))
+
+
+def wale_leases(p: dict) -> list[dict]:
+    """렌트롤 없이 WALE 만 알 때의 가상 만기 묶음(임대 면적 × 임대율을 고르게)."""
+    n = wale_buckets(p)
+    a = p["nla_py"] * p["occupancy_pct"] / 100 / n
+    return [{"area": a, "rem_years": float(k)} for k in range(1, n + 1)]
 
 
 def leasing_costs(p: dict, y: int, leases: list[dict] | None) -> dict:
@@ -334,7 +349,7 @@ def _project(p, rev, deposits_fn, leases):
         rent, mgmt, other, opex = x["rent"] - lc["downtime"], x["mgmt"], x["other"], x["opex"] + hold_cost
         egi = rent + mgmt + other
         noi = egi - opex
-        capex = egi * p["capex_pct"] / 100
+        capex = (x["capex_base"] if "capex_base" in x else egi) * p["capex_pct"] / 100     # 임차형 호텔: 호텔 총매출 기준
         leasing = lc["ti"] + lc["lc"]
         ry_rate = r if (refied or y == 1) else r + float_add
         interest = bal * ry_rate
@@ -372,6 +387,8 @@ def _project(p, rev, deposits_fn, leases):
                       "hold_cost": hold_cost,
                       "pct_rent": x.get("pct", 0.0), "incentive": x.get("incentive", 0.0), "gop": x.get("gop"),
                       "base_fee": x.get("base_fee"), "agop": x.get("agop"), "priority": x.get("priority"),
+                      "rooms_rev": x.get("rooms_rev"), "hotel_total": x.get("hotel_total"),
+                      "lease_fixed": x.get("lease_fixed"), "lease_var": x.get("lease_var"),
                       "turnover_py": lc["turnover_py"], "downtime": lc["downtime"], "ti": lc["ti"], "lc": lc["lc"],
                       "leasing_cost": leasing, "cfbd": cfbd,
                       "interest": interest, "mezz_interest": mezz_int, "rate": ry_rate,

@@ -39,6 +39,15 @@ def _units(p: dict, leases: list[dict] | None) -> tuple[list[dict], str]:
             units.append({"name": "공실 임대분", "area": vac, "eff": vac * occ, "kind": "market", "start": 1, "end": None,
                           "from": 1})
         basis = f"렌트롤 임차인 {len(leases)}곳 계약 만기 + 남는 면적 시장 임대"
+    elif p.get("wale_yr"):
+        n = int(round(24 * p["wale_yr"]))       # 첫 만기를 1~2×WALE 개월에 고르게(평균 ≈ WALE)
+        n = max(n, 1)
+        c = p["nla_py"] / n
+        for i in range(n):
+            units.append({"name": "임차 묶음", "area": c, "eff": c * occ, "kind": "market", "start": 1,
+                          "end": i + 1, "from": 1})
+        basis = (f"렌트롤 없이 WALE {p['wale_yr']}년 — 첫 만기를 {n}개월에 고르게 분산"
+                 + (f", 이후 평균 임대 기간 {L12}개월 주기" if L12 else ", 재임대 뒤 만기 없음(평균 임대 기간 미입력)"))
     elif L12:
         c = p["nla_py"] / L12
         for i in range(L12):

@@ -93,8 +93,11 @@ def test_far_estimate_from_parcel_zoning_area_weighted(tmp_path):
     e = Estimator(d, housing_pfv.SPEC, "housing")
     e.far_legal()
     f = d.get("estimates.far_pct")
-    assert f.value == pytest.approx((600 * 300 + 400 * 500) / 1000)
-    assert "조례" in f.note and f.status == "review"
+    assert f.value == pytest.approx((600 * 250 + 400 * 400) / 1000)      # 서울: 시 조례 제55조
+    assert "조례" in f.note and f.status == "review" and f.source_id == "SEOUL_FAR_ORDINANCE"
+    d2 = _deal(tmp_path, [("제3종일반주거지역", 600), ("준주거지역", 400)], address="경기도 수원시 팔달구 인계동 1")
+    Estimator(d2, housing_pfv.SPEC, "housing").far_legal()
+    assert d2.get("estimates.far_pct").value == pytest.approx((600 * 300 + 400 * 500) / 1000)   # 그 밖: 법정 상한
 
 
 def test_far_estimate_skips_when_notice_far_known(tmp_path):
@@ -120,3 +123,23 @@ def test_make_im_accepts_extra_addresses():
     assert "extra_addresses" in inspect.signature(cli.run).parameters
     src = (ROOT / "imagent" / "mcp_server.py").read_text(encoding="utf-8")
     assert "extra_addresses" in src
+
+
+def test_pf_tranche_c_and_tranche_table():
+    """M6: 후순위 Tr.C(입력 시) — 착공 인출·청산 상환, 이자는 금융비. 트랜치 표는 원장에서."""
+    from imagent.model import pfv_dev as _D, dev_chapters as _C
+    from imagent.deal import Deal as _Deal
+    import copy
+    import yaml
+    base = yaml.safe_load((ROOT / "deals" / "demo_housing" / "assumptions.yaml").read_text(encoding="utf-8"))["assumptions"]
+    r0 = _D.compute(base, "housing")
+    q = dict(base, pf_c=100.0, pf_c_rate_pct=9.0, pf_c_fee_pct=2.0)
+    r1 = _D.compute(q, "housing")
+    assert r1["checks"]["자금원천 = 자금사용(청산까지)"] == 0 and r1["checks"]["대출 잔액(청산 후)"] == 0
+    assert r1["finance"] > r0["finance"] and r1["pf_c"] == 100.0
+    assert abs(sum(r1["led"]["int_c"]) - 100 * 0.09 / 12 * (r1["X"] - r1["S"] + 1)) < 1e-6   # Tr.A 와 같이 착공월~청산월
+    deal = _Deal({"meta": {"deal_id": "t"}})
+    _C.pf_tranches(deal, q, r1, "model.test")
+    names = [r["name"] for r in deal.table("pf_tranches")["rows"]]
+    assert "본PF Tr.C" in names and names.index("본PF Tr.A") < names.index("본PF Tr.C")
+    assert deal.get("finance.refi_month").value == r1["S"] + 1

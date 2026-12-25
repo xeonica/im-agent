@@ -255,3 +255,38 @@
         - '상방 시나리오 자기자본 IRR {returns.scen_up_irr_pct}% · 기준 {returns.scen_base_irr_pct}%'
     - - {kind: table, name: upside, font: 8, w: 1.7}
       - {kind: chart, panel: 항목별 가치 영향(억원), kind_: barh, table: upside, x: item, series: [value], number_format: '#,##0', w: 1.0}
+- after: [sensitivity]
+  slide:
+    id: sale_downside
+    type: content
+    title: 분양률 하방 시나리오
+    short: 분양률 하방
+    only_if: [tables.sale_downside]
+    headline: '손익분기 분양률 {returns.bep_sale_rate_pct}% — 가정 분양률보다 {returns.bep_sale_margin_pp}%p 여유'
+    footnote: HUG 지역별 초기분양률(2026년 2분기, 분양개시 후 6개월)을 최종 분양률로 넣어 다시 계산. 손익분기 = 사업이익 0
+    heights: [0.5, 1.6]
+    rows:
+    - - kind: bullets
+        title: 핵심 요약
+        items:
+        - '손익분기 분양률 {returns.bep_sale_rate_pct}% · 여유 {returns.bep_sale_margin_pp}%p'
+        - 'HUG 지역별 초기분양률로 다시 계산한 사업이익·IRR·최대 자금부족'
+    - - {kind: table, name: sale_downside, font: 8, w: 1.5, emph: [profit]}
+      - {kind: chart, panel: 분양률별 사업이익(억원), kind_: barh, table: sale_downside, x: case, series: [profit], number_format: '#,##0', w: 1.0}
+- after: [lender_terms, phase_funding, sources_uses]
+  slide:
+    id: pf_tranches
+    type: content
+    title: 대출 트랜치 구조
+    short: 트랜치 구조
+    only_if: [tables.pf_tranches]
+    headline: '착공 {finance.refi_month}개월차에 브릿지론을 본PF로 차환 — 본PF 트랜치 {finance.pf_tranche_count}개, 상환 순위대로 정리'
+    footnote: 엔진 월별 원장 기준. 누적 LTC·LTV 는 본PF 안에서 상환 순위까지 더한 대출 ÷ 총사업비·총수입. Tr.C(후순위)는 입력이 있을 때만
+    heights: [0.5, 1.4]
+    rows:
+    - - kind: bullets
+        title: 핵심 요약
+        items:
+        - '브릿지론 → 본PF 차환 {finance.refi_month}개월차 · 본PF 트랜치 {finance.pf_tranche_count}개'
+        - 'LTC {finance.ltc_pct}% · 상환 재원 배수 {finance.repay_cover_x}배'
+    - - {kind: table, name: pf_tranches, font: 8}

@@ -398,6 +398,9 @@ def compute(p: dict, kind: str) -> dict:
     r_a = p["pf_rate_pct"] / 100 / 12
     r_b = (p.get("pf_b_rate_pct") if p.get("pf_b_rate_pct") is not None else p["pf_rate_pct"]) / 100 / 12
     pf_fee = A * (p.get("pf_fee_pct") or 0) / 100
+    C = p.get("pf_c") or 0.0                                  # 후순위 Tr.C(입력 시)
+    r_c = (p.get("pf_c_rate_pct") or 0) / 100 / 12
+    pf_fee += C * (p.get("pf_c_fee_pct") or 0) / 100
     b_limit = p.get("pf_b_limit")
     deferred_total = constr * (p.get("contractor_deferred_pct") or 0) / 100 if kind == "housing" else 0.0
 
@@ -406,12 +409,12 @@ def compute(p: dict, kind: str) -> dict:
     r_s = (p.get("senior_rate_pct") or p["pf_rate_pct"]) / 100 / 12
 
     cash = 0.0
-    bal_a = bal_b = bal_s = 0.0
+    bal_a = bal_b = bal_s = bal_c = 0.0
     paid_contractor = 0.0
     sales_cum = 0.0
     shortfall, peak_short = 0.0, 0.0
     led = {k2: [0.0] * T for k2 in ("equity_in", "bridge_in", "bridge_out", "bridge_int", "trust", "pf_a_in", "pf_fee",
-                                      "pf_b_in", "pf_out", "int_a", "int_b", "senior_in", "senior_out", "int_s",
+                                      "pf_b_in", "pf_out", "int_a", "int_b", "int_c", "pf_c_in", "senior_in", "senior_out", "int_s",
                                       "deferred_pay", "own_constr_relief", "inflow", "op_income", "cost", "tax",
                                       "eq_principal", "eq_profit", "cash_end")}
     eq_principal_paid = False
@@ -432,9 +435,9 @@ def compute(p: dict, kind: str) -> dict:
             cash -= bridge_int + trust
             led["bridge_int"][0], led["trust"][0] = bridge_int, trust
         if m == S:
-            cash += A - pf_fee
-            bal_a = A
-            led["pf_a_in"][m], led["pf_fee"][m] = A, pf_fee
+            cash += A + C - pf_fee
+            bal_a, bal_c = A, C
+            led["pf_a_in"][m], led["pf_c_in"][m], led["pf_fee"][m] = A, C, pf_fee
             cash -= sb + sub
             led["bridge_out"][m] = sb + sub
         # 분양대금 → 시공사 분양불 우선 지급(엑셀 '시공사 공사비 충당')
@@ -444,24 +447,24 @@ def compute(p: dict, kind: str) -> dict:
             paid_contractor += pay_contr
         led["deferred_pay"][m] = pay_contr
         sales_cum += inflow
-        int_a, int_b, int_s = bal_a * r_a, bal_b * r_b, bal_s * r_s
-        led["int_a"][m], led["int_b"][m], led["int_s"][m] = int_a, int_b, int_s
-        cash += inflow + op - pay_contr - (c_m - relief_m) - int_a - int_b - int_s
+        int_a, int_b, int_s, int_c = bal_a * r_a, bal_b * r_b, bal_s * r_s, bal_c * r_c
+        led["int_a"][m], led["int_b"][m], led["int_s"][m], led["int_c"][m] = int_a, int_b, int_s, int_c
+        cash += inflow + op - pay_contr - (c_m - relief_m) - int_a - int_b - int_s - int_c
         # 오피스 준공 시 선순위 차환
         if senior_amt and m == comp + 1:
             cash += senior_amt
             bal_s = senior_amt
             led["senior_in"][m] = senior_amt
-            rep = bal_a + bal_b
+            rep = bal_a + bal_b + bal_c
             cash -= rep
             led["pf_out"][m] += rep
-            bal_a = bal_b = 0.0
+            bal_a = bal_b = bal_c = 0.0
         # 청산: 대출 상환
         if m == X:
-            rep = bal_a + bal_b
+            rep = bal_a + bal_b + bal_c                           # 선순위(A·B) → 후순위(C) 순
             cash -= rep
             led["pf_out"][m] += rep
-            bal_a = bal_b = 0.0
+            bal_a = bal_b = bal_c = 0.0
             cash -= bal_s
             led["senior_out"][m] = bal_s
             bal_s = 0.0
@@ -493,7 +496,8 @@ def compute(p: dict, kind: str) -> dict:
     led["eq_profit"][X] = dist - led["eq_principal"][X]
     led["cash_end"][X] = 0.0
 
-    finance_cost = trust + bridge_int + pf_fee + sum(led["int_a"]) + sum(led["int_b"]) + sum(led["int_s"])
+    finance_cost = (trust + bridge_int + pf_fee + sum(led["int_a"]) + sum(led["int_b"]) + sum(led["int_s"])
+                    + sum(led["int_c"]))
     tic = tic_ex_fin + finance_cost
     op_total = sum(rv["op_income"])
     profit = revenue + op_total - tic - cit
@@ -528,26 +532,28 @@ def compute(p: dict, kind: str) -> dict:
         cats.setdefault(cat, []).append((name, sum(arr)))
     fin_items = [("담보신탁 수수료", trust), ("브릿지론 이자·수수료(선취)", bridge_int), ("본PF 취급수수료", pf_fee),
                  ("본PF Tr.A 이자", sum(led["int_a"])), ("본PF Tr.B 이자", sum(led["int_b"]))]
+    if C:
+        fin_items.append(("본PF Tr.C(후순위) 이자", sum(led["int_c"])))
     if senior_amt:
         fin_items.append(("선순위(준공 후) 이자", sum(led["int_s"])))
     cats["금융비용"] = fin_items
 
     # 검산
-    sources = E + shortfall + sb + sub + A + sum(led["pf_b_in"]) + senior_amt + sum(rv["inflow"]) + op_total
+    sources = E + shortfall + sb + sub + A + C + sum(led["pf_b_in"]) + senior_amt + sum(rv["inflow"]) + op_total
     uses = (tic_ex_fin - sum(led["own_constr_relief"]) + sum(led["deferred_pay"]) + finance_cost + (sb + sub)
             + sum(led["pf_out"]) + sum(led["senior_out"]) + cit + led["eq_principal"][X] + led["eq_profit"][X])
     checks = {
         "총투자비 = 항목 합계": round(tic - (sum(v for c in cats.values() for _, v in c)), 6),
         "공사비 기성 합계 = 공사비": round(sum(rows["공사비|공사비"]) - constr, 6),
         "자금원천 = 자금사용(청산까지)": round(sources - uses, 6),
-        "대출 잔액(청산 후)": round(bal_a + bal_b + bal_s, 6),
+        "대출 잔액(청산 후)": round(bal_a + bal_b + bal_s + bal_c, 6),
         "시공사 분양불 미지급액": round(deferred_total - paid_contractor, 6) if deferred_total else 0.0,
         "사업이익 = 배분 이익(원금 초과분)": round(profit - led["eq_profit"][X], 6) if dist >= principal else None,
     }
     annual = []
     for y in range((T + 11) // 12):
         sl = slice(y * 12, min((y + 1) * 12, T))
-        fin_y = (sum(led["int_a"][sl]) + sum(led["int_b"][sl]) + sum(led["int_s"][sl]) + sum(led["pf_fee"][sl])
+        fin_y = (sum(led["int_a"][sl]) + sum(led["int_b"][sl]) + sum(led["int_s"][sl]) + sum(led["int_c"][sl]) + sum(led["pf_fee"][sl])
                  + sum(led["bridge_int"][sl]) + sum(led["trust"][sl]))
         annual.append({"year": y + 1, "inflow": sum(rv["inflow"][sl]) + sum(rv["op_income"][sl]),
                        "cost": sum(cost_m[sl]), "finance": fin_y,
@@ -564,7 +570,7 @@ def compute(p: dict, kind: str) -> dict:
         "project_irr_pct": None if proj is None else proj * 100,
         "equity_irr_pct": None if eq_irr is None else eq_irr * 100,
         "equity_multiple": eq_out / eq_in if eq_in else None,
-        "equity": E, "bridge_senior": sb, "bridge_sub": sub, "bridge_int": bridge_int, "pf_a": A, "pf_fee": pf_fee,
+        "equity": E, "bridge_senior": sb, "bridge_sub": sub, "bridge_int": bridge_int, "pf_a": A, "pf_c": C, "pf_fee": pf_fee,
         "pf_b_max": sum(led["pf_b_in"]),
         "pf_b_total": sum(led["pf_b_in"]), "senior": senior_amt, "deferred": deferred_total,
         "shortfall_total": shortfall, "peak_shortfall": peak_short, "min_cash": min_cash,

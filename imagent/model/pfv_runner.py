@@ -60,6 +60,9 @@ COMMON = dict([
     A("pf_fee_pct", "%", "본PF 취급수수료 ÷ Tr.A"),
     A("pf_b_limit", "억원", "본PF Tranche B 한도(부족분 인출, 비우면 한도 없음)"),
     A("pf_b_rate_pct", "%", "본PF Tranche B 금리(비우면 Tr.A 금리)"),
+    A("pf_c", "억원", "본PF Tranche C 후순위(착공 시 인출, 청산 때 Tr.A·B 다음 상환, 비우면 미반영)"),
+    A("pf_c_rate_pct", "%", "본PF Tranche C 금리(연)"),
+    A("pf_c_fee_pct", "%", "본PF Tranche C 취급수수료 ÷ Tr.C"),
     A("target_irr_pct", "%", "목표 자기자본 IRR(최대 토지비 계산용)"),
     A("target_margin_pct", "%", "목표 사업이익률(매출 대비, 최대 토지비 계산용)"),
 ])
@@ -67,7 +70,8 @@ COMMON_OPTIONAL = {"floors_above", "floors_below", "permit_cost", "far_pct", "be
                    "land_price_growth_pct", "start_date", "permit_done_month", "contingency_pct", "advisory_cost",
                    "amc_fee_pct", "levies", "art_cost", "admin_monthly", "overcrowded_zone", "equity_b", "equity_c",
                    "profit_share_a", "profit_share_b", "profit_share_c", "trust_fee_pct", "bridge_senior",
-                   "bridge_rate_pct", "bridge_fee_pct", "pf_b_limit", "pf_b_rate_pct", "target_irr_pct", "target_margin_pct",
+                   "bridge_rate_pct", "bridge_fee_pct", "pf_b_limit", "pf_b_rate_pct", "pf_c", "pf_c_rate_pct",
+                   "pf_c_fee_pct", "target_irr_pct", "target_margin_pct",
                    "mgmt_trust_fee_pct", "cost_escalation_pct", "compensation_cost", "eviction_cost",
                    "public_contribution_cost"}
 # 분양가상한제 적용지역(민간택지) — 2023-01-05 국토부 발표 기준. 최신 지정 여부는 확인 필요
@@ -180,6 +184,8 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
         fund = [("자기자본", res["equity"]), ("추가 출자(부족분)", res["shortfall_total"]),
                 ("브릿지론 선순위", res["bridge_senior"]), ("브릿지론 후순위", res["bridge_sub"]),
                 ("본PF Tr.A", res["pf_a"]), ("본PF Tr.B(부족분 인출)", res["pf_b_total"])]
+        if res.get("pf_c"):
+            fund.append(("본PF Tr.C(후순위)", res["pf_c"]))
         if res["senior"]:
             fund.append(("준공 후 선순위 대출", res["senior"]))
         if kind == "housing":
@@ -193,6 +199,7 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
                                                "브릿지론 후순위": "토지비·착공 전 비용 부족분(이자 선취 포함)",
                                                "본PF Tr.A": "착공 시 일시 인출, 청산 시 상환",
                                                "본PF Tr.B(부족분 인출)": "착공~청산 사이 월별 부족분",
+                                               "본PF Tr.C(후순위)": "착공 시 인출, 청산 때 Tr.A·B 다음 상환",
                                                "시공사 분양불": "공사비 중 분양대금으로 지급하는 몫"}.get(a, "")}
          for a, b in fund], unit="억원")
     # 출자자별

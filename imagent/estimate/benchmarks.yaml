@@ -115,6 +115,12 @@ sources:
     publisher: 법령
     url: https://www.law.go.kr/법령/국토의계획및이용에관한법률시행령
     rank: 3
+  SEOUL_FAR_ORDINANCE:
+    title: 서울특별시 도시계획 조례 제55조 — 용도지역별 용적률(역사도심 상업지역은 별도 상한). 지구단위계획·정비계획 고시가 우선
+    publisher: 서울특별시 조례(2026-07-13 시행본)
+    url: https://www.law.go.kr/자치법규/서울특별시도시계획조례
+    as_of: 2026-07
+    rank: 2
   ANALYSIS_DEFAULT:
     title: 분석 기본값 — 공개 출처 없음(사용자가 바꿀 값)
     publisher: IM 에이전트 기본값
@@ -182,3 +188,7 @@ constants:
   ltv_pct: {value: 60, unit: '%', source: ANALYSIS_DEFAULT, note: '분석 기본값(공개 출처 없음) — 대주 협의 조건으로 바꿀 것'}
   capex_pct: {value: 0, unit: '%', source: ANALYSIS_DEFAULT, note: '미반영(0) — 장기수선 계획이 있으면 넣을 것'}
   rent_free_months: {value: 0, unit: 개월/년, source: ANALYSIS_DEFAULT, note: '미반영(0) — 렌트프리 조건이 있으면 넣을 것'}
+  # 개발 설계안이 없을 때 쓰는 구조 값(M2) — 분석 기본값
+  housing_excl_m2: {value: 84, unit: ㎡, source: ANALYSIS_DEFAULT, note: '분석 기본값(공개 출처 없음) — 국민주택규모(전용 85㎡ 이하) 대표 평형 전용 84㎡로 둠. 평형 구성이 나오면 바꿀 것'}
+  housing_excl_ratio_pct: {value: 75, unit: '%', source: ANALYSIS_DEFAULT, note: '분석 기본값(공개 출처 없음) — 전용/공급면적 비율. 설계 면적표로 바꿀 것'}
+  below_ratio_pct: {value: 30, unit: '%', source: ANALYSIS_DEFAULT, note: '분석 기본값(공개 출처 없음) — 지하 연면적 ÷ 지상 연면적. 주차 대수·설계안으로 바꿀 것'}

@@ -7,7 +7,9 @@
 - NOI = 총매출 − 운영비용, FF&E 적립 = 총매출 × FF&E 비율(자본적지출 자리)
 - 인센티브 보수(선택) = max(0, 조정 GOP − 소유주 우선수익) × 인센티브 보수율. 조정 GOP = GOP − 기본보수 − 고정비,
   소유주 우선수익 = 매입가 × 우선수익률. 보수율을 비우면 미반영
-- 매각가 = (N+1)년 NOI ÷ 매각 Cap. 임차형(고정 임대료) 호텔은 아직 없음
+- 매각가 = (N+1)년 NOI ÷ 매각 Cap
+- 임차형(선택): 고정 임대료를 넣으면 소유주 수입 = 고정 임대료(연 상승률) + max(0, 총매출 × 변동 임대료율 − 고정 임대료).
+  운영비용·운영사 보수는 임차 운영사 몫이라 빼고, 소유주 비용은 고정비만. FF&E 적립은 호텔 총매출 기준(임차인 부담이면 0 입력)
 """
 from __future__ import annotations
 
@@ -35,9 +37,19 @@ SPEC = {
     "loan_fee_pct": (["assumptions.loan_fee_pct"], "%", "대출 취급수수료 ÷ 대출액"),
     "am_fee_pct": (["assumptions.am_fee_pct"], "%", "운용보수 ÷ 매입가(연, 없으면 빈칸)"),
 }
+LEASE_SPEC = {
+    "lease_fixed_rent": (["assumptions.lease_fixed_rent"], "억원", "(임차형) 고정 임대료(1년차, 연) — 넣으면 임차형으로 계산"),
+    "lease_rent_growth_pct": (["assumptions.lease_rent_growth_pct"], "%", "(임차형) 고정 임대료 상승률(연, 비우면 ADR 상승률)"),
+    "lease_variable_pct": (["assumptions.lease_variable_pct"], "%", "(임차형) 변동 임대료율 ÷ 호텔 총매출(고정 초과분만, 비우면 미반영)"),
+}
 SPEC.update(O.DEBT_SPEC)
 SPEC.update(O.HOTEL_FEE_SPEC)
-OPTIONAL = {"am_fee_pct", *O.DEBT_SPEC, *O.HOTEL_FEE_SPEC}
+SPEC.update(LEASE_SPEC)
+OPTIONAL = {"am_fee_pct", *O.DEBT_SPEC, *O.HOTEL_FEE_SPEC, *LEASE_SPEC}
+
+
+def leased(p: dict) -> bool:
+    return bool(p.get("lease_fixed_rent"))
 
 
 def revenue(p: dict, y: int) -> dict:
@@ -50,20 +62,33 @@ def revenue(p: dict, y: int) -> dict:
     agop = gop - base - fixed
     prio = (p.get("purchase_price") or 0.0) * (p.get("owner_priority_pct") or 0.0) / 100
     inc = max(0.0, agop - prio) * (p.get("incentive_fee_pct") or 0.0) / 100
+    if leased(p):
+        lg = (p["lease_rent_growth_pct"] if p.get("lease_rent_growth_pct") is not None else p["rent_growth_pct"]) / 100
+        fx = p["lease_fixed_rent"] * (1 + lg) ** (y - 1)
+        var = max(0.0, total * (p.get("lease_variable_pct") or 0.0) / 100 - fx)
+        return {"rent": fx + var, "mgmt": 0.0, "other": 0.0, "opex": fixed, "capex_base": total,
+                "gop": gop, "base_fee": 0.0, "agop": None, "priority": 0.0, "incentive": 0.0,
+                "lease_fixed": fx, "lease_var": var, "hotel_total": total, "rooms_rev": rooms_rev}
     opex = (total - gop) + base + fixed + inc
     return {"rent": rooms_rev, "mgmt": 0.0, "other": total - rooms_rev, "opex": opex,
+            "rooms_rev": rooms_rev, "hotel_total": total,
             "gop": gop, "base_fee": base, "agop": agop, "priority": prio, "incentive": inc}
 
 
 def post(res, p):
     res["price_per_key"] = res["price"] * 1e8 / p["rooms"] / 1e6 if p["rooms"] else None   # 백만원/실
     y1 = res["years"][0]
-    res["revpar"] = y1["rent"] * 1e8 / (p["rooms"] * 365) if p["rooms"] else None         # 원
-    res["rooms_rev_y1"] = y1["rent"]
+    rr = y1.get("rooms_rev") if y1.get("rooms_rev") is not None else y1["rent"]
+    res["revpar"] = rr * 1e8 / (p["rooms"] * 365) if p["rooms"] else None         # 원
+    res["rooms_rev_y1"] = rr
+    if leased(p):
+        res["lease_rent_y1"] = y1["rent"]
+        res["lease_rent_share_pct"] = y1["rent"] / y1["hotel_total"] * 100 if y1.get("hotel_total") else None
 
 
 EXTRA = [("price_per_key", "cost.price_per_key", "백만원/실", 1), ("revpar", "revenue.revpar", "원", 0),
-         ("rooms_rev_y1", "revenue.rooms_rev_y1", "억원", 2)]
+         ("rooms_rev_y1", "revenue.rooms_rev_y1", "억원", 2), ("lease_rent_y1", "revenue.hotel_lease_rent_y1", "억원", 2),
+         ("lease_rent_share_pct", "revenue.hotel_lease_share_pct", "%", 1)]
 STRUCTURE = [
     {"layer": "조달", "name": "투자자(자기자본)", "detail": "출자 {finance.equity}억원"},
     {"layer": "조달", "name": "선순위 대주", "detail": "대출 {finance.loan}억원 · 금리 {model_inputs.loan_rate_pct}%"},
@@ -72,8 +97,14 @@ STRUCTURE = [
     {"layer": "운영", "name": "호텔 운영사(위탁)", "detail": "기본보수 총매출의 {model_inputs.mgmt_fee_pct}%"}]
 
 
+LEASE_STRUCTURE = STRUCTURE[:4] + [
+    {"layer": "운영", "name": "호텔 운영사(임차)", "detail": "고정 임대료 {model_inputs.lease_fixed_rent}억원/년"}]
+
+
 def run(deal):
-    return O.run(deal, NAME, SPEC, OPTIONAL, revenue, None, STRUCTURE, EXTRA, post, opex_fixed=False, use_rent_roll=False)
+    lease = not deal.get("assumptions.lease_fixed_rent").is_blank
+    return O.run(deal, NAME, SPEC, OPTIONAL, revenue, None, LEASE_STRUCTURE if lease else STRUCTURE, EXTRA, post,
+                 opex_fixed=False, use_rent_roll=False)
 
 
 def sensitivity(deal, base):

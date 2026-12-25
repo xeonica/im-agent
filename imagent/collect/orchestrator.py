@@ -189,6 +189,8 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
             for b in bl:
                 blds.append({"name": b["name"] or "-", "use": b["use"] or "",
                              "tot_area": Fact(b["tot_area"], "㎡", src.id, src.as_of, "api") if b["tot_area"] is not None else Fact.blank("㎡"),
+                             "far_area": (Fact(b["far_area"], "㎡", src.id, src.as_of, "api") if b.get("far_area")
+                                          else Fact.blank("㎡", "대장에 기재 없음")),
                              "floors": Fact(f"{b['floors_above'] or '-'}/B{b['floors_below'] or 0}", None, src.id, src.as_of, "api"),
                              "approved": b["approved"] or ""})
                 certs = {k: b.get(k) for k in GREEN_KEYS}
@@ -219,7 +221,8 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     _green_to_deal(deal, green, blds)
     deal.set_table("existing_buildings", "기존 건축물(건축물대장)", [
         {"key": "name", "label": "건물"}, {"key": "use", "label": "주용도"},
-        {"key": "tot_area", "label": "연면적(㎡)", "fmt": ",.1f"}, {"key": "floors", "label": "층수"},
+        {"key": "tot_area", "label": "연면적(㎡)", "fmt": ",.1f"},
+        {"key": "far_area", "label": "용적률산정 연면적(㎡)", "fmt": ",.1f"}, {"key": "floors", "label": "층수"},
         {"key": "approved", "label": "사용승인"}], blds)
 
     # 4) 실거래 비교사례 ---------------------------------------------------------

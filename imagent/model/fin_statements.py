@@ -60,7 +60,7 @@ def build(res: dict, start: str | None = None) -> dict:
     T, comp, X = res["months"], res["comp"], res["X"]
     led, rows = res["led"], res["rows"]
     fin = [led["bridge_int"][m] + led["trust"][m] + led["pf_fee"][m] + led["int_a"][m] + led["int_b"][m]
-           + led["int_s"][m] for m in range(T)]
+           + led["int_s"][m] + led["int_c"][m] for m in range(T)]
     land_c = [sum(a[m] for k, a in rows.items() if treatment(k) == LAND) for m in range(T)]
     bldg_c = [sum(a[m] for k, a in rows.items() if treatment(k) == BLDG) for m in range(T)]
     exp_c = [sum(a[m] for k, a in rows.items() if treatment(k) == EXP) for m in range(T)]
@@ -85,7 +85,7 @@ def build(res: dict, start: str | None = None) -> dict:
     ni = [revenue[m] - cogs[m] + op[m] - dep[m] - exp_c[m] - exp_fin[m] - tax[m] for m in range(T)]
 
     # 재무상태(월말)
-    debt = _cum([led["bridge_in"][m] - led["bridge_out"][m] + led["pf_a_in"][m] + led["pf_b_in"][m]
+    debt = _cum([led["bridge_in"][m] - led["bridge_out"][m] + led["pf_a_in"][m] + led["pf_b_in"][m] + led["pf_c_in"][m]
                  - led["pf_out"][m] + led["senior_in"][m] - led["senior_out"][m] for m in range(T)])
     advance = [inflow_cum[m] if m < X else 0.0 for m in range(T)]
     payable = _cum([led["own_constr_relief"][m] - led["deferred_pay"][m] for m in range(T)])
@@ -104,7 +104,7 @@ def build(res: dict, start: str | None = None) -> dict:
     cf_cost = [-(led["cost"][m] - led["own_constr_relief"][m]) - led["deferred_pay"][m] for m in range(T)]
     cf_fin_cost = [-fin[m] for m in range(T)]
     cf_tax = [-tax[m] for m in range(T)]
-    cf_borrow = [led["bridge_in"][m] + led["pf_a_in"][m] + led["pf_b_in"][m] + led["senior_in"][m] for m in range(T)]
+    cf_borrow = [led["bridge_in"][m] + led["pf_a_in"][m] + led["pf_b_in"][m] + led["pf_c_in"][m] + led["senior_in"][m] for m in range(T)]
     cf_repay = [-(led["bridge_out"][m] + led["pf_out"][m] + led["senior_out"][m]) for m in range(T)]
     cf_eq_in = list(led["equity_in"])
     cf_dist = [-(led["eq_principal"][m] + led["eq_profit"][m]) for m in range(T)]

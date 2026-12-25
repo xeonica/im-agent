@@ -25,6 +25,47 @@ def build(deal, p: dict, kind: str, res: dict | None, src: str) -> None:
     acq_tax_scenarios(deal, p, kind, res, src)
     land_unit_price(deal, p, res, src)
     pref_waterfall(deal, res, src)
+    pf_tranches(deal, p, res, src)
+
+
+def pf_tranches(deal, p, res, src):
+    """대출 트랜치 구조: 상환 순위·금액·금리·인출·상환 시점·누적 LTC/LTV. 엔진 원장에서 그대로 읽는다(새 가정 없음)."""
+    if not res:
+        return
+    led, S, comp, X = res["led"], res["S"], res["comp"], res["X"]
+    tdc, rev = res["tdc"], res["revenue"]
+    first = lambda arr: next((m for m, v in enumerate(arr) if v > 1e-9), None)  # noqa: E731
+    pf_end = comp + 1 if res["senior"] else X
+    rb = p.get("pf_b_rate_pct") if p.get("pf_b_rate_pct") is not None else p.get("pf_rate_pct")
+    items = [("선순위", "브릿지론 선순위", res["bridge_senior"], p.get("bridge_rate_pct"), 0, S, "토지 취득 시 인출 → 착공 때 본PF로 차환"),
+             ("후순위", "브릿지론 후순위", res["bridge_sub"], p.get("bridge_rate_pct"), 0, S, "착공 전 부족분, 착공 때 본PF로 차환"),
+             ("선순위", "본PF Tr.A", res["pf_a"], p.get("pf_rate_pct"), first(led["pf_a_in"]), pf_end, "착공 일시 인출"),
+             ("중순위", "본PF Tr.B", res["pf_b_total"], rb, first(led["pf_b_in"]), pf_end, "착공~청산 월별 부족분"),
+             ("후순위", "본PF Tr.C", res.get("pf_c") or 0.0, p.get("pf_c_rate_pct"), first(led["pf_c_in"]), pf_end,
+              "착공 인출, Tr.A·B 다음 상환"),
+             ("선순위", "준공 후 선순위", res["senior"], p.get("senior_rate_pct") or p.get("pf_rate_pct"),
+              first(led["senior_in"]), X, "준공 때 본PF 차환, 청산 때 상환")]
+    rows, cum = [], 0.0
+    for rank, name, amt, rate, d, r, note in items:
+        if not amt or amt < 1e-9:
+            continue
+        cum_in = cum + amt if name.startswith("본PF") or name.startswith("준공") else amt
+        if name.startswith("본PF"):
+            cum = cum_in
+        rows.append({"rank": rank, "name": name, "amount": _m(amt, "억원", src, 1), "rate": _m(rate, "%", src, 2),
+                     "draw": _m(None if d is None else d + 1, "개월차", src, 0), "repay": _m(r + 1, "개월차", src, 0),
+                     "ltc": _m(cum_in / tdc * 100 if tdc else None, "%", src, 1),
+                     "ltv": _m(cum_in / rev * 100 if rev else None, "%", src, 1), "note": note})
+    deal.set_table("pf_tranches", "대출 트랜치 구조(상환 순위·차환 시점)", [
+        {"key": "rank", "label": "순위", "w": 0.6}, {"key": "name", "label": "트랜치", "w": 1.3},
+        {"key": "amount", "label": "금액(억원)", "fmt": ",.1f"}, {"key": "rate", "label": "금리(%)", "fmt": ".2f"},
+        {"key": "draw", "label": "인출(개월차)", "fmt": ",.0f"}, {"key": "repay", "label": "상환(개월차)", "fmt": ",.0f"},
+        {"key": "ltc", "label": "누적 LTC(%)", "fmt": ".1f"}, {"key": "ltv", "label": "누적 LTV(%)", "fmt": ".1f"},
+        {"key": "note", "label": "비고", "w": 1.8}], rows, unit="억원, %",
+        note="누적 LTC = 같은 단계(본PF) 안에서 상환 순위까지 더한 대출 ÷ 총사업비, 누적 LTV = 같은 값 ÷ 총수입. "
+             "브릿지론은 착공 때 본PF로 차환돼 본PF와 겹치지 않음")
+    deal.set("finance.refi_month", _m(S + 1, "개월차", src, 0, "브릿지론 → 본PF 차환(착공)"))
+    deal.set("finance.pf_tranche_count", _m(sum(1 for r in rows if r["name"].startswith("본PF")), "개", src, 0))
 
 
 def floor_program(deal, p, res, src):
@@ -68,7 +109,7 @@ def phase_funding(deal, res, src):
             return sum(sum(x[a:b]) for x in arrs)
         lines = [
             ("[사용] 사업비(금융비 제외)", [cost_m]),
-            ("[사용] 금융비(이자·수수료·신탁)", [led["trust"], led["bridge_int"], led["pf_fee"], led["int_a"], led["int_b"], led["int_s"]]),
+            ("[사용] 금융비(이자·수수료·신탁)", [led["trust"], led["bridge_int"], led["pf_fee"], led["int_a"], led["int_b"], led["int_c"], led["int_s"]]),
             ("[사용] 대출 상환", [led["bridge_out"], led["pf_out"], led["senior_out"]]),
             ("[사용] 법인세", [led["tax"]]),
             ("[사용] 출자자 원금 상환·배당", [led["eq_principal"], led["eq_profit"]]),
@@ -76,6 +117,7 @@ def phase_funding(deal, res, src):
             ("[조달] 브릿지론", [led["bridge_in"]]),
             ("[조달] 본PF Tr.A", [led["pf_a_in"]]),
             ("[조달] 본PF Tr.B", [led["pf_b_in"]]),
+            ("[조달] 본PF Tr.C(후순위)", [led["pf_c_in"]]),
             ("[조달] 준공 후 선순위", [led["senior_in"]]),
             ("[조달] 분양·매각·운영 수입", [rv["inflow"], rv["op_income"]]),
         ]

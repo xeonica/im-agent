@@ -114,3 +114,45 @@ def test_op_office_holding_tax_and_building_ratio(tmp_path):
     assert r["vat"] > 0 and r["after_tax_irr_pct"] is not None and r["dcf_value"] > 0
     assert deal.table("after_tax")["rows"] and deal.table("dcf_check")["rows"] and deal.table("opex_detail")["rows"]
     assert all(abs(v) < 1e-6 for v in r["checks"].values())
+
+
+def _est_with_bld(rows):
+    deal = Deal({"meta": {"deal_id": "t", "sector": "op_office", "address": ADDR}})
+    deal.add_source(Source(id="API_BLD_TITLE", title="건축물대장(테스트)", method="api"))
+    deal.set_table("existing_buildings", "기존 건축물", [{"key": "tot_area", "label": "연면적"},
+                                                   {"key": "far_area", "label": "용적률산정"}], rows)
+    from imagent.model import operating_hold
+    return deal, estimator.Estimator(deal, operating_hold.SPEC, "office")
+
+
+def test_nla_prefers_far_area_over_total_gfa():
+    F = lambda v: Fact(v, "㎡", "API_BLD_TITLE", "2026-12", "api")  # noqa: E731
+    deal, est = _est_with_bld([{"tot_area": F(10000.0), "far_area": F(6000.0)},
+                               {"tot_area": F(5000.0), "far_area": F(3000.0)}])
+    est.nla_from_register()
+    f = deal.get("estimates.nla_py")
+    assert f.value == round(9000 / costcalc.M2_PER_PY, 1) and "용적률산정" in f.note and "60%" in f.note
+    assert not any(r["path"] == "estimates.nla_py" for r in deal.review)
+
+
+def test_nla_falls_back_to_total_with_warning():
+    F = lambda v: Fact(v, "㎡", "API_BLD_TITLE", "2026-12", "api")  # noqa: E731
+    deal, est = _est_with_bld([{"tot_area": F(10000.0), "far_area": F(6000.0)},
+                               {"tot_area": F(5000.0), "far_area": Fact.blank("㎡", "대장에 기재 없음")}])
+    est.nla_from_register()
+    assert deal.get("estimates.nla_py").value == round(15000 / costcalc.M2_PER_PY, 1)
+    assert any(r["path"] == "estimates.nla_py" and r["kind"] == "주의" for r in deal.review)
+
+
+def test_price_crosscheck_warns_when_far_apart():
+    assert estimator.PRICE_CHECK_RATIO == 1.5
+    deal = Deal({"meta": {"deal_id": "t", "sector": "op_office", "address": ADDR}})
+    for k, v, u in (("nla_py", 1000, "평"), ("rent_ppy", 100000, "원/평"), ("mgmt_ppy", 0, "원/평"),
+                    ("occupancy_pct", 100, "%"), ("opex_ppy", 0, "원/평"), ("exit_cap_pct", 4.0, "%")):
+        deal.set(f"estimates.{k}", Fact.model(v, u, [], "테스트"))
+    deal.set("market.sale_ppy_median", Fact.model(1000, "만원/평", [], "테스트"))
+    from imagent.model import operating_hold
+    est = estimator.Estimator(deal, operating_hold.SPEC, "office")
+    est.value = lambda n: deal.get(f"estimates.{n}").value  # 테스트: 추정값만 본다
+    est.purchase_price()
+    assert any(r["kind"] == "주의" and "배 차이" in r["reason"] for r in deal.review)

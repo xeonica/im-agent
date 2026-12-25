@@ -179,6 +179,7 @@ def _building_titles(c: Client, pnu: str, url: str) -> tuple[list[dict], Source]
     out = [{"pnu": pnu, "name": i.get("bldNm") or i.get("dongNm") or "", "use": i.get("mainPurpsCdNm"),
             "structure": i.get("strctCdNm"), "plat_area": to_num(i.get("platArea")),
             "arch_area": to_num(i.get("archArea")), "tot_area": to_num(i.get("totArea")),
+            "far_area": to_num(i.get("vlRatEstmTotArea")),     # 용적률 산정용 연면적(지하·주차 등 제외)
             "bcr": to_num(i.get("bcRat")), "far": to_num(i.get("vlRat")),
             "floors_above": to_num(i.get("grndFlrCnt")), "floors_below": to_num(i.get("ugrndFlrCnt")),
             "height": to_num(i.get("heit")), "approved": i.get("useAprDay"),

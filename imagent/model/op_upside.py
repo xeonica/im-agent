@@ -45,7 +45,7 @@ def upside(deal, base) -> None:
                 dn = p["rent_ppy"] * p["nla_py"] * 12 * (mo - p["occupancy_pct"]) / 100 / 1e8
                 rows.append(("임대율", p["occupancy_pct"], mo, "%", 1, mo - p["occupancy_pct"], dn / cap,
                              ["model_inputs.occupancy_pct", "market.lease_vacancy_pct"], "100 − 권역 Grade A 공실률"))
-        if kind == "hotel_hold" and p.get("rooms"):
+        if kind == "hotel_hold" and p.get("rooms") and not p.get("lease_fixed_rent"):     # 임차형은 점유율·ADR 이 NOI 와 무관
             mult = (1 + p["other_rev_pct"] / 100) * p["gop_margin_pct"] / 100
             mo = _mk(deal, "market.hotel_occ_pct", "%")
             if mo is not None:
@@ -91,13 +91,14 @@ def hotel_perf(deal, base) -> None:
     if on:
         n = int(p["hold_years"])
         for y in res["years"][:n]:
-            tot = y["rent"] + y["other"]
-            rows.append({"year": f"{y['year']}년차", "rooms_rev": _m(y["rent"], "억원", 1), "other": _m(y["other"], "억원", 1),
+            rr = y["rooms_rev"] if y.get("rooms_rev") is not None else y["rent"]
+            tot = y["hotel_total"] if y.get("hotel_total") is not None else y["rent"] + y["other"]
+            rows.append({"year": f"{y['year']}년차", "rooms_rev": _m(rr, "억원", 1), "other": _m(tot - rr, "억원", 1),
                          "total": _m(tot, "억원", 1), "gop": _m(y["gop"], "억원", 1),
                          "gop_m": _m(y["gop"] / tot * 100 if tot else None, "%", 1),
                          "fee": _m((y["base_fee"] or 0) + (y["incentive"] or 0), "억원", 1), "noi": _m(y["noi"], "억원", 1),
                          "noi_m": _m(y["noi"] / tot * 100 if tot else None, "%", 1),
-                         "revpar": _m(y["rent"] * 1e8 / (p["rooms"] * 365), "원", 0)})
+                         "revpar": _m(rr * 1e8 / (p["rooms"] * 365), "원", 0)})
     deal.set_table("hotel_perf", "호텔 운영 지표(모델 추정, 연차별)", [
         {"key": "year", "label": "연차"}, {"key": "rooms_rev", "label": "객실매출", "fmt": ",.1f"},
         {"key": "other", "label": "부대매출", "fmt": ",.1f"}, {"key": "total", "label": "총매출", "fmt": ",.1f"},
@@ -108,7 +109,7 @@ def hotel_perf(deal, base) -> None:
     kp = []
     if on:
         y1 = res["years"][0]
-        rp = y1["rent"] * 1e8 / (p["rooms"] * 365)
+        rp = (y1["rooms_rev"] if y1.get("rooms_rev") is not None else y1["rent"]) * 1e8 / (p["rooms"] * 365)
         for lab, v, mpath, u, nd in (("객실 점유율", p["occupancy_pct"], "market.hotel_occ_pct", "%", 1),
                                      ("ADR", p["adr_won"], "market.hotel_adr_won", "원", 0),
                                      ("RevPAR", rp, "market.hotel_revpar_won", "원", 0)):

@@ -271,3 +271,75 @@ def test_sgis_workers_fallback_to_company_stats():
     out, src = apis_ext.sgis_area_stats(C(), 127.0, 37.5, years=[2024], token="tok")
     assert out["workers"] == 210000 and out["businesses"] == 9000 and out["company_year"] == 2023
     assert "전국사업체조사(2023" in src.note
+
+
+def test_seoul_far_ordinance_and_design_defaults(tmp_path):
+    """M2·M3: 서울은 조례 용적률(역사도심 상업 별도), 설계안이 없으면 지하비율·평형 분석 기본값으로 세대수·공사비까지."""
+    from pathlib import Path as _P
+    from imagent import cli as _cli
+    from imagent.deal import Deal as _D
+    from imagent.facts import Fact as _F, Source as _S
+    d = tmp_path / "d"
+    d.mkdir()
+    deal = _D({"meta": {"deal_id": "t"}}, path=d / "deal.json")
+    deal.add_source(_S(id="API_LAND", title="t", method="api"))
+    deal.set_table("parcels", "필지", [{"key": "zoning", "label": "z"}, {"key": "area", "label": "a"}],
+                   [{"zoning": _F("일반상업지역", None, "API_LAND", "2026", "api"),
+                     "area": _F(5000.0, "㎡", "API_LAND", "2026", "api")}])
+    deal.set("site.parcels_area_m2", _F.model(5000.0, "㎡", ["tables.parcels[0].area"], "t"))
+    deal.set("market.land_ppy_median", _F.model(30000, "만원/평", [], "t"))
+    deal.save(d / "deal.json")
+    res = _cli.run(d, "서울특별시 중구 인현동2가 181-22", "t", "dev_residential", collect_data=False, log=lambda *a: None)
+    deal = _D.load(d / "deal.json")
+    e = lambda k: deal.get(f"estimates.{k}")  # noqa: E731
+    assert e("far_pct").value == 600 and e("far_pct").source_id == "SEOUL_FAR_ORDINANCE"
+    assert e("below_ratio_pct").source_id == "ANALYSIS_DEFAULT" and e("area_small_m2").value == 112.0
+    assert e("units_small").value == int(5000 * 6 / 112.0)
+    assert res["model"]["missing"] == [] and res["check"]["pass"]
+    assert any(r["kind"] == "용적률 확인" for r in deal.review)
+
+
+def test_far_outside_seoul_uses_national_cap():
+    from imagent.deal import Deal as _D
+    from imagent.facts import Fact as _F, Source as _S
+    from imagent.estimate import estimator as _E
+    from imagent.model import pfv_runner as _R
+    deal = _D({"meta": {"deal_id": "t", "address": "경기도 성남시 분당구 정자동 1"}})
+    deal.add_source(_S(id="API_LAND", title="t", method="api"))
+    deal.set_table("parcels", "필지", [{"key": "zoning", "label": "z"}, {"key": "area", "label": "a"}],
+                   [{"zoning": _F("일반상업지역", None, "API_LAND", "2026", "api"),
+                     "area": _F(100.0, "㎡", "API_LAND", "2026", "api")}])
+    est = _E.Estimator(deal, _R.COMMON, "office")
+    est.far_legal()
+    assert deal.get("estimates.far_pct").value == 1300 and deal.get("estimates.far_pct").source_id == "LAW_FAR_LIMIT"
+
+
+def test_sale_downside_and_bep(tmp_path):
+    """M4: HUG 지역별 초기분양률 하방 시나리오와 손익분기 분양률(사업이익 0)."""
+    from imagent import cli as _cli
+    from imagent.deal import Deal as _D
+    from imagent.facts import Fact as _F, Source as _S
+    from imagent.model import housing_pfv, pfv_dev
+    d = tmp_path / "d"
+    d.mkdir()
+    deal = _D({"meta": {"deal_id": "t"}}, path=d / "deal.json")
+    deal.add_source(_S(id="API_LAND", title="t", method="api"))
+    deal.set_table("parcels", "필지", [{"key": "zoning", "label": "z"}, {"key": "area", "label": "a"}],
+                   [{"zoning": _F("일반상업지역", None, "API_LAND", "2026", "api"),
+                     "area": _F(5000.0, "㎡", "API_LAND", "2026", "api")}])
+    deal.set("site.parcels_area_m2", _F.model(5000.0, "㎡", ["tables.parcels[0].area"], "t"))
+    deal.set("market.land_ppy_median", _F.model(10000, "만원/평", [], "t"))
+    deal.save(d / "deal.json")
+    res = _cli.run(d, "서울특별시 중구 인현동2가 181-22", "t", "dev_residential", collect_data=False, log=lambda *a: None)
+    deal = _D.load(d / "deal.json")
+    t = deal.table("sale_downside")
+    assert t and t["rows"][0]["case"].startswith("기준") and res["check"]["pass"]
+    labels = [r["case"] for r in t["rows"]]
+    assert any("최저 지역" in x for x in labels)
+    bep = deal.get("returns.bep_sale_rate_pct")
+    if not bep.is_blank:
+        p = dict(deal.meta.get("model_params") or {})
+        row = next(r for r in t["rows"] if r["case"] == "손익분기 분양률")
+        assert abs(row["profit"].value) < 5        # 사업이익 ≈ 0
+        assert deal.get("returns.bep_sale_margin_pp").value == round(
+            deal.get("model_inputs.sale_rate_pct").value - bep.value, 1)

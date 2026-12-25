@@ -146,10 +146,14 @@ def nonres_check(deal, p, res, src):
     deal.set("revenue.nonres_warning", Fact.model(warn, None, [src]) if warn else Fact.blank(note="비주거 수입 반영됨 또는 판정 불가"))
     A_, B_ = deal.val("planning.notice_rev_total_100m"), deal.val("planning.notice_cost_total_100m")
     if res and isinstance(A_, (int, float)) and isinstance(B_, (int, float)):
+        # 고시 비례율 = (총수입 − 총지출) ÷ 종전자산 → 총지출에는 토지(종전자산)가 없다. 모델도 토지비를 빼고 견준다
+        land = p.get("land_cost") or 0
+        ex = res["tdc"] - land
         deal.review.append({"kind": "고시 대조", "path": "revenue.total",
-                            "reason": f"고시 추정비례율 근거표 총수입 {A_:,.0f}억원·총지출 {B_:,.0f}억원(비례율 산정용 추정) vs "
-                                      f"모델 총수입 {res['revenue']:,.0f}억원·총사업비 {res['tdc']:,.0f}억원 — "
-                                      "차이는 분양가·공사비·토지비·금융비 가정 차이(고시 비례율은 토지를 종전자산으로 따로 셈)"})
+                            "reason": f"고시 추정비례율 근거표 총수입 {A_:,.0f}억원·총지출 {B_:,.0f}억원(토지·종전자산 제외, 비례율 산정용 추정) vs "
+                                      f"모델 총수입 {res['revenue']:,.0f}억원·총사업비 토지비 제외 {ex:,.0f}억원"
+                                      f"(토지비 {land:,.0f}억원 포함 시 {res['tdc']:,.0f}억원) — 토지 제외 지출 차이 {B_ - ex:,.0f}억원. "
+                                      "고시 총지출은 항목 내역이 공개되지 않아 공사비·공공기여·보상·금융비 중 어디서 차이가 나는지 확인 필요"})
 
 
 def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None):

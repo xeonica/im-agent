@@ -82,7 +82,9 @@ def test_seun641_notice_revenue_and_floors(tmp_path):
     assert v("revenue.nonres") == pytest.approx(9507.57)
     assert v("revenue.nonres_all") == pytest.approx(v("revenue.comm") + 9507.57 + 642.85, abs=0.02)
     assert deal.get("revenue.nonres_warning").is_blank
-    assert any(r.get("kind") == "고시 대조" for r in deal.review)
+    cmp_ = next(r for r in deal.review if r.get("kind") == "고시 대조")
+    ex = v("cost.tdc") - v("model_inputs.land_cost")
+    assert f"토지비 제외 {ex:,.0f}억원" in cmp_["reason"] and "토지·종전자산 제외" in cmp_["reason"]
     assert any("종전자산" in r.get("reason", "") for r in deal.review if r.get("kind") == "토지비 확인(중요)")
     assert len(deal.table("notice_revenue")["rows"]) == 8
     assert res["check"]["pass"]

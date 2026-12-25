@@ -40,7 +40,7 @@ notices:
       planning.rev_nonres_100m: {value: 9507.57, unit: '억원', note: '오피스텔 6,459.60억원(645,960,000천원) + 판매시설 3,047.97억원(304,797,060천원) — 고시 추정비례율 근거표'}
       planning.rev_rental_100m: {value: 642.85, unit: '억원', note: '민간임대 50세대(임대 후 분양 가정) 584.00억원 + 공공임대 50세대(지자체 매각 가정) 58.85억원 — 고시 추정비례율 근거표'}
       planning.notice_rev_total_100m: {value: 26982.12, unit: '억원', note: '총수입 2,698,212,060천원(고시 추정비례율 근거표)'}
-      planning.notice_cost_total_100m: {value: 22826.09, unit: '억원', note: '총지출 2,282,609,198천원(고시 추정비례율 근거표)'}
+      planning.notice_cost_total_100m: {value: 22826.09, unit: '억원', note: '총지출 2,282,609,198천원(고시 추정비례율 근거표) — 비례율 = (총수입−총지출)÷종전자산이라 토지(종전자산)는 들어 있지 않음. 항목 내역은 고시에 없음'}
       planning.prior_asset_100m: {value: 3986.22, unit: '억원', note: '종전자산 평가액 398,621,951천원(고시 추정비례율 근거표) — 토지비 참고값'}
       planning.floors_above: {value: 49, unit: '층', source: HANKYUNG_2026_07_01_SEUN, note: '언론 보도(도시재정비위원회 통과 기사) — 고시문에는 층수가 없음. 고시 최고높이 180m 이내'}
     tables:
@@ -70,7 +70,7 @@ notices:
           - {item: 오피스텔, amount: 6459.6}
           - {item: 판매시설, amount: 3047.97}
           - {item: 총수입(A), amount: 26982.12}
-          - {item: 총지출(B), amount: 22826.09}
+          - {item: '총지출(B, 토지·종전자산 제외)', amount: 22826.09}
           - {item: 종전자산(C), amount: 3986.22}
       notice_public:
         title: 고시 공공기여 항목

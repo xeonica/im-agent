@@ -232,6 +232,24 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     else:
         _blank(deal, "site.lon"), _blank(deal, "site.lat")
     _blank(deal, "images.location_map", note="VWORLD_KEY 로 위치도 자동 생성, 또는 사람이 이미지 지정")
+    if not pnus and lon is not None:     # 주소 검색에 없는 지번(합필·지번 변경): 좌표가 놓인 지적도 필지로 대신
+        try:
+            from .zone_parcels import parcel_at
+            pq, psrc = parcel_at(c, lon, lat)
+            if pq:
+                nt = (f"입력 지번이 주소 검색에 없어 좌표가 놓인 연속지적도 필지({pq['jibun'] or pq['pnu']})로 대신 — "
+                      "합필·지번 변경 여부와 대상 필지가 맞는지 확인 필요")
+                _api(deal, "site.pnu", pq["pnu"], psrc, note=nt)
+                _api(deal, "site.legal_dong_code", pq["pnu"][:10], psrc, note=nt)
+                if pq.get("addr"):
+                    _api(deal, "site.jibun_address", pq["addr"], psrc, note=nt)
+                pnu, pnus = pq["pnu"], [pq["pnu"]]
+                status["parcel_at"] = "ok"
+                _note(deal, "site.pnu", nt, "주소→지번코드(좌표 대체)")
+            else:
+                status["parcel_at"] = "좌표 위치에 지적도 필지 없음"
+        except CollectError as e:
+            status["parcel_at"] = str(e)
 
     # 2-1) 주변 지하철역·배후 인구 ---------------------------------------------
     if lon is not None:
@@ -414,6 +432,12 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
         nearby_plans.collect(deal, c, status)
     except Exception as e:  # noqa: BLE001 — 부가 자료
         status["nearby_plans"] = str(e)
+    if land_comps:                        # 토지비 감정평가 방식 추정(공시지가기준법) — 실거래 기준과 나란히, 모델 입력은 안 바꿈
+        try:
+            from . import land_appraisal
+            land_appraisal.apply(deal, c, status)
+        except Exception as e:  # noqa: BLE001 — 비교용 부가 자료
+            status["land_appraisal"] = f"{type(e).__name__}: {e}"[:160]
     try:                                  # 최근 뉴스(공개 기사 제목)
         from . import news
         news.collect(deal, c, status)
@@ -768,12 +792,21 @@ def _land_comps_to_deal(deal, lands: list[dict]):
         deal.set("market.land_area_range", Fact.model(
             f"{min(areas):,.0f}~{max(areas):,.0f}㎡ · 계약 {dates[0]}~{dates[-1]}", None, ["tables.land_comps"]))
         deal.set("market.land_basis", Fact.model(f"{basis} {len(use)}건", None, ["tables.land_comps"]))
+        if use is not same and site_use:      # 같은 용도지역 3건 미만이라 다른 용도지역 거래까지 섞음
+            deal.review.append({"path": "market.land_ppy_median", "kind": "토지 실거래 표본",
+                                "reason": f"대상 용도지역({site_use}) 거래가 {len(same)}건뿐이라 다른 용도지역 거래까지 섞어 "
+                                          f"{len(use)}건 중앙값을 씀 — 용도지역 차이만큼 토지비가 틀릴 수 있음"})
+        if len(use) < LAND_SMALL_N:
+            deal.review.append({"path": "market.land_ppy_median", "kind": "토지 실거래 표본",
+                                "reason": f"토지비 근거 거래가 {len(use)}건({basis})으로 적음 — 중앙값이 한두 건에 좌우됨, "
+                                          f"범위 {vals[0]:,.0f}~{vals[-1]:,.0f}만원/평"})
     else:
         _blank(deal, "market.land_comps_count", "건", "토지 실거래 미수집")
         _blank(deal, "market.land_ppy_median", "만원/평", "토지 실거래 미수집(DATA_GO_KR_KEY 필요)")
         _blank(deal, "market.land_basis", None, "토지 실거래 미수집")
 
 
+LAND_SMALL_N = 5         # 분석 기본값(공개 출처 없음) — 이보다 적으면 토지 실거래 표본이 적다고 검토 메모
 SALE_MIN_M2 = 1000.0    # 동 전체(일반) 거래 중 연면적 1,000㎡ 이상만
 
 

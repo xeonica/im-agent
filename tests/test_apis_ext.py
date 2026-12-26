@@ -329,3 +329,39 @@ def test_client_does_not_cache_error_json(tmp_path, monkeypatch):
     monkeypatch.setattr(c.session, "get", lambda *a, **k: R(answers.pop(0)))
     assert c.get("https://x", {"apiKey": "a"})[0] == {"err": "11"}
     assert c.get("https://x", {"apiKey": "b"})[0] == [{"DT": "1"}]
+
+
+def test_rtms_shared_cache_reuses_same_region_month(tmp_path, monkeypatch):
+    """같은 지역·같은 달 실거래 응답은 딜끼리 다시 쓰고, 한도 초과(429)면 지난 보관본을 쓴다."""
+    import datetime as dt
+    from imagent.collect import apis
+    from imagent.collect.http import ApiError
+    monkeypatch.setenv("IMAGENT_SHARED_CACHE", str(tmp_path))
+    monkeypatch.setenv("DATA_GO_KR_KEY", "x" * 10)
+    xml = ("<response><header><resultCode>000</resultCode></header><body><items><item>"
+           "<dealAmount>10,000</dealAmount><dealArea>100</dealArea><dealYear>2026</dealYear>"
+           "<dealMonth>1</dealMonth><dealDay>5</dealDay><landUse>제2종일반주거</landUse></item></items></body></response>")
+
+    class C:
+        offline = False
+        calls = 0
+        fail = False
+
+        def get(self, url, params, kind="json", **kw):
+            C.calls += 1
+            if C.fail:
+                raise ApiError("HTTP 429: LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR")
+            return xml, "2026-12-27T05:00:00+0900"
+
+    monkeypatch.setattr(apis, "_kst_today", lambda: dt.date(2026, 12, 27))
+    a, _ = apis.rtms(C(), "land_trade", "11710", "202601")
+    b, src = apis.rtms(C(), "land_trade", "11710", "202601")
+    assert C.calls == 1 and a == b and "재사용" not in src.title
+    # 열흘 뒤: 닫힌 달이라도 7일이 지나 다시 부르는데 한도 초과 → 보관본 재사용, 출처에 표시
+    monkeypatch.setattr(apis, "_kst_today", lambda: dt.date(2027, 1, 6))
+    C.fail = True
+    c2, src2 = apis.rtms(C(), "land_trade", "11710", "202601")
+    assert C.calls == 2 and c2 == a and "한도 초과로 2026-12-27 조회분 재사용" in src2.title
+    # 보관본이 없는 달은 그대로 오류
+    with pytest.raises(ApiError):
+        apis.rtms(C(), "land_trade", "11710", "202602")

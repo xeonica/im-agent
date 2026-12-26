@@ -312,3 +312,29 @@ def apply_walk(deal, w: dict, name: str):
         msg += f". 한계: {w['stop']}"
     deal.review.append({"path": "tables.zone_flag_parcels", "kind": "필지 대조", "reason": msg})
     return msg
+
+
+def parcel_at(c, lon: float, lat: float) -> tuple[dict | None, Source]:
+    """좌표가 놓인 연속지적도 필지 하나(주소 검색에 없는 지번 — 합필·지번 변경 — 의 대체 조회)."""
+    p = {"service": "data", "request": "GetFeature", "data": LAYER, "key": key("VWORLD_KEY"),
+         "geomFilter": f"POINT({lon:.7f} {lat:.7f})", "geometry": "false", "attribute": "true",
+         "crs": "EPSG:4326", "size": 10, "page": 1, "format": "json"}
+    dom = os.environ.get("VWORLD_DOMAIN")
+    if dom:
+        p["domain"] = dom
+    data, ts = c.get(VW_FEATURE_URL, p)
+    r = (data or {}).get("response") or {}
+    src = Source(id="API_VWORLD_CBND", title="브이월드 데이터 API 연속지적도(LP_PA_CBND_BUBUN)", publisher="국토교통부",
+                 url=VW_FEATURE_URL, retrieved_at=ts or None, as_of=(ts or "")[:10] or None, method="api")
+    if r.get("status") == "NOT_FOUND":
+        return None, src
+    if r.get("status") != "OK":
+        err = r.get("error") or {}
+        raise ApiError(f"브이월드 연속지적도: {r.get('status')} {err.get('code', '')}".strip())
+    feats = (((r.get("result") or {}).get("featureCollection") or {}).get("features")) or []
+    for f in feats:
+        pr = f.get("properties") or {}
+        pnu = str(pr.get("pnu") or "")
+        if len(pnu) == 19:
+            return {"pnu": pnu, "jibun": str(pr.get("jibun") or ""), "addr": str(pr.get("addr") or "")}, src
+    return None, src

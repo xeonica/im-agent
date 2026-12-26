@@ -116,3 +116,15 @@ def _png():
     buf = io.BytesIO()
     Image.new("RGB", (200, 100), "white").save(buf, "PNG")
     return buf.getvalue()
+
+
+def test_parcel_at_point_for_missing_jibun(monkeypatch):
+    """주소 검색에 없는 지번(합필·지번 변경)은 좌표가 놓인 지적도 필지로 대신한다."""
+    from imagent.collect.zone_parcels import parcel_at
+    monkeypatch.setenv("VWORLD_KEY", "x")
+    c = FakeClient(resp([{"properties": {"pnu": "1171011400101830000", "jibun": "183대",
+                                         "addr": "서울특별시 송파구 마천동 183"}}]))
+    pq, src = parcel_at(c, LON, LAT)
+    assert c.params["geomFilter"].startswith("POINT(") and pq["pnu"][:10] == "1171011400"
+    assert pq["addr"].endswith("마천동 183") and src.id == "API_VWORLD_CBND"
+    assert parcel_at(FakeClient({"response": {"status": "NOT_FOUND"}}), LON, LAT)[0] is None

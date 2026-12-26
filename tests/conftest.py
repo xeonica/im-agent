@@ -13,3 +13,4 @@ http._ENV_LOADED = True
 def _no_real_keys(monkeypatch):
     for k in http.KEYS:
         monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("IMAGENT_SHARED_CACHE", "off")     # 딜끼리 같이 쓰는 실거래 보관본은 테스트에서 끔

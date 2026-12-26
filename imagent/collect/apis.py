@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import os
 import re
 
 from ..facts import Source
@@ -285,10 +286,73 @@ def building_permits(c: Client, pnu: str) -> tuple[list[dict], Source]:
     return out, src
 
 
+RTMS_SHARED_DAYS = 7      # 분석 기본값(공개 출처 없음) — 신고 기한(계약 후 30일)이 지난 달의 응답을 다시 쓰는 기간
+
+
+def _rtms_shared_path(kind: str, lawd_cd: str, ymd: str):
+    """딜끼리 같이 쓰는 실거래 응답 보관 위치(같은 지역·같은 달). IMAGENT_SHARED_CACHE=off 면 쓰지 않음."""
+    import tempfile
+    from pathlib import Path
+    root = os.environ.get("IMAGENT_SHARED_CACHE") or str(Path(tempfile.gettempdir()) / "imagent_shared")
+    if root.strip().lower() == "off":
+        return None
+    return Path(root) / "rtms" / f"{kind}_{lawd_cd}_{ymd}.json"
+
+
+def _kst_today():
+    import datetime as _dt
+    return _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9))).date()
+
+
+def _rtms_reusable(saved: dict, ymd: str, today) -> bool:
+    """오늘(KST) 받은 응답은 그대로 쓰고(하루 조회 한도가 날짜 단위), 신고 기한이 지난 달(2달 전 이전)은 RTMS_SHARED_DAYS 일까지 쓴다."""
+    import datetime as _dt
+    try:
+        got = _dt.date.fromisoformat(saved.get("day", ""))
+    except ValueError:
+        return False
+    if got == today:
+        return True
+    closed = (today.year * 12 + today.month) - (int(ymd[:4]) * 12 + int(ymd[4:6])) >= 2
+    return closed and 0 <= (today - got).days <= RTMS_SHARED_DAYS
+
+
+def _rtms_xml(c: Client, url: str, kind: str, lawd_cd: str, ymd: str):
+    """(xml, 조회 시각, 재사용 설명). 같은 지역·같은 달 응답을 딜끼리 다시 써서 하루 조회 한도를 아낀다.
+    한도 초과(429)면 날짜가 지난 보관본이라도 쓰고 그 사실을 출처 이름에 남긴다."""
+    import json as _json
+    sp = _rtms_shared_path(kind, lawd_cd, ymd)
+    saved = None
+    if sp and sp.exists() and not getattr(c, "offline", False):
+        try:
+            saved = _json.loads(sp.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            saved = None
+    today = _kst_today()
+    if saved and _rtms_reusable(saved, ymd, today):
+        return saved["xml"], saved["retrieved_at"], None
+    try:
+        xml, ts = c.get(url, {"serviceKey": key("DATA_GO_KR_KEY"), "LAWD_CD": lawd_cd, "DEAL_YMD": ymd,
+                              "numOfRows": 1000, "pageNo": 1}, kind="xml")
+        xml_items(xml)                  # 오류 응답은 보관하지 않음
+    except ApiError as e:
+        limited = "429" in str(e) or "LIMITED_NUMBER" in str(e)
+        if limited and saved:
+            return saved["xml"], saved["retrieved_at"], f"하루 조회 한도 초과로 {saved.get('day')} 조회분 재사용"
+        raise
+    if sp and not getattr(c, "offline", False):
+        try:
+            sp.parent.mkdir(parents=True, exist_ok=True)
+            sp.write_text(_json.dumps({"day": today.isoformat(), "retrieved_at": ts, "xml": xml},
+                                      ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+    return xml, ts, None
+
+
 def rtms(c: Client, kind: str, lawd_cd: str, ymd: str) -> tuple[list[dict], Source]:
     url, label = RTMS[kind]
-    xml, ts = c.get(url, {"serviceKey": key("DATA_GO_KR_KEY"), "LAWD_CD": lawd_cd, "DEAL_YMD": ymd,
-                          "numOfRows": 1000, "pageNo": 1}, kind="xml")
+    xml, ts, reused = _rtms_xml(c, url, kind, lawd_cd, ymd)
     items = xml_items(xml)
     out = []
     for i in items:
@@ -307,7 +371,8 @@ def rtms(c: Client, kind: str, lawd_cd: str, ymd: str) -> tuple[list[dict], Sour
                     "share": (i.get("shareDealingType") or "").strip(),
                     "own": (i.get("ownershipGbn") or "").strip(),          # 분양권전매: 분(분양권)·입(입주권)
                     "monthly_10k": to_num(i.get("monthlyRent")) if kind.endswith("_rent") else None})
-    src = Source(id=f"API_RTMS_{kind.upper()}", title=f"국토교통부 실거래가 ({label})", publisher="국토교통부",
+    src = Source(id=f"API_RTMS_{kind.upper()}", title=f"국토교통부 실거래가 ({label})" + (f" — {reused}" if reused else ""),
+                 publisher="국토교통부",
                  url=url, retrieved_at=ts, as_of=f"{ymd[:4]}-{ymd[4:]}", method="api")
     return out, src
 

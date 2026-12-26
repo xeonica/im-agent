@@ -34,7 +34,7 @@ RESIDENTIAL_SALE = {
     "comm_sale_ratio_pct": (["assumptions.comm_sale_ratio_pct"], "%", "비주거 분양면적 ÷ 비주거 지상연면적"),
     "resi_price_ppy": (["assumptions.resi_price_ppy", "planning.notice_sale_ppy"], "만원/평", "주거 분양가(공급평당)"),
     "comm_price_ppy": (["assumptions.comm_price_ppy"], "만원/평", "비주거 분양가(분양평당)"),
-    "land_cost": (["assumptions.land_cost", "planning.prior_asset_100m"], "억원", "토지비(보상·매입 — 정비사업은 고시 종전자산 평가액)"),
+    "land_cost": (["assumptions.land_cost", "estimates.land_cost", "planning.prior_asset_100m"], "억원", "토지비(매입가 — 없으면 토지 실거래, 그다음 고시 종전자산 추정액)"),
     "acq_tax_pct": (["assumptions.acq_tax_pct"], "%", "토지 취득세 등 비율"),
     "construction_ppy": (["assumptions.construction_ppy", "planning.notice_build_ppy"], "만원/평", "공사비(연면적 평당 — 정비계획 고시 평균단가가 있으면 그 값)"),
     "design_pct": (["assumptions.design_pct"], "%", "설계·감리 ÷ 공사비"),

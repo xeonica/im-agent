@@ -41,7 +41,7 @@ notices:
       planning.rev_rental_100m: {value: 642.85, unit: '억원', note: '민간임대 50세대(임대 후 분양 가정) 584.00억원 + 공공임대 50세대(지자체 매각 가정) 58.85억원 — 고시 추정비례율 근거표'}
       planning.notice_rev_total_100m: {value: 26982.12, unit: '억원', note: '총수입 2,698,212,060천원(고시 추정비례율 근거표)'}
       planning.notice_cost_total_100m: {value: 22826.09, unit: '억원', note: '총지출 2,282,609,198천원(고시 추정비례율 근거표) — 비례율 = (총수입−총지출)÷종전자산이라 토지(종전자산)는 들어 있지 않음. 항목 내역은 고시에 없음'}
-      planning.prior_asset_100m: {value: 3986.22, unit: '억원', note: '종전자산 평가액 398,621,951천원(고시 추정비례율 근거표) — 토지비 참고값'}
+      planning.prior_asset_100m: {value: 3986.22, unit: '억원', note: '종전자산 398,621,951천원(고시 추정비례율 산출표) — 공시지가 기반 추정액(감정평가 전): 2025년 개별·표준지공시지가에 지가변동률·개별요인·시세를 감안한 시세보정률을 곱함(보정률 수치 미공개), 관리처분계획 수립 때 감정평가로 확정'}
       # 고시 '추정비례율 민감도 분석' 표(공사비 평균단가 × 분양가 변동). 기준 분양가 행에서 공사비 −5%·+5% 열의 비례율
       planning.notice_build_ppy: {value: 1300, unit: '만원/평', note: '공사비 평균단가(기준) 1,300만원/3.3㎡ — 고시 추정비례율 민감도표(−5% 1,235 · +5% 1,365)'}
       planning.notice_build_step_pct: {value: 5, unit: '%', note: '민감도표 공사비 변동폭(±5%)'}
@@ -112,13 +112,16 @@ notices:
       planning.units_rental: {value: 218, unit: '세대', note: '재개발임대 38 · 장기전세 180 — 분양수입에서 뺌'}
       planning.units_sale_small: {value: 356, unit: '세대', note: '분양 중 전용 85㎡ 이하(39.95㎡ 17 + 59.95㎡ 146 + 84.95㎡ 193)'}
       planning.units_sale_large: {value: 35, unit: '세대', note: '분양 중 전용 85㎡ 초과(110.78㎡)'}
+      planning.excl_avg_small_m2: {value: 72.55, unit: '㎡', note: '분양 85㎡ 이하 가중평균 전용 = (39.95×17 + 59.95×146 + 84.95×193) ÷ 356'}
+      planning.excl_avg_large_m2: {value: 110.78, unit: '㎡', note: '분양 85㎡ 초과 전용(고시 세대 구성표)'}
+      planning.excl_avg_rental_m2: {value: 62.86, unit: '㎡', note: '임대 가중평균 전용 = (39.95×17 + 59.95×162 + 84.95×39) ÷ 218'}
       planning.est_ratio_pct: {value: 107.9, unit: '%', note: '추정비례율(고시문)'}
       planning.rev_resi_sale_100m: {value: 5116.12, unit: '억원', note: '분양주택 소유자 172세대 185,969,000천원 + 일반 219세대 325,642,500천원(고시 추정비례율 근거표)'}
       planning.rev_rental_100m: {value: 418.22, unit: '억원', note: '재개발임대 38세대 12,979,762천원 + 장기전세 180세대 28,841,817천원(고시 추정비례율 근거표)'}
       planning.rev_nonres_100m: {value: 241.52, unit: '억원', note: '근린생활시설(소유자 및 일반) 24,152,208천원(고시 추정비례율 근거표)'}
       planning.notice_rev_total_100m: {value: 5775.85, unit: '억원', note: '총수입 577,585,287천원(고시 추정비례율 근거표)'}
       planning.notice_cost_total_100m: {value: 4434.12, unit: '억원', note: '총지출 443,411,806천원(고시 추정비례율 근거표) — 항목 내역은 고시에 없음'}
-      planning.prior_asset_100m: {value: 1243.86, unit: '억원', note: '종전자산 총액 124,385,878천원(토지·건물 123,733,966 + 집합건물 34,276,000 − 국공유지 33,624,088, 천원) — 토지비 참고값'}
+      planning.prior_asset_100m: {value: 1243.86, unit: '억원', note: '종전자산 총액 124,385,878천원(토지·건물 123,733,966 + 집합건물 34,276,000 − 국공유지 33,624,088, 천원) — 약식 감정평가 금액: 인근 거래·평가사례로 공시가격 대비 보정률 적용(감정평가업체 2곳), 사업시행계획인가 고시일 기준 감정평가로 확정 예정'}
       planning.notice_build_ppy: {value: 900, unit: '만원/평', note: '공사비 평균단가(기준) 9,000천원/3.3㎡ — 고시 추정비례율 민감도표(−5% 8,550 · +5% 9,450)'}
       planning.notice_build_step_pct: {value: 5, unit: '%', note: '민감도표 공사비 변동폭(±5%)'}
       planning.notice_ratio_build_low_pct: {value: 125.7, unit: '%', note: '기준 분양가·공사비 −5% 비례율 — 고시 민감도표'}
@@ -153,8 +156,9 @@ notices:
     as_of: '2026-09-17'
     url: 'https://urban.seoul.go.kr/UpisArchive/DATA/PM/pdf/11470TTC202603300007/%EA%B3%A0%EC%8B%9C%EB%AC%B8(%EC%8B%A0%EC%9B%945%EB%8F%99%2072%EB%B2%88%EC%A7%80%20%EC%9D%BC%EB%8C%80%20%EC%9E%AC%EA%B0%9C%EB%B0%9C%EC%82%AC%EC%97%85%20%EC%A0%95%EB%B9%84%EA%B3%84%ED%9A%8D%20%EA%B2%B0%EC%A0%95%20%EB%B0%8F%20%EC%A0%95%EB%B9%84%EA%B5%AC%EC%97%AD%20%EC%A7%80%EC%A0%95).pdf'
     zone_name: 신월5동 72번지 일대 재개발구역
-    # 고시 표기는 행정동(신월5동). 지번 주소는 법정동 신월동
-    addresses: ['양천구 신월동 72', '양천구 신월5동 72']
+    # 고시 표기는 행정동(신월5동). 지번 주소는 법정동 신월동.
+    # '신월동 72' 본번만으로는 주소 검색이 안 됨(카카오 결과 없음, 2026-12-26) — 72-1(대, 토지이용계획에 '정비구역' 포함)을 대표 필지로 씀
+    addresses: ['양천구 신월동 72', '양천구 신월5동 72', '양천구 신월동 72-1']
     facts:
       planning.notice_no: {value: '서울특별시고시 제2026-527호'}
       planning.notice_date: {value: '2026. 9. 17.'}
@@ -172,7 +176,10 @@ notices:
       planning.units_sale: {value: 551, unit: '세대', note: '전체 649 − 임대 98(고시에 분양 세대수를 따로 적지 않아 뺀 값)'}
       planning.units_sale_small: {value: 496, unit: '세대', note: '분양 중 전용 85㎡ 이하(39㎡ 41 + 49㎡ 134 + 59㎡ 131 + 84㎡ 190, 전용면적별 세대수 − 임대)'}
       planning.units_sale_large: {value: 55, unit: '세대', note: '전용 85㎡ 초과(104㎡) — 모두 분양'}
+      planning.excl_avg_small_m2: {value: 64.22, unit: '㎡', note: '분양 85㎡ 이하 가중평균 전용 = (39×41 + 49×134 + 59×131 + 84×190) ÷ 496'}
+      planning.excl_avg_large_m2: {value: 104, unit: '㎡', note: '분양 85㎡ 초과 전용(고시 전용면적별 세대수)'}
+      planning.excl_avg_rental_m2: {value: 46.65, unit: '㎡', note: '임대 가중평균 전용 = (39×39 + 49×43 + 59×16) ÷ 98'}
       planning.est_ratio_pct: {value: 98.3, unit: '%', note: '추정비례율(고시문)'}
       planning.notice_rev_total_100m: {value: 4891.57, unit: '억원', note: '총수입 추정 489,156,959천원(고시) — 항목 내역 없음'}
       planning.notice_cost_total_100m: {value: 3159.53, unit: '억원', note: '총지출 추정 315,953,033천원(고시) — 항목 내역 없음'}
-      planning.prior_asset_100m: {value: 1761.86, unit: '억원', note: '종전자산총액 추정 176,186,052천원(고시) — 토지비 참고값'}
+      planning.prior_asset_100m: {value: 1761.86, unit: '억원', note: '종전자산총액 추정 176,186,052천원(고시) — 공시지가 기반 추정액(감정평가 전): 토지 = 2025 개별공시지가 × 면적 × 보정률 2.2, 공동주택 = 2025 공시가격 × 보정률 1.65~2.25, 건물 = 재조달원가 감가, 보정률은 인근 거래·평가사례 격차율로 산출'}

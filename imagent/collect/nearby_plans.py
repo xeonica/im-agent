@@ -208,6 +208,15 @@ def _zone_group(deal, c, plans, plan_src, status):
             status["zone_parcels"] = f"토지이용계획상 {flagged} 안이지만 구역 경계 자료 없음 — 고시 지번 목록 필요"
         else:
             status["zone_parcels"] = "대상지 포함 정비구역 없음"
+        name = zp.site_flag_name(deal)
+        if name and deal.val("site.pnu"):        # 필지 대조: 토지이용계획 정비 표시를 이웃 필지로 따라감(모델 입력은 안 바꿈)
+            try:
+                w = zp.flag_walk(c, deal.val("site.lon"), deal.val("site.lat"), str(deal.val("site.pnu")), name, notice_area)
+                zp.apply_walk(deal, w, name)
+                status["zone_flag_walk"] = (f"ok({len(w['inside'])}필지·경계 {len(w['edge'])}필지)"
+                                            + (f" — {w['stop']}" if w.get("stop") else ""))
+            except Exception as e:  # noqa: BLE001 — 대조 실패는 상태만 남김
+                status["zone_flag_walk"] = f"{type(e).__name__}: {e}"[:120]
         if (flagged or inside) and not deal.val("planning.lot_area_m2"):     # 고시 획지면적이 있으면 대지면적은 그 값
             deal.review.append({"path": "site.zone_net_area_m2", "kind": "수집",
                                 "reason": f"대상지가 {flagged or '정비구역'} 안인데 구역 필지를 자동으로 묶지 못함 — 대지면적이 "

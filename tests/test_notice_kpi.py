@@ -129,3 +129,117 @@ def test_local_comps_price_before_city_average():
 def test_raw_negative_zero_formats_as_zero():
     from imagent.fmt import format_value
     assert format_value(-0.0, "억원", "raw") == "0.0"
+
+
+def _seun_blind_inputs(with_sales: bool):
+    from imagent.estimate import estimator
+    from imagent.model import housing_pfv
+    d = Deal({"meta": {"sector": "dev_residential", "address": SEUN}})
+    notice_registry.apply(d, SEUN)
+    for p in notice_kpi.BLIND_BLANK:
+        d.set(p, Fact.blank(note="blind"))
+    if with_sales:
+        d.set("market.sale_ppy_median", Fact.model(3500, "만원/평", []))
+        d.set("market.sale_comps_count", Fact.model(12, "건", []))
+    estimator.Estimator(d, housing_pfv.SPEC, "housing").run()
+    return d
+
+
+def test_nonres_area_priced_by_local_building_sales():
+    d = _seun_blind_inputs(True)
+    area, price = d.get("estimates.comm_area_py"), d.get("estimates.comm_price_ppy")
+    assert area.value > 20000 and "지상 연면적" in area.note           # 세운: 분양·임대 세대 면적이 지상의 56%
+    assert price.value == 3500 and "한 동 전체 실거래" in price.note
+    d2 = _seun_blind_inputs(False)                                       # 값 근거가 없으면 면적도 넣지 않음
+    assert d2.get("estimates.comm_area_py").is_blank and d2.get("estimates.comm_price_ppy").is_blank
+
+
+def test_notice_unit_mix_sets_unit_area():
+    from imagent.estimate import estimator
+    from imagent.model import housing_pfv
+    d = Deal({"meta": {"sector": "dev_residential", "address": "서울특별시 동대문구 신설동 91-1"}})
+    notice_registry.apply(d, "서울특별시 동대문구 신설동 91-1")
+    estimator.Estimator(d, housing_pfv.SPEC, "housing").run()
+    assert d.get("estimates.area_small_m2").value == pytest.approx(72.55 / 0.75, abs=0.1)
+    assert d.get("estimates.area_large_m2").value == pytest.approx(110.78 / 0.75, abs=0.1)
+
+
+def test_ratio_not_counted_when_spend_and_revenue_offset():
+    d = Deal({"meta": {"notice_registry": "X"}})
+    for p, v in (("planning.notice_cost_total_100m", 100.0), ("planning.notice_rev_total_100m", 150.0),
+                 ("planning.prior_asset_100m", 100.0), ("planning.est_ratio_pct", 50.0)):
+        d.set(p, Fact.model(v, "억원", ["x"]))
+    fake = {"construction": None, "build_ppy": None, "gfa": None, "spend": 50.0, "revenue": 102.0, "ratio": 52.0}
+    orig_m, orig_b = notice_kpi.measure, notice_kpi.blind_run
+    try:
+        notice_kpi.measure = lambda deal: dict(fake)
+        notice_kpi.blind_run = lambda deal: deal
+        d.set("cost.tdc", Fact.model(1.0, "억원", ["x"]))
+        out = notice_kpi.attach(d)
+    finally:
+        notice_kpi.measure, notice_kpi.blind_run = orig_m, orig_b
+    assert out["items"]["ratio"]["pass"] is False and out["passed"] == 0
+    assert any("상쇄" in r["judge"] for r in d.table("notice_kpi")["rows"])
+
+
+def _land_deal(with_comps):
+    from imagent.estimate import estimator
+    d = Deal({"meta": {"deal_id": "t", "sector": "dev_residential", "address": "서울특별시 중구 인현동2가 1"}})
+    p = Fact.model(3986.22, "억원", [], "종전자산(테스트) — 공시지가 기반 추정액(감정평가 전): 보정률 미공개")
+    d.set("planning.prior_asset_100m", p)
+    d.set("planning.lot_area_m2", Fact.model(3305.785, "㎡", [], "테스트"))
+    d.set("planning.zone_area_m2", Fact.model(4000.0, "㎡", [], "테스트"))
+    if with_comps:
+        d.set("market.land_ppy_median", Fact.model(10000, "만원/평", [], "같은 용도지역 5건 평당가 중앙값"))
+        d.set("market.land_ppy_range", Fact.model("9,000~11,000만원/평(사분위)", None, []))
+    est = estimator.Estimator(d, pfv_runner.COMMON, "housing")
+    est.land_cost()
+    return d
+
+
+def test_land_cost_prefers_land_trades_over_notice_prior_asset():
+    d = _land_deal(True)
+    f = d.get("estimates.land_cost")
+    assert f.value == 1000.0 and "토지 실거래 우선" in f.note
+    r = d.review[0]
+    assert r["kind"] == "토지비 확인(중요)" and "고시 종전자산 3,986.2억원(공시지가 기반 추정액(감정평가 전))" in r["reason"]
+    assert "비례율은 고시 정의대로 종전자산 기준" in r["reason"] and "감정평가 추정치" not in r["reason"]
+    assert d.get("planning.prior_asset_100m").value == 3986.22      # 참고값은 지우지 않음
+    d2 = _land_deal(False)
+    assert d2.get("estimates.land_cost").value == 3986.22 and "토지 실거래 사례가 없어" in d2.get("estimates.land_cost").note
+
+
+def test_land_comps_prefer_same_dong():
+    from imagent.collect import orchestrator as orc
+    from imagent.facts import Source
+    d = Deal({"meta": {}})
+    s = Source(id="API_RTMS_LAND_TRADE", title="t", method="api")
+    d.add_source(s)
+    d.set("site.dong", Fact("인현동2가", None, s.id, method="api"))
+    lands = [{"date": f"2026-0{m}-01", "dong": dong, "area_m2": 100.0, "amount_10k": amt, "land_use": "일반상업", "src": s}
+             for m, dong, amt in [(1, "인현동2가", 30250), (2, "인현동2가", 33275), (3, "인현동2가", 36300),
+                                  (4, "충무로4가", 90750), (5, "충무로4가", 90750)]]
+    orc._land_comps_to_deal(d, lands)
+    assert d.get("market.land_comps_used").value == 3 and "같은 법정동(인현동2가)" in d.get("market.land_basis").value
+    assert d.get("market.land_ppy_median").value == pytest.approx(33275 / (100 / 3.305785), abs=1)
+    assert "최고" in d.get("market.land_ppy_range").value and "계약 2026-01-01~2026-03-01" in d.get("market.land_area_range").value
+
+
+def test_flag_walk_follows_zone_designation_and_counts_edge():
+    from imagent.collect import zone_parcels as zp
+    from imagent.facts import Source
+    # 3×1 격자 + 바깥 1필지: A(시작)·B 포함, C 저촉, D 표시 없음
+    def sq(x):
+        return [(126.83 + x * 1e-4, 37.53), (126.83 + (x + 1) * 1e-4, 37.53),
+                (126.83 + (x + 1) * 1e-4, 37.5301), (126.83 + x * 1e-4, 37.5301)]
+    ps = [{"pnu": n, "jibun": f"{i}", "jimok": "대", "area_m2": 100.0, "price": 3_000_000, "ring": sq(i)}
+          for i, n in enumerate("ABCD")]
+    src = Source(id="API_VWORLD_CBND", title="t", method="api")
+    flags = {"A": "포함", "B": "포함", "C": "저촉", "D": None}
+    w = zp.flag_walk(None, 126.83005, 37.53005, "A", "정비구역", 300, flag_of=flags.get, fetch=lambda c, r: (ps, src))
+    assert {q["pnu"] for q in w["inside"]} == {"A", "B"} and [q["pnu"] for q in w["edge"]] == ["C"] and w["checked"] == 4
+    d = Deal({"meta": {}})
+    d.set("planning.zone_area_m2", Fact.model(250.0, "㎡", [], "t"))
+    msg = zp.apply_walk(d, w, "정비구역")
+    assert d.get("site.flag_parcel_area_m2").value == 200.0 and d.get("site.flag_edge_count").value == 1
+    assert "차이 -50㎡, -20.0%" in msg and d.get("site.flag_official_land_value").value == 6.0

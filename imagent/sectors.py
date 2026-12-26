@@ -38,7 +38,7 @@ OP_NARR = ("thesis", "location", "access", "market", "tenancy", "leasing", "exit
 PROFILES: dict[str, Profile] = {p.id: p for p in [
     # ── 개발 (월별 PFV 엔진: 토지 → 인허가 → 착공 → 준공 → 청산, 사용자 제공 개발 엑셀 3종의 계산 순서)
     Profile("dev_residential", "development", "주거(공동주택·근생 분양)", "housing_pfv", "development", "ready",
-            ("apt_trade",), {"area_label": "전용"}, DEV_NARR,
+            ("apt_trade", "nrg_trade"), {"area_label": "전용", "kinds": ["apt_trade"]}, DEV_NARR,
             "주택개발 엑셀 구조: 분양률×계약금·중도금·잔금, 85㎡ 초과 VAT, 시공사 분양불. 세운641 시범 딜"),
     Profile("dev_office", "development", "오피스(개발 후 임대·매각)", "office_dev", "development", "ready",
             ("nrg_trade",), {"use_keywords": ["업무"], "area_label": "연면적"}, DEV_NARR,

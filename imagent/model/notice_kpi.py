@@ -26,6 +26,7 @@ BLIND_BLANK = ("planning.rev_resi_sale_100m", "planning.rev_nonres_100m", "plann
 
 # KPI 목표(모델 블라인드 오차, 고시 대비). 판정 기준일 뿐 가정값 아님
 TARGETS = {"construction": 10.0, "spend": 15.0, "revenue": 10.0, "ratio": 10.0}
+RATIO_NEEDS = ("spend", "revenue")   # 비례율 달성은 이 두 항목이 함께 목표 안일 때만
 BASELINE = Path(__file__).resolve().parents[1] / "data" / "notice_kpi_baseline.yaml"
 
 ITEMS = (  # key, 항목, 단위, 오차 방식(pct=상대 %, pp=%p)
@@ -107,12 +108,18 @@ def attach(deal) -> dict | None:
         eb, ef = _err(kind, blind[key], ref[key]), _err(kind, fit[key], ref[key])
         tgt = TARGETS.get(key)
         ok = None if eb is None or tgt is None else abs(eb) <= tgt
+        offset = False
+        if key == "ratio" and ok:
+            # 총지출·총수입이 둘 다 목표 밖인데 서로 상쇄돼 비례율만 맞은 경우는 달성으로 세지 않는다
+            parts = [out["items"].get(k, {}).get("pass") for k in RATIO_NEEDS]
+            if not all(parts):
+                ok, offset = False, True
         out["items"][key] = {"notice": ref[key], "fit": fit[key], "blind": blind[key], "err_blind": eb, "err_fit": ef,
                              "target": tgt, "pass": ok}
         eu = "%p" if kind == "pp" else "%"
         rows.append({"item": label, "notice": mf(ref[key], unit), "fit": mf(fit[key], unit), "blind": mf(blind[key], unit),
                      "err": mf(eb, eu), "target": ("±" + f"{tgt:g}{eu}") if tgt else "참고",
-                     "judge": "—" if ok is None else ("달성" if ok else "미달")})
+                     "judge": "—" if ok is None else ("달성" if ok else "미달(총지출·총수입 오차 상쇄)" if offset else "미달")})
     deal.set_table("notice_kpi", "고시 대조 KPI(모델 오차)", [
         {"key": "item", "label": "항목", "w": 2.2}, {"key": "notice", "label": "고시", "fmt": ",.1f"},
         {"key": "fit", "label": "준용 모델", "fmt": ",.1f"}, {"key": "blind", "label": "고시 없이 모델", "fmt": ",.1f"},
@@ -125,6 +132,8 @@ def attach(deal) -> dict | None:
     deal.meta["notice_kpi"] = out
     parts = [f"{lab} {out['items'][k]['err_blind']:+.1f}{'%p' if kd == 'pp' else '%'}"
              for k, lab, _, kd in ITEMS if k in TARGETS and out["items"][k]["err_blind"] is not None]
+    if any(r["judge"].startswith("미달(") for r in rows):
+        parts.append("비례율은 총지출·총수입 오차가 서로 상쇄돼 맞은 것이라 미달로 셈")
     deal.review.append({"kind": "고시 대조 KPI", "path": "tables.notice_kpi",
                         "reason": f"고시 없이 돌린 모델 오차(목표 공사비 ±10%·총지출 ±15%·총수입 ±10%·비례율 ±10%p) "
                                   f"{passed}/{len(main)} 달성 — " + ", ".join(parts)

@@ -676,6 +676,7 @@ def collect_tenants(deal, c, status):
 
 
 LAND_MIN_M2 = 33.0      # 33㎡(10평) 미만 소규모 거래는 뺌(도로·자투리 땅)
+LAND_NEAR_MIN = 3       # 분석 기본값(공개 출처 없음) — 같은 법정동 거래가 이만큼 있으면 그 거래만 씀
 
 
 def _land_comps_to_deal(deal, lands: list[dict]):
@@ -706,15 +707,27 @@ def _land_comps_to_deal(deal, lands: list[dict]):
         {"key": "ppy", "label": "평당(만원)", "fmt": ",.0f"}], rows)
     same = [(i, r) for i, r in enumerate(rows) if site_use and r["zone"] and (r["zone"] in site_use or site_use in r["zone"])]
     use = same if len(same) >= 3 else list(enumerate(rows))
+    basis = f"같은 용도지역({site_use})" if use is same else "전체(같은 용도지역 3건 미만)"
+    # 거리 대신 법정동: 국토부 토지 실거래에는 좌표가 없어 대상지와 같은 법정동 거래를 먼저 쓴다(3건 이상일 때)
+    dong = str(deal.val("site.dong") or "")
+    near = [(i, r) for i, r in use if dong and r["dong"] and (r["dong"] in dong or dong in r["dong"])]
+    if len(near) >= LAND_NEAR_MIN:
+        use, basis = near, basis + f"·같은 법정동({dong})"
     if use:
+        vals = sorted(r["ppy"].value for _, r in use)
+        areas = [r["area"].value for _, r in use]
+        dates = sorted(r["date"] for _, r in use)
+        q1, q3 = (statistics.quantiles(vals, n=4)[0], statistics.quantiles(vals, n=4)[2]) if len(vals) >= 4 else (vals[0], vals[-1])
+        ins = [f"tables.land_comps[{i}].ppy" for i, _ in use]
         deal.set("market.land_comps_count", Fact.model(len(rows), "건", ["tables.land_comps"]))
+        deal.set("market.land_comps_used", Fact.model(len(use), "건", ["tables.land_comps"], basis))
         deal.set("market.land_ppy_median", Fact.model(
-            round(statistics.median([r["ppy"].value for _, r in use]), 0), "만원/평",
-            [f"tables.land_comps[{i}].ppy" for i, _ in use],
-            f"{'같은 용도지역 ' if use is same else ''}{len(use)}건 평당가 중앙값"))
-        deal.set("market.land_basis", Fact.model(
-            f"같은 용도지역({site_use}) {len(use)}건" if use is same else f"전체 {len(use)}건(같은 용도지역 3건 미만)",
-            None, ["tables.land_comps"]))
+            round(statistics.median(vals), 0), "만원/평", ins, f"{basis} {len(use)}건 평당가 중앙값"))
+        deal.set("market.land_ppy_range", Fact.model(
+            f"{q1:,.0f}~{q3:,.0f}만원/평(사분위) · 최저 {vals[0]:,.0f} · 최고 {vals[-1]:,.0f}", None, ins))
+        deal.set("market.land_area_range", Fact.model(
+            f"{min(areas):,.0f}~{max(areas):,.0f}㎡ · 계약 {dates[0]}~{dates[-1]}", None, ["tables.land_comps"]))
+        deal.set("market.land_basis", Fact.model(f"{basis} {len(use)}건", None, ["tables.land_comps"]))
     else:
         _blank(deal, "market.land_comps_count", "건", "토지 실거래 미수집")
         _blank(deal, "market.land_ppy_median", "만원/평", "토지 실거래 미수집(DATA_GO_KR_KEY 필요)")
@@ -805,9 +818,12 @@ def _comps_to_deal(deal, comps: list[dict], flt: dict):
     area_rng = flt.get("area_m2", (0, 1e9))
     kws = flt.get("use_keywords") or []
     al = flt.get("area_label", "전용")
+    kinds = {f"API_RTMS_{k.upper()}" for k in flt.get("kinds") or ()}
     rows = []
     for it in comps:
         if it.get("area_m2") is None or it.get("amount_10k") is None:
+            continue
+        if kinds and it["src"].id not in kinds:      # 주택개발: 아파트 비교표에 상업업무용 거래를 섞지 않음
             continue
         if min_built and (it.get("built") or 0) < min_built:
             continue

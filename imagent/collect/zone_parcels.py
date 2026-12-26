@@ -153,3 +153,138 @@ def apply(deal, zone: dict, parcels: list[dict], src: Source, plan_src_id: str):
         deal.set("site.zone_official_land_value", Fact.model(round(value / 1e8, 1), "억원", ["tables.zone_parcels"],
                                                              "순대지 필지 면적 × 개별공시지가 합(근사)"))
     return n_area
+
+
+# ---------------------------------------------------------------- 필지 대조(토지이용계획 정비구역 표시 따라가기)
+# 정비구역 경계 도면을 공개 API로 받을 수 없을 때, 필지마다 토지이용계획(브이월드 getLandUseAttr)에 적힌 정비구역 지정을
+# 대상 필지에서부터 이웃 필지로 따라가 '정비구역 표시가 이어진 필지 묶음'을 만든다. 관계가 '포함'이면 구역 안,
+# '저촉'이면 경계에 걸친 필지로 따로 센다. 고시 구역면적과 견주는 대조용이며 모델 입력(대지면적)은 바꾸지 않는다.
+WALK_MAX = 500          # 분석 기본값(공개 출처 없음) — 따라갈 필지 수 상한(넘으면 경계 구분 불가로 보고)
+WALK_SECONDS = 60       # 분석 기본값(공개 출처 없음) — 대조에 쓰는 시간 상한
+WALK_WORKERS = 8
+FLAG_ORDER = ("재정비촉진구역", "정비구역", "재개발구역", "재건축구역", "도시환경정비구역", "재정비촉진지구")
+
+
+def site_flag_name(deal) -> str | None:
+    """대상 필지 토지이용계획의 정비 지정 중 가장 좁은 이름(촉진지구보다 촉진구역·정비구역을 먼저)."""
+    names = []
+    for r in ((deal.table("land_use_plan") or {}).get("rows") or []):
+        nm = r.get("name")
+        names.append(str(nm.value if isinstance(nm, Fact) else nm or ""))
+    for want in FLAG_ORDER:
+        if any(n == want for n in names):
+            return want
+    return None
+
+
+def _box(lon, lat, half_m):
+    dx, dy = half_m / (111320 * math.cos(math.radians(lat))), half_m / 110540
+    return [(lon - dx, lat - dy), (lon + dx, lat - dy), (lon + dx, lat + dy), (lon - dx, lat + dy)]
+
+
+def _vkeys(ring):
+    return {(round(x, 5), round(y, 5)) for x, y in ring}
+
+
+def _flag_of(c, pnu, name):
+    from . import apis
+    from .http import Client
+    cc = Client(cache_dir=c.cache_dir, offline=c.offline, timeout=c.timeout)
+    rows, _ = apis.land_use_plan(cc, pnu)
+    rel = [str(r.get("relation") or "") for r in rows if str(r.get("name") or "") == name]
+    if not rel:
+        return None
+    return "저촉" if all("저촉" in x for x in rel) else "포함"
+
+
+def flag_walk(c, lon, lat, start_pnu, name, notice_area_m2=None, flag_of=None, fetch=None) -> dict:
+    """대상 필지에서 시작해 같은 정비 지정이 적힌 이웃 필지를 따라간다. 반환: {inside, edge, stop, checked, src}."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    flag_of = flag_of or (lambda pnu: _flag_of(c, pnu, name))
+    half = max(250.0, math.sqrt(notice_area_m2 or 0) * 1.5)
+    parcels, src = (fetch or parcels_in)(c, _box(lon, lat, half))
+    by = {q["pnu"]: q for q in parcels if q.get("pnu")}
+    if start_pnu not in by:
+        hit = [q for q in parcels if _inside(lon, lat, q["ring"])]
+        if not hit:
+            return {"inside": [], "edge": [], "stop": "대상 필지를 연속지적도에서 찾지 못함", "checked": 0, "src": src}
+        start_pnu = hit[0]["pnu"]
+    vert = {}
+    for p, q in by.items():
+        for k in _vkeys(q["ring"]):
+            vert.setdefault(k, set()).add(p)
+    nbr = lambda p: {o for k in _vkeys(by[p]["ring"]) for o in vert.get(k, ()) if o != p}   # noqa: E731
+    seen, status, frontier, stop, t0 = {start_pnu}, {}, [start_pnu], None, time.time()
+    with ThreadPoolExecutor(WALK_WORKERS) as ex:
+        while frontier:
+            if len(status) + len(frontier) > WALK_MAX:
+                stop = f"정비 표시가 이어진 필지가 {WALK_MAX}개를 넘어 구역 경계를 구분할 수 없음(촉진지구 전체로 이어진 것으로 보임)"
+                break
+            if time.time() - t0 > WALK_SECONDS:
+                stop = f"{WALK_SECONDS}초 안에 끝나지 않아 멈춤(확인한 필지 {len(status)}개)"
+                break
+            res = list(ex.map(lambda p: (p, flag_of(p)), frontier))
+            nxt = []
+            for p, s in res:
+                status[p] = s
+                if s:
+                    for o in nbr(p):
+                        if o not in seen:
+                            seen.add(o)
+                            nxt.append(o)
+            frontier = nxt
+    if not stop and any(s for p, s in status.items() if _touches_box(by[p]["ring"], lon, lat, half)):
+        stop = "정비 표시 필지가 조회 범위 끝까지 이어져 구역이 더 넓을 수 있음"
+    inside = [by[p] for p, s in status.items() if s == "포함"]
+    edge = [by[p] for p, s in status.items() if s == "저촉"]
+    return {"inside": inside, "edge": edge, "stop": stop, "checked": len(status), "src": src}
+
+
+def _touches_box(ring, lon, lat, half):
+    b = _box(lon, lat, half)
+    x0, y0, x1, y1 = b[0][0], b[0][1], b[2][0], b[2][1]
+    ex, ey = (x1 - x0) * 0.01, (y1 - y0) * 0.01
+    return any(x < x0 + ex or x > x1 - ex or y < y0 + ey or y > y1 - ey for x, y in ring)
+
+
+def apply_walk(deal, w: dict, name: str):
+    """필지 대조 결과를 표·값·검토 메모로. 모델 입력은 바꾸지 않는다."""
+    src = w["src"]
+    deal.add_source(src)
+    ins, edge = w["inside"], w["edge"]
+    a_in = sum(q["area_m2"] for q in ins)
+    a_edge = sum(q["area_m2"] for q in edge)
+    val = sum(q["area_m2"] * q["price"] for q in ins if q["price"])
+    rows = []
+    for tag, qs in (("구역 안", ins), ("경계 걸침", edge)):
+        for q in sorted(qs, key=lambda q: q["jibun"]):
+            rows.append({"jibun": Fact(q["jibun"] or q["pnu"][-8:], None, src.id, src.as_of, "api"), "rel": tag,
+                         "jimok": q["jimok"] or "-",
+                         "area": Fact.model(round(q["area_m2"], 1), "㎡", ["tables.zone_flag_parcels"], "지적도 경계로 계산(근사)"),
+                         "price": Fact(q["price"], "원/㎡", src.id, src.as_of, "api") if q["price"] else Fact.blank("원/㎡")})
+    deal.set_table("zone_flag_parcels", f"토지이용계획에 '{name}' 표시가 이어진 필지(연속지적도·토지이용계획)", [
+        {"key": "jibun", "label": "지번", "w": 1.4}, {"key": "rel", "label": "구분"}, {"key": "jimok", "label": "지목", "w": 0.5},
+        {"key": "area", "label": "면적(㎡, 근사)", "fmt": ",.1f"}, {"key": "price", "label": "공시지가(원/㎡)", "fmt": ",.0f"}],
+        rows, source_id=src.id,
+        note="대상 필지에서 이웃 필지로 토지이용계획의 정비 지정을 따라감. '포함'은 구역 안, '저촉'은 경계에 걸친 필지. 면적은 지적도 근사값")
+    ins_ = ["tables.zone_flag_parcels"]
+    deal.set("site.flag_parcel_count", Fact.model(len(ins), "필지", ins_, f"토지이용계획에 '{name}' 포함 표시가 이어진 필지"))
+    deal.set("site.flag_edge_count", Fact.model(len(edge), "필지", ins_, "경계에 걸친(저촉) 필지"))
+    deal.set("site.flag_parcel_area_m2", Fact.model(round(a_in, 1), "㎡", ins_, "구역 안 필지 면적 합(지적도 근사, 도로 등 공공용지 포함)"))
+    deal.set("site.flag_edge_area_m2", Fact.model(round(a_edge, 1), "㎡", ins_, "경계 걸침 필지 면적 합(구역에 일부만 들어감)"))
+    if val:
+        deal.set("site.flag_official_land_value", Fact.model(round(val / 1e8, 1), "억원", ins_,
+                                                             "구역 안 필지 면적 × 개별공시지가 합(근사, 공공용지 포함)"))
+    zone = deal.val("planning.zone_area_m2")
+    prior = deal.val("planning.prior_asset_100m")
+    msg = f"필지 대조: '{name}' 표시가 이어진 필지 {len(ins)}개 {a_in:,.0f}㎡, 경계 걸침 {len(edge)}개 {a_edge:,.0f}㎡"
+    if zone:
+        diff = a_in - zone
+        msg += f" vs 고시 구역면적 {zone:,.0f}㎡(차이 {diff:+,.0f}㎡, {diff / zone * 100:+.1f}%)"
+    if val:
+        msg += f". 구역 안 필지 공시지가 합 {val / 1e8:,.0f}억원" + (f" · 고시 종전자산 {prior:,.0f}억원(산정 기준이 달라 맞추지 않음)" if prior else "")
+    if w.get("stop"):
+        msg += f". 한계: {w['stop']}"
+    deal.review.append({"path": "tables.zone_flag_parcels", "kind": "필지 대조", "reason": msg})
+    return msg

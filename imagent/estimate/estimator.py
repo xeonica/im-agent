@@ -196,6 +196,7 @@ class Estimator:
             self.residential_rent()
         self.far_legal()
         self.design_defaults()
+        self.nonres_sale()
         self.floors()
         self.schedule()
         self.cost()
@@ -589,36 +590,50 @@ class Estimator:
         return (statistics.median(vals), len(vals)) if len(vals) >= 3 else None
 
     def land_cost(self):
-        """개발 토지비: 같은 용도지역 토지 실거래 평당가 중앙값 × 사업 대지면적."""
-        if "land_cost" not in self.spec:
+        """개발 토지비(사용자 지침 2026-12-26 "토지비는 되도록 실거래가를 우선"):
+        사용자·문서 값 → 토지 실거래 평당 중앙값 × 사업 대지면적 → 정비계획 고시 종전자산 추정액 → 구역 필지 공시지가 합.
+        고시 종전자산은 지우지 않고 참고값으로 나란히 두며, 비례율은 고시 정의대로 종전자산으로 계산한다(notice_kpi)."""
+        if "land_cost" not in self.spec or self.known("land_cost") is not None:
             return
-        if self._path("land_cost") == "planning.prior_asset_100m":     # 정비사업: 고시 종전자산 평가액을 토지비로 준용
-            self.deal.review.insert(0, {"path": "planning.prior_asset_100m", "kind": "토지비 확인(중요)",
-                                        "reason": f"정비계획 고시 종전자산 평가액 {self.known('land_cost'):,.1f}억원을 토지비로 씀(고시 준용) — "
-                                                  "비례율 산정용 감정평가 추정치이고 매입가가 아님. PFV가 토지를 사들이는 구조면 "
-                                                  "매입 협의가·감정평가액(assumptions.land_cost)을 넣어야 함"})
-            return
-        if self.known("land_cost") is not None:
-            return
-        ppy, site = self.deal.get("market.land_ppy_median"), self.known("site_area_m2")
-        if ppy.is_blank or not site:
-            return
-        py = site / costcalc.M2_PER_PY
+        d = self.deal
+        prior = d.get("planning.prior_asset_100m")
+        pnote = (prior.note or "").split(" — ")[-1].split(":")[0] if not prior.is_blank else ""
+        ref = (f"고시 종전자산 {prior.value:,.1f}억원({pnote})" if not prior.is_blank else "")
+        ppy, site = d.get("market.land_ppy_median"), self.known("site_area_m2")
         from ..collect.zone_parcels import zone_flag
-        flag = self.deal.get("planning.zone_area_m2").value or zone_flag(self.deal)
-        if flag:     # 정비구역: 소필지 평당가를 획지 전체에 곱하면 오차가 큼 — 맨 위 경고
-            ratio = self.deal.get("planning.est_ratio_pct")
-            self.deal.review.insert(0, {"path": "estimates.land_cost", "kind": "토지비 확인(중요)",
-                                        "reason": "정비(촉진)구역 사업 — 토지비를 인근 소필지 실거래 평당가 × 획지 전체로 추정해 "
-                                                  "오차가 큼(정비사업 토지가치는 종전자산 감정평가·보상·현물출자로 정해짐)"
-                                                  + (f". 고시 추정비례율 {ratio.value}% 참고" if not ratio.is_blank else "")
-                                                  + (f". 고시 종전자산 평가액 {self.deal.get('planning.prior_asset_100m').value:,.1f}억원(비례율 산정용) 참고"
-                                                     if not self.deal.get("planning.prior_asset_100m").is_blank else "")
-                                                  + " — 감정평가액·매입 협의가(assumptions.land_cost)를 넣어야 함"})
-        self.put("land_cost", round(ppy.value * py / 1e4, 1), "억원", "MODEL",
-                 f"인근 같은 용도지역 토지 실거래 평당 중앙값 {ppy.value:,.0f}만원 × 대지 {py:,.1f}평 — "
-                 "정비사업 프리미엄·보상비·명도비 미반영, 매입 협의가·감정가 확인 필요",
-                 ["market.land_ppy_median", "site.parcels_area_m2"])
+        flag = d.get("planning.zone_area_m2").value or zone_flag(d)
+        if not ppy.is_blank and site:
+            py = site / costcalc.M2_PER_PY
+            val = round(ppy.value * py / 1e4, 1)
+            used, rng, ar = (d.get(p) for p in ("market.land_comps_used", "market.land_ppy_range", "market.land_area_range"))
+            cases = (f"{ppy.note or ''}" + (f", 범위 {rng.value}" if not rng.is_blank else "")
+                     + (f", 거래 면적 {ar.value}" if not ar.is_blank else ""))
+            self.put("land_cost", val, "억원", "MODEL",
+                     f"토지 실거래 우선 — {cases} → 평당 중앙값 {ppy.value:,.0f}만원 × 대지 {py:,.1f}평"
+                     + (". 정비사업 프리미엄·보상비·명도비 미반영" if flag else "") + ", 매입 협의가·감정가 확인 필요",
+                     ["market.land_ppy_median", self._path("site_area_m2") or "site.parcels_area_m2"])
+            if flag or ref:
+                gap = f" — 실거래 기준이 {val / prior.value:,.1f}배" if ref and prior.value else ""
+                d.review.insert(0, {"path": "estimates.land_cost", "kind": "토지비 확인(중요)",
+                                    "reason": f"토지비 {val:,.1f}억원은 토지 실거래 평당 중앙값({cases}) × 대지 {py:,.0f}평"
+                                              + (f". 참고: {ref}{gap}. 비례율은 고시 정의대로 종전자산 기준" if ref else "")
+                                              + (". 정비구역 사업이라 주변 소필지 거래로 획지 전체를 곱한 값이고, 구역 안 거래인지는 "
+                                                 "국토부 토지 실거래 지번이 일부 가려져 확인할 수 없음 — 사례 시점·면적·용도지역 확인 필요"
+                                                 if flag else "")
+                                              + " — 매입 협의가·감정평가액(assumptions.land_cost)이 있으면 그 값을 넣을 것"})
+            return
+        if ref:
+            self.put("land_cost", prior.value, "억원", "MODEL",
+                     f"토지 실거래 사례가 없어 {ref}을 준용 — 매입가가 아님", ["planning.prior_asset_100m"])
+            d.review.insert(0, {"path": "estimates.land_cost", "kind": "토지비 확인(중요)",
+                                "reason": f"토지 실거래 사례가 없어 {ref}을 토지비로 씀 — 매입가가 아님. "
+                                          "PFV가 토지를 사들이는 구조면 매입 협의가·감정평가액(assumptions.land_cost)을 넣어야 함"})
+            return
+        zv = d.get("site.zone_official_land_value")
+        if not zv.is_blank:
+            self.put("land_cost", zv.value, "억원", "MODEL",
+                     "토지 실거래·고시 종전자산이 없어 구역 순대지 필지 개별공시지가 합(근사)을 씀 — 시세보다 낮은 경우가 많음",
+                     ["site.zone_official_land_value"])
 
     # 섹터 프로필 → 매각 Cap 기준값 섹터
     CAP_SECTOR = {"op_office": "office", "dev_office": "office", "op_logistics": "logistics",
@@ -841,6 +856,12 @@ class Estimator:
             return
         c = bench()["constants"]
         ex, er = c["housing_excl_m2"]["value"], c["housing_excl_ratio_pct"]["value"]
+        for name, path in (("area_small_m2", "planning.excl_avg_small_m2"), ("area_large_m2", "planning.excl_avg_large_m2")):
+            f = self.deal.get(path)
+            if not f.is_blank and f.value:
+                self.put(name, round(f.value / (er / 100), 1), "㎡", "MODEL",
+                         f"고시 평형별 세대수 가중평균 전용 {f.value:,.1f}㎡ ÷ 전용률 {er}%(분석 기본값) = 세대당 공급면적",
+                         [path])
         self.put("area_small_m2", round(ex / (er / 100), 1), "㎡", "ANALYSIS_DEFAULT",
                  f"분석 기본값(공개 출처 없음) — 전용 {ex}㎡(국민주택규모 대표 평형) ÷ 전용률 {er}% = 세대당 공급면적. "
                  "평형 구성이 나오면 바꿀 것")
@@ -864,6 +885,49 @@ class Estimator:
                          f"(지상 연면적 {above:,.0f}㎡ − 근생 {comm:,.0f}㎡) ÷ 세대당 공급면적 {area:,.1f}㎡ — 커뮤니티·관리시설 "
                          "면적을 빼지 않아 세대수가 많게 나올 수 있음(설계 면적표로 바꿀 것)",
                          [self._path("area_small_m2")] + ([self._path("far_pct"), self._path("site_area_m2")]))
+
+    SALE_COMPS_MIN_N = 5      # 비주거 가격에 쓰는 상업업무용 동 전체 거래 최소 건수(판정 기준)
+
+    def nonres_sale(self):
+        """주택개발: 세대수가 정해져 있고 분양·임대 세대 면적이 지상 연면적보다 한참 작으면(주상복합 등)
+        남는 지상 면적을 비주거(오피스텔·업무·판매) 분양으로 보고, 같은 구 상업업무용 건물 한 동 전체 실거래의
+        연면적 평당 중앙값으로 값을 매긴다. 분양수입 합계가 이미 있으면(고시·입력) 하지 않는다."""
+        if self.kind != "housing" or "comm_area_py" not in self.spec:
+            return
+        if any(self.known(n) is not None for n in ("other_sale_rev", "resi_sale_rev", "comm_area_py", "comm_price_ppy")):
+            return
+        if self.known("units_small") is None:          # 세대수를 지상 연면적에서 거꾸로 잡은 경우는 남는 면적이 없음
+            return
+        tot, above = self._gfa()
+        a_s, a_l = self.value("area_small_m2"), self.value("area_large_m2")
+        if not above or not a_s:
+            return
+        rent = self.deal.get("planning.units_rental")
+        n_rent = 0 if rent.is_blank else (rent.value or 0)
+        er = bench()["constants"]["housing_excl_ratio_pct"]["value"]
+        ra = self.deal.get("planning.excl_avg_rental_m2")
+        a_r = ra.value / (er / 100) if not ra.is_blank and ra.value else a_s
+        covered = (self.value("units_small") or 0) * a_s + (self.value("units_large") or 0) * (a_l or a_s) + n_rent * a_r
+        from ..model.pfv_runner import NONRES_COVER_MIN
+        if covered >= above * NONRES_COVER_MIN:
+            return
+        rest_py = (above - covered) / costcalc.M2_PER_PY
+        med, n = self.deal.get("market.sale_ppy_median"), self.deal.get("market.sale_comps_count")
+        if med.is_blank or n.is_blank or (n.value or 0) < self.SALE_COMPS_MIN_N:
+            # 값을 매길 근거가 없으면 면적도 넣지 않는다(면적만 넣으면 수입 0인 비주거가 생겨 공사비 배분만 바뀜)
+            self.blank_reason("comm_price_ppy", "비주거 분양가: 같은 구 상업업무용 건물 한 동 전체 실거래가 "
+                              f"{self.SALE_COMPS_MIN_N}건 미만이라 추정 안 함(오피스텔·상가 분양가 자료 필요)")
+            return
+        ins = [self._path("units_small"), self._path("area_small_m2")] + (["planning.units_rental"] if n_rent else []) \
+            + (["planning.excl_avg_rental_m2"] if not ra.is_blank and n_rent else [])
+        self.put("comm_area_py", round(rest_py, 0), "평", "MODEL",
+                 f"비주거 분양면적 = 지상 연면적 {above:,.0f}㎡ − 분양·임대 세대 공급면적 {covered:,.0f}㎡ "
+                 f"(분양·임대 세대 면적이 지상의 {covered / above * 100:.0f}%뿐이라 나머지를 오피스텔·업무·판매로 봄) — "
+                 "커뮤니티·관리시설 면적이 섞여 있어 크게 나올 수 있음, 용도별 면적표로 바꿀 것", ins)
+        self.put("comm_price_ppy", med.value, "만원/평", "MODEL",
+                 f"같은 구 상업업무용 건물 한 동 전체 실거래 {n.value:,.0f}건 연면적 평당 중앙값 — 기존 건물(토지 포함) "
+                 "거래라 신축 오피스텔·상가 분양가와 다를 수 있음",
+                 ["market.sale_ppy_median", "market.sale_comps_count"])
 
     def cost(self):
         if self.cost_kind not in COST_METHOD:

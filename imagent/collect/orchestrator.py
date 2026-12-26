@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 
 import datetime as dt
+import re
 import statistics
 from pathlib import Path
 
@@ -242,7 +243,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     for pn in pnus:
         row = {"pnu": pn}
         try:
-            lc, src = apis.land_characteristics(c, pn)
+            lc, src = apis.with_retry(apis.land_characteristics, c, pn)   # 브이월드 5xx 는 다시 부름
             deal.add_source(src)
             row.update(jibun=lc["jibun"] or pn[11:], area=Fact(lc["area_m2"], "㎡", src.id, src.as_of, "api") if lc["area_m2"] is not None else Fact.blank("㎡"),
                        category=Fact(lc["land_category"], None, src.id, src.as_of, "api") if lc["land_category"] else Fact.blank(),
@@ -258,7 +259,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
                        land_use=Fact.blank(), price=Fact.blank("원/㎡"))
         parcels.append(row)
         try:
-            lu, src = apis.land_use_plan(c, pn)
+            lu, src = apis.with_retry(apis.land_use_plan, c, pn)
             deal.add_source(src)
             for u in lu:
                 uses.append({"pnu": pn[-8:], "name": Fact(u["name"], None, src.id, src.as_of, "api"),
@@ -683,11 +684,34 @@ LAND_MIN_M2 = 33.0      # 33㎡(10평) 미만 소규모 거래는 뺌(도로·�
 LAND_NEAR_MIN = 3       # 분석 기본값(공개 출처 없음) — 같은 법정동 거래가 이만큼 있으면 그 거래만 씀
 
 
-def _land_comps_to_deal(deal, lands: list[dict]):
-    """토지 실거래(국토부) → 토지 매입 사례 표 + 같은 용도지역 평당가 중앙값. 지분 거래·해제 거래·소규모 필지는 뺀다."""
+ZONE_RE = re.compile(r"(제[123]종(전용|일반)주거지역|(제[12]종)?전용주거지역|준주거지역|(중심|일반|근린|유통)상업지역|"
+                     r"(전용|일반|준)공업지역|(보전|생산|자연)녹지지역|(보전|생산|계획)관리지역)")
+
+
+def site_zoning(deal) -> tuple[str, str]:
+    """대상지 용도지역과 그 출처. 토지특성(필지) → 토지이용계획(필지, '포함') → 정비계획 고시 획지 순.
+    토지특성 API 가 일시 장애면 토지 실거래를 용도지역으로 거르지 못해 다른 용도지역 거래가 섞이므로 다른 출처로 채운다."""
     zs = [r.get("zoning").value for r in ((deal.table("parcels") or {}).get("rows") or [])
           if isinstance(r.get("zoning"), Fact) and r.get("zoning").value]
-    site_use = zs[0] if zs else str(deal.val("site.zoning") or "")
+    if zs:
+        return zs[0], "토지특성"
+    if deal.val("site.zoning"):
+        return str(deal.val("site.zoning")), "토지특성"
+    for r in (deal.table("land_use_plan") or {}).get("rows") or []:
+        nm = r.get("name")
+        nm = nm.value if isinstance(nm, Fact) else nm
+        m = ZONE_RE.search(str(nm or ""))
+        if m and "포함" in str(r.get("relation") or "포함"):
+            return m.group(0), "토지이용계획"
+    z = deal.val("planning.zoning")
+    if z:
+        return str(z), "정비계획 고시 획지"
+    return "", ""
+
+
+def _land_comps_to_deal(deal, lands: list[dict]):
+    """토지 실거래(국토부) → 토지 매입 사례 표 + 같은 용도지역 평당가 중앙값. 지분 거래·해제 거래·소규모 필지는 뺀다."""
+    site_use, zsrc = site_zoning(deal)
     rows = []
     for it in lands:
         if it.get("area_m2") is None or it.get("amount_10k") is None or it["area_m2"] < LAND_MIN_M2:
@@ -711,7 +735,8 @@ def _land_comps_to_deal(deal, lands: list[dict]):
         {"key": "ppy", "label": "평당(만원)", "fmt": ",.0f"}], rows)
     same = [(i, r) for i, r in enumerate(rows) if site_use and r["zone"] and (r["zone"] in site_use or site_use in r["zone"])]
     use = same if len(same) >= 3 else list(enumerate(rows))
-    basis = f"같은 용도지역({site_use})" if use is same else "전체(같은 용도지역 3건 미만)"
+    basis = (f"같은 용도지역({site_use}{'' if zsrc == '토지특성' else ', ' + zsrc})" if use is same else
+             "전체(같은 용도지역 3건 미만)" if site_use else "전체(대상지 용도지역을 못 읽음)")
     # 거리 대신 법정동: 국토부 토지 실거래에는 좌표가 없어 대상지와 같은 법정동 거래를 먼저 쓴다(3건 이상일 때)
     dong = str(deal.val("site.dong") or "")
     near = [(i, r) for i, r in use if dong and r["dong"] and (r["dong"] in dong or dong in r["dong"])]
@@ -816,6 +841,20 @@ def _rent_comps_to_deal(deal, rents: list[dict]):
         _blank(deal, "market.res_rent_ppy_median", "원/평/월", f"월세 실거래 {len(rows)}건 — {RENT_MIN_N}건 미만이라 중앙값을 쓰지 않음")
 
 
+def _comps_dong(deal, rows: list[dict], al: str):
+    """같은 법정동 거래만의 평당가 중앙값(구 전체 12개월 거래 중). 국토부 실거래 API 는 시·군·구 단위라
+    구 안의 먼 동(예: 송파구 마천동 대상지에 잠실동 거래)이 섞인다 — 대상지 동 거래가 충분하면 그 값을 따로 남긴다."""
+    dong = str(deal.val("site.dong") or "").strip()
+    sub = [r for r in rows if dong and str(r.get("_dong") or "").strip() == dong]
+    if not sub:
+        return
+    vals = [r["amount"].value / (r["area"].value / M2_PER_PY) for r in sub if r["area"].value]
+    deal.set("market.comps_dong_count", Fact.model(len(vals), "건", ["tables.comps"],
+                                                   f"같은 법정동({dong}) 거래 수 — 구 전체 12개월 실거래 중"))
+    deal.set("market.comps_dong_ppy_median", Fact.model(round(statistics.median(vals), 0), "만원/평", ["tables.comps"],
+                                                        f"같은 법정동({dong}) 거래 {len(vals)}건 {al}평당가 중앙값"))
+
+
 def _comps_to_deal(deal, comps: list[dict], flt: dict):
     """실거래 → 비교사례 표 + 요약값(중앙값 평당가). 계산값은 model Fact 로 입력 경로를 남긴다."""
     min_built = flt.get("min_built")
@@ -839,8 +878,11 @@ def _comps_to_deal(deal, comps: list[dict], flt: dict):
         rows.append({"name": it["name"], "date": it["date"],
                      "area": Fact(it["area_m2"], "㎡", src.id, src.as_of, "api"),
                      "amount": Fact(it["amount_10k"], "만원", src.id, src.as_of, "api"),
-                     "built": str(it.get("built") or "")})
+                     "built": str(it.get("built") or ""), "_dong": it.get("dong")})
     rows.sort(key=lambda r: r["date"], reverse=True)
+    _comps_dong(deal, rows, al)
+    for r in rows:
+        r.pop("_dong", None)
     rows = rows[:200]
     for i, r in enumerate(rows):
         ppy = r["amount"].value / (r["area"].value / M2_PER_PY)

@@ -891,6 +891,15 @@ class Estimator:
         area = self.value("area_small_m2")
         planned = self.deal.get("planning.units_planned")
         if not planned.is_blank and not self.known("units_large"):
+            # 임대 세대(재개발 의무임대·장기전세 등)는 분양하지 않으므로 고시에 세대수가 있으면 뺀다
+            rent = self.deal.get("planning.units_rental")
+            n_rent = 0 if rent.is_blank else int(rent.value or 0)
+            if 0 < n_rent < planned.value:
+                self.put("units_small", planned.value - n_rent, "세대", "MODEL",
+                         f"고시 계획 세대수 {planned.value:,}세대 − 임대 {n_rent:,}세대(분양하지 않음) = 분양 "
+                         f"{planned.value - n_rent:,}세대를 모두 85㎡ 이하로 봄(평형 구성 자료 확인 필요)",
+                         ["planning.units_planned", "planning.units_rental"])
+                return
             self.put("units_small", planned.value, "세대", "MODEL",
                      f"고시 계획 세대수 {planned.value:,}세대를 모두 85㎡ 이하로 봄(평형 구성 자료 확인 필요)",
                      ["planning.units_planned"])

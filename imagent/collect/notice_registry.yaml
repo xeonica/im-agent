@@ -101,6 +101,7 @@ notices:
       planning.zone_name: {value: '신설동역세권(신설동 91-1번지 일대) 도시정비형 재개발구역'}
       planning.zone_area_m2: {value: 17414.0, unit: '㎡', note: '정비구역 면적 — 도로 포함'}
       planning.lot_area_m2: {value: 15038.7, unit: '㎡', note: '획지1(공동주택 및 부대복리시설, 준주거지역) 면적 — 사업 대지면적으로 씀'}
+      planning.zoning: {value: '준주거지역', note: '고시 획지 용도지역(대지면적 항목에 적힌 값)'}
       planning.bcr_max_pct: {value: 60, unit: '%', note: '획지1 건폐율 이하'}
       planning.far_base_pct: {value: 215.28, unit: '%', note: '기준용적률'}
       planning.far_allowed_pct: {value: 224.69, unit: '%', note: '상한용적률(고시 표기)'}
@@ -198,6 +199,7 @@ notices:
       planning.zone_name: {value: '효창공원앞역세권(효창동 5-307일원) 도시정비형 재개발구역'}
       planning.zone_area_m2: {value: 103402.7, unit: '㎡', note: '구역면적 — 도로·공공용지 포함'}
       planning.lot_area_m2: {value: 70901.4, unit: '㎡', note: '획지1(공동주택, 1-1 46,720.8 + 1-2 24,180.6㎡, 준주거지역) — 사업 대지면적으로 씀'}
+      planning.zoning: {value: '준주거지역', note: '고시 획지 용도지역(대지면적 항목에 적힌 값)'}
       planning.bcr_max_pct: {value: 60, unit: '%', note: '획지1 건폐율 이하'}
       planning.far_base_pct: {value: 202.0, unit: '%', note: '획지1 가중평균 기준용적률'}
       planning.far_allowed_pct: {value: 398.6, unit: '%', note: '획지1 가중평균 허용용적률'}
@@ -275,6 +277,7 @@ notices:
       planning.zone_name: {value: '사당동 318-99 일대 역세권 활성화사업(도시정비형 재개발구역)'}
       planning.zone_area_m2: {value: 10677.7, unit: '㎡'}
       planning.lot_area_m2: {value: 7568.6, unit: '㎡', note: '획지(근린상업지역)'}
+      planning.zoning: {value: '근린상업지역', note: '고시 획지 용도지역(대지면적 항목에 적힌 값)'}
       planning.bcr_max_pct: {value: 60, unit: '%'}
       planning.far_base_pct: {value: 217.1, unit: '%'}
       planning.far_max_pct: {value: 500.0, unit: '%', note: '상한용적률 500% 이하 — 계획 용적률은 고시에 없음'}
@@ -306,13 +309,15 @@ notices:
       planning.zone_name: {value: '장안1구역 주택정비형 재개발구역'}
       planning.zone_area_m2: {value: 67951.8, unit: '㎡'}
       planning.lot_area_m2: {value: 57046.8, unit: '㎡', note: '획지①(공동주택, 제3종일반주거)'}
+      planning.zoning: {value: '제3종일반주거지역', note: '고시 획지 용도지역(대지면적 항목에 적힌 값)'}
       planning.bcr_max_pct: {value: 50, unit: '%'}
       planning.far_base_pct: {value: 214, unit: '%'}
       planning.far_allowed_pct: {value: 244, unit: '%'}
       planning.far_max_pct: {value: 300, unit: '%', note: '법적상한 300% 이하(정비계획 용적률 263%) — 총 1,754세대는 초과용적률 반영 세대수(초과 전 1,548세대)라 법적상한으로 봄, 확인 필요'}
       planning.height_max_m: {value: 107, unit: 'm'}
       planning.floors_above: {value: 36, unit: '층'}
-      planning.units_planned: {value: 1754, unit: '세대', note: '기부채납 임대 55세대 포함 — 분양·임대 합계 구분은 고시에 없어 전부 분양으로 계산됨(임대 몫만큼 수입이 많게 나옴)'}
+      planning.units_planned: {value: 1754, unit: '세대', note: '기부채납 임대 55세대 포함'}
+      planning.units_rental: {value: 55, unit: '세대', note: '기부채납 임대 — 분양수입에서 뺌(고시에 분양 세대수 따로 없음)'}
       planning.est_ratio_pct: {value: 108.66, unit: '%'}
       planning.notice_rev_total_100m: {value: 14403.31, unit: '억원', note: '총수입(분양) 추정 1,440,330,709,000원 — 항목 내역 없음'}
       planning.notice_cost_total_100m: {value: 9448.22, unit: '억원', note: '총비용(사업비) 추정 944,821,605,000원 — 항목 내역 없음'}
@@ -466,6 +471,7 @@ notices:
       planning.zone_name: {value: '유원제일2차아파트 재건축 정비구역'}
       planning.zone_area_m2: {value: 28654.1, unit: '㎡'}
       planning.lot_area_m2: {value: 25997.7, unit: '㎡', note: '획지①(준공업지역) 변경 후'}
+      planning.zoning: {value: '준공업지역', note: '고시 획지 용도지역(대지면적 항목에 적힌 값)'}
       planning.far_base_pct: {value: 210, unit: '%'}
       planning.far_allowed_pct: {value: 230, unit: '%'}
       planning.far_max_pct: {value: 268.75, unit: '%', note: '정비계획 상한·계획 용적률 268.75% 이하(법적상한 300%)'}

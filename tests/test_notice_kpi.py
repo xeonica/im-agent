@@ -75,6 +75,9 @@ def test_seun641_follows_notice_and_kpi(tmp_path):
     # KPI 총지출은 재개발 방식(토지 매입 없음). 토지를 사는 PFV 방식 지출은 토지 매입 금융비만큼 큼(참고값)
     assert k["blind_pfv"]["spend"] > k["items"]["spend"]["blind"]
     assert any(r["kind"] == "고시 없이 모델 지출 구성" and "토지 매입 없음" in r["reason"] for r in deal.review)
+    # 수입 구성: 세대수 × 공급면적 × 분양가와 고시 사업수입표를 나란히
+    assert k["blind_rev"]["units"] == 899 and k["blind_rev"]["notice"]["units_sale"] == 899
+    assert any(r["kind"] == "고시 없이 모델 수입 구성" and "세대당" in r["reason"] for r in deal.review)
 
 
 def test_fit_check_flags_mismatch():
@@ -331,3 +334,57 @@ def test_completion_coverage_excludes_sale_linked_fees():
     out = redev_modes.completion_coverage(d, {}, res, "model.t")
     assert out["need"] == 330.0 and out["secured"] == 250.0
     assert d.get("funding.completion_coverage_pct").value == pytest.approx(250 / 330 * 100, abs=0.1)
+
+
+def test_rental_units_left_out_of_sale_when_no_unit_mix():
+    """고시에 분양 평형 구성이 없고 계획 세대수만 있으면(마천2·장안1) 임대 세대수를 빼고 분양 세대로 본다."""
+    from imagent.estimate import estimator
+    from imagent.model import housing_pfv
+    d = Deal({"meta": {"sector": "dev_residential", "address": "서울특별시 송파구 마천동 183-1"}})
+    notice_registry.apply(d, "서울특별시 송파구 마천동 183-1")
+    estimator.Estimator(d, housing_pfv.SPEC, "housing").run()
+    f = d.get("estimates.units_small")
+    assert f.value == 1729 - 456 and "임대 456세대" in f.note
+
+
+def test_land_comps_zone_falls_back_when_land_characteristics_fail():
+    """토지특성 API 장애로 필지 용도지역이 비면 토지이용계획 → 고시 획지 용도지역으로 거래를 거른다."""
+    from imagent.collect import orchestrator as orc
+    from imagent.facts import Source
+    s = Source(id="API_RTMS_LAND_TRADE", title="t", method="api")
+    lands = [{"date": f"2026-0{m}-01", "dong": "갑동", "area_m2": 100.0, "amount_10k": amt, "land_use": use, "src": s}
+             for m, amt, use in [(1, 30000, "제3종일반주거"), (2, 31000, "제3종일반주거"), (3, 32000, "제3종일반주거"),
+                                 (4, 300, "자연녹지"), (5, 330, "자연녹지"), (6, 360, "자연녹지"), (7, 390, "자연녹지")]]
+    d = Deal({"meta": {}})
+    d.add_source(s)
+    d.set_table("land_use_plan", "t", [{"key": "name"}], [{"pnu": "1", "name": Fact("제3종일반주거지역", None, s.id, method="api"),
+                                                          "relation": "포함"}])
+    orc._land_comps_to_deal(d, lands)
+    assert d.get("market.land_comps_used").value == 3 and "토지이용계획" in d.get("market.land_basis").value
+    d2 = Deal({"meta": {}})
+    d2.add_source(s)
+    d2.set("planning.zoning", Fact("제3종일반주거지역", None, s.id, method="document"))
+    orc._land_comps_to_deal(d2, lands)
+    assert d2.get("market.land_comps_used").value == 3 and "정비계획 고시 획지" in d2.get("market.land_basis").value
+    d3 = Deal({"meta": {}})
+    d3.add_source(s)
+    orc._land_comps_to_deal(d3, lands)
+    assert d3.get("market.land_comps_used").value == 7 and "용도지역을 못 읽음" in d3.get("market.land_basis").value
+
+
+def test_comps_same_dong_median_kept_apart():
+    """국토부 아파트 실거래는 구 단위라 대상지 법정동 거래 중앙값을 따로 남긴다(비교표는 그대로)."""
+    from imagent.collect import orchestrator as orc
+    from imagent.facts import Source
+    s = Source(id="API_RTMS_APT_TRADE", title="t", method="api")
+    d = Deal({"meta": {}})
+    d.add_source(s)
+    d.set("site.dong", Fact("마천동", None, s.id, method="api"))
+    comps = [{"name": n, "dong": dong, "date": f"2026-0{m}-01", "area_m2": 84.0, "amount_10k": amt, "built": 2010, "src": s}
+             for m, (n, dong, amt) in enumerate([("가", "마천동", 80000), ("나", "마천동", 90000), ("다", "마천동", 100000),
+                                                 ("라", "잠실동", 300000), ("마", "잠실동", 310000)], start=1)]
+    orc._comps_to_deal(d, comps, {})
+    assert d.get("market.comps_dong_count").value == 3
+    assert d.get("market.comps_dong_ppy_median").value == pytest.approx(90000 / (84 / 3.305785), abs=1)
+    assert d.get("market.comps_count").value == 5
+    assert all("_dong" not in r for r in d.table("comps")["rows"])

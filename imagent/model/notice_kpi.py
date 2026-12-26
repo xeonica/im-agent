@@ -167,6 +167,10 @@ def attach(deal) -> dict | None:
                                       + (f". 토지를 사는 PFV 방식이면 총지출 {bpv['spend']:,.0f}억원·금융비 {bpv['finance']:,.0f}억원"
                                          f"(고시 대비 {bpv['err']:+.1f}%) — 토지 매입 금융비가 더해진 값이라 고시와 직접 견주지 않음"
                                          if all(num(bpv.get(k)) for k in ("spend", "finance", "err")) else "")})
+    rd = revenue_parts(bz, deal)
+    out["blind_rev"] = rd
+    if rd.get("text"):
+        deal.review.append({"kind": "고시 없이 모델 수입 구성", "path": "tables.notice_kpi", "reason": rd["text"]})
     out["fit_check"] = fit_check(out)
     if not out["fit_check"]["pass"]:
         deal.review.append({"kind": "고시 준용 불일치", "path": "tables.notice_kpi",
@@ -186,6 +190,67 @@ def attach(deal) -> dict | None:
                                   f"{passed}/{len(main)} 달성 — " + ", ".join(parts)
                                   + ". IM 결과는 고시 값을 준용함. "
                                   + (f"표본 안 고시({calib} 규칙을 만드는 데 씀)라 오차가 낙관적" if calib else "표본 밖 고시(규칙에 쓰지 않음)")})
+    return out
+
+
+def revenue_parts(bz, deal) -> dict:
+    """고시 없이 돌린 모델의 총수입을 세대수 × 공급면적 × 분양가와 비주거·임대 수입으로 풀고, 고시 사업수입표와 나란히 적는다.
+    고시 쪽은 원문에 있는 값만(분양 세대수·임대 세대수·분양/임대/비주거 수입·84형 일반분양가) 쓴다."""
+    I = lambda n: bz.val(f"model_inputs.{n}")   # noqa: E731
+    V = deal.val
+    num = lambda x: isinstance(x, (int, float))   # noqa: E731
+    us, as_, ps = I("units_small"), I("area_small_m2"), I("price_small_ppy")
+    ul, al, pl = I("units_large") or 0, I("area_large_m2") or 0, I("price_large_ppy") or 0
+    if not all(num(x) for x in (us, as_, ps)):
+        return {}
+    py = 3.305785
+    units = us + ul
+    area_py = (us * as_ + ul * al) / py
+    resi = (us * as_ / py * ps + ul * al / py * pl) / 1e4
+    rows = {r.get("item"): getattr(r.get("value"), "value", None) for r in (bz.table("revenue_summary") or {}).get("rows") or []}
+    comm = sum(v for k, v in rows.items() if num(v) and ("근생" in str(k) or "비주거" in str(k)))
+    rent = sum(v for k, v in rows.items() if num(v) and "임대주택" in str(k))
+    out = {"units": units, "area_py_per_unit": area_py / units if units else None,
+           "price_ppy": resi * 1e4 / area_py if area_py else None, "resi": resi, "nonres": comm, "rental": rent,
+           "total": bz.val("revenue.total")}
+    nu_sale, nu_rent = V("planning.units_sale"), V("planning.units_rental")
+    if not num(nu_sale):
+        a, b = V("planning.units_sale_small"), V("planning.units_sale_large")
+        nu_sale = (a or 0) + (b or 0) if num(a) or num(b) else None
+    n_resi, n_rent, n_non = V("planning.rev_resi_sale_100m"), V("planning.rev_rental_100m"), V("planning.rev_nonres_100m")
+    n_tot, n_ppy = V("planning.notice_rev_total_100m"), V("planning.notice_sale_ppy")
+    out["notice"] = {"units_sale": nu_sale, "units_rental": nu_rent, "resi": n_resi, "rental": n_rent, "nonres": n_non,
+                     "total": n_tot, "sale_ppy_84": n_ppy,
+                     "per_unit": n_resi / nu_sale if num(n_resi) and num(nu_sale) and nu_sale else None}
+    pf = bz.get("model_inputs.price_small_ppy")
+    basis = (pf.note or "")[:60] if pf and not pf.is_blank else ""
+    m = (f"분양 {units:,.0f}세대 × 세대당 공급 {out['area_py_per_unit']:,.1f}평 × 평당 {out['price_ppy']:,.0f}만원 "
+         f"= 공동주택 {resi:,.0f}억원(분양률 전)"
+         + (f", 비주거 {comm:,.0f}억원" if comm else "") + (f", 임대 {rent:,.0f}억원" if rent else ", 임대 수입 0원")
+         + (f" — 분양가 근거: {basis}" if basis else ""))
+    nparts = []
+    if num(nu_sale):
+        nparts.append(f"분양 {nu_sale:,.0f}세대" + (f"(임대 {nu_rent:,.0f}세대 별도)" if num(nu_rent) else ""))
+    if num(n_resi):
+        nparts.append(f"공동주택 분양수입 {n_resi:,.0f}억원" + (f"(세대당 {out['notice']['per_unit']:,.1f}억원)"
+                                                         if out["notice"]["per_unit"] else ""))
+    if num(n_rent):
+        nparts.append(f"임대 {n_rent:,.0f}억원")
+    if num(n_non):
+        nparts.append(f"비주거 {n_non:,.0f}억원")
+    if num(n_ppy):
+        nparts.append(f"84형 일반분양가 평당 {n_ppy:,.0f}만원")
+    if not nparts and num(n_tot):
+        nparts.append(f"총수입 {n_tot:,.0f}억원(항목 내역 없음)")
+    out["text"] = ("고시 없이 돌린 모델 수입: " + m + ". 고시: " + ", ".join(nparts)
+                   + (f". 모델 세대당 {resi / units:,.1f}억원" if units else "")
+                   + " — 고시 분양수입에는 조합원 분양분이 조합원 분양가로 들어 있어 일반분양가보다 낮을 수 있음")
+    dm, dn = deal.val("market.comps_dong_ppy_median"), deal.val("market.comps_dong_count")
+    gm, gn = deal.val("market.comps_ppy_median"), deal.val("market.comps_count")
+    if num(dm) and num(dn):
+        out["dong"] = {"median": dm, "n": dn, "gu_median": gm, "gu_n": gn}
+        out["text"] += (f". 참고: 같은 법정동 아파트 거래 {dn:,.0f}건 전용평당 중앙값 {dm:,.0f}만원"
+                        + (f"(구 전체 최근 {gn:,.0f}건 {gm:,.0f}만원)" if num(gm) and num(gn) else ""))
     return out
 
 

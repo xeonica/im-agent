@@ -17,9 +17,9 @@ COMMON = dict([
       "site.zone_net_area_m2", "site.parcels_area_m2"),
     A("far_pct", "%", "적용 용적률(연면적 직접 입력 시 생략)", "planning.far_max_pct"),
     A("below_ratio_pct", "%", "지하 연면적 ÷ 지상 연면적(연면적 직접 입력 시 생략)"),
-    A("gfa_total_m2", "㎡", "공사비 산정 연면적(지상+지하) 직접 입력"),
+    A("gfa_total_m2", "㎡", "공사비 산정 연면적(지상+지하) 직접 입력(고시 민감도표 역산값이 있으면 그 값)", "planning.notice_gfa_total_m2"),
     A("gfa_above_m2", "㎡", "용적률 산정 연면적(지상) 직접 입력"),
-    A("land_cost", "억원", "토지비(매입가)"),
+    A("land_cost", "억원", "토지비(매입가 — 정비사업은 고시 종전자산 평가액을 먼저 씀)", "planning.prior_asset_100m"),
     A("acq_tax_pct", "%", "토지 취득세 등 세율(PFV 중과배제 4.6%, 과밀억제권역 중과 9.4% — 확인 필요)"),
     A("acq_tax_relief_pct", "%", "취득세 감면율(예: 적격 현물출자·공원부지)"),
     A("land_price_krw_m2", "원/㎡", "토지 공시지가(보유세·부가세 안분용)"),
@@ -31,7 +31,7 @@ COMMON = dict([
     A("months_after_completion", "개월", "준공 → 청산(매각) 개월 수"),
     A("floors_above", "층", "지상 층수(공사기간 산정공식용)", "planning.floors_above"),
     A("floors_below", "층", "지하 층수(공사기간 산정공식용)"),
-    A("construction_ppy", "만원/평", "공사비(연면적 평당)"),
+    A("construction_ppy", "만원/평", "공사비(연면적 평당 — 정비계획 고시 공사비 평균단가가 있으면 그 값)", "planning.notice_build_ppy"),
     A("contingency_pct", "%", "공사 예비비 ÷ 공사비"),
     A("design_ppy", "만원/평", "설계·감리비(지상 연면적 평당)"),
     A("permit_cost", "억원", "인허가·영향평가 용역 합계"),
@@ -53,6 +53,8 @@ COMMON = dict([
     A("compensation_cost", "억원", "보상비(토지·지장물, 착공 전 균등)"),
     A("eviction_cost", "억원", "명도·이주비(착공 전 균등)"),
     A("public_contribution_cost", "억원", "공공기여·기부채납 비용(공사기간 균등)"),
+    ("other_dev_cost", (["assumptions.other_dev_cost"], "억원",
+                        "기타 사업비(항목 미상, 공사기간 균등) — 비우면 고시 총지출이 있을 때 그 차액으로 자동 산정")),
     A("bridge_senior", "억원", "브릿지론 선순위(후순위는 부족분으로 자동 산정)"),
     A("bridge_rate_pct", "%", "브릿지론 금리(연)"),
     A("bridge_fee_pct", "%", "브릿지론 수수료(기간 전체)"),
@@ -74,7 +76,7 @@ COMMON_OPTIONAL = {"floors_above", "floors_below", "permit_cost", "far_pct", "be
                    "bridge_rate_pct", "bridge_fee_pct", "pf_b_limit", "pf_b_rate_pct", "pf_c", "pf_c_rate_pct",
                    "pf_c_fee_pct", "target_irr_pct", "target_margin_pct",
                    "mgmt_trust_fee_pct", "cost_escalation_pct", "compensation_cost", "eviction_cost",
-                   "public_contribution_cost"}
+                   "public_contribution_cost", "other_dev_cost"}
 # 분양가상한제 적용지역(민간택지) — 2023-01-05 국토부 발표 기준. 최신 지정 여부는 확인 필요
 PRICE_CAP_GU = ("강남구", "서초구", "송파구", "용산구")
 
@@ -156,12 +158,78 @@ def nonres_check(deal, p, res, src):
                                       "고시 총지출은 항목 내역이 공개되지 않아 공사비·공공기여·보상·금융비 중 어디서 차이가 나는지 확인 필요"})
 
 
+NOTICE_FIT_TOL = 0.5      # 억원 — 고시 총지출 맞춤 반복 종료 기준
+
+
+def notice_fit(deal, p, res, kind):
+    """정비계획 고시 총지출(B, 토지·종전자산 제외)이 있으면 그 값을 준용한다.
+    모델 항목 합(총사업비 − 토지비)이 B보다 작으면 차액을 '기타 사업비(항목 미상)'로 넣고 다시 계산(금융비가 따라 바뀌어 몇 번 반복).
+    사용자가 기타 사업비를 넣었으면 건드리지 않는다. 모델이 B보다 크면 줄이지 않고 검토 메모만."""
+    B = deal.val("planning.notice_cost_total_100m")
+    user = not deal.get("assumptions.other_dev_cost").is_blank
+    deal.meta["notice_fit"] = None
+    if user or not isinstance(B, (int, float)) or res is None:
+        deal.set("cost.other_dev_notice", Fact.blank(note="고시 총지출 없음 또는 사용자 입력"))
+        return res
+    add = 0.0
+    for _ in range(8):
+        gap = B - (res["tdc"] - (p.get("land_cost") or 0))
+        if add + gap < 0:
+            add = 0.0
+            p["other_dev_cost"] = None
+            res = pfv_dev.compute(p, kind)
+            break
+        if abs(gap) < NOTICE_FIT_TOL:
+            break
+        add += gap
+        p["other_dev_cost"] = add
+        res = pfv_dev.compute(p, kind)
+    ex = res["tdc"] - (p.get("land_cost") or 0)
+    deal.meta["notice_fit"] = {"B": B, "other_dev_cost": round(add, 2), "model_ex_land": round(ex, 2)}
+    f = Fact.model(round(add, 2), "억원", ["planning.notice_cost_total_100m", "model.pfv_dev"],
+                   note=f"고시 총지출 {B:,.1f}억원(토지·종전자산 제외)에서 모델 항목 합을 뺀 차액 — 항목 미상, 확인 필요")
+    f.status = "review"
+    deal.set("cost.other_dev_notice", f)
+    if add:
+        deal.review.append({"kind": "고시 총지출 준용", "path": "cost.other_dev_notice",
+                            "reason": f"고시 총지출 {B:,.0f}억원에 맞추려고 모델에 없는 지출 {add:,.0f}억원을 '기타 사업비(항목 미상)'로 넣음 "
+                                      "— 고시에 항목 내역이 없어 어떤 비용인지 확인 필요"})
+    else:
+        deal.review.append({"kind": "고시 총지출 준용", "path": "cost.tdc",
+                            "reason": f"모델 지출(토지 제외) {ex:,.0f}억원이 고시 총지출 {B:,.0f}억원 이상이라 맞춤 조정 안 함"})
+    return res
+
+
+# 비우면 0으로 계산되는 비용 입력(값이 없다고 비용이 없는 건 아님 → 경고)
+ZERO_COST_ITEMS = ("ad_pct", "agency_pct", "mh_cost", "mid_loan_rate_pct", "compensation_cost", "eviction_cost",
+                   "public_contribution_cost", "permit_cost", "advisory_cost", "levies", "art_cost", "admin_monthly",
+                   "trust_fee_pct", "amc_fee_pct")
+
+
+def zero_cost_check(deal, p, spec, res):
+    """선택 비용 입력이 비어 0으로 계산된 항목을 사업수지 장 문구와 검토 메모로 알린다."""
+    names = [n for n in ZERO_COST_ITEMS if n in spec and p.get(n) is None]
+    if res is None or not names:
+        deal.set("cost.zero_items_warning", Fact.blank(note="0으로 계산한 선택 비용 없음 또는 계산 전"))
+        return
+    labels = [spec[n][2].split("(")[0].split(" ÷")[0] for n in names]
+    fit = (deal.meta.get("notice_fit") or {}).get("other_dev_cost")
+    tail = (f" — 고시 총지출 맞춤 '기타 사업비' {fit:,.0f}억원에 일부 들어 있을 수 있음" if fit else
+            " — 사업비가 낮게 잡혀 이익이 높게 나올 수 있음")
+    msg = f"비용 {len(names)}개 미입력(0원 계산): " + ", ".join(labels[:6]) + (f" 외 {len(labels) - 6}개" if len(labels) > 6 else "") + tail
+    deal.set("cost.zero_items_warning", Fact.model(msg, None, [f"assumptions.{n}" for n in names]))
+    deal.review.append({"kind": "0원 계산 비용", "path": "cost.tdc",
+                        "reason": msg + ". 넣을 곳: " + ", ".join(f"assumptions.{n}" for n in names)})
+
+
 def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None):
     p, ins = read_inputs(deal, spec, optional)
     used_paths = ins.paths(*spec.keys())
     res = None
     if not ins.missing:
         res = pfv_dev.compute(p, kind)
+        res = notice_fit(deal, p, res, kind)
+    zero_cost_check(deal, p, spec, res)
     miss_note = ("입력 빈칸: " + ", ".join(ins.missing)) if ins.missing else None
     src = f"model.{name}"
     for key_, path, unit, nd in OUTPUTS + list(extra_outputs):

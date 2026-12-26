@@ -79,7 +79,11 @@ def _housing_revenue(p, T, S, comp, X, area):
     bldg_ratio = area["bldg_ratio"]
     large_vat = large_gross * vat * bldg_ratio
     comm_vat = comm_gross * vat * bldg_ratio
-    resi_rev = (small + large_gross - large_vat) * sale_rate
+    resi_base = small + large_gross - large_vat
+    if p.get("resi_sale_rev"):
+        # 공동주택 분양수입 합계(억원)를 직접 아는 경우(예: 정비계획 고시 사업수입표) — 단가×면적 대신 그 합계를 쓴다(VAT 구분 없음)
+        resi_base, small, large_gross, large_vat = p["resi_sale_rev"], p["resi_sale_rev"], 0.0, 0.0
+    resi_rev = resi_base * sale_rate
     comm_rev = comm_gross - comm_vat            # 근생 분양률은 엑셀처럼 100%(입력 없음)
     dep = p["deposit_pct"] / 100
     mid = p["middle_pct"] / 100
@@ -154,7 +158,7 @@ def _housing_revenue(p, T, S, comp, X, area):
     # 미분양분 할인 매각(선택): 분양률 밖 몫을 할인율만큼 깎아 청산월에 일괄 매각
     unsold_rev = 0.0
     if p.get("unsold_discount_pct") is not None and sale_rate < 1:
-        unsold_rev = (small + large_gross - large_vat) * (1 - sale_rate) * (1 - p["unsold_discount_pct"] / 100)
+        unsold_rev = resi_base * (1 - sale_rate) * (1 - p["unsold_discount_pct"] / 100)
         inflow[X] += unsold_rev
     # 분양보증 대상: 공동주택 계약금+중도금
     guarantee_base = sum(sum(r[3]) for r in resi_rows if r[0] != "잔금")
@@ -222,7 +226,10 @@ def compute(p: dict, kind: str) -> dict:
     # 면적
     if p.get("gfa_total_m2"):
         gfa_total = p["gfa_total_m2"]
-        gfa_above = p.get("gfa_above_m2") or gfa_total
+        gfa_above = p.get("gfa_above_m2")
+        if not gfa_above and p.get("site_area_m2") and p.get("far_pct"):
+            gfa_above = min(p["site_area_m2"] * p["far_pct"] / 100, gfa_total)     # 연면적만 알 때 지상은 용적률로
+        gfa_above = gfa_above or gfa_total
     else:
         gfa_above = p["site_area_m2"] * p["far_pct"] / 100
         gfa_total = gfa_above * (1 + p["below_ratio_pct"] / 100)
@@ -294,6 +301,8 @@ def compute(p: dict, kind: str) -> dict:
     a = line("용역비 및 부대비용", "감정평가"); a[0] = krtax.appraisal_fee(land * MIL) / MIL
     art = p.get("art_cost") or 0
     a = line("용역비 및 부대비용", "미술작품 설치비"); a[comp] += art
+    # 기타 사업비(선택, 억원): 항목을 모르는 지출 합계 — 고시 총지출과 맞출 때 그 차액(공사기간 균등)
+    a = line("용역비 및 부대비용", "기타 사업비(항목 미상)"); _spread(a, p.get("other_dev_cost") or 0, _months_between(S, comp))
 
     # 4 제세공과금
     levies = p.get("levies") or 0

@@ -12,12 +12,13 @@ SPEC = dict(R.COMMON)
 SPEC.update(dict([
     R.A("units_small", "세대", "85㎡ 이하 분양 세대수", "planning.units_sale_small"),
     R.A("area_small_m2", "㎡", "85㎡ 이하 세대당 공급면적"),
-    R.A("price_small_ppy", "만원/평", "85㎡ 이하 분양가(공급평당)"),
+    R.A("price_small_ppy", "만원/평", "85㎡ 이하 분양가(공급평당)", "planning.notice_sale_ppy"),
     R.A("units_large", "세대", "85㎡ 초과 분양 세대수", "planning.units_sale_large"),
     R.A("area_large_m2", "㎡", "85㎡ 초과 세대당 공급면적"),
-    R.A("price_large_ppy", "만원/평", "85㎡ 초과 분양가(공급평당, VAT 포함)"),
+    R.A("price_large_ppy", "만원/평", "85㎡ 초과 분양가(공급평당, VAT 포함)", "planning.notice_sale_ppy"),
     R.A("comm_area_py", "평", "근린생활시설 분양(계약)면적"),
     R.A("comm_price_ppy", "만원/평", "근생 분양가(계약평당, VAT 포함)"),
+    R.A("resi_sale_rev", "억원", "공동주택 분양수입 합계(단가×면적 대신, VAT 구분 없음)", "planning.rev_resi_sale_100m"),
     R.A("other_sale_rev", "억원", "비주거(오피스텔·업무·판매) 분양수입 합계(근생과 같은 일정, VAT 구분 없음)", "planning.rev_nonres_100m"),
     R.A("rental_sale_rev", "억원", "임대주택 매각 수입(임대 후 분양·지자체 매각, 청산월 일괄)", "planning.rev_rental_100m"),
     R.A("sale_start_month", "개월", "토지 취득 → 공동주택 분양 시작 개월 수"),
@@ -36,7 +37,7 @@ SPEC.update(dict([
     R.A("mid_loan_rate_pct", "%", "중도금 대출 금리(이자후불제, 시행사 부담)"),
     R.A("unsold_discount_pct", "%", "미분양분 할인율(분양률 밖 몫을 청산월에 할인 매각, 비우면 매각 안 함)"),
 ]))
-OPTIONAL = R.COMMON_OPTIONAL | {"units_large", "area_large_m2", "price_large_ppy", "comm_area_py", "comm_price_ppy",
+OPTIONAL = R.COMMON_OPTIONAL | {"resi_sale_rev", "units_large", "area_large_m2", "price_large_ppy", "comm_area_py", "comm_price_ppy",
                                 "comm_sale_start_month", "comm_sale_months", "middle_count", "middle_months", "contractor_deferred_pct",
                                 "ad_pct", "agency_pct", "mh_cost", "mid_loan_rate_pct", "unsold_discount_pct",
                                 "other_sale_rev", "rental_sale_rev"}

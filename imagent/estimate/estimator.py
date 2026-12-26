@@ -32,7 +32,7 @@ COST_METHOD = {
 }
 COST_METHOD_NOTE = {
     "housing": "조달청 DB에 공동주택 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '아파트' × 주거용 공사비지수 보정)를 씀. "
-               "초고층·주상복합 할증은 없음",
+               "26층 이상은 국토부 기본형건축비 층수별 비율로 고층 보정(50층 이상 초고층 가산·주상복합 사양 할증은 없음)",
     "office": "템플릿 산출방식 1(조달청 DB '업무시설 통합' 세부공종 원가계산). 프라임급 사양은 공통 보정계수로 조정 필요",
     "datacenter": "템플릿 산출방식 1(조달청 DB '첨단연구시설'). 수변전·UPS·냉각 등 데이터센터 전용 설비는 별도공사로 넣어야 함",
     "logistics": "조달청 DB에 물류창고 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '창고' × 비주거 공사비지수)를 씀. "
@@ -571,7 +571,15 @@ class Estimator:
 
     def land_cost(self):
         """개발 토지비: 같은 용도지역 토지 실거래 평당가 중앙값 × 사업 대지면적."""
-        if "land_cost" not in self.spec or self.known("land_cost") is not None:
+        if "land_cost" not in self.spec:
+            return
+        if self._path("land_cost") == "planning.prior_asset_100m":     # 정비사업: 고시 종전자산 평가액을 토지비로 준용
+            self.deal.review.insert(0, {"path": "planning.prior_asset_100m", "kind": "토지비 확인(중요)",
+                                        "reason": f"정비계획 고시 종전자산 평가액 {self.known('land_cost'):,.1f}억원을 토지비로 씀(고시 준용) — "
+                                                  "비례율 산정용 감정평가 추정치이고 매입가가 아님. PFV가 토지를 사들이는 구조면 "
+                                                  "매입 협의가·감정평가액(assumptions.land_cost)을 넣어야 함"})
+            return
+        if self.known("land_cost") is not None:
             return
         ppy, site = self.deal.get("market.land_ppy_median"), self.known("site_area_m2")
         if ppy.is_blank or not site:
@@ -755,6 +763,9 @@ class Estimator:
         tot = self.known("gfa_total_m2")
         above = self.known("gfa_above_m2")
         if tot:
+            if not above:                      # 연면적만 알면(예: 고시 역산값) 지상은 대지 × 용적률
+                site, far = self.value("site_area_m2"), self.value("far_pct")
+                above = min(site * far / 100, tot) if site and far else None
             return tot, above or tot
         site, far, br = self.value("site_area_m2"), self.value("far_pct"), self.value("below_ratio_pct")
         if None in (site, far, br):
@@ -871,18 +882,31 @@ class Estimator:
         basis = (f"사용자 공사비 템플릿 {('세부공종 원가계산' if method == 'detailed' else '용도별 단가표 개산')}, "
                  f"연면적 {tot:,.0f}㎡, 공기 {cm}개월, 물가 보정 {res['esc_factor']:.4f}배"
                  + (f", 건설공사비지수 {res['index_ym']}({res['index_cur']}) 기준" if res.get("index_ym") else "")
-                 + f" — {COST_METHOD_NOTE[self.cost_kind]}")
+                 + f" — {COST_METHOD_NOTE[self.cost_kind]}"
+                 + (f". 고층 보정 ×{fl['factor']:.4f}: {fl['note']}" if (fl := (self._floor_factor() if method == 'rough' else None)) and fl['factor'] != 1 else ""))
         self.put("construction_ppy", cppy, "만원/평", "MODEL", basis, ["model.costcalc"])
         self.put("design_ppy", dppy, "만원/평", "MODEL",
                  "템플릿 가정치 설계 3.5%·감리 2%·CM 1% ÷ 지상 연면적(평)", ["model.costcalc"])
-        self.put("contingency_pct", costcalc.ASSUMED["contingency_pct"], "%", costcalc.SOURCE_ID,
-                 "템플릿 가정치(예비비 5%)")
+        if self._path("construction_ppy") == "planning.notice_build_ppy":
+            self.put("contingency_pct", 0, "%", "MODEL",
+                     "정비계획 고시 공사비 평균단가를 공사비 전체로 보고 예비비를 따로 얹지 않음", ["planning.notice_build_ppy"])
+        else:
+            self.put("contingency_pct", costcalc.ASSUMED["contingency_pct"], "%", costcalc.SOURCE_ID,
+                     "템플릿 가정치(예비비 5%)")
         self.cost_tables(res, method, typ, tot, cm)
 
     def _calc(self, method, typ, ixk, env, tot, above, cm, ms):
         if method == "detailed":
             return costcalc.detailed(tot, typ, cm, ms, env_kind=env)
-        return costcalc.rough(above, tot - above, typ, cm, ms, index_kind=ixk)
+        fl = self._floor_factor()
+        return costcalc.rough(above, tot - above, typ, cm, ms, index_kind=ixk, above_factor=fl["factor"] if fl else 1.0)
+
+    def _floor_factor(self):
+        """공동주택 고층 보정: 국토부 기본형건축비 고시의 층수 구간별 지상층건축비 비율(16~25층 대비). 26층 이상만, 지상 층수를 알 때만."""
+        if self.cost_kind not in ("housing", "rental_housing"):
+            return None
+        fa = self.known("floors_above") if "floors_above" in self.spec else None
+        return costcalc.floor_factor(fa) if fa else None
 
     def cost_tables(self, res, method, typ, tot, cm):
         src = "model.costcalc"
@@ -908,8 +932,10 @@ class Estimator:
                                            "total_ex_vat_eok": res["total_ex_vat"] / 1e8}
         user = self.known("construction_ppy")
         if user is not None:
-            self.deal.review.append({"path": "assumptions.construction_ppy", "kind": "공사비 대조",
-                                     "reason": f"입력 {user:,.0f}만원/평 vs 사용자 템플릿 산정 "
+            src_p = self._path("construction_ppy")
+            who = "정비계획 고시 공사비 평균단가" if src_p == "planning.notice_build_ppy" else "입력"
+            self.deal.review.append({"path": src_p, "kind": "공사비 대조",
+                                     "reason": f"{who} {user:,.0f}만원/평 vs 사용자 템플릿 산정 "
                                                f"{res['contract'] / (tot / costcalc.M2_PER_PY) / 1e4:,.0f}만원/평(도급공사비, {typ})"})
 
     # ---------------------------------------------------------------- 자금

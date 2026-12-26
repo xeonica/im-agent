@@ -59,6 +59,7 @@ def apply(deal, address: str) -> str | None:
             raise ValueError(f"notice_registry: {path} 의 source {f['source']} 가 extra_sources 에 없음")
         deal.set(path, Fact(value=f["value"], unit=f.get("unit"), source_id=f.get("source") or sid, method="document",
                             status="review", note=f.get("note")))
+    derive(deal, sid)
     for name, t in (e.get("tables") or {}).items():
         cur = deal.table(name)
         if cur and cur.get("source_id") not in (None, sid):
@@ -71,3 +72,36 @@ def apply(deal, address: str) -> str | None:
         deal.set_table(name, t["title"], cols, rows, source_id=sid)
     deal.meta["notice_registry"] = sid
     return sid
+
+
+M2_PER_PY = 3.305785
+
+
+def derive(deal, sid: str) -> None:
+    """고시 민감도표에서 공사비 총액·공사비 연면적을 역산한다(둘 다 고시에 직접 적힌 값은 아님 → 확인 필요).
+
+    비례율 = (총수입 − 총지출) ÷ 종전자산 이므로, 공사비만 ±s% 바꿨을 때 비례율 차이 Δ(%p)는
+    공사비 × 2s% ÷ 종전자산. → 공사비 = Δ/100 × 종전자산 ÷ (2s/100). 연면적 = 공사비 ÷ 평균단가.
+    """
+    g = lambda p: deal.get(p).value
+    lo, hi, step = g("planning.notice_ratio_build_low_pct"), g("planning.notice_ratio_build_high_pct"), g("planning.notice_build_step_pct")
+    c, ppy = g("planning.prior_asset_100m"), g("planning.notice_build_ppy")
+    if None in (lo, hi, step, c) or not step:
+        return
+    ins = ["planning.notice_ratio_build_low_pct", "planning.notice_ratio_build_high_pct",
+           "planning.notice_build_step_pct", "planning.prior_asset_100m"]
+    cost = (lo - hi) / 100 * c / (2 * step / 100)
+    for path, val, unit, note, extra in (
+        ("planning.notice_build_cost_100m", round(cost, 1), "억원",
+         f"고시 민감도표 역산: 공사비 ±{step:g}% 때 비례율 {lo:g}% → {hi:g}%({lo - hi:.2f}%p) × 종전자산 {c:,.1f}억원 "
+         f"÷ {2 * step:g}% — 고시에 직접 적힌 값 아님, 확인 필요", []),
+        ("planning.notice_gfa_total_m2", round(cost * 1e4 / ppy * M2_PER_PY, 1) if ppy else None, "㎡",
+         f"고시 민감도표 역산 공사비 {cost:,.1f}억원 ÷ 공사비 평균단가 {ppy:,.0f}만원/3.3㎡ — 공사비 산정 연면적 추정, "
+         "고시에 연면적 없음, 확인 필요", ["planning.notice_build_ppy"]),
+    ):
+        cur = deal.get(path)
+        if val is None or (not cur.is_blank and cur.method == "human"):
+            continue
+        f = Fact.model(val, unit, ins + extra, note=note)
+        f.status = "review"
+        deal.set(path, f)

@@ -253,8 +253,9 @@ def detailed(gfa_m2: float, db_type: str, construction_months: float, months_to_
 def rough(above_m2: float, below_m2: float, use: str, construction_months: float, months_to_start: float = 0,
           extra_won: float = 0.0, factor: float = 1.0, permit_won: float = 0.0, below_premium_pct=None,
           design_pct=None, supervision_pct=None, cm_pct=None, contingency_pct=None, escalation_pct=None,
-          index_kind: str = "nonres", base_year: int = 2025, vat_exempt_pct: float = 0.0) -> dict:
-    """용도별 단가표 개산(템플릿 '공사비_개산' 시트). 설계·감리·CM 은 직접공사비 대비(템플릿과 같음)."""
+          index_kind: str = "nonres", base_year: int = 2025, vat_exempt_pct: float = 0.0, above_factor: float = 1.0) -> dict:
+    """용도별 단가표 개산(템플릿 '공사비_개산' 시트). 설계·감리·CM 은 직접공사비 대비(템플릿과 같음).
+    above_factor: 지상층만 곱하는 보정(예: 공동주택 고층 보정) — 지하층 단가는 보정 전 지상 단가 기준."""
     up = data()["unit_prices"]
     if use not in up:
         raise ValueError(f"단가표 용도가 아님: {use} (가능: {', '.join(up)})")
@@ -263,6 +264,7 @@ def rough(above_m2: float, below_m2: float, use: str, construction_months: float
     unit_above = up[use]["won_m2"] * adj * factor
     bp = ASSUMED["below_premium_pct"] if below_premium_pct is None else below_premium_pct
     unit_below = unit_above * (1 + bp / 100)
+    unit_above = unit_above * above_factor
     a, b = above_m2 * unit_above, below_m2 * unit_below
     f = escalation_factor(months_to_start, construction_months, escalation_pct)
     base = a + b + extra_won
@@ -291,7 +293,7 @@ def rough(above_m2: float, below_m2: float, use: str, construction_months: float
         ("", "총공사비(VAT 별도)", tot, None),
         ("D 부가가치세", "부가가치세", vat, 0.10),
     ]
-    return {"method": "rough", "use": use, "index_adj": adj, "index_ym": ixm, "index_cur": cur, "unit_above": unit_above, "unit_below": unit_below,
+    return {"method": "rough", "use": use, "above_factor": above_factor, "index_adj": adj, "index_ym": ixm, "index_cur": cur, "unit_above": unit_above, "unit_below": unit_below,
             "esc_factor": f, "direct": direct, "contract": direct, "design": design, "supervision": superv, "cm": cm,
             "permit": permit_won, "contingency": cont, "total_ex_vat": tot, "vat": vat,
             "est_amount_pre_esc": base * 1.1, "gfa_m2": above_m2 + below_m2, "lines": lines}
@@ -310,6 +312,29 @@ def duration(kind: str, gfa_m2: float, floors_above: float, floors_below: float,
     days = y + ASSUMED["prep_days"] + ASSUMED["cleanup_days"]
     return {"work_days": y, "total_days": days, "months": round(days / 365 * 12), "months_raw": days / 365 * 12,
             "formula": formula}
+
+
+# 국토교통부 고시 제2026-488호(2026-09-15) 「분양가상한제 적용주택의 기본형건축비 및 가산비용」 지상층건축비
+# (주택공급면적 기준, 천원/㎡, 주거전용 60㎡ 초과~85㎡ 이하 행). 층수 구간 상한 → 단가. 50층 이상 구간은 고시에 없음
+BASIC_BUILD_SOURCE = "국토교통부 고시 제2026-488호 기본형건축비 지상층건축비(전용 60~85㎡, 천원/㎡)"
+BASIC_BUILD_FLOORS = ((5, 2293), (10, 2454), (15, 2302), (25, 2328), (30, 2365), (35, 2402), (40, 2440), (45, 2472), (49, 2549))
+BASIC_BUILD_BASE = 25          # 비교 기준 구간 16~25층(일반 아파트 단가표가 담는 층수로 봄)
+
+
+def floor_factor(floors_above: float) -> dict:
+    """26층 이상: 해당 층수 구간 단가 ÷ 16~25층 단가. 25층 이하는 1(줄이지 않음). 50층 이상은 46~49층 값을 쓰고 표시."""
+    fa = int(floors_above)
+    base = dict(BASIC_BUILD_FLOORS)[BASIC_BUILD_BASE]
+    if fa <= BASIC_BUILD_BASE:
+        return {"factor": 1.0, "note": f"{fa}층 — 25층 이하라 보정 없음"}
+    lo = 0
+    for top, v in BASIC_BUILD_FLOORS:
+        if fa <= top:
+            return {"factor": v / base, "note": f"{BASIC_BUILD_SOURCE} {lo + 1}~{top}층 {v:,} ÷ 16~25층 {base:,}"}
+        lo = top
+    v = BASIC_BUILD_FLOORS[-1][1]
+    return {"factor": v / base, "note": f"{BASIC_BUILD_SOURCE} 46~49층 {v:,} ÷ 16~25층 {base:,} — {fa}층은 50층 이상 초고층이라 "
+                                         "고시 구간 밖(초고층 가산 미반영, 확인 필요)"}
 
 
 def ppy(won: float, m2: float) -> float:

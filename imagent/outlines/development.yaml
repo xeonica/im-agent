@@ -475,6 +475,7 @@ slides:
       title: 핵심 요약
       items:
       - '{revenue.nonres_warning}'
+      - '{cost.zero_items_warning}'
       - '매출 대비 이익률 {returns.margin_pct}% · 사업비 대비 {returns.margin_on_cost_pct}% · 자기자본 IRR {returns.equity_irr_pct}%'
   - - kind: table
       name: pnl_summary

@@ -223,6 +223,8 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
         e = deal.meta.get("estimates") or {}
         log(f"  추정 가정값 {len(e.get('filled', []))}개(확인 필요), 추정 못 한 빈칸 {len(e.get('blank', []))}개")
     res = run_model(deal)
+    from .model import notice_kpi
+    notice_kpi.attach(deal)                # 정비계획 고시가 있는 딜: 고시 없이 돌린 모델 오차(KPI)
     if res.get("missing"):
         log(f"  가정 빈칸 {len(res['missing'])}개 → 결과 빈칸: {', '.join(res['missing'])}")
     deal.meta["theme"] = th.name

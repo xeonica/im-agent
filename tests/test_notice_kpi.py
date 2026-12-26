@@ -420,3 +420,41 @@ def test_rental_sale_estimated_from_std_build_cost_when_rental_area_known():
     e2 = estimator.Estimator(d2, housing_pfv.SPEC, "housing")
     e2.rental_sale()
     assert d2.get("estimates.rental_sale_rev").is_blank and any(r["name"] == "rental_sale_rev" and r["src"] == "빈칸" for r in e2.rows)
+
+
+def test_presale_collects_same_gu_types(monkeypatch):
+    import datetime as dt
+    from imagent.collect import presale
+    monkeypatch.setattr(presale, "key", lambda n: "k")
+    calls = []
+
+    class C:
+        def get(self, url, params, **kw):
+            calls.append((url.rsplit("/", 1)[1], params))
+            if url.endswith("Detail"):
+                return {"data": [{"HOUSE_MANAGE_NO": "1", "HOUSE_NM": "가단지", "HSSPLY_ADRES": "서울특별시 송파구 마천동 1",
+                                  "RCRIT_PBLANC_DE": "2025-05-01"},
+                                 {"HOUSE_MANAGE_NO": "2", "HOUSE_NM": "다른구", "HSSPLY_ADRES": "서울특별시 강동구 천호동 1",
+                                  "RCRIT_PBLANC_DE": "2025-06-01"}]}, "2026-12-26T00:00:00"
+            return {"data": [{"HOUSE_TY": "084.9", "SUPLY_AR": "112.4", "SUPLY_HSHLDCO": "100", "SPSPLY_HSHLDCO": "50",
+                              "LTTOT_TOP_AMOUNT": "120000"},
+                             {"HOUSE_TY": "059.9", "SUPLY_AR": "80", "SUPLY_HSHLDCO": "50", "SPSPLY_HSHLDCO": "0",
+                              "LTTOT_TOP_AMOUNT": "90000"}]}, "2026-12-26T00:00:00"
+    d = Deal({"meta": {}})
+    d.set("site.address_input", Fact.model("서울특별시 송파구 마천동 183-1", None, []))
+    st = {}
+    presale.collect(d, C(), st, today=dt.date(2026, 12, 26))
+    assert st["presale"] == "ok" and d.val("market.presale_count") == 2
+    assert calls[0][1]["cond[RCRIT_PBLANC_DE::GTE]"] == "2023-12-27"
+    assert d.val("market.presale_area_avg_m2") == round((112.4 * 150 + 80 * 50) / 200, 1)
+    assert d.val("market.presale_ppy_median") == round((120000 / (112.4 / 3.3058) + 90000 / (80 / 3.3058)) / 2, 0)
+    assert d.val("market.presale_latest_date") == "2025-05-01"
+    assert [r["dong"] for r in d.table("presale_comps")["rows"]] == ["마천동", "마천동"]
+    st2 = {}
+
+    class Bad:
+        def get(self, *a, **k):
+            from imagent.collect.http import ApiError
+            raise ApiError("HTTP 401: 등록되지 않은 인증키")
+    presale.collect(d, Bad(), st2)
+    assert st2["presale"].startswith("HTTP 401")

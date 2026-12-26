@@ -251,6 +251,12 @@ def revenue_parts(bz, deal) -> dict:
         out["dong"] = {"median": dm, "n": dn, "gu_median": gm, "gu_n": gn}
         out["text"] += (f". 참고: 같은 법정동 아파트 거래 {dn:,.0f}건 전용평당 중앙값 {dm:,.0f}만원"
                         + (f"(구 전체 최근 {gn:,.0f}건 {gm:,.0f}만원)" if num(gm) and num(gn) else ""))
+    pm, pn, pa = deal.val("market.presale_ppy_median"), deal.val("market.presale_count"), deal.val("market.presale_area_avg_m2")
+    if num(pm) and num(pn):
+        out["presale"] = {"median": pm, "n": pn, "area": pa, "latest": deal.val("market.presale_latest_date")}
+        out["text"] += (f". 참고: 같은 구 청약홈 분양 {pn:,.0f}개 주택형 공급평당 최고분양가 중앙값 {pm:,.0f}만원"
+                        + (f", 세대 가중 공급면적 {pa:,.1f}㎡" if num(pa) else "")
+                        + (f"(가장 늦은 모집공고 {out['presale']['latest']})" if out["presale"]["latest"] else ""))
     return out
 
 

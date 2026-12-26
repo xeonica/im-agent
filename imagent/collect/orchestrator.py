@@ -348,6 +348,12 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     _sale_comps_to_deal(deal, comps)
     if any(k.endswith("_rent") for k in rtms_kinds):
         _rent_comps_to_deal(deal, rents)
+    if "apt_trade" in rtms_kinds and lawd:          # 청약홈 실제 분양가(참고값, 분양가 추정에는 아직 안 씀)
+        try:
+            from . import presale
+            presale.collect(deal, c, status)
+        except Exception as e:  # noqa: BLE001 — 부가 자료
+            status["presale"] = str(e)
 
     # 4-1) 토지 매입 사례(개발) -----------------------------------------------------
     if land_comps:

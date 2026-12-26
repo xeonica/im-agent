@@ -1,8 +1,8 @@
 # 고시 대조 KPI — 서버(공공 API 수집 포함)에서 고시 없이 돌린 모델 오차(%·%p). 고시가 없는 주택 정비·복합 딜의
 # 오차 범위를 정하는 근거. 표본이 3건뿐이고 모두 서울 정비사업이라 통계적 신뢰구간이 아님.
-# 측정: 2026-12-26 서버 배포본(97af0f7) make_im. 모델을 고치면 다시 재서 갱신하고 이전 값은 CHANGELOG 에 남김.
-measured: "2026-12-26 (97af0f7)"
+# 측정: 2026-12-26 서버 배포본(595375d) make_im. 모델을 고치면 다시 재서 갱신하고 이전 값은 CHANGELOG 에 남김.
+measured: "2026-12-26 (595375d)"
 notices:
-  SEOUL_2026_531_SEUN641:   {name: 세운6-4-1구역, construction: -54.9, spend: -53.7, revenue: -24.4, ratio: 142.9}
+  SEOUL_2026_531_SEUN641:   {name: 세운6-4-1구역, construction: -54.7, spend: -53.6, revenue: -24.4, ratio: 142.2}
   SEOUL_2026_112_SINSEOL:   {name: 신설동역세권, spend: -33.1, revenue: -25.5, ratio: -0.7}
   SEOUL_2026_527_SINWOL5:   {name: 신월5동, spend: -17.4, revenue: 19.6, ratio: 85.7}

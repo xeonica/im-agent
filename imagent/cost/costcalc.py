@@ -253,9 +253,10 @@ def detailed(gfa_m2: float, db_type: str, construction_months: float, months_to_
 def rough(above_m2: float, below_m2: float, use: str, construction_months: float, months_to_start: float = 0,
           extra_won: float = 0.0, factor: float = 1.0, permit_won: float = 0.0, below_premium_pct=None,
           design_pct=None, supervision_pct=None, cm_pct=None, contingency_pct=None, escalation_pct=None,
-          index_kind: str = "nonres", base_year: int = 2025, vat_exempt_pct: float = 0.0, above_factor: float = 1.0) -> dict:
+          index_kind: str = "nonres", base_year: int = 2025, vat_exempt_pct: float = 0.0, above_factor: float = 1.0, mix=None) -> dict:
     """용도별 단가표 개산(템플릿 '공사비_개산' 시트). 설계·감리·CM 은 직접공사비 대비(템플릿과 같음).
-    above_factor: 지상층만 곱하는 보정(예: 공동주택 고층 보정) — 지하층 단가는 보정 전 지상 단가 기준."""
+    above_factor: 지상층만 곱하는 보정(예: 공동주택 고층 보정) — 지하층 단가는 보정 전 지상 단가 기준.
+    mix: 복합 건물이면 [(용도, 지상 면적㎡), ...] — 지상층을 용도별 단가로 나눠 계산(지하는 주 용도 단가 기준)."""
     up = data()["unit_prices"]
     if use not in up:
         raise ValueError(f"단가표 용도가 아님: {use} (가능: {', '.join(up)})")
@@ -265,7 +266,20 @@ def rough(above_m2: float, below_m2: float, use: str, construction_months: float
     bp = ASSUMED["below_premium_pct"] if below_premium_pct is None else below_premium_pct
     unit_below = unit_above * (1 + bp / 100)
     unit_above = unit_above * above_factor
-    a, b = above_m2 * unit_above, below_m2 * unit_below
+    parts = None
+    if mix:
+        for u, _ in mix:
+            if u not in up:
+                raise ValueError(f"단가표 용도가 아님: {u}")
+        parts = [{"use": u, "m2": m2, "unit": up[u]["won_m2"] * adj * factor * above_factor} for u, m2 in mix if m2 > 0]
+        mixed = sum(x["m2"] for x in parts)
+        if mixed and abs(mixed - above_m2) > 1:
+            parts.append({"use": use, "m2": above_m2 - mixed, "unit": unit_above})
+        a = sum(x["m2"] * x["unit"] for x in parts)
+        unit_above = a / above_m2 if above_m2 else unit_above
+    else:
+        a = above_m2 * unit_above
+    b = below_m2 * unit_below
     f = escalation_factor(months_to_start, construction_months, escalation_pct)
     base = a + b + extra_won
     esc = base * (f - 1)
@@ -296,7 +310,8 @@ def rough(above_m2: float, below_m2: float, use: str, construction_months: float
     return {"method": "rough", "use": use, "above_factor": above_factor, "index_adj": adj, "index_ym": ixm, "index_cur": cur, "unit_above": unit_above, "unit_below": unit_below,
             "esc_factor": f, "direct": direct, "contract": direct, "design": design, "supervision": superv, "cm": cm,
             "permit": permit_won, "contingency": cont, "total_ex_vat": tot, "vat": vat,
-            "est_amount_pre_esc": base * 1.1, "gfa_m2": above_m2 + below_m2, "lines": lines}
+            "est_amount_pre_esc": base * 1.1, "gfa_m2": above_m2 + below_m2, "lines": lines,
+            "mix": parts, "below_m2": below_m2, "base_above": a, "base_below": b}
 
 
 # 국토부 「2026년 적정 공사기간 확보를 위한 가이드라인」 부록5 시설물별 산정공식(작업기간 Y, 일, 비작업일수 포함)

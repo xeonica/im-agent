@@ -509,6 +509,20 @@ slides:
       - '{revenue.nonres_warning}'
       - '{narrative.pricing}'
 
+- id: use_modes
+  type: content
+  chapter: 사업수지
+  title: 용도별 수지 · 사업 방식 비교
+  short: 용도별·사업 방식
+  only_if: [tables.use_split]
+  headline: '용도별 공사비·수입을 나눠 계산 · 정비구역이면 재개발 방식과 토지 매입 방식을 따로 봄'
+  footnote: 비주거 용도 구성(오피스텔·상가)은 공개 자료에 없어 오피스텔 단가 준용(추정). 두 사업 방식 결과는 섞지 않음
+  heights: [1, 1]
+  rows:
+  - - {kind: table, name: use_split, title: 용도별 면적·공사비·수입, font: 8}
+  - - {kind: table, name: biz_modes, title: 사업 방식별 수지, font: 8, only_if: [tables.biz_modes]}
+    - {kind: table, name: notice_kpi_range, title: 고시 없는 딜의 오차 범위, font: 8, only_if: [tables.notice_kpi_range]}
+
 - id: cost
   type: content
   chapter: 사업수지

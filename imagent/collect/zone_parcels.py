@@ -161,7 +161,7 @@ def apply(deal, zone: dict, parcels: list[dict], src: Source, plan_src_id: str):
 # '저촉'이면 경계에 걸친 필지로 따로 센다. 고시 구역면적과 견주는 대조용이며 모델 입력(대지면적)은 바꾸지 않는다.
 WALK_MAX = 500          # 분석 기본값(공개 출처 없음) — 따라갈 필지 수 상한(넘으면 경계 구분 불가로 보고)
 WALK_SECONDS = 60       # 분석 기본값(공개 출처 없음) — 대조에 쓰는 시간 상한
-WALK_WORKERS = 8
+WALK_WORKERS = 4
 FLAG_ORDER = ("재정비촉진구역", "정비구역", "재개발구역", "재건축구역", "도시환경정비구역", "재정비촉진지구")
 
 
@@ -186,11 +186,25 @@ def _vkeys(ring):
     return {(round(x, 5), round(y, 5)) for x, y in ring}
 
 
+def _retry(fn, tries=3, wait=1.5):
+    import time
+    for i in range(tries):
+        try:
+            return fn()
+        except ApiError as e:
+            if i == tries - 1 or not re.search(r"HTTP 5\d\d", str(e)):
+                raise
+            time.sleep(wait * (i + 1))
+
+
 def _flag_of(c, pnu, name):
     from . import apis
     from .http import Client
     cc = Client(cache_dir=c.cache_dir, offline=c.offline, timeout=c.timeout)
-    rows, _ = apis.land_use_plan(cc, pnu)
+    try:
+        rows, _ = _retry(lambda: apis.land_use_plan(cc, pnu))
+    except Exception:  # noqa: BLE001 — 한 필지 조회 실패는 '확인 못함'으로 셈
+        return "?"
     rel = [str(r.get("relation") or "") for r in rows if str(r.get("name") or "") == name]
     if not rel:
         return None
@@ -202,8 +216,15 @@ def flag_walk(c, lon, lat, start_pnu, name, notice_area_m2=None, flag_of=None, f
     import time
     from concurrent.futures import ThreadPoolExecutor
     flag_of = flag_of or (lambda pnu: _flag_of(c, pnu, name))
-    half = max(250.0, math.sqrt(notice_area_m2 or 0) * 1.5)
-    parcels, src = (fetch or parcels_in)(c, _box(lon, lat, half))
+    half = max(150.0, math.sqrt(notice_area_m2 or 0) * 1.2)
+    try:
+        parcels, src = _retry(lambda: (fetch or parcels_in)(c, _box(lon, lat, half)), tries=2)
+    except ApiError:
+        half *= 0.6                                         # 넓은 범위 조회가 실패하면 좁혀 한 번 더
+        try:
+            parcels, src = _retry(lambda: (fetch or parcels_in)(c, _box(lon, lat, half)), tries=2)
+        except ApiError as e:
+            raise ApiError(f"연속지적도 범위 조회 실패: {e}") from e
     by = {q["pnu"]: q for q in parcels if q.get("pnu")}
     if start_pnu not in by:
         hit = [q for q in parcels if _inside(lon, lat, q["ring"])]
@@ -228,17 +249,20 @@ def flag_walk(c, lon, lat, start_pnu, name, notice_area_m2=None, flag_of=None, f
             nxt = []
             for p, s in res:
                 status[p] = s
-                if s:
+                if s and s != "?":
                     for o in nbr(p):
                         if o not in seen:
                             seen.add(o)
                             nxt.append(o)
             frontier = nxt
-    if not stop and any(s for p, s in status.items() if _touches_box(by[p]["ring"], lon, lat, half)):
+    if not stop and any(s and s != "?" for p, s in status.items() if _touches_box(by[p]["ring"], lon, lat, half)):
         stop = "정비 표시 필지가 조회 범위 끝까지 이어져 구역이 더 넓을 수 있음"
     inside = [by[p] for p, s in status.items() if s == "포함"]
     edge = [by[p] for p, s in status.items() if s == "저촉"]
-    return {"inside": inside, "edge": edge, "stop": stop, "checked": len(status), "src": src}
+    fail = sum(1 for s in status.values() if s == "?")
+    if fail:
+        stop = (stop + ". " if stop else "") + f"토지이용계획 조회 실패 {fail}필지 — 그 너머는 확인 못함"
+    return {"inside": inside, "edge": edge, "stop": stop, "checked": len(status), "src": src, "failed": fail}
 
 
 def _touches_box(ring, lon, lat, half):

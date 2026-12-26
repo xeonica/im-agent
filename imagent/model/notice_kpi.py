@@ -28,6 +28,9 @@ BLIND_BLANK = ("planning.rev_resi_sale_100m", "planning.rev_nonres_100m", "plann
 TARGETS = {"construction": 10.0, "spend": 15.0, "revenue": 10.0, "ratio": 10.0}
 RATIO_NEEDS = ("spend", "revenue")   # 비례율 달성은 이 두 항목이 함께 목표 안일 때만
 BASELINE = Path(__file__).resolve().parents[1] / "data" / "notice_kpi_baseline.yaml"
+SERVER_ERRORS = Path(__file__).resolve().parents[1] / "data" / "notice_kpi_server.yaml"
+RANGE_ITEMS = (("spend", "총지출(토지 제외)", "억원"), ("revenue", "총수입", "억원"))   # 표본 2건 이상인 항목만
+RANGE_SECTORS = ("dev_residential",)
 
 ITEMS = (  # key, 항목, 단위, 오차 방식(pct=상대 %, pp=%p)
     ("construction", "공사비(예비비 포함)", "억원", "pct"),
@@ -99,6 +102,8 @@ def attach(deal) -> dict | None:
     sid = deal.meta.get("notice_registry")
     if not sid or deal.get("planning.notice_cost_total_100m").is_blank or deal.val("cost.tdc") is None:
         deal.meta["notice_kpi"] = None
+        if not sid:
+            attach_range(deal)
         return None
     ref, fit = notice_values(deal), measure(deal)
     blind = measure(blind_run(deal))
@@ -138,4 +143,48 @@ def attach(deal) -> dict | None:
                         "reason": f"고시 없이 돌린 모델 오차(목표 공사비 ±10%·총지출 ±15%·총수입 ±10%·비례율 ±10%p) "
                                   f"{passed}/{len(main)} 달성 — " + ", ".join(parts)
                                   + ". IM 결과는 고시 값을 준용함"})
+    return out
+
+
+def server_errors() -> dict:
+    return (yaml.safe_load(SERVER_ERRORS.read_text(encoding="utf-8")) or {}) if SERVER_ERRORS.exists() else {}
+
+
+def attach_range(deal) -> dict | None:
+    """고시가 없는 주택 정비·복합 딜: 등록한 고시들에서 서버로 잰 모델 오차만큼 실제 값이 벌어질 수 있는 범위를 붙인다.
+    실제 ≈ 모델 ÷ (1 + 오차). 범위 폭은 표본 오차의 최소~최대이고 신뢰구간이 아님."""
+    if deal.meta.get("sector") not in RANGE_SECTORS or deal.val("cost.tdc") is None:
+        deal.meta["notice_kpi_range"] = None
+        return None
+    se = server_errors()
+    samples = list((se.get("notices") or {}).values())
+    fit = measure(deal)
+    mf = lambda x, u, nd=1: Fact.model(None if x is None else round(x, nd), u, ["model.notice_kpi"])
+    rows, out = [], {"measured": se.get("measured"), "n": len(samples), "items": {}}
+    for key, label, unit in RANGE_ITEMS:
+        errs = [s_[key] for s_ in samples if isinstance(s_.get(key), (int, float))]
+        m = fit.get(key)
+        if len(errs) < 2 or not isinstance(m, (int, float)):
+            continue
+        implied = sorted(m / (1 + e / 100) for e in errs if e > -100)
+        lo, hi = implied[0], implied[-1]
+        out["items"][key] = {"model": m, "low": lo, "high": hi, "err_min": min(errs), "err_max": max(errs), "n": len(errs)}
+        rows.append({"item": label, "model": mf(m, unit), "low": mf(lo, unit), "high": mf(hi, unit),
+                     "emin": mf(min(errs), "%"), "emax": mf(max(errs), "%"), "n": mf(len(errs), "건", 0)})
+    if not rows:
+        deal.meta["notice_kpi_range"] = None
+        return None
+    deal.set_table("notice_kpi_range", "고시 없는 딜의 모델 오차 범위", [
+        {"key": "item", "label": "항목", "w": 1.8}, {"key": "model", "label": "모델 값", "fmt": ",.1f"},
+        {"key": "low", "label": "범위 하한", "fmt": ",.1f"}, {"key": "high", "label": "범위 상한", "fmt": ",.1f"},
+        {"key": "emin", "label": "표본 오차 최소", "fmt": "+,.1f"}, {"key": "emax", "label": "표본 오차 최대", "fmt": "+,.1f"},
+        {"key": "n", "label": "표본", "fmt": ",d"}], rows, unit="억원",
+        note="범위 = 모델 값 ÷ (1 + 등록 고시에서 잰 모델 오차). 표본이 서울 정비사업 고시 몇 건뿐이라 통계적 신뢰구간이 아님")
+    deal.meta["notice_kpi_range"] = out
+    parts = [f"{lab} {out['items'][k]['low']:,.0f}~{out['items'][k]['high']:,.0f}억원(모델 {out['items'][k]['model']:,.0f}억원)"
+             for k, lab, _ in RANGE_ITEMS if k in out["items"]]
+    deal.review.append({"kind": "모델 오차 범위", "path": "tables.notice_kpi_range",
+                        "reason": "정비계획 고시가 없어 고시와 맞춰 볼 수 없음 — 등록한 고시 " + f"{len(samples)}건"
+                                  "에서 잰 모델 오차를 그대로 적용한 범위: " + ", ".join(parts)
+                                  + ". 표본이 적고 모두 서울 정비사업이라 신뢰구간이 아님 — 정비계획·사업계획 수치를 넣으면 그 값을 씀"})
     return out

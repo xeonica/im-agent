@@ -44,6 +44,7 @@ COST_METHOD_NOTE = {
     "rental_housing": "조달청 DB에 공동주택 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '아파트' × 주거용 공사비지수)를 씀. "
                       "기숙사·코리빙의 공용 라운지·가구 사양은 별도공사로 넣어야 함",
 }
+NONRES_COST_USE = "오피스텔"   # 비주거 나머지 면적의 단가표 용도(구성 미상이라 추정)
 OFFICE_GU = {"CBD": ("중구", "종로구"), "GBD": ("강남구", "서초구"), "YBD": ("영등포구", "마포구")}
 
 
@@ -995,7 +996,31 @@ class Estimator:
         if method == "detailed":
             return costcalc.detailed(tot, typ, cm, ms, env_kind=env)
         fl = self._floor_factor()
-        return costcalc.rough(above, tot - above, typ, cm, ms, index_kind=ixk, above_factor=fl["factor"] if fl else 1.0)
+        return costcalc.rough(above, tot - above, typ, cm, ms, index_kind=ixk, above_factor=fl["factor"] if fl else 1.0,
+                              mix=self._use_mix(typ, above))
+
+    @staticmethod
+    def _use_parts(res, typ):
+        """용도별 단가표 기준 금액(물가 보정·간접비 전). 모델 공사비를 이 비율로 나눠 보여 줌."""
+        if res.get("method") != "rough":
+            return None
+        above = res["mix"] or [{"use": typ, "m2": res["gfa_m2"] - res["below_m2"], "unit": res["unit_above"]}]
+        rows = [{"use": x["use"], "m2": x["m2"], "unit_won": x["unit"], "base_won": x["m2"] * x["unit"], "below": False}
+                for x in above]
+        if res["below_m2"]:
+            rows.append({"use": "지하(주차·기계실 등)", "m2": res["below_m2"], "unit_won": res["unit_below"],
+                         "base_won": res["base_below"], "below": True})
+        return rows
+
+    def _use_mix(self, typ, above):
+        """복합 정비사업(주거 + 비주거 나머지 면적): 지상층을 용도별 단가로 나눔. 비주거 용도 구성(오피스텔·상가)은
+        공개 자료에 없어 오피스텔 단가를 씀(근린생활시설 단가와 1.3% 차이) — 추정."""
+        if self.kind != "housing" or typ != "아파트" or not above:
+            return None
+        comm = (self.value("comm_area_py") or 0) * costcalc.M2_PER_PY
+        if comm <= 0 or comm >= above:
+            return None
+        return [("아파트", above - comm), (NONRES_COST_USE, comm)]
 
     def _floor_factor(self):
         """공동주택 고층 보정: 국토부 기본형건축비 고시의 층수 구간별 지상층건축비 비율(16~25층 대비). 26층 이상만, 지상 층수를 알 때만."""
@@ -1025,7 +1050,8 @@ class Estimator:
                 {"key": "ppy", "label": "연면적 평당(만원)", "fmt": ",.1f"}], t, unit="억원")
         self.deal.meta["cost_estimate"] = {"method": method, "type": typ, "gfa_m2": tot, "months": cm,
                                            "contract_eok": res["contract"] / 1e8,
-                                           "total_ex_vat_eok": res["total_ex_vat"] / 1e8}
+                                           "total_ex_vat_eok": res["total_ex_vat"] / 1e8,
+                                           "use_parts": self._use_parts(res, typ)}
         user = self.known("construction_ppy")
         if user is not None:
             src_p = self._path("construction_ppy")

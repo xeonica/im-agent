@@ -243,3 +243,46 @@ def test_flag_walk_follows_zone_designation_and_counts_edge():
     msg = zp.apply_walk(d, w, "정비구역")
     assert d.get("site.flag_parcel_area_m2").value == 200.0 and d.get("site.flag_edge_count").value == 1
     assert "차이 -50㎡, -20.0%" in msg and d.get("site.flag_official_land_value").value == 6.0
+
+
+def test_rough_mix_prices_above_ground_by_use():
+    r0 = costcalc.rough(10000, 3000, "아파트", 36)
+    same = costcalc.rough(10000, 3000, "아파트", 36, mix=[("아파트", 10000)])
+    assert same["contract"] == pytest.approx(r0["contract"])
+    mixed = costcalc.rough(10000, 3000, "아파트", 36, mix=[("아파트", 7000), ("오피스텔", 3000)])
+    up = costcalc.data()["unit_prices"]
+    adj = r0["unit_above"] / up["아파트"]["won_m2"]
+    assert mixed["base_above"] == pytest.approx((7000 * up["아파트"]["won_m2"] + 3000 * up["오피스텔"]["won_m2"]) * adj)
+    assert mixed["unit_below"] == pytest.approx(r0["unit_below"])          # 지하는 주 용도 단가 기준
+    assert [x["use"] for x in mixed["mix"]] == ["아파트", "오피스텔"]
+
+
+def test_biz_modes_keeps_redevelopment_and_purchase_apart():
+    from imagent.model import redev_modes
+    d = Deal({"meta": {}})
+    d.set("planning.prior_asset_100m", Fact.model(1000.0, "억원", ["x"]))
+    res = {"revenue": 5000.0, "land": 1500.0, "tdc": 5500.0, "profit": -500.0, "margin_pct": -10.0, "equity_irr_pct": None}
+    out = redev_modes.biz_modes(d, {}, res, "model.t")
+    assert out["ratio"] == pytest.approx((5000 - 4000) / 1000 * 100)
+    rows = {r["item"]: r for r in d.table("biz_modes")["rows"]}
+    assert rows["총사업비(억원)"]["redev"].value == 4000.0 and rows["총사업비(억원)"]["pfv"].value == 5500.0
+    assert rows["비례율(%)"]["pfv"] == "해당 없음" and rows["사업이익(억원)"]["pfv"].value == -500.0
+    assert redev_modes.biz_modes(Deal({"meta": {}}), {}, res, "model.t") is None        # 종전자산 없으면 표 없음
+
+
+def test_range_for_deal_without_notice_uses_server_errors():
+    d = Deal({"meta": {"sector": "dev_residential"}})
+    for p, v in (("cost.tdc", 1200.0), ("cost.land", 200.0), ("revenue.total", 1500.0)):
+        d.set(p, Fact.model(v, "억원", ["x"]))
+    assert notice_kpi.attach(d) is None
+    out = d.meta["notice_kpi_range"]
+    errs = [s["spend"] for s in notice_kpi.server_errors()["notices"].values()]
+    sp = out["items"]["spend"]
+    assert sp["model"] == 1000.0 and sp["n"] == len(errs) >= 3
+    assert sp["low"] == pytest.approx(min(1000 / (1 + e / 100) for e in errs))
+    assert sp["high"] == pytest.approx(max(1000 / (1 + e / 100) for e in errs))
+    assert any(r["kind"] == "모델 오차 범위" and "신뢰구간이 아님" in r["reason"] for r in d.review)
+    o = Deal({"meta": {"sector": "op_office"}})
+    o.set("cost.tdc", Fact.model(1.0, "억원", ["x"]))
+    notice_kpi.attach(o)
+    assert o.meta.get("notice_kpi_range") is None and o.table("notice_kpi_range") is None

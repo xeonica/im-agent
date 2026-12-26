@@ -431,6 +431,9 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
                                           "분양가가 상한(기본형건축비+택지비) 안인지, 최신 지정 여부 확인 필요"})
     if kind == "housing":
         nonres_check(deal, p, res, src)
+        from . import redev_modes
+        redev_modes.use_split(deal, p, res, src)
+        redev_modes.biz_modes(deal, p, res, src)
     notes = list(res["notes"]) if res else []
     if res and res["shortfall_total"] > 1e-6:
         notes.append(f"자기자본·브릿지·PF로 모자란 {res['shortfall_total']:,.1f}억원을 추가 출자로 가정함")

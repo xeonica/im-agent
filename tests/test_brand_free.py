@@ -11,7 +11,7 @@ from pptx import Presentation
 from imagent import cli
 
 ROOT = Path(__file__).resolve().parents[1]
-RX = re.compile("\ud0dc\uc131|taesung", re.I)          # 이 파일에도 글자 그대로 쓰지 않음
+RX = re.compile("\ud0dc\uc131|" + "tae" + "sung", re.I)          # 이 파일에도 글자 그대로 쓰지 않음
 # 회사명을 찾아 지우는 코드와, 지워지는지 시험하는 가짜 템플릿만 예외
 ALLOWED = {"imagent/render/tpl_fill.py", "imagent/render/tpl_check.py", "tests/test_tpl_fill.py"}
 

@@ -93,6 +93,48 @@ def _table_fallback_pt(tbl):
     return DEFAULT_PT
 
 
+_C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
+
+
+def check_charts(slide, no):
+    """차트: 음수 막대인데 항목 글자가 0선 옆(막대 안에 묻힘), 차트 안 글상자가 세로축 눈금 자리와 겹침."""
+    items = []
+    for gf in slide.shapes:
+        if not (getattr(gf, "has_chart", False) and gf.has_chart):
+            continue
+        cs = gf.chart._chartSpace
+        neg = any(float(v.text) < 0 for v in cs.iter(_C + "v") if _num(v.text))
+        if neg:
+            for ax in list(cs.iter(_C + "catAx")) + list(cs.iter(_C + "dateAx")):
+                if ax.find(_C + "delete") is not None and ax.find(_C + "delete").get("val") in ("1", "true"):
+                    continue
+                t = ax.find(_C + "tickLblPos")
+                if t is None or t.get("val") != "low":
+                    items.append({"slide": no, "shape": gf.name, "kind": "차트 항목 글자 막대에 묻힘(음수)"})
+                    break
+        pa = cs.find(f".//{_C}plotArea")
+        manual = pa is not None and pa.find(f"{_C}layout/{_C}manualLayout") is not None
+        if manual:
+            continue
+        for sh in slide.shapes:
+            if sh is gf or sh.width is None or not sh.has_text_frame or not sh.text_frame.text.strip():
+                continue
+            if (sh.left >= gf.left - 50000 and sh.left < gf.left + gf.width * 0.15
+                    and sh.top >= gf.top - 50000 and sh.top < gf.top + gf.height * 0.3
+                    and sh.left + sh.width <= gf.left + gf.width + 50000):
+                items.append({"slide": no, "shape": f"{sh.name} ↔ {gf.name}", "kind": "차트 안 글·세로축 눈금 겹침"})
+                break
+    return items
+
+
+def _num(t):
+    try:
+        float(t)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
 def _box(sh, h=None):
     return (sh.left, sh.top, sh.left + sh.width, sh.top + (h if h is not None else sh.height))
 
@@ -169,6 +211,7 @@ def check_slide(slide, slide_w, slide_h, no, tgeom=None):
                 items.append({"slide": no, "shape": name, "kind": "글 본문 아래 경계 넘음"})
     if leftovers:
         items.append({"slide": no, "shape": ", ".join(sorted(set(leftovers))[:12]), "kind": "자리표시 남음"})
+    items.extend(check_charts(slide, no))
     # 겹침: 값 때문에 새로 생긴 겹침만 본다.
     # tgeom(템플릿 원래 위치)이 있으면 템플릿에서 안 겹쳤던 쌍, 없으면 지금 배치에서 안 겹쳤던 쌍이 대상.
     shapes = [s for s in slide.shapes if s.shape_type != MSO_SHAPE_TYPE.GROUP and s.width is not None and
@@ -196,7 +239,50 @@ def check_slide(slide, slide_w, slide_h, no, tgeom=None):
     return items, blanks
 
 
-def check(pptx_path: str | Path, fill_issues: list | None = None, geom: dict | None = None) -> dict:
+LEFTOVER_PARTS = re.compile(r"^(ppt/changesInfos/|ppt/revisionInfo\.xml|customXml/|docProps/custom\.xml|"
+                            r"ppt/comments/|ppt/commentAuthors\.xml|ppt/authors\.xml)")
+
+
+def _squash(t: str) -> str:
+    return re.sub(r"\s+", "", t)
+
+
+def meta_hits(pptx_path, forbid: list[str] | None = None, title: str | None = None) -> list[str]:
+    """복제 결과물에 원본 덱 정보가 남았는지: 문서 속성·장 제목 목록·편집 기록·원본 딜 이름(공백 무시)."""
+    import zipfile
+    hits = []
+    words = [w for w in (forbid or []) if w and len(_squash(w)) >= 3]
+    with zipfile.ZipFile(str(pptx_path)) as z:
+        names = z.namelist()
+        for n in names:
+            if LEFTOVER_PARTS.match(n):
+                hits.append(f"남은 파트:{n}")
+        if "docProps/app.xml" in names:
+            a = z.read("docProps/app.xml").decode("utf-8", "ignore")
+            if "<TitlesOfParts" in a or "<HeadingPairs" in a:
+                hits.append("문서 속성:장 제목 목록")
+        if "docProps/core.xml" in names:
+            c = z.read("docProps/core.xml").decode("utf-8", "ignore")
+            for tag in ("dc:creator", "cp:lastModifiedBy", "dc:subject", "cp:keywords", "dc:description"):
+                m = re.search(rf"<{tag}>([^<]+)</{tag}>", c)
+                if m and m.group(1).strip():
+                    hits.append(f"문서 속성:{tag.split(':')[1]}")
+            m = re.search(r"<dc:title>([^<]*)</dc:title>", c)
+            if title is not None and m and m.group(1).strip() != title.strip():
+                hits.append("문서 속성:title")
+        for n in names:
+            if not n.endswith((".xml", ".rels")):
+                continue
+            txt = _squash(z.read(n).decode("utf-8", "ignore"))
+            for w in words:
+                if _squash(w) in txt:
+                    hits.append(f"원본 딜 이름:{n}")
+                    break
+    return hits
+
+
+def check(pptx_path: str | Path, fill_issues: list | None = None, geom: dict | None = None,
+          forbid: list[str] | None = None, title: str | None = None) -> dict:
     prs = Presentation(str(pptx_path))
     out, blanks = [], {}
     for i, s in enumerate(prs.slides, 1):
@@ -229,8 +315,9 @@ def check(pptx_path: str | Path, fill_issues: list | None = None, geom: dict | N
                 brand.append(f"그림 파일:{name}")
             elif name.endswith((".xml", ".rels")) and rx.search(z.read(name).decode("utf-8", "ignore")):
                 brand.append(f"파일 속 글자:{name}")
-    ok = not any(x["kind"] != "빈칸" for x in out) and not brand
-    return {"ok": ok, "issues": out, "blanks": blanks, "brand_hits": brand}
+    meta = meta_hits(pptx_path, forbid, title)
+    ok = not any(x["kind"] != "빈칸" for x in out) and not brand and not meta
+    return {"ok": ok, "issues": out, "blanks": blanks, "brand_hits": brand, "meta_hits": meta}
 
 
 def summary(rep: dict) -> list[str]:
@@ -249,4 +336,6 @@ def summary(rep: dict) -> list[str]:
             lines.append(f"  - {x['kind']}: {x['shape']}" + (f" ({x['detail']})" if x.get("detail") else ""))
     if rep["brand_hits"]:
         lines.append("회사명·로고 남음: " + ", ".join(rep["brand_hits"]))
+    if rep.get("meta_hits"):
+        lines.append("원본 정보 남음: " + ", ".join(rep["meta_hits"]))
     return lines

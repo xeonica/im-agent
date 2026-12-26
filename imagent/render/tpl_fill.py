@@ -423,6 +423,70 @@ def fill_chart(gf, value):
                 el = sc.find(qn(tag))
                 if el is not None:
                     sc.remove(el)
+    vals = [v for s_ in value.get("series", []) for v in s_.get("values", []) if v is not None]
+    if any(float(v) < 0 for v in vals):
+        cat_labels_low(chart)
+
+
+_C = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+
+
+def cat_labels_low(chart):
+    """음수 막대가 있으면 가로축(항목) 글자를 그림 영역 아래에 고정한다(0선 옆이면 막대 안에 묻힘)."""
+    for ax in list(chart._chartSpace.iter(qn("c:catAx"))) + list(chart._chartSpace.iter(qn("c:dateAx"))):
+        t = ax.find(qn("c:tickLblPos"))
+        if t is None:
+            t = etree.Element(qn("c:tickLblPos"))
+            anchor = next((ax.find(qn(k)) for k in ("c:spPr", "c:txPr", "c:crossAx") if ax.find(qn(k)) is not None), None)
+            if anchor is not None:
+                anchor.addprevious(t)
+            else:
+                ax.append(t)
+        t.set("val", "low")
+
+
+def _chart_captions(slide, gf):
+    """차트 틀 위쪽 30% 안에 놓인 글상자(차트 안 제목·축 제목)."""
+    out = []
+    for sh in slide.shapes:
+        if sh is gf or sh.width is None or not sh.has_text_frame or not sh.text_frame.text.strip():
+            continue
+        inside = (sh.left >= gf.left - 50000 and sh.left + sh.width <= gf.left + gf.width + 50000
+                  and sh.top >= gf.top - 50000 and sh.top < gf.top + gf.height * 0.3)
+        if inside:
+            out.append(sh)
+    return out
+
+
+def clear_chart_captions(slide):
+    """차트 안 글상자(예: '사업비·금융비용(유출)')가 세로축 눈금과 겹치지 않게, 그림 영역을 그 글 아래부터 시작하게 고정한다."""
+    done = []
+    for gf in slide.shapes:
+        if not (getattr(gf, "has_chart", False) and gf.has_chart):
+            continue
+        caps = _chart_captions(slide, gf)
+        if not caps:
+            continue
+        cs = gf.chart._chartSpace
+        pa = cs.find(f".//{{{_C}}}plotArea")
+        if pa is None:
+            continue
+        bot = max(c.top + c.height for c in caps)
+        y = min(0.45, max(0.0, (bot - gf.top) / gf.height) + 0.03)
+        leg = cs.find(f".//{{{_C}}}legend/{{{_C}}}legendPos")
+        below = 0.25 if (leg is not None and leg.get("val") == "b") else 0.12
+        lay = pa.find(f"{{{_C}}}layout")
+        if lay is None:
+            lay = etree.Element(f"{{{_C}}}layout")
+            pa.insert(0, lay)
+        for el in list(lay):
+            lay.remove(el)
+        ml = etree.SubElement(lay, f"{{{_C}}}manualLayout")
+        for tag, v in (("layoutTarget", "inner"), ("xMode", "edge"), ("yMode", "edge"), ("x", "0.07"),
+                       ("y", f"{y:.3f}"), ("w", "0.91"), ("h", f"{max(0.2, 1 - y - below):.3f}")):
+            etree.SubElement(ml, f"{{{_C}}}{tag}", val=v)
+        done.append(gf.name)
+    return done
 
 
 # ------------------------------------------------------------------ 장 채우기
@@ -596,6 +660,57 @@ def scrub_brand(prs, company: str | None = None):
             setattr(cp, attr, "")
 
 
+# ------------------------------------------------------------------ 문서 속성·편집 기록 비우기
+
+DROP_RELTYPES = ("changesInfo", "revisionInfo", "customXml", "custom-properties", "comments",
+                 "commentAuthors", "authors")
+
+
+def source_names(template_prs) -> list[str]:
+    """원본 템플릿 덱의 딜 이름(문서 제목)과 그 앞부분(예: '도산대로 173'). 결과물에 남았는지 점검할 때 쓴다."""
+    t = (template_prs.core_properties.title or "").strip()
+    if not t:
+        return []
+    out = [t]
+    m = re.match(r"(.+?)\s*(부지|복합|개발|사업|Equity|IM|투자|PFV|리츠|펀드)", t)
+    if m and len(m.group(1).replace(" ", "")) >= 3:
+        out.append(m.group(1).strip())
+    return out
+
+
+def clean_package(prs, title: str = ""):
+    """템플릿을 복제한 결과물에서 원본 정보를 지운다.
+    - 문서 속성: 제목은 새 값(없으면 빈칸), 작성자·마지막 수정자·주제·키워드·설명·분류는 빈칸
+    - app.xml: 원본 덱의 장 제목 목록(TitlesOfParts·HeadingPairs)과 회사·관리자 지움
+    - 편집 기록(changesInfo·revisionInfo)·SharePoint 정보(customXml·custom.xml)·메모 작성자 파트 떼어 냄"""
+    cp = prs.core_properties
+    cp.title = title or ""
+    for attr in ("author", "last_modified_by", "subject", "keywords", "comments", "category",
+                 "content_status", "identifier", "version"):
+        try:
+            setattr(cp, attr, "")
+        except (AttributeError, ValueError):
+            pass
+    pkg = prs.part.package
+    holders = [pkg._rels, prs.part.rels] + [s.part.rels for s in prs.slides]
+    for rels in holders:
+        for rid, rel in list(rels.items()):
+            if rel.reltype.rsplit("/", 1)[-1] in DROP_RELTYPES:
+                rels.pop(rid)
+    app = pkg._rels.part_with_reltype(
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties") \
+        if any(r.reltype.endswith("/extended-properties") for r in pkg._rels.values()) else None
+    if app is not None:
+        root = etree.fromstring(app.blob)
+        for el in list(root):
+            tag = etree.QName(el).localname
+            if tag in ("TitlesOfParts", "HeadingPairs"):
+                root.remove(el)
+            elif tag in ("Company", "Manager", "HyperlinkBase", "Template"):
+                el.text = ""
+        app._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+
+
 def fill_slide(slide, values: dict, report: list, where: str):
     for key, v in values.items():
         if key in ("tabs", "tab_active"):
@@ -617,28 +732,40 @@ def fill_slide(slide, values: dict, report: list, where: str):
 
 
 def build(template: str | Path, plan: list[dict], out: str | Path, deck_values: dict | None = None,
-          scrub: bool = True, blank_unfilled: bool = True) -> dict:
-    """plan: [{"src": 템플릿 쪽 번호(1부터), "values": {...}, "label": ".."}].
+          scrub: bool = True, blank_unfilled: bool = True, fit: bool = True) -> dict:
+    """fit: 넘치는 표는 행 높이·글자를 줄이고, 그래도 넘치면 다음 장으로 나눈다.
+    plan: [{"src": 템플릿 쪽 번호(1부터), "values": {...}, "label": ".."}].
     반환: {"slides": [{"no", "src", "label"}], "issues": [...], "geom": {쪽: {도형id: 템플릿 위치}}}
     geom 은 점검기가 '템플릿에서부터 겹친 배치'와 '값 때문에 새로 생긴 겹침'을 가르는 데 쓴다."""
     prs = Presentation(str(template))
+    forbid = source_names(prs)
     originals = list(prs.slides)
     report: list = []
     made = []
     geom: dict = {}
-    for i, item in enumerate(plan, 1):
+    no = 0
+    for item in plan:
         src = originals[item["src"] - 1]
         new = duplicate_slide(prs, src)
-        geom[i] = {sh.shape_id: (sh.left, sh.top, sh.left + sh.width, sh.top + sh.height)
-                   for sh in src.shapes if sh.width is not None}
-        where = f"{i}쪽"
+        no += 1
+        g = {sh.shape_id: (sh.left, sh.top, sh.left + sh.width, sh.top + sh.height)
+             for sh in src.shapes if sh.width is not None}
+        geom[no] = g
+        where = f"{no}쪽"
         fill_slide(new, item.get("values", {}), report, where)
-        made.append({"no": i, "src": item["src"], "label": item.get("label", "")})
+        clear_chart_captions(new)
+        made.append({"no": no, "src": item["src"], "label": item.get("label", "")})
+        if fit:
+            for cont in fit_and_split(prs, new, g, report, no):
+                no += 1
+                geom[no] = g
+                made.append({"no": no, "src": item["src"], "label": (item.get("label", "") + " (계속)").strip()})
     for s in originals:
         delete_slide(prs, s)
+    dv = dict(deck_values or {})
     if scrub:
         scrub_brand(prs)
-    dv = dict(deck_values or {})
+        clean_package(prs, dv.get("프로젝트명") or "")
     for m in prs.slide_masters:
         replace_tokens(m.shapes, dv)
         for l in m.slide_layouts:
@@ -656,7 +783,152 @@ def build(template: str | Path, plan: list[dict], out: str | Path, deck_values: 
                             if TOKEN.search(r.text):
                                 r.text = TOKEN.sub(lambda m_: m_.group(0) if m_.group(0) == BLANK else "", r.text).strip(" ·")
     prs.save(str(out))
-    return {"slides": made, "issues": report, "geom": geom}
+    return {"slides": made, "issues": report, "geom": geom, "forbid": forbid}
+
+
+# ------------------------------------------------------------------ 넘치는 표 맞추기
+
+def _row_needs(tbl) -> list[int]:
+    """행마다 글이 다 들어가는 높이(EMU). 세로 병합 칸은 빼고 본다."""
+    from .tpl_check import _table_fallback_pt, text_need
+    fb = _table_fallback_pt(tbl)
+    cols = [c.width for c in tbl.columns]
+    out = []
+    for row in tbl.rows:
+        need_row = 0
+        for ci, c in enumerate(row.cells):
+            if c.is_spanned or max(c.span_height, 1) > 1:
+                continue
+            w = sum(cols[ci:ci + max(c.span_width, 1)])
+            need, _ = text_need(c.text_frame, w, fb, (c.margin_left, c.margin_right, c.margin_top, c.margin_bottom))
+            need_row = max(need_row, need)
+        out.append(need_row)
+    return out
+
+
+def _table_limit(slide, gf, tgeom, slide_h) -> int:
+    """표가 내려갈 수 있는 아래 끝: 레이아웃 하단 띠 윗선, 또는 템플릿에서 표 아래에 있던 도형(주석·쪽 번호 등)의 윗선."""
+    from .tpl_check import _content_bottom
+    lim = _content_bottom(slide, slide_h)
+    cur = lambda sh: (sh.left, sh.top, sh.left + sh.width, sh.top + sh.height)
+    g = (tgeom or {}).get(gf.shape_id) or cur(gf)
+    tol = int(slide_h * 0.003)
+    gap = int(slide_h * 0.006)
+    for sh in slide.shapes:
+        if sh is gf or sh.width is None:
+            continue
+        b = (tgeom or {}).get(sh.shape_id) or cur(sh)
+        if b[1] >= g[3] - tol and min(b[2], g[2]) - max(b[0], g[0]) > 0:
+            lim = min(lim, b[1] - gap)
+    return lim
+
+
+def _scale_fonts(tbl, f: float, min_pt: float = 7.0):
+    for el in tbl._tbl.iter(qn("a:rPr"), qn("a:endParaRPr"), qn("a:defRPr")):
+        sz = el.get("sz")
+        if sz:
+            el.set("sz", str(max(int(min_pt * 100), int(int(sz) * f))))
+
+
+def _sync_heights(tbl, shrink: bool):
+    trs = tbl._tbl.findall(qn("a:tr"))
+    for tr, need in zip(trs, _row_needs(tbl)):
+        h = int(tr.get("h"))
+        tr.set("h", str(need if shrink else max(h, need)))
+
+
+def fit_table(gf, limit: int, min_scale: float = 0.85):
+    """표가 limit 을 넘으면 ① 행 높이를 글 높이로 줄이고 ② 글자를 원래의 85%까지 줄인다.
+    그래도 넘치면 이 장에 남길 본문 행 수를 돌려준다(나머지는 다음 장). 맞으면 None."""
+    tbl = gf.table
+    avail = limit - gf.top
+    nh = _header_rows(tbl)
+    _sync_heights(tbl, shrink=False)
+    _fit_height(gf, tbl)
+    if gf.height <= avail:
+        return None
+    # ① 여유 있는 행만 같은 비율로 줄인다(글 높이 아래로는 안 줄임) — 넘친 만큼만
+    trs = tbl._tbl.findall(qn("a:tr"))
+    hs = [int(tr.get("h")) for tr in trs]
+    needs = _row_needs(tbl)
+    if sum(needs) <= avail:
+        lo, hi = 0.0, 1.0
+        for _ in range(30):
+            mid = (lo + hi) / 2
+            if sum(max(n, int(h * mid)) for h, n in zip(hs, needs)) <= avail:
+                lo = mid
+            else:
+                hi = mid
+        for tr, h, n in zip(trs, hs, needs):
+            tr.set("h", str(max(n, int(h * lo))))
+        _fit_height(gf, tbl)
+        return None
+    _sync_heights(tbl, shrink=True)
+    scale = 1.0
+    while sum(_row_needs(tbl)) > avail and scale * 0.94 >= min_scale - 1e-9:
+        _scale_fonts(tbl, 0.94)
+        scale *= 0.94
+        _sync_heights(tbl, shrink=True)
+    _fit_height(gf, tbl)
+    if gf.height <= avail:
+        return None
+    hs = [int(tr.get("h")) for tr in tbl._tbl.findall(qn("a:tr"))]
+    room = avail - sum(hs[:nh])
+    k = 0
+    for h in hs[nh:]:
+        if room - h < 0:
+            break
+        room -= h
+        k += 1
+    nbody = len(hs) - nh
+    if nbody <= 1:
+        return None
+    return max(1, min(k, nbody - 1))
+
+
+def _tables(slide):
+    return [sh for sh in slide.shapes if getattr(sh, "has_table", False) and sh.has_table]
+
+
+def _keep_body_rows(tbl, start: int, stop: int):
+    """본문 행 중 [start, stop) 만 남긴다(헤더는 그대로)."""
+    nh = _header_rows(tbl)
+    n = len(tbl._tbl.findall(qn("a:tr"))) - nh
+    for j in reversed(range(n)):
+        if not (start <= j < stop):
+            _delete_row(tbl, nh + j)
+
+
+def fit_and_split(prs, slide, tgeom, report: list, where_no: int, max_pages: int = 5):
+    """장의 표를 맞추고, 넘치면 같은 장을 복제해 남은 행을 다음 장(제목에 '(계속)')으로 넘긴다.
+    반환: 새로 생긴 장 목록(순서대로)."""
+    made = []
+    cur = slide
+    for _ in range(max_pages):
+        split = None
+        for ti, gf in enumerate(_tables(cur)):
+            k = fit_table(gf, _table_limit(cur, gf, tgeom, prs.slide_height))
+            if k is not None:
+                split = (ti, k, gf.name)
+                break
+        if split is None:
+            break
+        ti, k, name = split
+        cont = duplicate_slide(prs, cur)
+        a, b = _tables(cur)[ti], _tables(cont)[ti]
+        nbody = len(a.table._tbl.findall(qn("a:tr"))) - _header_rows(a.table)
+        _keep_body_rows(a.table, 0, k)
+        _keep_body_rows(b.table, k, nbody)
+        _fit_height(a, a.table)
+        t = _resolve(cont, "title")
+        if t is not None and t.has_text_frame and not t.text_frame.text.endswith("(계속)"):
+            runs = [r for p_ in t.text_frame.paragraphs for r in p_.runs]
+            if runs:
+                runs[-1].text = runs[-1].text + " (계속)"
+        report.append({"where": f"{where_no + len(made) + 1}쪽", "kind": "표 나눔(다음 장으로 이어짐)", "shape": name})
+        made.append(cont)
+        cur = cont
+    return made
 
 
 # ------------------------------------------------------------------ 기준 레이아웃 만들기 보조

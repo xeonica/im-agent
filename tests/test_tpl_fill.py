@@ -68,6 +68,8 @@ def make_template(path):
     _tb(s, "text", 400000, 4800000, 5400000, 600000, "[내용을 한 문장으로 입력]")
     _tb(s, "note", 400000, 5900000, 11000000, 250000, "※ [내용을 한 줄로 입력]", 8)
     prs.core_properties.author = "태성자산운용"
+    prs.core_properties.title = "가상동 777 부지 복합개발 Equity IM"
+    prs.core_properties.last_modified_by = "편집자"
     prs.save(str(path))
 
 
@@ -88,7 +90,7 @@ def test_clone_fill_and_check(tmp_path):
                                                                     {"name": "b", "values": [1, 1, 1, 1]}]}}},
     ]
     out = tmp_path / "out.pptx"
-    res = tpl_fill.build(tpl, plan, out, deck_values={"프로젝트명": "시험 PFV"})
+    res = tpl_fill.build(tpl, plan, out, deck_values={"프로젝트명": "시험 PFV"}, fit=False)
     prs = Presentation(str(out))
     assert len(prs.slides) == 2
     s1, s2 = prs.slides
@@ -140,6 +142,30 @@ def test_clone_fill_and_check(tmp_path):
     assert not any(x["slide"] == 1 and x["kind"] in ("글자 넘침", "표 넘침(본문 아래 경계 넘음)") for x in rep["issues"])
     assert rep["blanks"][2] >= 1
     assert tpl_check.summary(rep)
+    # 원본 덱 정보: 문서 제목은 새 프로젝트명, 작성자·수정자 빈칸, 장 제목 목록 없음, 원본 딜 이름 0건
+    assert res["forbid"][:2] == ["가상동 777 부지 복합개발 Equity IM", "가상동 777"]
+    assert prs.core_properties.title == "시험 PFV" and prs.core_properties.last_modified_by == ""
+    assert rep["meta_hits"] == []
+    with zipfile.ZipFile(str(out)) as z:
+        assert "<TitlesOfParts" not in z.read("docProps/app.xml").decode()
+    assert tpl_check.meta_hits(tpl, res["forbid"], "시험 PFV")          # 원본은 잡힌다
+
+    # 넘치는 표 맞추기: 행 높이·글자를 줄이고, 그래도 넘치면 다음 장으로 '(계속)'
+    out2 = tmp_path / "fit.pptx"
+    res2 = tpl_fill.build(tpl, plan, out2, deck_values={"프로젝트명": "시험 PFV"})
+    p2 = Presentation(str(out2))
+    assert len(p2.slides) >= 3
+    assert p2.slides[2].shapes.title.text == "많은 데이터 (계속)"
+    t_a = [sh for sh in p2.slides[1].shapes if sh.name == "table"][0].table
+    t_b = [sh for sh in p2.slides[2].shapes if sh.name == "table"][0].table
+    firsts = [t_a.cell(r, 0).text for r in range(1, len(t_a.rows))] + \
+             [t_b.cell(r, 0).text for r in range(1, len(t_b.rows))]
+    assert firsts[:15] == [f"{i}년차" for i in range(1, 16)]               # 행 순서 그대로, 빠짐 없음
+    assert t_b.cell(0, 0).text == "연차"                                    # 다음 장에도 머리 행
+    rep2 = tpl_check.check(out2, res2["issues"], res2["geom"])
+    assert not any(x["kind"] == "표 넘침(본문 아래 경계 넘음)" for x in rep2["issues"])
+    assert any(x["kind"].startswith("표 나눔") for x in res2["issues"])
+    assert [m["label"] for m in res2["slides"]][2].endswith("(계속)")
 
 
 def test_user_renamed_shape_wins(tmp_path):
@@ -232,3 +258,42 @@ def test_colors_to_theme_tint():
     colors_to_theme(prs)
     xml = box._element.xml
     assert "schemeClr" in xml and ("lumMod" in xml or "lumOff" in xml) and tint not in xml
+
+
+def test_negative_chart_and_caption(tmp_path):
+    """음수 막대: 항목 글자를 아래로 고정. 차트 안 글상자: 그림 영역을 그 아래부터. 점검기는 고치기 전 상태를 잡는다."""
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Emu
+    from imagent.render import tpl_check, tpl_fill
+
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+    cd = CategoryChartData()
+    cd.categories = ["1", "2"]
+    cd.add_series("a", (1, 2))
+    gf = s.shapes.add_chart(XL_CHART_TYPE.COLUMN_STACKED, Emu(500000), Emu(1500000), Emu(8000000), Emu(3000000), cd)
+    gf.name = "chart"
+    cap = s.shapes.add_textbox(Emu(550000), Emu(1520000), Emu(2000000), Emu(200000))
+    cap.text_frame.text = "사업비(유출)"
+    tpl = tmp_path / "c.pptx"
+    prs.save(tpl)
+    neg = {"categories": ["1년차", "2년차"], "series": [{"name": "a", "values": [-5, -3]}]}
+    before = tmp_path / "before.pptx"
+    p0 = Presentation(str(tpl))
+    tpl_fill.fill_chart([x for x in p0.slides[0].shapes if x.name == "chart"][0], {**neg})
+    # fill_chart 는 음수면 바로 아래로 고정하므로, 점검기 확인용으로 되돌린다
+    for t in p0.slides[0].shapes[0].chart._chartSpace.iter(
+            "{http://schemas.openxmlformats.org/drawingml/2006/chart}tickLblPos"):
+        t.set("val", "nextTo")
+    p0.save(before)
+    kinds = {x["kind"] for x in tpl_check.check(before)["issues"]}
+    assert "차트 항목 글자 막대에 묻힘(음수)" in kinds and "차트 안 글·세로축 눈금 겹침" in kinds
+
+    out = tmp_path / "out.pptx"
+    res = tpl_fill.build(tpl, [{"src": 1, "values": {"chart": neg}}], out, blank_unfilled=False)
+    xml = [x for x in Presentation(str(out)).slides[0].shapes if x.name == "chart"][0].chart._chartSpace.xml
+    assert 'tickLblPos val="low"' in xml and "manualLayout" in xml
+    kinds = {x["kind"] for x in tpl_check.check(out, res["issues"], res["geom"])["issues"]}
+    assert not kinds & {"차트 항목 글자 막대에 묻힘(음수)", "차트 안 글·세로축 눈금 겹침"}

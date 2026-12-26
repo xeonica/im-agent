@@ -80,7 +80,7 @@ def notice_values(deal) -> dict:
 
 def blind_run(deal, land_zero: bool = False) -> Deal:
     """고시 금액·단가 값을 지우고 추정·모델을 다시 돌린 복사본.
-    land_zero=True: 토지를 사지 않는(조합원 현물 출자) 재개발 방식 진단용 — 토지비 0으로 두어 토지 매입 금융비가 빠진 지출."""
+    land_zero=True: 토지를 사지 않는(조합원 현물 출자) 재개발 방식 — 토지비 0으로 두어 토지 매입 금융비가 빠진 지출(KPI 기준)."""
     from ..estimate import estimator
     from . import MODELS
     d = Deal(copy.deepcopy(deal.to_dict()))
@@ -88,7 +88,7 @@ def blind_run(deal, land_zero: bool = False) -> Deal:
     for p in BLIND_BLANK:
         d.set(p, Fact.blank(note="KPI 블라인드: 고시 값 제외"))
     if land_zero:
-        d.set("assumptions.land_cost", Fact.model(0.0, "억원", ["model.notice_kpi"], note="진단: 토지 매입 없음"))
+        d.set("assumptions.land_cost", Fact.model(0.0, "억원", ["model.notice_kpi"], note="KPI: 재개발 방식(토지 매입 없음)"))
     d.review = []
     estimator.run(d)
     MODELS[sectors.get(d.meta.get("sector")).model].run(d)
@@ -114,10 +114,21 @@ def attach(deal) -> dict | None:
             attach_range(deal)
         return None
     ref, fit = notice_values(deal), measure(deal)
-    bd = blind_run(deal)
-    blind = measure(bd)
+    # 고시는 조합원이 토지를 현물로 내는 재개발 방식이라 총지출에 토지 매입 금융비가 없다. 고시 없이 모델도 토지비 0으로
+    # 돌려(재개발 방식) 견준다. 토지를 사는 PFV 방식 값은 참고(범위 계산·진단)로 남긴다.
+    bz = blind_run(deal, land_zero=True)
+    blind = measure(bz)
     cats = {r["item"]: getattr(r.get("amount"), "value", None)
-            for r in (bd.table("cost_breakdown") or {}).get("rows") or [] if r.get("item") not in ("합계", "토지비 등")}
+            for r in (bz.table("cost_breakdown") or {}).get("rows") or [] if r.get("item") not in ("합계", "토지비 등")}
+    try:
+        bp = blind_run(deal)
+        ps = measure(bp)["spend"]
+        pf = {r["item"]: getattr(r.get("amount"), "value", None)
+              for r in (bp.table("cost_breakdown") or {}).get("rows") or []}.get("금융비용")
+        blind_pfv = {"spend": None if ps is None else round(ps, 1), "finance": None if pf is None else round(pf, 1),
+                     "err": None if _err("pct", ps, ref["spend"]) is None else round(_err("pct", ps, ref["spend"]), 1)}
+    except Exception as e:   # 참고값이 실패해도 KPI 는 그대로
+        blind_pfv = {"error": str(e)[:120]}
     calib = CALIBRATION_NOTICES.get(sid)
     out, rows = {"notice": sid, "items": {}, "calibration": calib}, []
     mf = lambda x, u, nd=1: Fact.model(None if x is None else round(x, nd), u, ["model.notice_kpi"])
@@ -146,25 +157,16 @@ def attach(deal) -> dict | None:
              + (f"이 고시는 모델 규칙({calib})을 맞추는 데 쓴 표본 안 고시라 오차가 낙관적으로 나옴" if calib else
                 "이 고시는 모델 규칙을 맞추는 데 쓰지 않은 표본 밖 고시"))
     out["blind_cats"] = {k: round(v, 1) for k, v in cats.items() if isinstance(v, (int, float))}
-    try:   # 진단: 토지 매입 없이(토지비 0) 돌린 고시 없이 모델 — 토지 매입 금융비가 총지출에 얼마나 섞였는지
-        bz = blind_run(deal, land_zero=True)
-        zs = measure(bz)["spend"]
-        zf = {r["item"]: getattr(r.get("amount"), "value", None)
-              for r in (bz.table("cost_breakdown") or {}).get("rows") or []}.get("금융비용")
-        out["blind_noland"] = {"spend": None if zs is None else round(zs, 1), "finance": None if zf is None else round(zf, 1),
-                               "err": None if _err("pct", zs, ref["spend"]) is None else round(_err("pct", zs, ref["spend"]), 1)}
-    except Exception as e:   # 진단이 실패해도 KPI 는 그대로
-        out["blind_noland"] = {"error": str(e)[:120]}
+    out["blind_pfv"] = blind_pfv
     if out["blind_cats"]:
+        bpv = out.get("blind_pfv") or {}
+        num = lambda x: isinstance(x, (int, float))  # noqa: E731
         deal.review.append({"kind": "고시 없이 모델 지출 구성", "path": "tables.notice_kpi",
-                            "reason": "고시 없이 돌린 모델의 토지 제외 지출: " + ", ".join(
+                            "reason": "고시 없이 돌린 모델(재개발 방식, 토지 매입 없음)의 토지 제외 지출: " + ", ".join(
                                 f"{k} {v:,.0f}억원" for k, v in out["blind_cats"].items())
-                                      + " — 고시 총지출과 차이 원인을 나눠 보는 용도"
-                                      + (f". 토지를 사지 않는 경우(토지비 0) 총지출 {out['blind_noland']['spend']:,.0f}억원·"
-                                         f"금융비 {out['blind_noland']['finance']:,.0f}억원(고시 대비 {out['blind_noland']['err']:+.1f}%)"
-                                         if isinstance((out.get("blind_noland") or {}).get("spend"), (int, float))
-                                         and isinstance(out["blind_noland"].get("finance"), (int, float))
-                                         and isinstance(out["blind_noland"].get("err"), (int, float)) else "")})
+                                      + (f". 토지를 사는 PFV 방식이면 총지출 {bpv['spend']:,.0f}억원·금융비 {bpv['finance']:,.0f}억원"
+                                         f"(고시 대비 {bpv['err']:+.1f}%) — 토지 매입 금융비가 더해진 값이라 고시와 직접 견주지 않음"
+                                         if all(num(bpv.get(k)) for k in ("spend", "finance", "err")) else "")})
     out["fit_check"] = fit_check(out)
     if not out["fit_check"]["pass"]:
         deal.review.append({"kind": "고시 준용 불일치", "path": "tables.notice_kpi",
@@ -220,7 +222,9 @@ def attach_range(deal) -> dict | None:
     mf = lambda x, u, nd=1: Fact.model(None if x is None else round(x, nd), u, ["model.notice_kpi"])
     rows, out = [], {"measured": se.get("measured"), "n": len(samples), "items": {}}
     for key, label, unit in RANGE_ITEMS:
-        errs = [s_[key] for s_ in samples if isinstance(s_.get(key), (int, float))]
+        # 고시 없는 딜의 모델 값은 토지를 사는 PFV 방식이라, 같은 방식으로 잰 오차(spend_pfv)가 있으면 그것을 씀
+        rk = f"{key}_pfv" if any(isinstance(s_.get(f"{key}_pfv"), (int, float)) for s_ in samples) else key
+        errs = [s_[rk] for s_ in samples if isinstance(s_.get(rk), (int, float))]
         m = fit.get(key)
         if len(errs) < 2 or not isinstance(m, (int, float)):
             continue

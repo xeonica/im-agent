@@ -72,6 +72,9 @@ def test_seun641_follows_notice_and_kpi(tmp_path):
     assert any(r["kind"] == "고시 대조 KPI" for r in deal.review)
     assert res["check"]["pass"]
     assert k["fit_check"]["pass"] and set(k["fit_check"]["items"]) == {"spend", "revenue", "ratio"}
+    # KPI 총지출은 재개발 방식(토지 매입 없음). 토지를 사는 PFV 방식 지출은 토지 매입 금융비만큼 큼(참고값)
+    assert k["blind_pfv"]["spend"] > k["items"]["spend"]["blind"]
+    assert any(r["kind"] == "고시 없이 모델 지출 구성" and "토지 매입 없음" in r["reason"] for r in deal.review)
 
 
 def test_fit_check_flags_mismatch():
@@ -189,7 +192,7 @@ def test_ratio_not_counted_when_spend_and_revenue_offset():
     orig_m, orig_b = notice_kpi.measure, notice_kpi.blind_run
     try:
         notice_kpi.measure = lambda deal: dict(fake)
-        notice_kpi.blind_run = lambda deal: deal
+        notice_kpi.blind_run = lambda deal, land_zero=False: deal
         d.set("cost.tdc", Fact.model(1.0, "억원", ["x"]))
         out = notice_kpi.attach(d)
     finally:
@@ -293,8 +296,9 @@ def test_range_for_deal_without_notice_uses_server_errors():
     assert notice_kpi.attach(d) is None
     out = d.meta["notice_kpi_range"]
     notices = notice_kpi.server_errors()["notices"]
-    errs = [s["spend"] for s in notices.values() if s.get("range", True)]
-    assert any(s.get("range") is False for s in notices.values())          # 주소 수집 실패 표본은 범위에서 뺌
+    # 고시 없는 딜의 모델 값은 토지를 사는 PFV 방식이라 범위는 같은 방식 오차(spend_pfv)로 잼
+    errs = [s["spend_pfv"] for s in notices.values() if s.get("range", True)]
+    assert all(isinstance(s.get("spend_pfv"), (int, float)) for s in notices.values())
     sp = out["items"]["spend"]
     assert sp["model"] == 1000.0 and sp["n"] == len(errs) >= 3
     assert sp["low"] == pytest.approx(min(1000 / (1 + e / 100) for e in errs))
@@ -304,6 +308,18 @@ def test_range_for_deal_without_notice_uses_server_errors():
     o.set("cost.tdc", Fact.model(1.0, "억원", ["x"]))
     notice_kpi.attach(o)
     assert o.meta.get("notice_kpi_range") is None and o.table("notice_kpi_range") is None
+
+
+def test_range_skips_samples_marked_range_false(monkeypatch):
+    fake = {"measured": "t", "notices": {"A": {"spend_pfv": 10.0, "spend": 0.0}, "B": {"spend_pfv": -10.0, "spend": 0.0},
+                                          "C": {"spend_pfv": 900.0, "spend": 0.0, "range": False}}}
+    monkeypatch.setattr(notice_kpi, "server_errors", lambda: fake)
+    d = Deal({"meta": {"sector": "dev_residential"}})
+    for p, v in (("cost.tdc", 1200.0), ("cost.land", 200.0), ("revenue.total", 1500.0)):
+        d.set(p, Fact.model(v, "억원", ["x"]))
+    notice_kpi.attach(d)
+    sp = d.meta["notice_kpi_range"]["items"]["spend"]
+    assert sp["n"] == 2 and sp["low"] == pytest.approx(1000 / 1.1) and sp["high"] == pytest.approx(1000 / 0.9)
 
 
 def test_completion_coverage_excludes_sale_linked_fees():

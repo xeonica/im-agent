@@ -26,6 +26,7 @@ NED_REFER = "https://api.vworld.kr/ned/data/getReferLandPriceAttr"
 REB_URL = "https://www.reb.or.kr/r-one/openapi/SttsApiTblData.do"
 REB_LAND_CHANGE = "A_2024_00903"      # R-ONE (월) 지역별 지가변동률 — R-ONE 개발가이드 예시 표·항목(100001 변동률)
 M2_PER_PY = 3.305785
+WALK_MATCH = 0.3        # 분석 기본값(공개 출처 없음) — 따라간 필지 면적이 고시 구역면적 ±30% 밖이면 면적은 고시 값을 씀
 PUBLIC_JIMOK = {"도", "천", "구", "제", "유", "공", "철", "수"}
 
 
@@ -124,9 +125,17 @@ def _purchase_area(deal):
     net = [r for r in rows if r.get("jimok") not in PUBLIC_JIMOK and isinstance(r.get("area"), Fact) and r["area"].value]
     if net:
         a = sum(r["area"].value for r in net)
+        a_all = sum(r["area"].value for r in rows if isinstance(r.get("area"), Fact) and r["area"].value)
         pv = [(r["area"].value, r["price"].value) for r in net if isinstance(r.get("price"), Fact) and r["price"].value]
         pa = sum(x for x, _ in pv)
         avg = sum(x * y for x, y in pv) / pa if pa else None
+        zone = v("planning.zone_area_m2")
+        if zone and a_all and not (1 - WALK_MATCH <= a_all / zone <= 1 + WALK_MATCH):
+            # 필지 따라가기가 구역 밖까지 번지거나 덜 모은 경우: 고시 구역면적 × 따라간 필지의 사유 지목 비율
+            share = a / a_all
+            return (zone * share, avg,
+                    f"고시 구역면적 {zone:,.0f}㎡ × 사유 지목 비율 {share:.1%}(정비구역 표시가 이어진 필지 {len(rows)}개 {a_all:,.0f}㎡가 "
+                    f"구역면적과 {a_all / zone - 1:+.0%} 달라 면적은 고시 값, 비율만 씀 — 도로·공원 등 공공용지 지목 제외, 국공유 대지는 못 가림)")
         return a, avg, f"정비구역 표시가 이어진 필지 중 사유 지목 {len(net)}필지(지적도 근사, 도로·공원 등 공공용지 지목 제외)"
     prow = [r for r in (deal.table("parcels") or {}).get("rows") or []
             if isinstance(r.get("area"), Fact) and r["area"].value]
@@ -234,7 +243,8 @@ def apply(deal, c, status, today: dt.date | None = None):
                                                           "추정 — 공시지가기준법 단가 × 매입 대상 면적(건물 제외)"))
     _compare(deal, out)
     deal.meta["land_appraisal"] = out
-    status["land_appraisal"] = f"ok(표준지 {year} 후보 {n_same}개, 단가 {unit:,.0f}원/㎡)"
+    status["land_appraisal"] = (f"ok(표준지 {year} 후보 {n_same}개 {std['price']:,.0f}원/㎡ · 시점 {tf:.4f} · 개별 {indiv:.3f} · "
+                                f"그 밖 {other:.3f} → {unit:,.0f}원/㎡" + (f" × {area:,.0f}㎡ = {unit * area / 1e8:,.1f}억원" if area else "") + ")")
     return out
 
 

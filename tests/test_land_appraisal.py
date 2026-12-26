@@ -61,3 +61,12 @@ def test_appraisal_without_change_rate_keeps_one(monkeypatch):
     out = la.apply(d, FakeClient(refer, reb), st, today=dt.date(2026, 12, 27))
     assert out["time"] == 1.0 and "land_change" in st
     assert "1.00(확인 필요)" in d.table("land_appraisal")["rows"][1]["basis"]
+
+
+def test_purchase_area_uses_notice_zone_when_walk_overreaches():
+    d = _deal()
+    d.set("planning.zone_area_m2", Fact(1000.0, "㎡", "T", None, "api"))
+    mk = lambda j, a, p: {"rel": "구역 안", "jimok": j, "area": Fact.model(a, "㎡", []), "price": Fact(p, "원/㎡", "T", None, "api")}
+    d.set_table("zone_flag_parcels", "z", [{"key": "rel", "label": "r"}], [mk("대", 1500.0, 3e6), mk("도", 500.0, 1e6)])
+    a, avg, why = la._purchase_area(d)
+    assert a == 1000.0 * 0.75 and avg == 3e6 and "고시 구역면적" in why

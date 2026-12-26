@@ -16,7 +16,7 @@ COMMON = dict([
     A("site_area_m2", "㎡", "사업 대지면적(고시 획지면적 → 정비구역 순대지 필지 합 근사 → 필지 합)", "planning.lot_area_m2",
       "site.zone_net_area_m2", "site.parcels_area_m2"),
     A("far_pct", "%", "적용 용적률(연면적 직접 입력 시 생략)", "planning.far_max_pct"),
-    A("below_ratio_pct", "%", "지하 연면적 ÷ 지상 연면적(연면적 직접 입력 시 생략)"),
+    A("below_ratio_pct", "%", "지하·용적률 제외 연면적 ÷ 지상 연면적(연면적 직접 입력 시 생략)"),
     A("gfa_total_m2", "㎡", "공사비 산정 연면적(지상+지하) 직접 입력(고시 민감도표 역산값이 있으면 그 값)", "planning.notice_gfa_total_m2"),
     A("gfa_above_m2", "㎡", "용적률 산정 연면적(지상) 직접 입력"),
     A("land_cost", "억원", "토지비(매입가 — 없으면 토지 실거래, 그다음 고시 종전자산 추정액)"),
@@ -204,7 +204,7 @@ def notice_fit(deal, p, res, kind):
 # 비우면 0으로 계산되는 비용 입력(값이 없다고 비용이 없는 건 아님 → 경고)
 ZERO_COST_ITEMS = ("ad_pct", "agency_pct", "mh_cost", "mid_loan_rate_pct", "compensation_cost", "eviction_cost", "demolition_cost",
                    "public_contribution_cost", "permit_cost", "advisory_cost", "levies", "art_cost", "admin_monthly",
-                   "trust_fee_pct", "amc_fee_pct")
+                   "trust_fee_pct", "amc_fee_pct", "impact_cost", "power_charge")
 
 
 def zero_cost_check(deal, p, spec, res):

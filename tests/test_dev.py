@@ -116,3 +116,14 @@ def test_dev_pipeline_pass(tmp_path, deal, sector):
         assert {"Results", "Inputs", "Calc", "Monthly", "RefTables", "Values"} <= names
     else:
         assert {"Cashflow", "TIC_M"} <= names
+
+
+def test_datacenter_impact_and_power_charge():
+    """데이터센터 전용 비용: 영향평가 용역·한전 전기 시설부담금을 넣으면 그만큼 총사업비가 늘고, 비우면 0원 경고에 든다."""
+    p = demo("demo_dc")
+    base = pfv_dev.compute(p, "datacenter")
+    more = pfv_dev.compute({**p, "impact_cost": 10.0, "power_charge": 50.0}, "datacenter")
+    assert 60.0 - 1e-6 < more["tdc"] - base["tdc"] < 60.0 * 1.2     # 넣은 60억원 + 그만큼 늘어난 금융비
+    from imagent.model import datacenter_dev, pfv_runner
+    assert {"impact_cost", "power_charge"} <= datacenter_dev.OPTIONAL
+    assert {"impact_cost", "power_charge"} <= set(pfv_runner.ZERO_COST_ITEMS)

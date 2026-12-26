@@ -311,6 +311,9 @@ def compute(p: dict, kind: str) -> dict:
     _spread(a, design * 0.7, _months_between(0, S - 1) or [0])         # 설계 계약~인허가·착공 전
     _spread(a, design * 0.3, _months_between(S, comp))                 # 감리·후속 설계
     a = line("용역비 및 부대비용", "인허가·영향평가"); _spread(a, p.get("permit_cost") or 0, _months_between(0, max(P - 1, 0)))
+    if kind == "datacenter":   # 데이터센터 전용: 영향평가 용역·한전 전기 시설부담금(비우면 0원, 0원 계산 경고)
+        a = line("용역비 및 부대비용", "영향평가(전력계통·환경·교통 등)")
+        _spread(a, p.get("impact_cost") or 0, _months_between(0, max(P - 1, 0)))
     adv = p.get("advisory_cost") or 0
     a = line("용역비 및 부대비용", "사업타당성·법률 자문"); a[0] += adv / 2; a[min(S, T - 1)] += adv / 2
     a = line("용역비 및 부대비용", "감정평가"); a[0] = krtax.appraisal_fee(land * MIL) / MIL
@@ -323,6 +326,8 @@ def compute(p: dict, kind: str) -> dict:
     levies = p.get("levies") or 0
     a = line("제세공과금", "각종 부담금"); a[min(S, T - 1)] += levies
     a = line("제세공과금", "공공기여(기부채납) 비용"); _spread(a, p.get("public_contribution_cost") or 0, _months_between(S, comp))
+    if kind == "datacenter":
+        a = line("제세공과금", "전기 시설부담금(한전)"); a[min(S, T - 1)] += p.get("power_charge") or 0
     a = line("제세공과금", "인입공사분담금"); a[comp] += gfa_above_py * krtax.RATES["utility_connection_won_per_py"] / 1e8
     if kind == "housing":
         school = rv["resi_rev"] * krtax.RATES["school_levy"] if (p.get("units_small") or 0) + (p.get("units_large") or 0) >= 100 else 0.0

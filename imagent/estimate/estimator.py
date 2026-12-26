@@ -36,7 +36,7 @@ COST_METHOD_NOTE = {
                "26층 이상은 국토부 기본형건축비 층수별 비율로 고층 보정(50층 이상 초고층 가산·주상복합 사양 할증은 없음). "
                "지하층 단가는 공사비 템플릿 가정(지상 +10%)인데, 국토교통부 기본형건축비 고시(제2026-488호)는 지하층을 지하층면적 "
                "㎡당 123.3만원, 지상층(16~25층, 전용 60~85㎡)을 주택공급면적 ㎡당 232.8만원으로 정함(면적 기준이 달라 약 53%는 참고용) "
-               "— 지하 할증의 공개 근거는 없음. 지하 연면적 비율 30%도 공개 근거 없음",
+               "— 지하 할증의 공개 근거는 없음. 분양 공동주택 연면적은 정비계획 고시 표본 배율(용적률 제외 면적 = 지상의 76.2%), 다른 용도의 지하 비율 30%는 공개 근거 없음",
     "office": "템플릿 산출방식 1(조달청 DB '업무시설 통합' 세부공종 원가계산). 프라임급 사양은 공통 보정계수로 조정 필요",
     "datacenter": "템플릿 산출방식 1(조달청 DB '첨단연구시설'). 수변전·UPS·냉각 등 데이터센터 전용 설비는 별도공사로 넣어야 함",
     "logistics": "조달청 DB에 물류창고 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '창고' × 비주거 공사비지수)를 씀. "
@@ -230,6 +230,8 @@ class Estimator:
                        ("eviction_cost", "명도·이주비: 임차인 현황·협의 자료 필요"),
                        ("demolition_cost", "철거공사비: 기존 건축물 연면적은 건축물대장에 있으나 공개 철거 단가가 없음 — 철거 견적 필요"),
                        ("public_contribution_cost", "공공기여 비용: 고시문의 기부채납 내용을 금액으로 바꿀 자료 필요"),
+                       ("impact_cost", "영향평가 용역(데이터센터): 전력계통·환경·교통 영향평가 비용의 공개 단가가 없음 — 용역 견적 필요"),
+                       ("power_charge", "전기 시설부담금(데이터센터): 한전 전기공급약관상 공급 전압·설비·거리에 따라 달라 주소만으로 정할 공개 단가가 없음 — 한전 공급방안 회신 금액 필요"),
                        ("mgmt_trust_fee_pct", "관리형토지신탁 수수료: 신탁사 제안 요율 필요(공개 기준값 없음)")):
             self.blank_reason(n, why)
         return self.rows
@@ -842,7 +844,14 @@ class Estimator:
                      "타워형이면 바닥면적이 작아 층수가 더 많고, 고시 최고높이를 넘지 않아야 함(설계안으로 바꿀 것)")
         below = tot - above
         extra = ""
-        if self._path("gfa_total_m2") == "planning.notice_gfa_total_m2":
+        sample_ratio = (self._path("below_ratio_pct") == "estimates.below_ratio_pct"
+                        and self.deal.get("estimates.below_ratio_pct").source_id == "NOTICE_GFA_SAMPLES")
+        if sample_ratio and self._path("gfa_total_m2") != "planning.notice_gfa_total_m2":
+            br = self.const_value("below_ratio_pct")
+            extra = (f" — 용적률 제외 면적 {below:,.0f}㎡(고시 표본 배율)에는 지상 제외 면적도 섞여 있어 지하층수에는 "
+                     f"쓰지 않고 지하 = 지상 연면적 × 기본 지하비율 {br:g}%로 봄")
+            below = above * br / 100
+        elif self._path("gfa_total_m2") == "planning.notice_gfa_total_m2":
             # 고시 역산 연면적 − 용적률산정 연면적 = 용적률 산정 제외 면적 전체(지하 + 지상 주차·피난안전구역·주민공동시설 등).
             # 전부를 지하로 보면 지하층수가 과하게 나와 지하 면적은 기본 지하비율로 잡는다
             br = self.const_value("below_ratio_pct")
@@ -859,7 +868,9 @@ class Estimator:
         """설계안이 없을 때: 지하비율·평형(분석 기본값)과 그로부터 세대수. 용적률·대지면적을 알 때만."""
         site, far = self.value("site_area_m2"), self.value("far_pct")
         if "below_ratio_pct" in self.spec and site and far and not self.known("gfa_total_m2"):
-            self.const("below_ratio_pct", "below_ratio_pct")
+            # 분양 공동주택: 정비계획 고시 표본의 공사비 산정 연면적 배율(용적률 제외 면적 전체, 한 건씩 빼고 검증)
+            key = "housing_excl_gfa_ratio_pct" if self.deal.meta.get("sector") == "dev_residential" else "below_ratio_pct"
+            self.const("below_ratio_pct", key)
         if self.kind != "housing" or "area_small_m2" not in self.spec:
             return
         c = bench()["constants"]
@@ -1090,7 +1101,7 @@ class Estimator:
         rows = [{"use": x["use"], "m2": x["m2"], "unit_won": x["unit"], "base_won": x["m2"] * x["unit"], "below": False}
                 for x in above]
         if res["below_m2"]:
-            rows.append({"use": "지하(주차·기계실 등)", "m2": res["below_m2"], "unit_won": res["unit_below"],
+            rows.append({"use": "지하·용적률 제외(주차·기계실·공용 등)", "m2": res["below_m2"], "unit_won": res["unit_below"],
                          "base_won": res["base_below"], "below": True})
         return rows
 

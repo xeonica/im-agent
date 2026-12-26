@@ -151,6 +151,11 @@ sources:
     url: https://www.law.go.kr/자치법규/서울특별시도시계획조례
     as_of: 2026-07
     rank: 2
+  NOTICE_GFA_SAMPLES:
+    title: 서울시 정비계획 고시 4건 공사비 산정 연면적 역산(세운641·효창공원앞역세권·면목7·마천2, IM 에이전트 고시 표본)
+    publisher: 서울특별시·중랑구 정비계획 고시(공사비 ÷ 공사비 평균단가 역산)
+    as_of: 2026-12
+    rank: 3
   ANALYSIS_DEFAULT:
     title: 분석 기본값 — 공개 출처 없음(사용자가 바꿀 값)
     publisher: IM 에이전트 기본값
@@ -228,4 +233,5 @@ constants:
   # 개발 설계안이 없을 때 쓰는 구조 값(M2) — 분석 기본값
   housing_excl_m2: {value: 84, unit: ㎡, source: ANALYSIS_DEFAULT, note: '분석 기본값(공개 출처 없음) — 국민주택규모(전용 85㎡ 이하) 대표 평형 전용 84㎡로 둠. 평형 구성이 나오면 바꿀 것'}
   housing_excl_ratio_pct: {value: 75, unit: '%', source: ANALYSIS_DEFAULT, note: '분석 기본값(공개 출처 없음) — 전용/공급면적 비율. 설계 면적표로 바꿀 것'}
+  housing_excl_gfa_ratio_pct: {value: 76.2, unit: '%', source: NOTICE_GFA_SAMPLES, note: '정비계획 고시 4건(세운641 1.815·효창 1.747·면목7 1.733·마천2 1.754배)의 공사비 산정 연면적 ÷ 용적률 산정 연면적 평균 1.762배 — 지하에 지상 용적률 제외 면적(주차·피난안전구역·주민공동시설 등)까지 든 값. 한 건씩 빼고 맞춰 본 연면적 오차 -3.9~+2.3%. 대지 2.6만~7만㎡ 정비사업 표본이라 소규모 대지·단지형이 아닌 건물은 다를 수 있음, 설계안으로 바꿀 것'}
   below_ratio_pct: {value: 30, unit: '%', source: ANALYSIS_DEFAULT, note: '분석 기본값(공개 출처 없음) — 지하 연면적 ÷ 지상 연면적. 주차 대수·설계안으로 바꿀 것'}

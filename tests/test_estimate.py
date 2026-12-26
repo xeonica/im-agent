@@ -293,7 +293,9 @@ def test_seoul_far_ordinance_and_design_defaults(tmp_path):
     deal = _D.load(d / "deal.json")
     e = lambda k: deal.get(f"estimates.{k}")  # noqa: E731
     assert e("far_pct").value == 600 and e("far_pct").source_id == "SEOUL_FAR_ORDINANCE"
-    assert e("below_ratio_pct").source_id == "ANALYSIS_DEFAULT" and e("area_small_m2").value == 112.0
+    assert e("below_ratio_pct").source_id == "NOTICE_GFA_SAMPLES" and e("below_ratio_pct").value == 76.2
+    assert e("area_small_m2").value == 112.0
+    assert "기본 지하비율 30%" in e("floors_below").note
     assert e("units_small").value == int(5000 * 6 / 112.0)
     assert res["model"]["missing"] == [] and res["check"]["pass"]
     assert any(r["kind"] == "용적률 확인" for r in deal.review)

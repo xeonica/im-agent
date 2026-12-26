@@ -10,8 +10,10 @@ SPEC.update(dict([
     R.A("capacity_mw", "MW", "수전용량(IT 부하 기준 등 매각가 산정 기준 MW)"),
     R.A("price_per_mw", "억원/MW", "MW당 매각가"),
     R.A("sale_cost_pct", "%", "매각 수수료 ÷ 매각가"),
+    R.A("impact_cost", "억원", "영향평가 용역(전력계통·환경·교통 등) 합계 — 인허가 기간 균등"),
+    R.A("power_charge", "억원", "전기 시설부담금(한전 공급방안 회신 금액) — 착공 월 지급"),
 ]))
-OPTIONAL = R.COMMON_OPTIONAL | {"sale_cost_pct"}
+OPTIONAL = R.COMMON_OPTIONAL | {"sale_cost_pct", "impact_cost", "power_charge"}
 EXTRA = [("sale_value", "revenue.sale_value", "억원", 2)]
 
 

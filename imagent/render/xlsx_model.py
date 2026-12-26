@@ -38,7 +38,7 @@ FIRST = 5        # Monthly: 월 0 이 들어가는 열(E)
 INPUTS = [
     ("면적", [
         ("site_area_m2", "사업 대지면적", "㎡", True), ("far_pct", "적용 용적률", "%", "gfa"),
-        ("below_ratio_pct", "지하 연면적 ÷ 지상 연면적", "%", "gfa"),
+        ("below_ratio_pct", "지하·용적률 제외 연면적 ÷ 지상 연면적", "%", "gfa"),
         ("gfa_total_m2", "연면적(지상+지하) 직접 입력 — 넣으면 용적률보다 우선", "㎡", False),
         ("gfa_above_m2", "지상 연면적 직접 입력", "㎡", False)]),
     ("일정", [

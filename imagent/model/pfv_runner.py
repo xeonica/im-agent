@@ -81,7 +81,7 @@ COMMON_OPTIONAL = {"floors_above", "floors_below", "permit_cost", "far_pct", "be
 # 분양가상한제 적용지역(민간택지) — 2023-01-05 국토부 발표 기준. 최신 지정 여부는 확인 필요
 PRICE_CAP_GU = ("강남구", "서초구", "송파구", "용산구")
 
-KIND_LABEL = {"housing": "분양수입", "datacenter": "매각수입", "office": "매각·운영수입"}
+KIND_LABEL = {"housing": "분양수입", "datacenter": "매각수입", "office": "매각·운영수입", "senior": "입주 보증금·근생 분양수입"}
 
 
 def read_inputs(deal, spec, optional):
@@ -389,6 +389,11 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
                      (f"분양 시작 후 {p.get('middle_months')}개월 차 회차별 납부, 잔금은 준공 월"
                       if len(pfv_dev.middle_months(p.get("middle_months"))) == int(p.get("middle_count") or 0) > 0
                       else "분양 시작 다음 달~준공 전월 사이 회차별 납부, 잔금은 준공 월"))]
+    elif kind == "senior":
+        rev_rows = [("세대수", I("senior_units"), "가정"), ("세대당 전용면적(평)", I("unit_excl_py"), "가정"),
+                    ("전용평당 보증금(만원)", I("deposit_ppy"), "가정"), ("입소율(%)", I("move_in_pct"), "가정"),
+                    ("입주 보증금(억원)", mf(rv.get("deposit_rev")), "세대수×전용평×평당 보증금×입소율, 준공 월 — 거주 기간 뒤 반환 의무"),
+                    ("근생 분양수입(억원)", mf(rv.get("comm_rev")), "계약면적×평당 분양가, 준공 월")]
     elif kind == "datacenter":
         rev_rows = [("수전용량(MW)", I("capacity_mw"), "가정"), ("MW당 매각가(억원)", I("price_per_mw"), "가정"),
                     ("매각가(억원)", mf(rv.get("sale_value")), "수전용량×MW당 매각가, 청산월 일시 유입")]

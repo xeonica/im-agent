@@ -3,6 +3,24 @@
 #   rank: 1 = 리서치사 안내문·리포트 / 2 = 공공 통계·법령·고시 / 3 = 언론 보도 / 4 = 사용자 템플릿 가정치
 # 같은 항목에 여러 근거가 있으면 rank 가 낮은(우선) 것을 쓴다.
 sources:
+  SEOUL_ART_2026:
+    title: 서울시 건축물 미술작품 설치 안내(문화예술진흥법 시행령 제12조·별표 2, 2026년 표준건축비)
+    publisher: 서울특별시 문화분야 누리집(2026-12-08)
+    url: https://news.seoul.go.kr/culture/archives/529821
+    as_of: 2026-12
+    rank: 1
+  TRANSIT_LEVY_ACT:
+    title: 대도시권 광역교통 관리에 관한 특별법 제11조의3·시행령 제16조의2(부담금 산정, 수도권 부과율 100분의 4)
+    publisher: 법제처(유권해석 위키 nepla 인용, 시행령 2024-12-10)
+    url: https://www.nepla.ai/wiki/교통과-운송/기타/-유권해석-대도시권-광역교통-관리에-관한-특별법-시행령-제16조의2-부담금의-산정기준-j21nmvelqn73
+    as_of: 2024-12
+    rank: 1
+  RENTAL_STD_BUILD_2026:
+    title: 공공건설임대주택 표준건축비(11~15층·전용 50~60㎡ 기준 ㎡당 111만9천원, 2026년)
+    publisher: SBS Biz 보도(2026-11-25)
+    url: https://biz.sbs.co.kr/amp/article/20000348764
+    as_of: 2026-11
+    rank: 2
   HUG_PRICE_2026_11:
     title: HUG 민간아파트 분양가격 동향 2026년 11월 기준(직전 12개월 평균, ㎡당)
     publisher: 주택도시보증공사(보도 코리아센터 2026-12-15)
@@ -181,6 +199,9 @@ values:
                    note: '범위 5.25~6.00% 중 운영 자산 기준인 상단. 셸앤코어 매각이면 5.25%'}
 
 constants:
+  art_std_build_krw_m2: {value: 2392000, unit: 원/㎡, source: SEOUL_ART_2026, note: '2026년 표준건축비(수도권정비계획법, 미술작품 설치 금액 산정 기준)'}
+  rental_std_build_krw_m2: {value: 1119000, unit: 원/㎡, source: RENTAL_STD_BUILD_2026, note: '공공건설임대주택 표준건축비 11~15층·전용 50~60㎡ 기준값(층수·면적별 차이 미반영)'}
+  transit_levy_rate_pct: {value: 4, unit: '%', source: TRANSIT_LEVY_ACT, note: '건축연면적 기준 사업 부과율(수도권 100분의 4, 그 밖 대도시권 100분의 2)'}
   acq_tax_pct: {value: 4.6, unit: '%', source: LOCAL_TAX_ACT, note: '토지 유상취득 표준세율 합계. PFV 중과배제·감면 여부는 세무 확인'}
   months_permit_to_start: {value: 2, unit: 개월, source: CERIK_2024_11, note: '인허가→착공 통상 2개월 이내. 토지 취득→인허가 기간은 빠져 있음'}
   housing_construction_months: {value: 36, unit: 개월, source: CERIK_2024_11, note: '아파트 시공 3년~3년 반(p.37). 층수·공사비를 알면 국토부 산정공식 값을 대신 씀'}

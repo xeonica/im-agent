@@ -1,0 +1,109 @@
+"""시니어하우징 섹터, 법령 요율 비용(미술작품·광역교통시설부담금), 재개발 방식 전용 비용."""
+from __future__ import annotations
+
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from imagent import cli, sectors  # noqa: E402
+from imagent.deal import Deal  # noqa: E402
+from imagent.facts import Fact, Source  # noqa: E402
+from imagent.model import pfv_dev, redev_modes  # noqa: E402
+
+Q = lambda *a: None  # noqa: E731
+ADDR = "서울특별시 중구 가상로 9"
+# 시험용 임의 값(실제 사례 숫자 아님)
+SENIOR = {"senior_units": 100, "unit_excl_py": 20, "deposit_ppy": 5000, "move_in_pct": 90, "comm_area_py": 200,
+          "comm_price_ppy": 3000, "mgmt_fee_month": 100, "meal_fee_month": 50, "fee_growth_pct": 2,
+          "labor_pct": 40, "food_cost_pct": 60, "other_opex_pct": 20}
+
+
+def _v(c):
+    return c["value"] if isinstance(c, dict) else c.value
+
+
+def _copy(tmp_path, name, set_=None, drop=(), tag=""):
+    d = tmp_path / (name + tag)
+    shutil.copytree(ROOT / "deals" / name, d, ignore=shutil.ignore_patterns("out", "cache", "deal.json"))
+    a = yaml.safe_load((d / "assumptions.yaml").read_text(encoding="utf-8"))
+    for k in drop:
+        a["assumptions"][k] = None
+    a["assumptions"].update(set_ or {})
+    (d / "assumptions.yaml").write_text(yaml.safe_dump(a, allow_unicode=True), encoding="utf-8")
+    return d
+
+
+def test_senior_revenue_formula():
+    p = {"senior_units": 100, "unit_excl_py": 20, "deposit_ppy": 5000, "move_in_pct": 90,
+         "comm_area_py": 200, "comm_price_ppy": 3000}
+    rv = pfv_dev._senior_revenue(p, 10, 2, 5, 8, {})
+    assert rv["deposit_rev"] == pytest.approx(100 * 20 * 0.5 * 0.9)      # 900억원
+    assert rv["comm_rev"] == pytest.approx(60.0)
+    assert rv["inflow"][5] == pytest.approx(960.0) and sum(rv["inflow"]) == pytest.approx(960.0)
+
+
+def test_senior_sector_runs_with_ops_table(tmp_path):
+    assert sectors.get("dev_senior_housing").status == "ready"
+    d = _copy(tmp_path, "demo_dev_logistics", SENIOR, tag="senior")
+    res = cli.run(d, ADDR, None, "dev_senior_housing", collect_data=False, log=Q)
+    assert res["model"]["missing"] == [] and res["check"]["pass"]
+    deal = Deal.load(d / "deal.json")
+    t = deal.table("senior_ops")
+    y1 = {r["item"]: r["y1"] for r in t["rows"]}
+    hh = 100 * 0.9
+    rev = hh * 150 * 12 / 1e4
+    exp = hh * 100 * 12 / 1e4 * 0.4 + hh * 50 * 12 / 1e4 * 0.6 + rev * 0.2
+    assert _v(y1["운영 매출 계"]) == pytest.approx(round(rev, 2))
+    assert _v(y1["EBITDA"]) == pytest.approx(round(rev - exp, 2), abs=0.02)
+    assert deal.get("revenue.deposit_rev").value == pytest.approx(900.0)
+
+
+def test_senior_ops_blank_without_fees(tmp_path):
+    s = {k: v for k, v in SENIOR.items() if k not in ("mgmt_fee_month", "meal_fee_month")}
+    d = _copy(tmp_path, "demo_dev_logistics", s, tag="senior2")
+    cli.run(d, ADDR, None, "dev_senior_housing", collect_data=False, log=Q)
+    deal = Deal.load(d / "deal.json")
+    assert deal.table("senior_ops") is None
+    assert any(r.get("path") == "tables.senior_ops" for r in deal.review)
+
+
+def test_statutory_art_and_transit_levy(tmp_path):
+    d = _copy(tmp_path, "seun641", drop=["art_cost", "levies"], tag="stat")
+    cli.run(d, "서울특별시 중구 인현동2가 181-22", "세운641", "dev_residential", collect_data=False, log=Q)
+    deal = Deal.load(d / "deal.json")
+    art, lev = deal.get("estimates.art_cost"), deal.get("estimates.levies")
+    assert art.value and art.value > 0 and "문화예술진흥법" in art.note
+    assert lev.value and lev.value > 0 and "광역교통" in lev.note and "4%" in lev.note
+
+
+def test_redev_only_costs_blank_then_used():
+    d = Deal({"meta": {"deal_id": "t"}})
+    d.add_source(Source(id="X", title="시험", method="document", as_of="2026-12"))
+    d.add_source(Source(id="USER", title="시험 입력", method="human", as_of="2026-12"))
+    d.set("planning.prior_asset_100m", Fact(value=1000.0, unit="억원", source_id="X", method="document", status="filled"))
+    res = {"revenue": 5000.0, "land": 1200.0, "tdc": 4200.0, "profit": 800.0}
+    out = redev_modes.biz_modes(d, {}, res, "model.t")
+    assert out["ratio"] == pytest.approx((5000 - 3000) / 1000 * 100)
+    rows = {r["item"]: r for r in d.table("biz_modes")["rows"]}
+    assert _v(rows["조합운영비(억원)"]["redev"]) is None
+    d.set("assumptions.union_ops_cost", Fact(value=50.0, unit="억원", source_id="USER", method="human", status="filled"))
+    out = redev_modes.biz_modes(d, {}, res, "model.t")
+    assert out["ratio"] == pytest.approx((5000 - 3050) / 1000 * 100)
+
+
+def test_range_note_explains_model_outside(monkeypatch):
+    from imagent.model import notice_kpi
+    d = Deal({"meta": {"deal_id": "t", "sector": "dev_residential"}})
+    monkeypatch.setattr(notice_kpi, "server_errors", lambda: {"measured": "t", "notices": {
+        "A": {"spend": -50.0, "revenue": 10.0}, "B": {"spend": -20.0, "revenue": -10.0}}})
+    monkeypatch.setattr(notice_kpi, "measure", lambda deal: {"spend": 500.0, "revenue": 1000.0})
+    monkeypatch.setattr(d, "val", lambda path: 1.0)
+    out = notice_kpi.attach_range(d)
+    assert len(out["outside"]) == 1 and "범위 밑" in out["outside"][0]
+    assert "범위 밑" in d.table("notice_kpi_range")["note"]

@@ -55,6 +55,14 @@ def use_split(deal, p, res, src):
     return rows
 
 
+REDEV_ONLY = (("union_ops_cost", "조합운영비"), ("union_loan_interest", "조합 대여금 이자"), ("appraisal_fee", "감정평가 수수료"))
+REDEV_ONLY_WHY = {
+    "union_ops_cost": "조합 총회 의결 예산 필요(공개 기준 없음) — assumptions.union_ops_cost",
+    "union_loan_interest": "시공사·HUG 사업비 대여 조건 필요(공개 기준 없음) — assumptions.union_loan_interest",
+    "appraisal_fee": "감정평가법인등의 보수에 관한 기준(국토부 고시) 요율표 원문을 못 읽어 빈칸 — assumptions.appraisal_fee",
+}
+
+
 def biz_modes(deal, p, res, src):
     prior = deal.get("planning.prior_asset_100m")
     if not res or prior.is_blank or not prior.value:
@@ -62,7 +70,18 @@ def biz_modes(deal, p, res, src):
     mf = lambda v, u="억원", nd=1: Fact.model(None if v is None else round(v, nd), u, [src, "planning.prior_asset_100m"])
     rev, land, tdc = res["revenue"], res["land"], res["tdc"]
     spend = tdc - land
-    ratio = (rev - spend) / prior.value * 100
+    # 재개발 방식에만 드는 비용 — 법정 요율이 없어 사용자 입력이 있을 때만 넣음(없으면 빈칸, 비례율에 미반영)
+    extra_rows, extra = [], 0.0
+    for key, label in REDEV_ONLY:
+        f = deal.get(f"assumptions.{key}")
+        if f.is_blank or f.value is None:
+            extra_rows.append({"item": f"{label}(억원)", "redev": Fact.blank("억원", REDEV_ONLY_WHY[key]), "pfv": "해당 없음"})
+        else:
+            extra += f.value
+            extra_rows.append({"item": f"{label}(억원)", "redev": Fact.model(round(f.value, 1), "억원", [f"assumptions.{key}"]),
+                               "pfv": "해당 없음"})
+    spend_r = spend + extra
+    ratio = (rev - spend_r) / prior.value * 100
     lsrc = deal.get("estimates.land_cost") if deal.get("assumptions.land_cost").is_blank else deal.get("assumptions.land_cost")
     lnote = (lsrc.note or "").split(" — ")[0] if lsrc and not lsrc.is_blank else "입력값"
     rows = [
@@ -70,7 +89,8 @@ def biz_modes(deal, p, res, src):
         {"item": "토지 금액(억원)", "redev": mf(prior.value), "pfv": mf(land)},
         {"item": "총수입(억원)", "redev": mf(rev), "pfv": mf(rev)},
         {"item": "총지출, 토지 제외(억원)", "redev": mf(spend), "pfv": mf(spend)},
-        {"item": "총사업비(억원)", "redev": mf(spend), "pfv": mf(tdc)},
+        *extra_rows,
+        {"item": "총사업비(억원)", "redev": mf(spend_r), "pfv": mf(tdc)},
         {"item": "비례율(%)", "redev": mf(ratio, "%"), "pfv": "해당 없음"},
         {"item": "권리가액 합계(억원)", "redev": mf(prior.value * ratio / 100), "pfv": "해당 없음"},
         {"item": "사업이익(억원)", "redev": "해당 없음", "pfv": mf(res["profit"])},
@@ -82,6 +102,7 @@ def biz_modes(deal, p, res, src):
         {"key": "pfv", "label": "토지 매입 방식(PFV)", "fmt": ",.1f", "w": 1.8}], rows, unit="억원",
         note="두 방식은 같은 총수입·총지출(토지 제외)을 쓰고 토지만 다르게 봄. 비례율 = (총수입 − 총지출) ÷ 종전자산(고시 정의). "
              "권리가액 = 종전자산 × 비례율, 조합원 분담금 = 조합원 분양가 − 권리가액(조합원 분양가·조합원 수는 공개 자료에 없어 빈칸). "
+             "조합운영비·조합 대여금 이자·감정평가 수수료는 법정 요율이 없어(감정평가 보수 기준 원문 미확인) 입력값이 있을 때만 재개발 방식 총사업비와 비례율에 넣음. "
              "토지 매입 방식의 토지비 출처: " + lnote + ". 총지출에는 토지 매입 금융비 일부가 섞여 있을 수 있음")
     deal.review.append({"kind": "사업 방식 비교", "path": "tables.biz_modes",
                         "reason": f"재개발 방식 비례율 {ratio:,.1f}%(종전자산 {prior.value:,.1f}억원 기준) · 토지 매입 방식 "

@@ -29,10 +29,13 @@ COST_METHOD = {
     "hotel": ("detailed", "기숙사", "nonres", "주택 외 건축"),
     "retail": ("rough", "근린생활시설", "nonres", "주택 외 건축"),
     "rental_housing": ("rough", "아파트", "res", "주택(신축)"),
+    "senior_housing": ("rough", "아파트", "res", "주택(신축)"),
 }
 COST_METHOD_NOTE = {
     "housing": "조달청 DB에 공동주택 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '아파트' × 주거용 공사비지수 보정)를 씀. "
-               "26층 이상은 국토부 기본형건축비 층수별 비율로 고층 보정(50층 이상 초고층 가산·주상복합 사양 할증은 없음)",
+               "26층 이상은 국토부 기본형건축비 층수별 비율로 고층 보정(50층 이상 초고층 가산·주상복합 사양 할증은 없음). "
+               "지하층 단가는 공사비 템플릿 가정(지상 +10%)인데, 같은 고시(제2026-488호)는 지하층을 ㎡당 123.3만원으로 "
+               "지상층(16~25층, 전용 60~85㎡ 232.8만원)의 약 53%로 봄 — 지하 할증의 공개 근거는 없음. 지하 연면적 비율 30%도 공개 근거 없음",
     "office": "템플릿 산출방식 1(조달청 DB '업무시설 통합' 세부공종 원가계산). 프라임급 사양은 공통 보정계수로 조정 필요",
     "datacenter": "템플릿 산출방식 1(조달청 DB '첨단연구시설'). 수변전·UPS·냉각 등 데이터센터 전용 설비는 별도공사로 넣어야 함",
     "logistics": "조달청 DB에 물류창고 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '창고' × 비주거 공사비지수)를 씀. "
@@ -42,7 +45,8 @@ COST_METHOD_NOTE = {
     "retail": "조달청 DB에 판매시설 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '근린생활시설' × 비주거 공사비지수)를 씀. "
               "대형 쇼핑몰의 아트리움·에스컬레이터·주차 램프 사양은 별도공사로 넣어야 함",
     "rental_housing": "조달청 DB에 공동주택 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '아파트' × 주거용 공사비지수)를 씀. "
-                      "기숙사·코리빙의 공용 라운지·가구 사양은 별도공사로 넣어야 함",
+                      "기숙사·코리빙의 공용 라운지·가구 사양은 별도공사로 넣어야 함",    "senior_housing": "조달청 DB에 노인복지주택 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '아파트' × 주거용 공사비지수)를 씀. "
+                      "커뮤니티·식당·의료 연계 공간 등 시니어 사양 할증은 없음(설계안 단가로 바꿀 것)",
 }
 NONRES_COST_USE = "오피스텔"   # 비주거 나머지 면적의 단가표 용도(구성 미상이라 추정)
 OFFICE_GU = {"CBD": ("중구", "종로구"), "GBD": ("강남구", "서초구"), "YBD": ("영등포구", "마포구")}
@@ -201,6 +205,7 @@ class Estimator:
         self.floors()
         self.schedule()
         self.cost()
+        self.statutory_costs(rg)
         for k in ("bridge_rate_pct", "bridge_fee_pct", "pf_rate_pct", "pf_fee_pct"):
             self.const(k, k)
         self.exit_cap(rg)           # 자금 추정보다 먼저(자금 추정은 다른 빈칸이 없을 때만 돎)
@@ -993,6 +998,81 @@ class Estimator:
                      "템플릿 가정치(예비비 5%)")
         self.cost_tables(res, method, typ, tot, cm)
 
+    # 문화예술진흥법 시행령 제12조 설치 대상 용도(창고는 대상 아님). 비주거는 연면적 2만㎡까지 1천분의 7, 넘는 부분 1천분의 5
+    ART_RES_KINDS = ("housing", "rental_housing")
+    ART_NONRES_KINDS = ("office", "datacenter", "hotel", "retail")
+    ART_MIN_M2 = 10_000
+    METRO_CITIES = ("서울", "부산", "대구", "인천", "광주", "대전", "울산")   # 특별시·광역시(그 밖은 표준건축비 95%)
+    TRANSIT_MIN_UNITS = 30      # 주택법 사업계획승인 대상(공동주택 30세대 이상)으로 봄 — 확인 필요
+
+    def statutory_costs(self, rg):
+        """법령 요율로 계산되는 비용: 미술작품 설치비, 광역교통시설부담금(주택), 중도금 대출 금리(이자후불제)."""
+        tot, above = self._gfa()
+        comm_m2 = (self.value("comm_area_py") or 0) * costcalc.M2_PER_PY if self.kind == "housing" else 0.0
+        addr = self.deal.meta.get("address") or self.deal.get("site.address_input").value or ""
+        ins = [self._path(n) for n in ("gfa_above_m2", "site_area_m2", "far_pct") if n in self.spec]
+        # 1) 미술작품 설치비
+        ck = self.cost_kind
+        if "art_cost" in self.spec and ck in self.ART_RES_KINDS + self.ART_NONRES_KINDS:
+            if not above:
+                self.blank_reason("art_cost", "미술작품 설치비: 지상 연면적이 정해지면 표준건축비 × 법정 비율로 계산")
+            elif above < self.ART_MIN_M2:
+                self.put("art_cost", 0, "억원", "MODEL",
+                         f"지상 연면적 {above:,.0f}㎡ < 1만㎡ — 문화예술진흥법 시행령 제12조 설치 대상 아님", ins)
+            else:
+                c = bench()["constants"]["art_std_build_krw_m2"]
+                metro = any(m in addr for m in self.METRO_CITIES)
+                std = c["value"] * (1 if metro else 0.95)
+                res_m2 = max(0.0, above - comm_m2) if ck in self.ART_RES_KINDS else 0.0
+                non_m2 = above - res_m2
+                won = res_m2 * std * 0.001 + (min(non_m2, 20_000) * 0.007 + max(0.0, non_m2 - 20_000) * 0.005) * std
+                self._src(c["source"])
+                self.put("art_cost", round(won / 1e8, 1), "억원", "MODEL",
+                         f"문화예술진흥법 시행령 제12조·별표 2: 표준건축비 {std:,.0f}원/㎡({'특별시·광역시' if metro else '그 밖 지역 95%'}, 2026년) × "
+                         f"(공동주택 {res_m2:,.0f}㎡ × 1천분의 1 + 그 밖 {non_m2:,.0f}㎡ × 2만㎡까지 1천분의 7·초과분 1천분의 5) — "
+                         "주차장·기계실을 빼는 법정 연면적 대신 용적률 산정 지상 연면적으로 봄", ins)
+        elif "art_cost" in self.spec and ck == "logistics":
+            self.put("art_cost", 0, "억원", "MODEL", "창고시설은 문화예술진흥법 시행령 제12조 미술작품 설치 대상 용도가 아님", [])
+        # 2) 광역교통시설부담금(주택건설·정비사업)
+        if "levies" in self.spec and self.kind == "housing":
+            sido = rg.get("sido")
+            rate = 4.0 if sido in ("서울", "경기", "인천") else 2.0 if sido == "5대광역시·세종" and "세종" not in addr else None
+            units = sum(self.value(n) or 0 for n in ("units_small", "units_large"))
+            rent = self.deal.get("planning.units_rental")
+            n_rent = 0 if rent.is_blank else (rent.value or 0)
+            if rate is None:
+                self.blank_reason("levies", "각종 부담금: 대도시권 밖이라 광역교통시설부담금 대상 여부 확인 필요, 상하수도 원인자부담금은 지자체 조례 단가 필요")
+            elif not above:
+                self.blank_reason("levies", "각종 부담금: 지상 연면적이 정해지면 광역교통시설부담금(표준건축비 × 부과율 × 주택 연면적) 계산")
+            elif units + n_rent < self.TRANSIT_MIN_UNITS:
+                self.put("levies", 0, "억원", "MODEL", f"{units + n_rent:,.0f}세대 — 주택법 사업계획승인 대상(30세대) 미만으로 봐 "
+                         "광역교통시설부담금 제외", ins)
+            else:
+                er = bench()["constants"]["housing_excl_ratio_pct"]["value"]
+                ra = self.deal.get("planning.excl_avg_rental_m2")
+                # 국민주택규모(전용 85㎡) 이하 임대주택은 빼는데, 임대 평형을 모르면 빼지 않음
+                rent_m2 = n_rent * ra.value / (er / 100) if n_rent and not ra.is_blank and ra.value and ra.value <= 85 else 0.0
+                area = max(0.0, above - comm_m2 - rent_m2)
+                c, r = bench()["constants"]["rental_std_build_krw_m2"], bench()["constants"]["transit_levy_rate_pct"]
+                won = c["value"] * rate / 100 * area
+                self._src(c["source"]); self._src(r["source"])
+                self.put("levies", round(won / 1e8, 1), "억원", "MODEL",
+                         f"광역교통시설부담금만: 공공건설임대 표준건축비 {c['value']:,.0f}원/㎡(층수·면적별 차이 미반영) × 부과율 "
+                         f"{rate:.0f}%({'수도권' if rate == 4 else '그 밖 대도시권'}) × 주택 연면적 {area:,.0f}㎡"
+                         + (f"(국민주택규모 임대 {rent_m2:,.0f}㎡ 제외)" if rent_m2 else "")
+                         + " — 부대·복리시설과 정비구역 종전 건축물 연면적은 빼지 못해 크게 나올 수 있음. 상하수도 원인자·과밀부담금 미포함",
+                         ins + ([self._path("comm_area_py")] if comm_m2 and "comm_area_py" in self.spec else []))
+        # 3) 중도금 대출 금리(이자후불제)
+        if "mid_loan_rate_pct" in self.spec and self.kind == "housing":
+            mr = self.deal.get("market.rate_mortgage_pct")
+            if mr.is_blank:
+                self.blank_reason("mid_loan_rate_pct", "중도금 대출 금리: 은행 주택담보대출 금리(ECOS)를 못 받음 — 집단대출 조건 필요")
+            else:
+                self.put("mid_loan_rate_pct", round(mr.value, 2), "%", "MODEL",
+                         f"한국은행 ECOS 예금은행 주택담보대출 금리(신규취급액, {mr.as_of}) — 중도금 집단대출은 이보다 높을 수 있음. "
+                         "중도금 이자를 시행 주체가 내는 이자후불제로 봄(분석 기본값, 무이자·자납 조건이면 0)",
+                         ["market.rate_mortgage_pct"])
+
     def _calc(self, method, typ, ixk, env, tot, above, cm, ms):
         if method == "detailed":
             return costcalc.detailed(tot, typ, cm, ms, env_kind=env)
@@ -1025,7 +1105,7 @@ class Estimator:
 
     def _floor_factor(self):
         """공동주택 고층 보정: 국토부 기본형건축비 고시의 층수 구간별 지상층건축비 비율(16~25층 대비). 26층 이상만, 지상 층수를 알 때만."""
-        if self.cost_kind not in ("housing", "rental_housing"):
+        if self.cost_kind not in ("housing", "rental_housing", "senior_housing"):
             return None
         fa = self.known("floors_above") if "floors_above" in self.spec else None
         return costcalc.floor_factor(fa) if fa else None
@@ -1065,7 +1145,7 @@ class Estimator:
     def funding(self):
         """자기자본·본PF Tr.A: 나머지 입력이 다 차 있을 때만, 한 번 계산해 비율로 산정."""
         from ..model import pfv_runner as R, pfv_dev
-        if self.kind not in ("housing", "office", "datacenter"):
+        if self.kind not in ("housing", "office", "datacenter", "senior"):
             return
         need = [n for n in ("equity", "pf_a") if self.known(n) is None]
         if not need:

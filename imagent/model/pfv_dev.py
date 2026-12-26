@@ -210,7 +210,21 @@ def _office_revenue(p, T, S, comp, X, area):
             "completion_value": fwd_noi / (p["exit_cap_pct"] / 100), "sale_start": X, "sale_end": X}
 
 
-REVENUE = {"housing": _housing_revenue, "datacenter": _dc_revenue, "office": _office_revenue}
+def _senior_revenue(p, T, S, comp, X, area):
+    """시니어하우징(노인복지주택 임대형): 입주 보증금 + 근생 분양을 준공 월에 받음(사업수지 샘플 구조).
+    보증금 = 세대수 × 세대당 전용평 × 전용평당 보증금 × 입소율. 보증금은 거주 기간 뒤 돌려줄 돈(부채)이라
+    사업수지 매출로 잡더라도 반환 재원은 따로 봐야 함. 관리비·식비 운영수지는 senior_dev 의 5개년 표."""
+    units = p["senior_units"]
+    occ = p["move_in_pct"] / 100
+    deposit = units * p["unit_excl_py"] * p["deposit_ppy"] / 1e4 * occ
+    comm = (p.get("comm_area_py") or 0) * (p.get("comm_price_ppy") or 0) / 1e4
+    inflow = [0.0] * T
+    inflow[comp] += deposit + comm
+    return {"revenue": deposit + comm, "inflow": inflow, "op_income": [0.0] * T, "deposit_rev": deposit,
+            "comm_rev": comm, "sale_start": comp, "sale_end": comp}
+
+
+REVENUE = {"housing": _housing_revenue, "datacenter": _dc_revenue, "office": _office_revenue, "senior": _senior_revenue}
 
 
 # ───────────────────────── 본 계산

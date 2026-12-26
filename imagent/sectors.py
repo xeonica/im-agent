@@ -58,6 +58,10 @@ PROFILES: dict[str, Profile] = {p.id: p for p in [
     Profile("dev_rental_housing", "development", "임대주택(Build-to-Rent, 개발 후 임대·매각)", "rental_dev", "development", "ready",
             ("apt_trade", "apt_rent"), {"area_label": "전용"}, DEV_NARR,
             "오피스 개발과 같은 월별 엔진. 월세는 주변 아파트 월세 실거래(전용평당) 중앙값, 공사비는 단가표 '아파트'"),
+    Profile("dev_senior_housing", "development", "시니어하우징(노인복지주택 임대형, 개발 후 입주)", "senior_dev", "development", "ready",
+            ("apt_trade", "nrg_trade"), {"area_label": "전용"}, DEV_NARR,
+            "사업수지 샘플 구조: 입주 보증금(세대×전용평×평당 보증금×입소율)+근생 분양, 5개년 운영수지(관리비·식비−운영비 비율), "
+            "평당 보증금×공사비 민감도. 보증금·관리비·식비는 공개 기준이 없어 입력 필요. 공사비는 단가표 '아파트'"),
     Profile("dev_residential_simple", "development", "주거(분양형 복합, 간이)", "residential_sale", "residential_sale", "ready",
             ("apt_trade",), {"area_label": "전용"}, DEV_NARR, "착공 기준 간이 모델(이전 버전). 비율 가정만으로 빠르게 볼 때"),
     Profile("dev_office_simple", "development", "오피스(개발, 간이)", "office_lease", "", "partial",

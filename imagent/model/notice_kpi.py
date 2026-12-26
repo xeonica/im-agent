@@ -174,12 +174,21 @@ def attach_range(deal) -> dict | None:
     if not rows:
         deal.meta["notice_kpi_range"] = None
         return None
+    outside = []
+    for key, label, _ in RANGE_ITEMS:
+        it = out["items"].get(key)
+        if it and not (it["low"] <= it["model"] <= it["high"]):
+            side = "밑" if it["model"] < it["low"] else "위"
+            sign = "적게" if side == "밑" else "많게"
+            outside.append(f"{label}은 표본 고시 모두에서 모델이 실제보다 {sign} 잡혀 모델 값이 범위 {side}에 있음")
+    out["outside"] = outside
     deal.set_table("notice_kpi_range", "고시 없는 딜의 모델 오차 범위", [
         {"key": "item", "label": "항목", "w": 1.8}, {"key": "model", "label": "모델 값", "fmt": ",.1f"},
         {"key": "low", "label": "범위 하한", "fmt": ",.1f"}, {"key": "high", "label": "범위 상한", "fmt": ",.1f"},
         {"key": "emin", "label": "표본 오차 최소", "fmt": "+,.1f"}, {"key": "emax", "label": "표본 오차 최대", "fmt": "+,.1f"},
         {"key": "n", "label": "표본", "fmt": ",d"}], rows, unit="억원",
-        note="범위 = 모델 값 ÷ (1 + 등록 고시에서 잰 모델 오차). 표본이 서울 정비사업 고시 몇 건뿐이라 통계적 신뢰구간이 아님")
+        note="범위 = 모델 값 ÷ (1 + 등록 고시에서 잰 모델 오차). 표본이 서울 정비사업 고시 몇 건뿐이라 통계적 신뢰구간이 아님"
+             + ("".join(f". {o}" for o in outside)))
     deal.meta["notice_kpi_range"] = out
     parts = [f"{lab} {out['items'][k]['low']:,.0f}~{out['items'][k]['high']:,.0f}억원(모델 {out['items'][k]['model']:,.0f}억원)"
              for k, lab, _ in RANGE_ITEMS if k in out["items"]]

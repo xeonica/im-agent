@@ -460,24 +460,28 @@ def _collect_area_stats(deal, c, lon, lat, status):
 
 RATE_PATHS = {"base": "market.rate_base_pct", "ktb3y": "market.rate_ktb3y_pct",
               "ktb10y": "market.rate_ktb10y_pct", "corp_aa3y": "market.rate_corp_aa3y_pct",
-              "cd91": "market.rate_cd91_pct"}
+              "cd91": "market.rate_cd91_pct", "mortgage": "market.rate_mortgage_pct"}
 
 
 def collect_rates(deal, c, status):
     res = apis_ext.rates(c)
     errs = {k: v for k, v in res.items() if isinstance(v, Exception)}
-    if len(errs) == len(res):
+    core = [k for k in res if k not in apis_ext.OPTIONAL_RATES]
+    if all(k in errs for k in core):
         e = next(iter(errs.values()))
         status["rates"] = str(e)
         if not _missing(e):
             _note(deal, "tables.rates", e, "금리(ECOS)")
         return
-    status["rates"] = "ok" if not errs else f"일부만: {', '.join(errs)}"
+    status["rates"] = "ok" if not any(k in errs for k in core) else f"일부만: {', '.join(k for k in errs if k in core)}"
+    if "mortgage" in errs:
+        status["rates_mortgage"] = str(errs["mortgage"])
     months: dict[str, dict] = {}
     for name, v in res.items():
         path = RATE_PATHS[name]
         if isinstance(v, Exception):
-            _note(deal, path, v, "금리(ECOS)")
+            if name not in apis_ext.OPTIONAL_RATES:
+                _note(deal, path, v, "금리(ECOS)")
             _blank(deal, path, "%")
             continue
         rows, src = v

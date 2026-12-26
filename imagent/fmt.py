@@ -29,7 +29,7 @@ def format_value(value, unit: str | None = None, spec: str | None = None) -> str
         return "예" if value else "아니오"
     if isinstance(value, (int, float)):
         if spec == "raw":                      # 차트 값: PPT 안에 원래 숫자 그대로 저장됨
-            return repr(float(value))
+            return repr(float(value) + 0.0)       # -0.0 → 0.0(엑셀·JSON 왕복 때 부호가 사라져 대조가 틀어지지 않게)
         sp = spec or DEFAULT_SPEC.get(unit or "")
         if sp is None:
             sp = ",d" if isinstance(value, int) or float(value).is_integer() and abs(value) >= 1000 else ",.2f"

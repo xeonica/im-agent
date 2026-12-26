@@ -87,3 +87,45 @@ def test_notice_fit_never_cuts():
         pd.compute = orig
     assert out["tdc"] == 500.0 and d.meta["notice_fit"]["other_dev_cost"] == 0
     assert any(r["kind"] == "고시 총지출 준용" and "맞춤 조정 안 함" in r["reason"] for r in d.review)
+
+
+def test_sensitivity_table_on_total_spend_is_not_inverted():
+    d = Deal({"meta": {}})
+    notice_registry.apply(d, "서울특별시 동대문구 신설동 91-1")
+    assert d.get("planning.notice_cost_total_100m").value == 4434.12
+    assert d.get("planning.notice_build_cost_100m").is_blank and d.get("planning.notice_gfa_total_m2").is_blank
+    assert any(r.get("kind") == "고시 민감도표" for r in d.review)
+
+
+def test_notice_total_revenue_used_when_no_breakdown():
+    d = Deal({"meta": {}})
+    notice_registry.apply(d, "서울특별시 양천구 신월동 72")
+    f = d.get("planning.rev_resi_sale_100m")
+    assert f.value == 4891.57 and f.status == "review"
+    assert any(r.get("kind") == "고시 총수입 준용" for r in d.review)
+    d2 = Deal({"meta": {}})                      # 내역이 있는 고시(세운)는 그대로
+    notice_registry.apply(d2, SEUN)
+    assert d2.get("planning.rev_resi_sale_100m").value == 16831.7
+
+
+def test_local_comps_price_before_city_average():
+    from imagent.estimate import estimator
+    from imagent.model import housing_pfv
+    d = Deal({"meta": {"sector": "dev_residential", "address": "서울특별시 동대문구 신설동 91-1"}})
+    d.set("market.comps_ppy_median", Fact.model(5000, "만원/평", []))
+    d.set("market.comps_count", Fact.model(30, "건", []))
+    e = estimator.Estimator(d, housing_pfv.SPEC, "housing")
+    e.housing_market(estimator.region_of("서울특별시 동대문구 신설동 91-1"))
+    assert d.get("estimates.price_small_ppy").value == 3750.0          # 5,000 × 전용률 75%
+    assert not d.get("market.hug_price_ppy").is_blank                  # HUG 평균은 참고로 남김
+    d2 = Deal({"meta": {"sector": "dev_residential"}})
+    d2.set("market.comps_ppy_median", Fact.model(5000, "만원/평", []))
+    d2.set("market.comps_count", Fact.model(3, "건", []))                 # 거래가 적으면 HUG 평균
+    e2 = estimator.Estimator(d2, housing_pfv.SPEC, "housing")
+    e2.housing_market(estimator.region_of("서울특별시 동대문구 신설동 91-1"))
+    assert d2.get("estimates.price_small_ppy").value == pytest.approx(6264.2, abs=1)
+
+
+def test_raw_negative_zero_formats_as_zero():
+    from imagent.fmt import format_value
+    assert format_value(-0.0, "억원", "raw") == "0.0"

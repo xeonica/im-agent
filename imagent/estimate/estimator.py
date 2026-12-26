@@ -225,9 +225,28 @@ class Estimator:
             self.blank_reason(n, why)
         return self.rows
 
+    def local_sale_price(self):
+        """주변 아파트 실거래(전용평당 중앙값) → 공급평당 분양가 추정. 시·도 평균(HUG)보다 대상지에 가까운 값.
+        거래가 COMPS_MIN_N 건 미만이면 쓰지 않고 HUG 평균으로 넘긴다."""
+        d = self.deal
+        med, n = d.get("market.comps_ppy_median"), d.get("market.comps_count")
+        if med.is_blank or n.is_blank or (n.value or 0) < self.COMPS_MIN_N:
+            return
+        er = bench()["constants"]["housing_excl_ratio_pct"]["value"]
+        v = round(med.value * er / 100, 1)
+        basis = (f"주변 아파트 실거래 {n.value:,.0f}건 전용평당 중앙값 {med.value:,.0f}만원 × 전용률 {er}%(분석 기본값) "
+                 "= 공급평당. 기존 아파트 거래가 섞여 신축 분양가와 다를 수 있음")
+        self.put("price_small_ppy", v, "만원/평", "MODEL", basis, ["market.comps_ppy_median", "market.comps_count"])
+        if self.known("units_large"):
+            self.put("price_large_ppy", v, "만원/평", "MODEL", basis + ", 85㎡ 초과도 같은 값",
+                     ["market.comps_ppy_median", "market.comps_count"])
+
+    COMPS_MIN_N = 10
+
     def housing_market(self, rg):
         b = bench()["values"]
         d = self.deal
+        self.local_sale_price()
         if rg["known"]:
             pr = b["hug_price_won_m2"]["by_region"].get(rg["price_region"])
             if pr:

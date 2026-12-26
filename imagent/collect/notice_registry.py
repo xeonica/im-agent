@@ -77,6 +77,22 @@ def apply(deal, address: str) -> str | None:
 M2_PER_PY = 3.305785
 
 
+def rev_lump(deal) -> None:
+    """고시가 총수입만 적고 수입 내역(분양·임대·비주거)을 안 적었으면 총수입 전체를 분양수입 한 덩어리로 둔다(고시 준용)."""
+    tot = deal.get("planning.notice_rev_total_100m")
+    parts = ("planning.rev_resi_sale_100m", "planning.rev_rental_100m", "planning.rev_nonres_100m")
+    if tot.is_blank or not all(deal.get(x).is_blank for x in parts):
+        return
+    f = Fact.model(tot.value, "억원", ["planning.notice_rev_total_100m"],
+                   note=f"고시 총수입 {tot.value:,.1f}억원 — 고시에 수입 내역이 없어 전체를 분양수입 한 덩어리로 둠"
+                        "(임대주택·비주거 수입이 섞여 있을 수 있음, 확인 필요)")
+    f.status = "review"
+    deal.set("planning.rev_resi_sale_100m", f)
+    deal.review.append({"path": "planning.rev_resi_sale_100m", "kind": "고시 총수입 준용",
+                        "reason": f"고시에 수입 내역이 없어 총수입 {tot.value:,.0f}억원 전체를 분양수입으로 둠 — "
+                                  "임대주택·비주거 수입 구분과 분양가는 확인 필요"})
+
+
 def derive(deal, sid: str) -> None:
     """고시 민감도표에서 공사비 총액·공사비 연면적을 역산한다(둘 다 고시에 직접 적힌 값은 아님 → 확인 필요).
 
@@ -84,6 +100,7 @@ def derive(deal, sid: str) -> None:
     공사비 × 2s% ÷ 종전자산. → 공사비 = Δ/100 × 종전자산 ÷ (2s/100). 연면적 = 공사비 ÷ 평균단가.
     """
     g = lambda p: deal.get(p).value
+    rev_lump(deal)
     lo, hi, step = g("planning.notice_ratio_build_low_pct"), g("planning.notice_ratio_build_high_pct"), g("planning.notice_build_step_pct")
     c, ppy = g("planning.prior_asset_100m"), g("planning.notice_build_ppy")
     if None in (lo, hi, step, c) or not step:

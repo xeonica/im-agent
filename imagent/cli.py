@@ -165,7 +165,8 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
         notice: str | None = None, offline: bool = False, collect_data: bool = True,
         outline_path: str | None = None, rtms_months: int = 12, estimate: bool = True, log=print,
         theme: str | None = None, audience: str | None = None, summary: bool = False,
-        lang: str | None = None, extra_addresses: list[str] | None = None) -> dict:
+        lang: str | None = None, extra_addresses: list[str] | None = None,
+        company: str | None = None, company_en: str | None = None) -> dict:
     th = get_theme(theme)
     if lang not in (None, "ko", "en"):
         raise SystemExit(f"lang 은 ko 또는 en: {lang}")
@@ -183,6 +184,10 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
     deal.meta["sector"] = prof.id
     if name:
         deal.meta["name"] = name
+    if company is not None:                # 작성 회사명: 입력할 때만 표기(기본 빈칸)
+        deal.meta["company"] = company.strip()
+    if company_en is not None:
+        deal.meta["company_en"] = company_en.strip()
     address = address or deal.meta.get("address")
     if not address:
         raise SystemExit("주소가 필요합니다: --address")

@@ -13,7 +13,7 @@ VELORA OFFICE IM B-2(52장)를 기준으로 뽑은 유형이다. 모든 슬라�
   points     : items: [{title, bullets: [..]}]          투자 포인트 (VELORA 4p)
   dashboard  : kpis: [{label, value}], table, bullets     투자 개요 (VELORA 5p)
   content    : tables: [이름..], kv: [{label, value}], bullets, image   범용 표·문단 (대부분 장)
-               또는 rows: [[블록, 블록], [블록]] 격자(태성 양식). 블록 = {kind, w, ...}
+               또는 rows: [[블록, 블록], [블록]] 격자(참고 양식). 블록 = {kind, w, ...}
                kind: table(name, heat) · kv(title, rows) · bullets(title, items) · chart · image
                      · cards(①②③: title, items[{label, value, sub}]) · kpis(items) · timeline(table|items)
                      · numbered(01~04: items[{title, bullets}])
@@ -97,10 +97,10 @@ def _apply_extras(data: dict) -> dict:
 
 
 def _apply_front(data: dict) -> dict:
-    """태성 공통 표지·면책·목차·연락처를 붙인다(_front.yaml). taesung_front: false 면 그대로."""
+    """공통 표지·면책·목차·연락처를 붙인다(_front.yaml). front: false 면 그대로."""
     import yaml
     from pathlib import Path
-    if data.get("taesung_front") is False:
+    if data.get("front") is False:
         return data
     raw = (Path(__file__).parent / "outlines" / "_front.yaml").read_text(encoding="utf-8")
     raw = raw.replace("{{kind}}", str(data.get("im_kind", "투자"))).replace(

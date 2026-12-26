@@ -30,7 +30,7 @@ EMU_W, EMU_H = 12192000, 6858000
 
 @dataclass
 class Theme:
-    """태성자산운용 IM 빈템플릿(도산대로173 · VELORA Ver41) 테마.
+    """IM 빈템플릿(도산대로173 · VELORA Ver41) 배치에서 옮긴 기본 테마.
 
     테마 색: dk1 2E2A29 · dk2/accent1 3E3A39 · accent2 FFB718 · accent5 D99500 ·
     accent3 8A8584 · accent4 BDB8B5 · lt2 F3F1EF. 글꼴은 KoPubWorldDotum(Medium/Bold/Light).
@@ -68,11 +68,22 @@ class Theme:
 
 @dataclass
 class Brand:
-    """작성 회사 표기. 테마(디자인)와 따로 둔다."""
-    en: str = "TAESUNG ASSET MANAGEMENT"
-    en_title: str = "Taesung Asset Management"
-    ko: str = "태성자산운용"
-    ko_corp: str = "태성자산운용(주)"
+    """작성 회사 표기. 테마(디자인)와 따로 둔다. 기본은 빈칸(회사명 없음) — 입력할 때만 나온다."""
+    en: str = ""
+    en_title: str = ""
+    ko: str = ""
+    ko_corp: str = ""
+
+    @classmethod
+    def from_name(cls, name: str | None, en: str | None = None) -> "Brand":
+        name = (name or "").strip()
+        en = (en or "").strip()
+        return cls(en=en.upper(), en_title=en, ko=name, ko_corp=name)
+
+
+def _pre(name: str, sep: str = "  ·  ") -> str:
+    """회사명이 있을 때만 '회사명  ·  ' 앞붙임."""
+    return f"{name}{sep}" if name else ""
 
 
 def rgb(h: str) -> RGBColor:
@@ -86,10 +97,13 @@ class Builder:
         self.deal = deal
         self.outline = {**outline, "slides": [sl for sl in outline.get("slides", []) if self._wanted(deal, sl)]}
         self.t = theme or Theme()
-        self.b = brand or Brand()
-        # 영문판: 고정 문구만 통째 번역(값은 같은 모델 숫자). 회사명도 영문으로.
-        self.tr = Translator(lang, {self.b.ko: self.b.en_title, self.b.ko_corp: self.b.en_title,
-                                     "개발사업": "Development", "실물자산 매입": "Asset Acquisition"})
+        meta = getattr(deal, "meta", None) or {}
+        self.b = brand or Brand.from_name(meta.get("company"), meta.get("company_en"))
+        # 영문판: 고정 문구만 통째 번역(값은 같은 모델 숫자). 회사명도 영문으로(영문명이 없으면 그대로).
+        extra = {"개발사업": "Development", "실물자산 매입": "Asset Acquisition"}
+        if self.b.ko and self.b.en_title:
+            extra.update({self.b.ko: self.b.en_title, self.b.ko_corp: self.b.en_title})
+        self.tr = Translator(lang, extra)
         self.demoted: list[str] = []
         self.outline["slides"] = self._demote_blank(self.outline["slides"])
         self.prs = Presentation()
@@ -123,7 +137,7 @@ class Builder:
         return False
 
     # 빈칸 장 정리(디자인 D2): 값 자리의 절반 넘게 '[ ]' 이면 본문에서 빼 부록 앞으로 옮긴다.
-    TABLE_MAX_ROWS = 14             # 한 쪽에 그리는 표 본문 행 수 상한(태성 템플릿 표 밀도). 넘치면 이어지는 쪽
+    TABLE_MAX_ROWS = 14             # 한 쪽에 그리는 표 본문 행 수 상한(참고 템플릿 표 밀도). 넘치면 이어지는 쪽
     BLANK_DEMOTE_SHARE = 0.5        # 분석 기본값(공개 출처 없음) — 장을 부록으로 옮기는 빈칸 비율
     BLANK_DEMOTE_MIN = 4            # 값 자리가 이보다 적으면 비율을 보지 않음(작은 장 보호)
     DEMOTABLE = {"content", "chart", "image"}
@@ -317,7 +331,7 @@ class Builder:
         # 바닥: 강조색 선(y=6382512) · 왼쪽 '회사 · 프로젝트명 투자제안서' · 가운데 쪽 번호
         self._box(s, 502920, 6382512, 11185855, 9525, fill=t.accent)
         self._text(s, 502920, 6437376, 4572000, 274320,
-                   [Segment(f"{self.b.ko}  ·  ")] + self.tmpl("{deal.name}") + [Segment(" 투자제안서")],
+                   ([Segment(_pre(self.b.ko))] if self.b.ko else []) + self.tmpl("{deal.name}") + [Segment(" 투자제안서")],
                    9, False, t.text, anchor=MSO_ANCHOR.MIDDLE)
         self._text(s, 5870448, 6437376, 457200, 274320, str(self._slide_no), 9, False, t.text,
                    PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
@@ -379,7 +393,7 @@ class Builder:
         self._box(s, 502920, 1143000, 11185855, 19050, fill=t.primary)
 
     def _footnote(self, s, spec):
-        """태성 양식: 본문 아래 '※ 각주' 한 줄, 그 아래 '출처:' 한 줄."""
+        """참고 양식: 본문 아래 '※ 각주' 한 줄, 그 아래 '출처:' 한 줄."""
         t = self.t
         fn = self.tmpl(spec.get("footnote"))
         src_ids = sorted(i for i in self._cur_sources if i != "MODEL")
@@ -542,7 +556,7 @@ class Builder:
         self._run(p, text, size, bold, color, raw=raw)
 
     def _legend(self, s, x, y, w, h, b: dict):
-        """지도 범례(태성 위치도 오른쪽 판넬): ◆ 점 · ━ 선 · ■ 면. items: [{mark, color(RRGGBB), label}]."""
+        """지도 범례(참고 위치도 오른쪽 판넬): ◆ 점 · ━ 선 · ■ 면. items: [{mark, color(RRGGBB), label}]."""
         from pptx.enum.shapes import MSO_SHAPE
         from pptx.dml.color import RGBColor
         top = y
@@ -2057,16 +2071,17 @@ class Builder:
         return rows
 
     def _cover_dept(self, spec):
-        return [Segment(f"{self.b.ko_corp}  ·  "),
+        return [*([Segment(_pre(self.b.ko_corp))] if self.b.ko_corp else []),
                 *(self.tmpl(spec.get("dept", "")) or [Segment(BLANK, path="deal.dept", blank=True)])]
 
     def _cover_legal(self):
-        return [[Segment(f"This report is solely for the use of prospective investors of {self.b.en_title} "
-                         "Co., Ltd. No part of it may be circulated, quoted, or reproduced without prior written approval.")],
+        who = f"of {self.b.en_title or self.b.ko_corp} " if (self.b.en_title or self.b.ko_corp) else ""
+        return [[Segment(f"This report is solely for the use of prospective investors {who}"
+                         "and may not be circulated, quoted, or reproduced without prior written approval.")],
                 [Segment("Draft · 공개자료로 자동 생성한 검토용 초안. 붉은 [ ] 는 사람 확인이 필요한 값.")]]
 
     def _cover_dark(self, s, spec):
-        """태성 IM 표지(도산대로173 양식): 어두운 전면 바탕 · 회사/자산유형 · 구분선 · 프로젝트명 ·
+        """IM 표지(도산대로173 양식): 어두운 전면 바탕 · 회사/자산유형 · 구분선 · 프로젝트명 ·
         Equity Investment Memorandum · 소재지/규모 · 작성일 · 기밀 문구(F2CE73)."""
         t = self.t
         self._box(s, 0, 0, EMU_W, EMU_H, fill=t.dark)
@@ -2075,9 +2090,9 @@ class Builder:
         if img:
             self._image(s, 6400800, 0, EMU_W - 6400800, EMU_H + 228600, {"fact": img, "kind": "조감도",
                                                                          "note": "조감도 · 투시도 자리"})
-        self._text(s, 502920, 777240, 5000000, 384048, self.b.en, 13, True, t.white,
+        self._text(s, 502920, 777240, 5000000, 384048, self.b.en or self.b.ko, 13, True, t.white,
                    anchor=MSO_ANCHOR.MIDDLE)
-        kicker = [[Segment(self.b.en_title)]]
+        kicker = [[Segment(self.b.en_title)]] if self.b.en_title else []
         at = self.tmpl(spec.get("asset_type", ""))
         if at:
             kicker.append(at)
@@ -2115,8 +2130,8 @@ class Builder:
         st[1].color.rgb, st[1].position = rgb(t.dark), 1.0
         alpha = st[1]._gs.find(qn("a:srgbClr"))
         alpha.append(alpha.makeelement(qn("a:alpha"), {"val": "15000"}))
-        self._text(s, 685800, 685800, 5000000, 384048, self.b.en, 13, True, t.white, anchor=MSO_ANCHOR.MIDDLE)
-        kicker = [[Segment(f"{self.b.en_title}  ·  Investment Memorandum")]]
+        self._text(s, 685800, 685800, 5000000, 384048, self.b.en or self.b.ko, 13, True, t.white, anchor=MSO_ANCHOR.MIDDLE)
+        kicker = [[Segment(f"{_pre(self.b.en_title)}Investment Memorandum")]]
         at = self.tmpl(spec.get("asset_type", ""))
         if at:
             kicker.append(at)
@@ -2151,8 +2166,8 @@ class Builder:
         self._box(s, 0, 0, EMU_W, EMU_H, fill=t.white)
         self._box(s, 0, 0, pw, EMU_H, fill=t.primary)
         self._box(s, pw, 0, 91440, EMU_H, fill=t.accent)
-        self._text(s, 502920, 685800, pw - 822960, 384048, self.b.en, 12, True, t.white, anchor=MSO_ANCHOR.MIDDLE)
-        kicker = [[Segment(self.b.en_title)]]
+        self._text(s, 502920, 685800, pw - 822960, 384048, self.b.en or self.b.ko, 12, True, t.white, anchor=MSO_ANCHOR.MIDDLE)
+        kicker = [[Segment(self.b.en_title)]] if self.b.en_title else []
         at = self.tmpl(spec.get("asset_type", ""))
         if at:
             kicker.append(at)
@@ -2267,9 +2282,9 @@ class Builder:
         t = self.t
         s = self._new_slide(spec, chrome=False)
         self._box(s, 0, 0, EMU_W, EMU_H, fill=t.dark)
-        self._text(s, 777240, 777240, 6000000, 384048, self.b.en, 13, True, t.white,
+        self._text(s, 777240, 777240, 6000000, 384048, self.b.en or self.b.ko, 13, True, t.white,
                    anchor=MSO_ANCHOR.MIDDLE)
-        self._text(s, 777240, 1417320, 10500000, 320000, f"{self.b.en_title}  ·  Investment Memorandum",
+        self._text(s, 777240, 1417320, 10500000, 320000, f"{_pre(self.b.en_title)}Investment Memorandum",
                    11, True, t.light2)
         self._box(s, 777240, 2057400, 3566160, 18288, fill=t.grey4)
         self._text(s, 777240, 2212848, 10500000, 700000, "Contact", 32, True, t.white)
@@ -2283,7 +2298,7 @@ class Builder:
             mail = self.tmpl(pp.get("contact", "")) or [Segment(BLANK, path=f"contacts[{i}].contact", blank=True)]
             self._text(s, 960120, yy, 9000000, 594360, [name, role, mail], 10, False, t.light2)
         self._text(s, 777240, 5989320, 10500000, 300000,
-                   [Segment(f"{self.b.ko_corp}  ·  "), *self.tmpl(spec.get("date", ""))], 11, True, t.white)
+                   [*([Segment(_pre(self.b.ko_corp))] if self.b.ko_corp else []), *self.tmpl(spec.get("date", ""))], 11, True, t.white)
         self._text(s, 777240, 6236208, 10652760, 300000,
                    "STRICTLY PRIVATE & CONFIDENTIAL", 7.5, False, t.cover_note)
 

@@ -312,8 +312,8 @@ def test_planned_sector_refuses():
         cli.run(Path("/tmp/none"), "서울", "x", "dev_office_simple", collect_data=False, log=lambda *_: None)
 
 
-def test_taesung_front_and_grid_blocks(tmp_path):
-    """태성 양식: 표지·면책 8항목·목차가 앞에, 연락처가 끝에 붙고 검토 메모는 1장으로 줄어든다."""
+def test_front_and_grid_blocks(tmp_path):
+    """참고 양식: 표지·면책 8항목·목차가 앞에, 연락처가 끝에 붙고 검토 메모는 1장으로 줄어든다."""
     from imagent.slide_types import load_outline
     from imagent.render.pptx_builder import Builder
     from imagent.deal import Deal
@@ -328,14 +328,14 @@ def test_taesung_front_and_grid_blocks(tmp_path):
     assert kinds.count("review") == 1 and kinds[-1] == "contact"
 
 
-def test_taesung_theme_matches_template():
-    """태성 빈템플릿 디자인: KoPub 돋움 · 머리띠 E3DFDC · 바닥 골드선 FFB718 · 표 머리 3E3A39."""
+def test_base_theme_matches_template():
+    """참고 빈템플릿 디자인: KoPub 돋움 · 머리띠 E3DFDC · 바닥 골드선 FFB718 · 표 머리 3E3A39."""
     from pptx import Presentation
     from imagent.render.pptx_builder import Theme
     t = Theme()
     assert (t.primary, t.accent, t.accent_text, t.band) == ("3E3A39", "FFB718", "D99500", "E3DFDC")
     assert t.font.startswith("KoPubWorldDotum")
-    p = Path(__file__).resolve().parents[1] / "samples" / "태성양식_데모_오피스개발.pptx"
+    p = Path(__file__).resolve().parents[1] / "samples" / "IM양식_데모_오피스개발.pptx"
     if not p.exists():
         return
     prs = Presentation(str(p))

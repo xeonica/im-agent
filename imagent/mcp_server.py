@@ -38,7 +38,7 @@ load_dotenv()
 server = MCPServer(
     "im-agent",
     instructions=(
-        "태성자산운용용 IM(투자설명서) 초안 생성기. 공개자료만 쓴다. 숫자를 지어내지 않으며, 출처가 없는 값은 빈칸, "
+        "부동산 IM(투자설명서) 초안 생성기. 공개자료만 쓴다. 숫자를 지어내지 않으며, 출처가 없는 값은 빈칸, "
         "추정값은 '추정 — 확인 필요'로 표시된다. make_im 결과의 review(검토 메모)를 사용자에게 꼭 같이 보여 줄 것."),
 )
 
@@ -91,18 +91,20 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
             parties: dict | None = None, narrative: dict | None = None, collect: bool = True,
             estimate: bool = True, theme: str | None = None, audience: str | None = None,
             summary: bool = False, lang: str | None = None, assumptions_xlsx_b64: str | None = None,
-            extra_addresses: list[str] | None = None) -> dict:
+            extra_addresses: list[str] | None = None, company: str | None = None,
+            company_en: str | None = None) -> dict:
     """주소 → 공개자료 수집 → 빈칸 추정 → 사업수지 모델 → IM PPT·엑셀·검토 메모.
 
     address: 지번 주소 권장(예: 서울특별시 중구 인현동2가 181-22)
     extra_addresses: 함께 개발하는 다른 필지의 지번 주소 목록(통합 개발). 대지면적·공시지가·용도지역을 필지 합으로 계산.
+    company: 작성 회사명(선택). 비우면 표지·바닥글·면책·연락처에 회사명을 넣지 않는다. company_en: 영문 회사명(선택).
     sector: list_sectors 의 id(예: dev_office, op_office, dev_residential)
     assumptions: {가정 이름: 값 또는 {value, note}} — assumption_fields 참고. 넣은 값이 추정보다 우선.
         숫자가 아닌 선택 항목: vehicle = 리츠 | 펀드 | PFV (투자 구조도의 투자기구, 없으면 개발 PFV·실물 펀드).
     parties: {contractor: '회사명', ...} — 넣으면 DART 재무를 붙임
     narrative: 검토자 문장(입력하면 자동 문장보다 우선). 비우면 수집·모델 값으로만 자동 작성.
     collect: False 면 공공 API 를 부르지 않고 넣은 값만으로 만든다.
-    theme: 디자인 테마 id(list_themes). 비우면 velora(태성 IM 템플릿 모양).
+    theme: 디자인 테마 id(list_themes). 비우면 velora(기본 IM 템플릿 모양).
     audience: 딜 목적별 구성 — full(기본, 모든 장) · equity(출자자 투자제안서) · lender(대주용 대출 IM, 약 25장) ·
         forward(선매입 IM) · ic(투자심의 요약, 핵심 10장 안팎). 목적에 맞지 않는 장은 빼고 순서·개요 숫자를 바꾼다. 숫자는 같다.
     summary: True 면 IC 보고용 5~6장 요약본(IM_IC요약.pptx)도 만든다(audience=ic 면 자동).
@@ -135,7 +137,7 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     from .cli import run
     res = run(folder, address, name, prof.id, collect_data=collect, estimate=estimate,
               log=lambda m: print(m, file=log), theme=theme, audience=audience, summary=summary,
-              lang=lang, extra_addresses=extra_addresses)
+              lang=lang, extra_addresses=extra_addresses, company=company, company_en=company_en)
     deal = Deal.load(folder / "deal.json")
     links = storage.publish([res["pptx"], res["xlsx"], folder / "out" / "review.md"]
                             + ([res["summary_pptx"]] if res.get("summary_pptx") else [])

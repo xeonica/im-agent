@@ -155,3 +155,80 @@ def test_user_renamed_shape_wins(tmp_path):
     tpl_fill.build(tpl, [{"src": 1, "values": {"subhead#2": "이 도형"}}], out)
     s = Presentation(str(out)).slides[0]
     assert [sh for sh in s.shapes if sh.name == "subhead#2"][0].text_frame.text == "이 도형"
+
+
+def test_pictures_to_slots_and_theme_colors(tmp_path):
+    """기준 레이아웃 만들기: 그림은 같은 이름의 빈 자리로, 직접 색은 테마 색 참조로(테마만 바꾸면 색이 바뀜)."""
+    import io
+    import zipfile
+    from PIL import Image
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.enum.shapes import MSO_SHAPE
+    from pptx.util import Emu
+    from imagent.render.tpl_fill import colors_to_theme, pictures_to_slots
+
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+    W, H = prs.slide_width, prs.slide_height
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), (200, 10, 10)).save(buf, "PNG")
+
+    def pic(name, x, y, w, h):
+        buf.seek(0)
+        p = s.shapes.add_picture(buf, Emu(x), Emu(y), Emu(w), Emu(h))
+        p.name = name
+        return p
+    pic("photoA", W // 10, H // 10, W // 3, H // 3)
+    pic("bgPhoto", 0, 0, W, H)
+    pic("companyLogo", W - 600000, 100000, 500000, 200000)
+    pic("rule", 0, H // 2, W, H // 500)
+    box = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, Emu(0), Emu(0), Emu(100000), Emu(100000))
+    box.name = "accentBox"
+    done = pictures_to_slots(prs)
+    names = {sh.name: sh for sh in s.shapes}
+    assert "companyLogo" not in names
+    assert {"photoA", "bgPhoto", "rule"} <= set(names)
+    assert all(not hasattr(sh, "image") for sh in s.shapes)
+    assert names["photoA"].text_frame.text == "[이미지]" and names["bgPhoto"].text_frame.text == ""
+    assert (names["photoA"].left, names["photoA"].width) == (W // 10, W // 3)
+    assert {d[1] for d in done} == {"photoA", "bgPhoto", "companyLogo", "rule"}
+
+    # 테마의 강조색 1 정확히, 강조색 1을 조금 밝힌 색, 테마와 먼 색
+    from imagent.render.tpl_fill import _theme_colors
+    tc = _theme_colors(prs)
+    acc1 = tc["accent1"]
+    box.fill.solid()
+    box.fill.fore_color.rgb = RGBColor.from_string(acc1)
+    box.line.color.rgb = RGBColor.from_string("FF00FF")
+    rep = colors_to_theme(prs)
+    xml = box._element.xml
+    assert '<a:schemeClr val="accent1"/>' in xml or 'schemeClr val="accent1"' in xml
+    assert rep["바꿈"] >= 1 and "FF00FF" in rep["그대로"]
+    out = tmp_path / "base.pptx"
+    prs.save(out)
+    z = zipfile.ZipFile(out)
+    assert not [n for n in z.namelist() if n.startswith("ppt/media/")]
+
+
+def test_colors_to_theme_tint():
+    """테마 색과 밝기만 다른 색은 lumMod/lumOff 붙은 테마 색으로."""
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.enum.shapes import MSO_SHAPE
+    from pptx.util import Emu
+    import colorsys
+    from imagent.render.tpl_fill import _hex_rgb, _theme_colors, colors_to_theme
+
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+    tc = _theme_colors(prs)
+    h, l, sat = colorsys.rgb_to_hls(*_hex_rgb(tc["accent1"]))
+    r, g, b = colorsys.hls_to_rgb(h, min(1, l + (1 - l) * 0.4), sat)
+    tint = "%02X%02X%02X" % tuple(round(c * 255) for c in (r, g, b))
+    box = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, Emu(0), Emu(0), Emu(100000), Emu(100000))
+    box.fill.solid()
+    box.fill.fore_color.rgb = RGBColor.from_string(tint)
+    colors_to_theme(prs)
+    xml = box._element.xml
+    assert "schemeClr" in xml and ("lumMod" in xml or "lumOff" in xml) and tint not in xml

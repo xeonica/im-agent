@@ -657,3 +657,175 @@ def build(template: str | Path, plan: list[dict], out: str | Path, deck_values: 
                                 r.text = TOKEN.sub(lambda m_: m_.group(0) if m_.group(0) == BLANK else "", r.text).strip(" ·")
     prs.save(str(out))
     return {"slides": made, "issues": report, "geom": geom}
+
+
+# ------------------------------------------------------------------ 기준 레이아웃 만들기 보조
+
+_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+
+
+def _a(tag):
+    return f"{{{_A}}}{tag}"
+
+
+def _solid(parent_sppr, scheme: str):
+    """spPr 에 테마 색 단색 채우기를 넣는다(기존 채우기는 지움)."""
+    for tag in ("noFill", "solidFill", "gradFill", "blipFill", "pattFill"):
+        for el in parent_sppr.findall(_a(tag)):
+            parent_sppr.remove(el)
+    sf = etree.SubElement(parent_sppr, _a("solidFill"))
+    etree.SubElement(sf, _a("schemeClr"), val=scheme)
+    # solidFill 은 prstGeom 뒤, ln 앞에 와야 한다
+    geom = parent_sppr.find(_a("prstGeom"))
+    if geom is not None:
+        geom.addnext(sf)
+    return sf
+
+
+def pictures_to_slots(prs, bg_ratio: float = 0.6, thin_ratio: float = 0.01, label: str = "[이미지]"):
+    """장 안의 그림(사진·지도·조감도)을 같은 자리·같은 이름의 빈 상자로 바꾼다. 그림 파일은 남기지 않는다.
+
+    - 장 대부분을 덮는 배경 사진: 진한 테마 색(tx1) 상자, 글 없음(비워 두면 단색 배경).
+      이름에 Overlay·Grad 가 들어간 덮개 그림은 지운다.
+    - 가는 선 그림(높이가 장의 1% 미만): 흰색(bg1) 가는 상자.
+    - 그 밖(사진·지도 자리): 연한 테마 색(bg2) 상자 + "[이미지]". 이름은 그대로라 나중에 이름으로 그림을 넣는다.
+    - 이름에 logo 가 들어간 그림은 지운다(회사 로고).
+    반환: [(장 번호, 도형 이름, 처리)]
+    """
+    from pptx.enum.shapes import MSO_SHAPE
+    from pptx.util import Emu
+    W, H = prs.slide_width, prs.slide_height
+    done = []
+    for no, s in enumerate(prs.slides, 1):
+        for sh in list(s.shapes):
+            if sh.shape_type != MSO_SHAPE_TYPE.PICTURE:
+                continue
+            nm = sh.name or ""
+            el = sh._element
+            if re.search(r"overlay|grad|logo", nm, re.I):
+                el.getparent().remove(el)
+                done.append((no, nm, "지움"))
+                continue
+            l, t, w, h = sh.left, sh.top, sh.width, sh.height
+            box = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, Emu(l), Emu(t), Emu(w), Emu(h))
+            box.name = nm
+            box.line.fill.background()
+            sppr = box._element.spPr
+            full = w * h >= bg_ratio * W * H
+            thin = h < thin_ratio * H
+            _solid(sppr, "tx1" if full else ("bg1" if thin else "bg2"))
+            # 도형 스타일(기본 파란 글·그림자) 대신 테마 글색
+            st = box._element.find(qn("p:style"))
+            if st is not None:
+                box._element.remove(st)
+            tf = box.text_frame
+            if not (full or thin):
+                tf.text = label
+                r = tf.paragraphs[0].runs[0]
+                rpr = r._r.get_or_add_rPr()
+                sf = etree.SubElement(rpr, _a("solidFill"))
+                etree.SubElement(sf, _a("schemeClr"), val="accent3")
+                from pptx.enum.text import PP_ALIGN
+                tf.paragraphs[0].alignment = PP_ALIGN.CENTER
+            el.addprevious(box._element)  # 원래 겹침 순서 자리
+            el.getparent().remove(el)
+            done.append((no, nm, "배경 상자" if full else ("선" if thin else "이미지 자리")))
+        # 지운 그림의 관계(파일) 끊기
+        for rId, rel in list(s.part.rels.items()):
+            if rel.reltype == RT.IMAGE and not s.part._element.xpath(f'.//@*[.="{rId}"]'):
+                s.part.drop_rel(rId)
+    return done
+
+
+def _hex_rgb(h):
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+def _theme_colors(prs) -> dict:
+    """테마 색 세트 {slot: 'RRGGBB'}. dk1/lt1 은 PowerPoint 이름 tx1/bg1 로도 쓴다."""
+    master = prs.slide_masters[0]
+    theme = [r.target_part for r in master.part.rels.values() if r.reltype == RT.THEME][0]
+    root = etree.fromstring(theme.blob)
+    cs = root.find(f".//{_a('clrScheme')}")
+    out = {}
+    for child in cs:
+        tag = etree.QName(child).localname
+        c = child[0]
+        v = c.get("val") if etree.QName(c).localname == "srgbClr" else c.get("lastClr")
+        if v:
+            out[tag] = v.upper()
+    return out
+
+
+def colors_to_theme(prs, max_diff: int = 6) -> dict:
+    """도형·글·표·차트에 직접 적힌 색(srgbClr)을 테마 색 참조(schemeClr)로 바꾼다.
+
+    테마 색과 같으면 그대로 그 색 칸으로, 아니면 색상·채도가 가장 가까운 테마 색에 밝기 조정
+    (lumMod/lumOff)을 붙여 같은 색이 나오면(채널 차이 max_diff 이하) 바꾼다. 못 맞추는 색은 그대로 둔다.
+    그러면 테마 색만 바꿔도 장 전체 색이 따라 바뀐다. 반환: {'바꿈': n, '그대로': {색: 개수}}
+    """
+    import colorsys
+    tc = _theme_colors(prs)
+    alias = {"dk1": "tx1", "lt1": "bg1", "dk2": "tx2", "lt2": "bg2"}
+    slots = [(alias.get(k, k), v) for k, v in tc.items() if k not in ("hlink", "folHlink")]
+    exact = {}
+    for k, v in slots:
+        exact.setdefault(v, k)
+    cache = {}
+
+    def solve(hexv):
+        if hexv in exact:
+            return exact[hexv], None, None
+        if hexv in cache:
+            return cache[hexv]
+        r, g, b = _hex_rgb(hexv)
+        h, l, s = colorsys.rgb_to_hls(r, g, b)
+        best = None
+        for k, v in slots:
+            br, bg_, bb = _hex_rgb(v)
+            bh, bl, bs = colorsys.rgb_to_hls(br, bg_, bb)
+            if l >= bl:   # 밝게: L' = L*mod + off, mod = 1-off
+                off = (l - bl) / (1 - bl) if bl < 1 else 0
+                mod = 1 - off
+            else:         # 어둡게
+                mod = l / bl if bl > 0 else 1
+                off = 0
+            nl = bl * mod + off
+            rr, gg, bb2 = colorsys.hls_to_rgb(bh, min(1, max(0, nl)), bs)
+            diff = max(abs(rr - r), abs(gg - g), abs(bb2 - b)) * 255
+            if best is None or diff < best[0]:
+                best = (diff, k, round(mod * 100000), round(off * 100000))
+        res = (best[1], best[2], best[3]) if best and best[0] <= max_diff else (None, None, None)
+        cache[hexv] = res
+        return res
+
+    changed, left = 0, {}
+    parts = [m.part for m in prs.slide_masters] + [l.part for m in prs.slide_masters for l in m.slide_layouts] \
+        + [s.part for s in prs.slides]
+    for s in prs.slides:
+        for rel in s.part.rels.values():
+            if rel.reltype == RT.CHART:
+                parts.append(rel.target_part)
+    seen = set()
+    for part in parts:
+        if id(part) in seen:
+            continue
+        seen.add(id(part))
+        for el in part._element.iter(_a("srgbClr")):
+            v = (el.get("val") or "").upper()
+            slot, mod, off = solve(v)
+            if not slot:
+                left[v] = left.get(v, 0) + 1
+                continue
+            el.tag = _a("schemeClr")
+            el.set("val", slot)
+            kids = list(el)  # alpha 등 기존 변형은 유지
+            if mod is not None and mod != 100000:
+                m = etree.Element(_a("lumMod"), val=str(mod))
+                el.insert(0, m)
+            if off:
+                o = etree.Element(_a("lumOff"), val=str(off))
+                el.insert(1 if mod is not None and mod != 100000 else 0, o)
+            del kids
+            changed += 1
+    return {"바꿈": changed, "그대로": left}

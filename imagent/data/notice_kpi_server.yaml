@@ -1,23 +1,23 @@
 # 고시 대조 KPI — 서버(공공 API 수집 포함)에서 고시 없이 돌린 모델 오차(%·%p). 고시가 없는 주택 정비·복합 딜의
 # 오차 범위를 정하는 근거. 서울 정비사업 고시 12건뿐이라 통계적 신뢰구간이 아님.
-# 측정: 2026-12-26 서버 배포본(07a3bc6, 총수입·마천2·장안1 총지출은 a9d34d3) make_im. 모델을 고치면 다시 재서 갱신하고 이전 값은 CHANGELOG 에 남김.
+# 측정: 2026-12-27 서버 배포본(209be85) make_im 12건 전부 다시 잼(이전엔 총수입만 a9d34d3에서 다시 재고 비례율은 07a3bc6 값이 남아 있었음). 모델을 고치면 다시 재서 갱신하고 이전 값은 CHANGELOG 에 남김.
 # spend·ratio = 재개발 방식(토지 매입 없음, 고시와 같은 정의) 오차 — KPI 판정 기준.
 # spend_pfv·ratio_pfv = 토지를 사는 PFV 방식(토지 매입 금융비 포함) 오차 — 고시 없는 딜의 범위 계산에 씀(그 딜의 모델 값이 PFV 방식이라).
 # ratio = ratio_pfv + (PFV 방식 지출 − 재개발 방식 지출) ÷ 종전자산 으로 환산(총수입·공사비는 두 방식이 같음).
 # calib: true = 분양 공동주택 연면적 배율(76.2%)을 만드는 데 쓴 표본 안 고시(오차가 낙관적).
 # range: false = 주소 수집이 실패해 주소만으로 돌린 결과로 볼 수 없는 표본(범위 계산에서 뺌). 지금은 없음.
 # range_exclude: [항목] = 원인을 다 못 고친 항목만 범위 계산에서 뺌(마천2 총수입: 평형 구성 없음·구 전체 거래가).
-measured: "2026-12-26 (07a3bc6, 수입은 a9d34d3)"
+measured: "2026-12-27 (209be85, 12건 전부)"
 notices:
-  SEOUL_2026_531_SEUN641:   {name: 세운6-4-1구역, construction: -38.5, spend: -48.9, spend_pfv: -39.5, revenue: -24.4, ratio: 115.5, ratio_pfv: 61.5, calib: true}
-  SEOUL_2026_112_SINSEOL:   {name: 신설동역세권, spend: -15.4, spend_pfv: -9.4, revenue: -25.5, ratio: -63.6, ratio_pfv: -85.0}
-  SEOUL_2026_527_SINWOL5:   {name: 신월5동, spend: 1.0, spend_pfv: 11.6, revenue: 19.6, ratio: 52.7, ratio_pfv: 33.6}
-  SEOUL_2026_215_HYOCHANG:  {name: 효창공원앞역세권, construction: -2.8, spend: -5.6, spend_pfv: 19.7, revenue: 14.9, ratio: 39.3, ratio_pfv: 8.6, calib: true}
-  JUNGNANG_2026_32_MYEONMOK7: {name: 면목7구역, construction: 4.3, spend: 3.6, spend_pfv: 9.2, revenue: -22.8, ratio: -94.2, ratio_pfv: -108.6, calib: true}
-  SEOUL_2026_110_SADANG:    {name: 사당동, construction: -3.6, spend: -10.8, spend_pfv: -8.7, revenue: -5.5, ratio: 3.0, ratio_pfv: -0.5}
-  SEOUL_2026_334_JANGAN1:   {name: 장안1구역, spend: 3.4, spend_pfv: 13.8, revenue: 45.4, ratio: 151.0, ratio_pfv: 129.7}
-  SEOUL_2026_267_DOLGOJI:   {name: 돌곶이역세권, spend: 7.1, spend_pfv: 20.3, revenue: -3.9, ratio: -29.7, ratio_pfv: -60.4}
-  SEOUL_2024_622_SUNGIN56:  {name: 숭인동56, construction: 0.1, spend: -3.2, spend_pfv: 11.0, revenue: -4.9, ratio: -8.4, ratio_pfv: -38.5}
-  SEOUL_2025_136_APGUJEONG2: {name: 압구정2구역, spend: -9.2, spend_pfv: 61.9, revenue: 12.4, ratio: 13.7, ratio_pfv: -6.7}
-  SEOUL_2025_269_MACHEON2:  {name: 마천2구역, construction: 4.9, spend: 2.6, spend_pfv: 39.6, revenue: 87.3, range_exclude: [revenue], ratio: 358.6, ratio_pfv: 311.6, calib: true}
+  SEOUL_2026_531_SEUN641:   {name: 세운6-4-1구역, construction: -38.5, spend: -48.9, spend_pfv: -39.5, revenue: -24.4, ratio: 115.3, ratio_pfv: 61.5, calib: true}
+  SEOUL_2026_112_SINSEOL:   {name: 신설동역세권, spend: -15.4, spend_pfv: -9.4, revenue: -22.0, ratio: -47.1, ratio_pfv: -68.5}
+  SEOUL_2026_527_SINWOL5:   {name: 신월5동, spend: 1.0, spend_pfv: 11.6, revenue: 21.0, ratio: 56.6, ratio_pfv: 37.6}
+  SEOUL_2026_215_HYOCHANG:  {name: 효창공원앞역세권, construction: -2.8, spend: -5.6, spend_pfv: 19.7, revenue: 18.9, ratio: 48.1, ratio_pfv: 17.4, calib: true}
+  JUNGNANG_2026_32_MYEONMOK7: {name: 면목7구역, construction: 4.3, spend: 3.6, spend_pfv: 13.1, revenue: -20.7, ratio: -86.3, ratio_pfv: -110.6, calib: true}
+  SEOUL_2026_110_SADANG:    {name: 사당동, construction: -3.6, spend: -10.8, spend_pfv: -8.7, revenue: -5.5, ratio: 3.1, ratio_pfv: -0.5}
+  SEOUL_2026_334_JANGAN1:   {name: 장안1구역, spend: 3.4, spend_pfv: 13.7, revenue: 45.5, ratio: 136.6, ratio_pfv: 115.3}
+  SEOUL_2026_267_DOLGOJI:   {name: 돌곶이역세권, spend: 7.1, spend_pfv: 20.3, revenue: -0.1, ratio: -16.9, ratio_pfv: -47.5}
+  SEOUL_2024_622_SUNGIN56:  {name: 숭인동56, construction: 0.1, spend: -3.2, spend_pfv: 11.0, revenue: -2.8, ratio: -2.1, ratio_pfv: -32.2}
+  SEOUL_2025_136_APGUJEONG2: {name: 압구정2구역, spend: -9.2, spend_pfv: 61.9, revenue: 12.7, ratio: 14.0, ratio_pfv: -6.4}
+  SEOUL_2025_269_MACHEON2:  {name: 마천2구역, construction: 4.9, spend: 2.6, spend_pfv: 38.6, revenue: 87.3, range_exclude: [revenue], ratio: 202.9, ratio_pfv: 154.2, calib: true}
   YEONGDEUNGPO_2026_89_YUWON2: {name: 유원제일2차, spend: -20.7, spend_pfv: -7.9, revenue: -6.5, ratio: 5.1, ratio_pfv: -5.3}

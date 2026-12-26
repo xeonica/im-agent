@@ -71,22 +71,38 @@ def test_seun641_follows_notice_and_kpi(tmp_path):
     assert deal.table("notice_kpi")["rows"]
     assert any(r["kind"] == "고시 대조 KPI" for r in deal.review)
     assert res["check"]["pass"]
+    assert k["fit_check"]["pass"] and set(k["fit_check"]["items"]) == {"spend", "revenue", "ratio"}
 
 
-def test_notice_fit_never_cuts():
-    """모델 지출이 고시 총지출보다 크면 줄이지 않는다."""
+def test_fit_check_flags_mismatch():
+    out = {"items": {"spend": {"err_fit": 11.4}, "revenue": {"err_fit": 0.0}, "ratio": {"err_fit": -20.4}}}
+    fc = notice_kpi.fit_check(out)
+    assert not fc["pass"] and [b[0] for b in fc["bad"]] == ["총지출(토지 제외)", "비례율"]
+    assert notice_kpi.fit_check({"items": {"spend": {"err_fit": 0.1}}})["pass"]
+
+
+def test_notice_fit_cuts_visibly_when_model_exceeds_notice():
+    """모델 지출이 고시 총지출보다 크면 초과분을 별도 감액 줄로 빼서 고시와 맞춘다(고시 준용)."""
     d = Deal({"meta": {}})
     d.set("planning.notice_cost_total_100m", Fact.model(100.0, "억원", ["x"]))
     calls = []
     import imagent.model.pfv_dev as pd
     orig = pd.compute
-    pd.compute = lambda p, k: calls.append(p.get("other_dev_cost")) or {"tdc": 500.0}
+    pd.compute = lambda p, k: (calls.append((p.get("other_dev_cost"), p.get("notice_adj_cost")))
+                               or {"tdc": 500.0 + (p.get("notice_adj_cost") or 0), "cats": {"공사비": [("공사비", 300.0)]}})
     try:
-        out = pfv_runner.notice_fit(d, {"land_cost": 100.0}, {"tdc": 500.0}, "housing")
+        out = pfv_runner.notice_fit(d, {"land_cost": 100.0}, {"tdc": 500.0, "cats": {"공사비": [("공사비", 300.0)]}}, "housing")
     finally:
         pd.compute = orig
-    assert out["tdc"] == 500.0 and d.meta["notice_fit"]["other_dev_cost"] == 0
-    assert any(r["kind"] == "고시 총지출 준용" and "맞춤 조정 안 함" in r["reason"] for r in d.review)
+    assert out["tdc"] - 100.0 == pytest.approx(100.0) and d.meta["notice_fit"]["other_dev_cost"] == pytest.approx(-300.0)
+    assert calls[-1][0] is None and calls[-1][1] == pytest.approx(-300.0)
+    assert any(r["kind"] == "고시 총지출 준용" and "감액" in r["reason"] and "공사비 300억원" in r["reason"] for r in d.review)
+
+
+def test_notice_cut_line_shows_in_cost_table():
+    from imagent.model import pfv_dev
+    import inspect
+    assert "고시 총지출 맞춤 감액(모델 추정 초과분)" in inspect.getsource(pfv_dev.compute)
 
 
 def test_sensitivity_table_on_total_spend_is_not_inverted():

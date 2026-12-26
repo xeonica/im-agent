@@ -163,41 +163,46 @@ NOTICE_FIT_TOL = 0.5      # 억원 — 고시 총지출 맞춤 반복 종료 기
 
 
 def notice_fit(deal, p, res, kind):
-    """정비계획 고시 총지출(B, 토지·종전자산 제외)이 있으면 그 값을 준용한다.
-    모델 항목 합(총사업비 − 토지비)이 B보다 작으면 차액을 '기타 사업비(항목 미상)'로 넣고 다시 계산(금융비가 따라 바뀌어 몇 번 반복).
-    사용자가 기타 사업비를 넣었으면 건드리지 않는다. 모델이 B보다 크면 줄이지 않고 검토 메모만."""
+    """정비계획 고시 총지출(B, 토지·종전자산 제외)이 있으면 그 값을 준용한다(고시가 있는 딜은 고시와 일치).
+    모델 항목 합(총사업비 − 토지비)이 B보다 작으면 차액을 '기타 사업비(항목 미상)'로 넣고, 크면 초과분을
+    '고시 총지출 맞춤 감액(모델 추정 초과분)' 줄로 빼서 다시 계산(금융비가 따라 바뀌어 몇 번 반복).
+    감액은 표에 별도 줄로 보이고, 어느 분류가 고시 대비 큰지 검토 메모에 남긴다. 사용자가 기타 사업비를 넣었으면 건드리지 않는다."""
     B = deal.val("planning.notice_cost_total_100m")
     user = not deal.get("assumptions.other_dev_cost").is_blank
     deal.meta["notice_fit"] = None
     if user or not isinstance(B, (int, float)) or res is None:
         deal.set("cost.other_dev_notice", Fact.blank(note="고시 총지출 없음 또는 사용자 입력"))
         return res
+    base = res
+    land = p.get("land_cost") or 0
     add = 0.0
-    for _ in range(8):
-        gap = B - (res["tdc"] - (p.get("land_cost") or 0))
-        if add + gap < 0:
-            add = 0.0
-            p["other_dev_cost"] = None
-            res = pfv_dev.compute(p, kind)
-            break
+    for _ in range(12):
+        gap = B - (res["tdc"] - land)
         if abs(gap) < NOTICE_FIT_TOL:
             break
         add += gap
-        p["other_dev_cost"] = add
+        p["other_dev_cost"], p["notice_adj_cost"] = (add, None) if add > 0 else (None, add)
         res = pfv_dev.compute(p, kind)
-    ex = res["tdc"] - (p.get("land_cost") or 0)
-    deal.meta["notice_fit"] = {"B": B, "other_dev_cost": round(add, 2), "model_ex_land": round(ex, 2)}
-    f = Fact.model(round(add, 2), "억원", ["planning.notice_cost_total_100m", "model.pfv_dev"],
-                   note=f"고시 총지출 {B:,.1f}억원(토지·종전자산 제외)에서 모델 항목 합을 뺀 차액 — 항목 미상, 확인 필요")
+    ex = res["tdc"] - land
+    deal.meta["notice_fit"] = {"B": B, "other_dev_cost": round(add, 2), "model_ex_land": round(ex, 2),
+                               "model_before_ex_land": round(base["tdc"] - land, 2)}
+    note = (f"고시 총지출 {B:,.1f}억원(토지·종전자산 제외)에서 모델 항목 합을 뺀 차액 — 항목 미상, 확인 필요" if add >= 0 else
+            f"모델 추정 지출(토지 제외)이 고시 총지출 {B:,.1f}억원보다 커서 초과분을 뺀 감액 — 어느 추정 항목이 큰지 확인 필요")
+    f = Fact.model(round(add, 2), "억원", ["planning.notice_cost_total_100m", "model.pfv_dev"], note=note)
     f.status = "review"
     deal.set("cost.other_dev_notice", f)
-    if add:
+    if add > 0:
         deal.review.append({"kind": "고시 총지출 준용", "path": "cost.other_dev_notice",
                             "reason": f"고시 총지출 {B:,.0f}억원에 맞추려고 모델에 없는 지출 {add:,.0f}억원을 '기타 사업비(항목 미상)'로 넣음 "
                                       "— 고시에 항목 내역이 없어 어떤 비용인지 확인 필요"})
-    else:
-        deal.review.append({"kind": "고시 총지출 준용", "path": "cost.tdc",
-                            "reason": f"모델 지출(토지 제외) {ex:,.0f}억원이 고시 총지출 {B:,.0f}억원 이상이라 맞춤 조정 안 함"})
+    elif add < 0:
+        cats = base.get("cats") or {}
+        big = sorted(((c, sum(x for _, x in v)) for c, v in cats.items() if c != "토지비 등"), key=lambda t: -t[1])[:3]
+        deal.review.append({"kind": "고시 총지출 준용", "path": "cost.other_dev_notice",
+                            "reason": f"모델 추정 지출(토지 제외) {base['tdc'] - land:,.0f}억원이 고시 총지출 {B:,.0f}억원보다 커서 "
+                                      f"{-add:,.0f}억원을 '고시 총지출 맞춤 감액(모델 추정 초과분)' 줄로 뺌(금융비 재계산 포함) — "
+                                      "고시에 항목 내역이 없어 어느 항목을 줄일지 알 수 없음. 감액 전 큰 분류: "
+                                      + ", ".join(f"{c} {v:,.0f}억원" for c, v in big)})
     return res
 
 
@@ -215,7 +220,8 @@ def zero_cost_check(deal, p, spec, res):
         return
     labels = [spec[n][2].split("(")[0].split(" ÷")[0] for n in names]
     fit = (deal.meta.get("notice_fit") or {}).get("other_dev_cost")
-    tail = (f" — 고시 총지출 맞춤 '기타 사업비' {fit:,.0f}억원에 일부 들어 있을 수 있음" if fit else
+    tail = (f" — 고시 총지출 맞춤 '기타 사업비' {fit:,.0f}억원에 일부 들어 있을 수 있음" if fit and fit > 0 else
+            " — 총지출은 고시 값에 맞춰 감액했으므로 이 항목들은 고시 총지출 안에 든 것으로 봄" if fit and fit < 0 else
             " — 사업비가 낮게 잡혀 이익이 높게 나올 수 있음")
     msg = f"비용 {len(names)}개 미입력(0원 계산): " + ", ".join(labels[:6]) + (f" 외 {len(labels) - 6}개" if len(labels) > 6 else "") + tail
     deal.set("cost.zero_items_warning", Fact.model(msg, None, [f"assumptions.{n}" for n in names]))

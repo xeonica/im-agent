@@ -427,7 +427,7 @@ notices:
     as_of: '2025-05-15'
     url: 'https://urban.seoul.go.kr/UpisArchive/DATA/PM/pdf/11000NTC202505210005/%EC%84%9C%EC%9A%B8%ED%8A%B9%EB%B3%84%EC%8B%9C_%EC%A0%9C2025-269%ED%98%B8_%EA%B3%A0%EC%8B%9C.pdf'
     zone_name: 마천2구역(거여·마천재정비촉진지구)
-    addresses: ['송파구 마천동 183']
+    addresses: ['송파구 마천동 183', '송파구 마천동 183-1']   # 고시 대표지번 183은 카카오 검색에 없어 구역 안 183-1도 받음
     facts:
       planning.notice_no: {value: '서울특별시고시 제2025-269호'}
       planning.notice_date: {value: '2025. 5. 15.'}

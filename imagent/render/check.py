@@ -130,6 +130,10 @@ def summary_items(report: dict, deal=None) -> list[dict]:
         blanks = len([1 for p, _ in deal.blanks() if not p.startswith("tables.__")])
         items.append({"item": "빈칸(자료·가정 필요)", "value": str(blanks),
                       "verdict": "REVIEW" if blanks else "PASS", "basis": "검토 메모 참조"})
+        fc = (deal.meta.get("notice_kpi") or {}).get("fit_check")
+        if fc:
+            items.append({"item": "고시 준용 일치", "value": "일치" if fc["pass"] else "불일치",
+                          "verdict": "PASS" if fc["pass"] else "FAIL", "basis": "총지출(토지 제외)·총수입·비례율이 고시와 같아야 함"})
         for r in (deal.tables.get("model_checks") or {}).get("rows", []):
             v = getattr(r["value"], "value", r["value"])
             if isinstance(v, (int, float)) and abs(v) < 0.005:      # 검산 차이는 반올림 오차 수준이면 0 으로(0.000000 대신)

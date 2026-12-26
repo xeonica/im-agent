@@ -321,6 +321,9 @@ def compute(p: dict, kind: str) -> dict:
     a = line("용역비 및 부대비용", "미술작품 설치비"); a[comp] += art
     # 기타 사업비(선택, 억원): 항목을 모르는 지출 합계 — 고시 총지출과 맞출 때 그 차액(공사기간 균등)
     a = line("용역비 및 부대비용", "기타 사업비(항목 미상)"); _spread(a, p.get("other_dev_cost") or 0, _months_between(S, comp))
+    # 고시 총지출 맞춤 감액(음수, 억원): 모델 추정 지출이 고시 총지출보다 클 때 그 초과분 — 항목은 표·검토 메모에 드러냄
+    if p.get("notice_adj_cost"):
+        a = line("용역비 및 부대비용", "고시 총지출 맞춤 감액(모델 추정 초과분)"); _spread(a, p["notice_adj_cost"], _months_between(S, comp))
 
     # 4 제세공과금
     levies = p.get("levies") or 0

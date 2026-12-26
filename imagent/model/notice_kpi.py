@@ -24,6 +24,11 @@ BLIND_BLANK = ("planning.rev_resi_sale_100m", "planning.rev_nonres_100m", "plann
                "planning.notice_ratio_build_high_pct", "planning.notice_build_cost_100m", "planning.notice_gfa_total_m2",
                "planning.notice_sale_ppy")
 
+# 모델 규칙을 맞추는 데 쓴 고시(표본 안). 여기서 잰 오차는 맞춤 결과라 낙관적 — 표본 밖 고시 오차와 나눠 본다.
+# 분양 공동주택 용적률 제외 면적 76.2%(benchmarks.yaml housing_excl_gfa_ratio_pct)를 이 4건으로 만듦
+CALIBRATION_NOTICES = {"SEOUL_2026_531_SEUN641": "연면적 배율", "SEOUL_2026_215_HYOCHANG": "연면적 배율",
+                       "JUNGNANG_2026_32_MYEONMOK7": "연면적 배율", "SEOUL_2025_269_MACHEON2": "연면적 배율"}
+
 # KPI 목표(모델 블라인드 오차, 고시 대비). 판정 기준일 뿐 가정값 아님
 TARGETS = {"construction": 10.0, "spend": 15.0, "revenue": 10.0, "ratio": 10.0}
 RATIO_NEEDS = ("spend", "revenue")   # 비례율 달성은 이 두 항목이 함께 목표 안일 때만
@@ -73,14 +78,17 @@ def notice_values(deal) -> dict:
             "ratio": v("planning.est_ratio_pct")}
 
 
-def blind_run(deal) -> Deal:
-    """고시 금액·단가 값을 지우고 추정·모델을 다시 돌린 복사본."""
+def blind_run(deal, land_zero: bool = False) -> Deal:
+    """고시 금액·단가 값을 지우고 추정·모델을 다시 돌린 복사본.
+    land_zero=True: 토지를 사지 않는(조합원 현물 출자) 재개발 방식 진단용 — 토지비 0으로 두어 토지 매입 금융비가 빠진 지출."""
     from ..estimate import estimator
     from . import MODELS
     d = Deal(copy.deepcopy(deal.to_dict()))
     d.facts.pop("estimates", None)
     for p in BLIND_BLANK:
         d.set(p, Fact.blank(note="KPI 블라인드: 고시 값 제외"))
+    if land_zero:
+        d.set("assumptions.land_cost", Fact.model(0.0, "억원", ["model.notice_kpi"], note="진단: 토지 매입 없음"))
     d.review = []
     estimator.run(d)
     MODELS[sectors.get(d.meta.get("sector")).model].run(d)
@@ -106,8 +114,12 @@ def attach(deal) -> dict | None:
             attach_range(deal)
         return None
     ref, fit = notice_values(deal), measure(deal)
-    blind = measure(blind_run(deal))
-    out, rows = {"notice": sid, "items": {}}, []
+    bd = blind_run(deal)
+    blind = measure(bd)
+    cats = {r["item"]: getattr(r.get("amount"), "value", None)
+            for r in (bd.table("cost_breakdown") or {}).get("rows") or [] if r.get("item") not in ("합계", "토지비 등")}
+    calib = CALIBRATION_NOTICES.get(sid)
+    out, rows = {"notice": sid, "items": {}, "calibration": calib}, []
     mf = lambda x, u, nd=1: Fact.model(None if x is None else round(x, nd), u, ["model.notice_kpi"])
     for key, label, unit, kind in ITEMS:
         eb, ef = _err(kind, blind[key], ref[key]), _err(kind, fit[key], ref[key])
@@ -130,7 +142,35 @@ def attach(deal) -> dict | None:
         {"key": "fit", "label": "준용 모델", "fmt": ",.1f"}, {"key": "blind", "label": "고시 없이 모델", "fmt": ",.1f"},
         {"key": "err", "label": "오차(고시 없이)", "fmt": "+,.1f"}, {"key": "target", "label": "목표"},
         {"key": "judge", "label": "판정"}], rows,
-        note="고시 없이 모델 = 고시의 금액·단가 값을 지우고 공개자료 추정만으로 다시 계산. 공사비·연면적 고시값은 민감도표 역산(확인 필요)")
+        note="고시 없이 모델 = 고시의 금액·단가 값을 지우고 공개자료 추정만으로 다시 계산. 공사비·연면적 고시값은 민감도표 역산(확인 필요). "
+             + (f"이 고시는 모델 규칙({calib})을 맞추는 데 쓴 표본 안 고시라 오차가 낙관적으로 나옴" if calib else
+                "이 고시는 모델 규칙을 맞추는 데 쓰지 않은 표본 밖 고시"))
+    out["blind_cats"] = {k: round(v, 1) for k, v in cats.items() if isinstance(v, (int, float))}
+    try:   # 진단: 토지 매입 없이(토지비 0) 돌린 고시 없이 모델 — 토지 매입 금융비가 총지출에 얼마나 섞였는지
+        bz = blind_run(deal, land_zero=True)
+        zs = measure(bz)["spend"]
+        zf = {r["item"]: getattr(r.get("amount"), "value", None)
+              for r in (bz.table("cost_breakdown") or {}).get("rows") or []}.get("금융비용")
+        out["blind_noland"] = {"spend": None if zs is None else round(zs, 1), "finance": None if zf is None else round(zf, 1),
+                               "err": None if _err("pct", zs, ref["spend"]) is None else round(_err("pct", zs, ref["spend"]), 1)}
+    except Exception as e:   # 진단이 실패해도 KPI 는 그대로
+        out["blind_noland"] = {"error": str(e)[:120]}
+    if out["blind_cats"]:
+        deal.review.append({"kind": "고시 없이 모델 지출 구성", "path": "tables.notice_kpi",
+                            "reason": "고시 없이 돌린 모델의 토지 제외 지출: " + ", ".join(
+                                f"{k} {v:,.0f}억원" for k, v in out["blind_cats"].items())
+                                      + " — 고시 총지출과 차이 원인을 나눠 보는 용도"
+                                      + (f". 토지를 사지 않는 경우(토지비 0) 총지출 {out['blind_noland']['spend']:,.0f}억원·"
+                                         f"금융비 {out['blind_noland']['finance']:,.0f}억원(고시 대비 {out['blind_noland']['err']:+.1f}%)"
+                                         if isinstance((out.get("blind_noland") or {}).get("spend"), (int, float))
+                                         and isinstance(out["blind_noland"].get("finance"), (int, float))
+                                         and isinstance(out["blind_noland"].get("err"), (int, float)) else "")})
+    out["fit_check"] = fit_check(out)
+    if not out["fit_check"]["pass"]:
+        deal.review.append({"kind": "고시 준용 불일치", "path": "tables.notice_kpi",
+                            "reason": "IM 결과가 고시와 다름: " + ", ".join(
+                                f"{lab} {e:+.1f}{u}" for lab, e, u in out["fit_check"]["bad"])
+                                      + " — 고시가 있는 딜은 총지출·총수입·비례율이 고시와 같아야 함"})
     main = [k for k in TARGETS if out["items"][k]["pass"] is not None]
     passed = sum(out["items"][k]["pass"] for k in main)
     out["passed"], out["total"] = passed, len(main)
@@ -142,8 +182,26 @@ def attach(deal) -> dict | None:
     deal.review.append({"kind": "고시 대조 KPI", "path": "tables.notice_kpi",
                         "reason": f"고시 없이 돌린 모델 오차(목표 공사비 ±10%·총지출 ±15%·총수입 ±10%·비례율 ±10%p) "
                                   f"{passed}/{len(main)} 달성 — " + ", ".join(parts)
-                                  + ". IM 결과는 고시 값을 준용함"})
+                                  + ". IM 결과는 고시 값을 준용함. "
+                                  + (f"표본 안 고시({calib} 규칙을 만드는 데 씀)라 오차가 낙관적" if calib else "표본 밖 고시(규칙에 쓰지 않음)")})
     return out
+
+
+# 고시 준용 검사: IM 결과(준용 모델)가 고시와 같아야 하는 항목과 허용 차이(반복 계산 반올림 수준)
+FIT_CHECK = (("spend", "총지출(토지 제외)", 0.5, "%"), ("revenue", "총수입", 0.5, "%"), ("ratio", "비례율", 0.5, "%p"))
+
+
+def fit_check(out: dict) -> dict:
+    """notice_kpi 결과에서 준용 모델이 고시와 일치하는지 판정. 고시에 값이 없는 항목은 건너뜀."""
+    items, bad = {}, []
+    for key, label, tol, unit in FIT_CHECK:
+        e = (out.get("items") or {}).get(key, {}).get("err_fit")
+        if e is None:
+            continue
+        items[key] = round(e, 2)
+        if abs(e) > tol:
+            bad.append((label, e, unit))
+    return {"pass": not bad, "items": items, "bad": bad}
 
 
 def server_errors() -> dict:

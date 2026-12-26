@@ -142,6 +142,7 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
                             + ([res["english_pptx"]] if res.get("english_pptx") else []),
                             prefix=f"{_slug(name or 'deal')}-")
     rep = res["check"]
+    nfc = (deal.meta.get("notice_kpi") or {}).get("fit_check")   # 고시 있는 딜: IM 결과가 고시와 같은지(배포 전 서버 검사)
     est = deal.meta.get("estimates") or {}
     blanks = [p for p, _ in deal.blanks() if not p.startswith("tables.")]
     return {
@@ -150,8 +151,9 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
         **({"assumptions_from_xlsx": xlsx_changes} if xlsx_changes is not None else {}),
         "files_note": (f"링크는 {storage.LINK_DAYS:g}일 뒤 만료" if storage.blob_enabled()
                        else "Blob 저장소가 없어 서버 로컬 경로로 저장됨"),
-        "check": {"pass": rep["pass"], "values_checked": rep["values_checked"], "lost": len(rep["lost"]),
-                  "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"])},
+        "check": {"pass": rep["pass"] and (nfc or {}).get("pass", True), "values_checked": rep["values_checked"],
+                  "lost": len(rep["lost"]), "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"]),
+                  **({"notice_fit": nfc["pass"], "notice_fit_err": nfc["items"]} if nfc else {})},
         "summary_check": ({k: (len(v) if isinstance(v, list) else v) for k, v in rep["summary"].items()
                            if k in ("pass", "values_checked", "lost", "mismatch", "unexplained")}
                           if rep.get("summary") else None),

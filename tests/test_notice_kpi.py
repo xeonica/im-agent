@@ -457,4 +457,4 @@ def test_presale_collects_same_gu_types(monkeypatch):
             from imagent.collect.http import ApiError
             raise ApiError("HTTP 401: 등록되지 않은 인증키")
     presale.collect(d, Bad(), st2)
-    assert st2["presale"].startswith("HTTP 401")
+    assert st2["presale"].startswith("HTTP 401") and "활용신청 필요" in st2["presale"]

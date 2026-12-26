@@ -65,7 +65,8 @@ def collect(deal, c, status: dict, today: dt.date | None = None):
     try:
         hs, ts = houses(c, gu, since)
     except CollectError as e:
-        status["presale"] = str(e)
+        status["presale"] = str(e) + (" — 공공데이터포털에서 '한국부동산원_청약홈 분양정보 조회 서비스' 활용신청 필요"
+                                      "(같은 DATA_GO_KR_KEY, 개발계정 자동승인)" if "401" in str(e) else "")
         return
     hs = sorted(hs, key=lambda r: str(r.get("RCRIT_PBLANC_DE") or ""), reverse=True)[:MAX_HOUSES]
     rows, ppys, area_w, units_w = [], [], 0.0, 0.0

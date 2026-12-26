@@ -1132,7 +1132,10 @@ class Estimator:
         elif "art_cost" in self.spec and ck == "logistics":
             self.put("art_cost", 0, "억원", "MODEL", "창고시설은 문화예술진흥법 시행령 제12조 미술작품 설치 대상 용도가 아님", [])
         # 2) 광역교통시설부담금(주택건설·정비사업)
-        if "levies" in self.spec and self.kind == "housing":
+        if "levies" in self.spec and self.kind == "housing" and self.deal.meta.get("sector") == "dev_officetel":
+            self.blank_reason("levies", "각종 부담금: 오피스텔은 주택건설사업이 아니라 광역교통시설부담금 부과 대상인지 확인 필요"
+                                        "(대도시권 광역교통 관리에 관한 특별법 시행령 부과 대상 사업), 상하수도 원인자부담금은 지자체 조례 단가 필요")
+        elif "levies" in self.spec and self.kind == "housing":
             sido = rg.get("sido")
             rate = 4.0 if sido in ("서울", "경기", "인천") else 2.0 if sido == "5대광역시·세종" and "세종" not in addr else None
             units = sum(self.value(n) or 0 for n in ("units_small", "units_large"))

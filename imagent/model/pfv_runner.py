@@ -164,7 +164,8 @@ def nonres_check(deal, p, res, src):
                + (p.get("units_large") or 0) * (p.get("area_large_m2") or 0)
                + (p.get("comm_area_py") or 0) * pfv_dev.M2_PER_PY)
     warn = None
-    if res and not rv.get("other_rev") and isinstance(gfa, (int, float)) and gfa > 0 and covered < gfa * NONRES_COVER_MIN:
+    # 오피스텔은 분양 면적이 전용면적 합이라 지상 연면적보다 작은 것이 정상(전용률) — 경고 안 함
+    if res and not p.get("officetel") and not rv.get("other_rev") and isinstance(gfa, (int, float)) and gfa > 0 and covered < gfa * NONRES_COVER_MIN:
         warn = (f"비주거 수입 미반영 — 분양 면적 {covered:,.0f}㎡가 지상 연면적 {gfa:,.0f}㎡의 {covered / gfa * 100:.0f}%뿐이라 "
                 "나머지(오피스텔·업무·판매·임대주택) 수입이 빠져 사업이익이 낮게 나올 수 있음")
         deal.review.insert(0, {"kind": "비주거 수입 미반영(중요)", "path": "revenue.nonres",
@@ -467,7 +468,7 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
         deal.review.append({"kind": "검토", "path": "site.parcels_area_m2",
                             "reason": f"고시 구역면적 {zone:,.0f}㎡가 수집한 필지 합 {parc:,.0f}㎡보다 훨씬 큼 — 통합 개발이면 "
                                       "다른 필지 주소를 함께 넣어야 대지면적·토지비가 맞음(구역면적엔 도로·공원도 포함)"})
-    if kind == "housing":
+    if kind == "housing" and not p.get("officetel"):        # 분양가상한제는 공동주택만(오피스텔 아님)
         addr = str(deal.val("site.jibun_address") or deal.val("site.road_address") or deal.meta.get("address") or "")
         gu = next((g for g in PRICE_CAP_GU if g in addr), None)
         if gu:

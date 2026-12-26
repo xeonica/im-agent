@@ -142,6 +142,21 @@ def test_officetel_sector_runs(tmp_path):
     assert deal.val("revenue.resi") > 0
     rows = {r["item"]: r for r in deal.table("tic_detail")["rows"]}
     assert "교통영향평가" in rows
+    assert not any(r["kind"].startswith("비주거 수입 미반영") for r in deal.review)   # 전용률 때문에 오탐하지 않음
     assert "우선배당(억원)" in [c["label"] for c in deal.table("equity_returns")["columns"]]
     out = list((d / "out").glob("*.xlsx"))
     assert out
+
+
+@pytest.mark.parametrize("deal_dir,kind", [("demo_office_dev", "office"), ("demo_dc", "datacenter")])
+def test_new_items_in_other_kinds(deal_dir, kind):
+    p = yaml.safe_load((ROOT / "deals" / deal_dir / "assumptions.yaml").read_text())["assumptions"]
+    base = pfv_dev.compute(dict(p), kind)
+    q = dict(p, impact_env_cost=2, dev_charge=3, land_balance_month=2, land_deposit_pct=10, pref_rate_a=5,
+             pf_b_limit=(p.get("pf_b_limit") or 300), pf_b_undrawn_fee_pct=0.5)
+    r = pfv_dev.compute(q, kind)
+    assert sum(_row(r, "용역비 및 부대비용|환경영향평가")) == pytest.approx(2)
+    assert sum(_row(r, "제세공과금|개발부담금")) == pytest.approx(3)
+    assert r["checks"]["자금원천 = 자금사용(청산까지)"] == pytest.approx(0, abs=1e-6)
+    assert r["loan_bep_pct"] is None or kind == "housing"
+    assert r["tdc"] > base["tdc"]

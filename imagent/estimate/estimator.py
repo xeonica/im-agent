@@ -203,6 +203,7 @@ class Estimator:
         self.far_legal()
         self.design_defaults()
         self.nonres_sale()
+        self.rental_sale()
         self.floors()
         self.schedule()
         self.cost()
@@ -956,6 +957,28 @@ class Estimator:
                  f"같은 구 상업업무용 건물 한 동 전체 실거래 {n.value:,.0f}건 연면적 평당 중앙값 — 기존 건물(토지 포함) "
                  "거래라 신축 오피스텔·상가 분양가와 다를 수 있음",
                  ["market.sale_ppy_median", "market.sale_comps_count"])
+
+    def rental_sale(self):
+        """정비사업 임대주택 매각 수입(임대 세대수와 임대 전용면적이 고시에 있을 때만): 공공건설임대 표준건축비 × 임대 연면적.
+        재개발 임대주택 인수가격은 건축비(표준건축비)와 부속토지 가격으로 정하는데, 토지 몫은 공개 기준이 없어 넣지 않음."""
+        if "rental_sale_rev" not in self.spec or self.kind != "housing" or self.known("rental_sale_rev") is not None:
+            return
+        rent, ra = self.deal.get("planning.units_rental"), self.deal.get("planning.excl_avg_rental_m2")
+        n_rent = 0 if rent.is_blank else (rent.value or 0)
+        if not n_rent:
+            return
+        if ra.is_blank or not ra.value:
+            self.blank_reason("rental_sale_rev", "임대주택 매각 수입: 임대 세대 전용면적이 없어 추정 안 함(임대 평형·인수가격 자료 필요)")
+            return
+        er = bench()["constants"]["housing_excl_ratio_pct"]["value"]
+        m2 = n_rent * ra.value / (er / 100)
+        c = bench()["constants"]["rental_std_build_krw_m2"]
+        self._src(c["source"])
+        self.put("rental_sale_rev", round(c["value"] * m2 / 1e8, 1), "억원", "MODEL",
+                 f"임대 {n_rent:,.0f}세대 × 전용 {ra.value:,.1f}㎡ ÷ 전용률 {er}%(분석 기본값) = 임대 연면적 {m2:,.0f}㎡ × "
+                 f"공공건설임대 표준건축비 {c['value']:,.0f}원/㎡(층수·면적별 차이 미반영) — 건축비 몫만이고 부속토지 몫은 공개 "
+                 "기준이 없어 빠짐(실제 인수가격보다 적게 나옴), 임대 인수가격 자료로 바꿀 것",
+                 ["planning.units_rental", "planning.excl_avg_rental_m2"])
 
     def cost(self):
         if self.cost_kind not in COST_METHOD:

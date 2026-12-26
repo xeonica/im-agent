@@ -289,7 +289,8 @@ def attach_range(deal) -> dict | None:
     for key, label, unit in RANGE_ITEMS:
         # 고시 없는 딜의 모델 값은 토지를 사는 PFV 방식이라, 같은 방식으로 잰 오차(spend_pfv)가 있으면 그것을 씀
         rk = f"{key}_pfv" if any(isinstance(s_.get(f"{key}_pfv"), (int, float)) for s_ in samples) else key
-        errs = [s_[rk] for s_ in samples if isinstance(s_.get(rk), (int, float))]
+        # range_exclude: 원인을 다 못 고친 항목은 그 표본에서만 뺌(예: 마천2 총수입)
+        errs = [s_[rk] for s_ in samples if isinstance(s_.get(rk), (int, float)) and key not in (s_.get("range_exclude") or ())]
         m = fit.get(key)
         if len(errs) < 2 or not isinstance(m, (int, float)):
             continue

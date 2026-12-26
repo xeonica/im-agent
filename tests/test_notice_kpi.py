@@ -388,3 +388,35 @@ def test_comps_same_dong_median_kept_apart():
     assert d.get("market.comps_dong_ppy_median").value == pytest.approx(90000 / (84 / 3.305785), abs=1)
     assert d.get("market.comps_count").value == 5
     assert all("_dong" not in r for r in d.table("comps")["rows"])
+
+
+def test_range_exclude_drops_one_item_only(monkeypatch):
+    fake = {"measured": "t", "notices": {"A": {"spend_pfv": 10.0, "spend": 0.0, "revenue": 10.0},
+                                          "B": {"spend_pfv": -10.0, "spend": 0.0, "revenue": -10.0},
+                                          "C": {"spend_pfv": 5.0, "spend": 0.0, "revenue": 90.0, "range_exclude": ["revenue"]}}}
+    monkeypatch.setattr(notice_kpi, "server_errors", lambda: fake)
+    d = Deal({"meta": {"sector": "dev_residential"}})
+    for p, v in (("cost.tdc", 1200.0), ("cost.land", 200.0), ("revenue.total", 1500.0)):
+        d.set(p, Fact.model(v, "억원", ["x"]))
+    notice_kpi.attach(d)
+    it = d.meta["notice_kpi_range"]["items"]
+    assert it["spend"]["n"] == 3 and it["revenue"]["n"] == 2 and it["revenue"]["err_max"] == 10.0
+
+
+def test_rental_sale_estimated_from_std_build_cost_when_rental_area_known():
+    from imagent.estimate import estimator
+    from imagent.model import housing_pfv
+    d = Deal({"meta": {"sector": "dev_residential", "address": "서울특별시 동대문구 신설동 91-1"}})
+    d.set("planning.units_rental", Fact.model(218, "세대", ["x"]))
+    d.set("planning.excl_avg_rental_m2", Fact.model(62.86, "㎡", ["x"]))
+    e = estimator.Estimator(d, housing_pfv.SPEC, "housing")
+    e.rental_sale()
+    f = d.get("estimates.rental_sale_rev")
+    er = estimator.bench()["constants"]["housing_excl_ratio_pct"]["value"]
+    assert f.value == round(1119000 * 218 * 62.86 / (er / 100) / 1e8, 1)
+    assert "부속토지 몫은 공개 기준이 없어 빠짐" in f.note
+    d2 = Deal({"meta": {"sector": "dev_residential", "address": "서울특별시 동대문구 신설동 91-1"}})
+    d2.set("planning.units_rental", Fact.model(55, "세대", ["x"]))
+    e2 = estimator.Estimator(d2, housing_pfv.SPEC, "housing")
+    e2.rental_sale()
+    assert d2.get("estimates.rental_sale_rev").is_blank and any(r["name"] == "rental_sale_rev" and r["src"] == "빈칸" for r in e2.rows)

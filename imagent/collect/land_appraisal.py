@@ -143,7 +143,13 @@ def _purchase_area(deal):
         a = sum(r["area"].value for r in prow)
         pv = [(r["area"].value, r["price"].value) for r in prow if isinstance(r.get("price"), Fact) and r["price"].value]
         pa = sum(x for x, _ in pv)
-        return a, (sum(x * y for x, y in pv) / pa if pa else None), f"입력 필지 {len(prow)}개(토지특성 면적)"
+        avg = sum(x * y for x, y in pv) / pa if pa else None
+        lot = v("planning.lot_area_m2") or v("planning.zone_area_m2")
+        if lot and a < lot * (1 - WALK_MATCH):
+            # 정비구역 필지를 못 모아 대표 필지만 남은 경우: 면적은 쓰지 않고 공시지가(개별요인 기준)만 씀
+            return None, avg, (f"입력 필지 {len(prow)}개 {a:,.0f}㎡가 사업 대지 {lot:,.0f}㎡보다 훨씬 작아 매입 대상 면적을 구하지 못함"
+                               " — 구역 필지 목록이 있으면 함께 넣을 것")
+        return a, avg, f"입력 필지 {len(prow)}개(토지특성 면적)"
     return None, None, ""
 
 
@@ -235,7 +241,7 @@ def apply(deal, c, status, today: dt.date | None = None):
     deal.set("market.land_appraisal_unit_m2", Fact.model(round(unit, 0), "원/㎡", ins, "추정 — 공시지가기준법(정식 감정평가 아님)"))
     deal.set("market.land_appraisal_other_factor", Fact.model(other, None, ins, onote))
     deal.set("market.land_appraisal_time_factor", Fact.model(round(tf, 4), None, ins, tnote))
-    out = {"std": std["price"], "time": tf, "indiv": indiv, "other": other, "unit": unit, "area": area,
+    out = {"std": std["price"], "time": tf, "indiv": indiv, "other": other, "unit": unit, "area": area, "basis": abasis,
            "target": target, "n_std": n_same, "year": year}
     if area:
         deal.set("market.land_purchase_area_m2", Fact.model(round(area, 1), "㎡", ins, abasis))
@@ -275,6 +281,15 @@ def _compare(deal, a: dict):
             if mul and a.get("target"):
                 parts.append(f"고시 토지 보정률 {mul:g}배 vs 감정평가 방식 단가 ÷ 개별공시지가 {a['unit'] / a['target']:.2f}배")
                 out.update(prior_mult=mul, our_mult=round(a["unit"] / a["target"], 2))
+    else:
+        a_lot = a["unit"] * lot / 1e8
+        parts.append(f"매입 대상 면적을 구하지 못해 사업 대지로 견줌: 감정평가 방식 {a_lot:,.1f}억원(단가 차이 {a_lot - t_lot:+,.1f}억원)"
+                     + (f" — {a['basis']}" if a.get("basis") else ""))
+        out.update(appraisal=round(a_lot, 1), unit_eff=round(a_lot - t_lot, 1), area_eff=None)
+        if not prior.is_blank:
+            rem = prior.value - a_lot
+            parts.append(f"고시 종전자산 {prior.value:,.1f}억원과 남은 차이 {rem:+,.1f}억원 — 면적 차이·건물 몫·보정률 차이가 섞임")
+            out.update(prior=prior.value, rest=round(rem, 1))
     deal.meta["land_compare"] = out
     deal.review.append({"path": "tables.land_appraisal", "kind": "토지비 비교(감정평가 방식 추정)", "reason": ". ".join(parts)
                         + ". 기본 토지비는 실거래 기준 유지 — 감정평가 방식은 정식 감정평가가 아닌 공개자료 추정"})

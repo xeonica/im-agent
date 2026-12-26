@@ -70,3 +70,15 @@ def test_purchase_area_uses_notice_zone_when_walk_overreaches():
     d.set_table("zone_flag_parcels", "z", [{"key": "rel", "label": "r"}], [mk("대", 1500.0, 3e6), mk("도", 500.0, 1e6)])
     a, avg, why = la._purchase_area(d)
     assert a == 1000.0 * 0.75 and avg == 3e6 and "고시 구역면적" in why
+
+
+def test_purchase_area_skips_single_parcel_when_lot_is_much_larger(monkeypatch):
+    monkeypatch.setenv("VWORLD_KEY", "x"); monkeypatch.setenv("REB_KEY", "x")
+    d = _deal()
+    d.set("planning.lot_area_m2", Fact(37000.0, "㎡", "T", None, "api"))   # 구역 필지를 못 모아 대표 필지 1,000㎡만 남음
+    a, avg, why = la._purchase_area(d)
+    assert a is None and avg == 3_000_000 and "구하지 못함" in why
+    refer = lambda p: {"referLandPrices": {"field": [{"pblntfPclnd": "2800000", "prposAreaNm1": "제2종일반주거지역"}]}}
+    la.apply(d, FakeClient(refer, lambda p: {"SttsApiTblData": [{"row": []}]}), {}, today=dt.date(2026, 12, 27))
+    cmp = d.meta["land_compare"]
+    assert cmp["area_eff"] is None and cmp["appraisal"] > 1000 and "rest" in cmp

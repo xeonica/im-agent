@@ -157,3 +157,60 @@ def collect(deal, c, status: dict, today: dt.date | None = None):
         deal.set("market.presale_pre_area_avg_m2", Fact.model(pre["area"], "㎡", ["tables.presale_comps"],
                                                               f"고시 공고일({nd}) 전 분양 세대 가중 공급면적"))
     status["presale"] = "ok"
+
+
+RESALE_MONTHS = 12      # 분양권전매 실거래를 모으는 개월 수(분석 기본값) — 실거래 API 일일 한도 때문에 12번만 부름
+RESALE_MIN_N = 5        # 중앙값을 남기는 최소 거래 수(분석 기본값)
+
+
+def resale_months(deal, today: dt.date | None = None) -> tuple[list[str], str]:
+    """고시 공고일이 있으면 공고 전달까지 12개월(고시를 만들 때 볼 수 있던 거래), 없으면 최근 12개월."""
+    nd = notice_date(deal)
+    base = dt.date.fromisoformat(nd) if nd else (today or dt.date.today())
+    d, out = base.replace(day=1), []
+    for _ in range(RESALE_MONTHS):
+        d = (d - dt.timedelta(days=1)).replace(day=1)
+        out.append(d.strftime("%Y%m"))
+    return out, (f"고시 공고일({nd}) 전 {RESALE_MONTHS}개월" if nd else f"최근 {RESALE_MONTHS}개월")
+
+
+def resale_stats(items: list[dict]) -> dict | None:
+    """분양권전매 실거래 중 분양권(입주권 제외) → 전용평당 거래가 중앙값."""
+    items = [it for it in items if it.get("own", "분") != "입" and it.get("area_m2") and it.get("amount_10k")]
+    vals = sorted(it["amount_10k"] / (it["area_m2"] / M2_PER_PY) for it in items)
+    if len(vals) < RESALE_MIN_N:
+        return {"n": len(vals)} if vals else None
+    dates = sorted(it["date"] for it in items if it.get("date"))
+    return {"n": len(vals), "median": round(statistics.median(vals), 0), "first": dates[0], "last": dates[-1]}
+
+
+def collect_resale(deal, c, lawd: str, status: dict) -> None:
+    """국토교통부 아파트 분양권전매 실거래가 → 같은 시·군·구 분양권 전용평당 거래가(참고값, 분양가 추정에는 안 씀).
+    분양권 거래가는 분양가에 웃돈(프리미엄)이 붙거나 빠진 값이라 분양가 그 자체는 아님."""
+    from . import apis
+    months, window = resale_months(deal)
+    items, src = [], None
+    for ymd in months:
+        try:
+            got, src = apis.rtms(c, "silv_trade", lawd, ymd)
+        except CollectError as e:
+            status["resale"] = str(e)
+            if not items:
+                return
+            break
+        items += got
+    if src is None:
+        return
+    deal.add_source(src)
+    st = resale_stats(items)
+    if not st:
+        status.setdefault("resale", f"{window} 분양권전매 거래 없음")
+        return
+    st["window"] = window
+    deal.meta["resale_stats"] = st
+    status.setdefault("resale", "ok")
+    if st.get("median"):
+        deal.set("market.resale_count", Fact(value=st["n"], unit="건", source_id=src.id, as_of=src.as_of, method="api",
+                                             note=f"{window} 분양권 전매 거래(입주권 제외)"))
+        deal.set("market.resale_ppy_median", Fact.model(st["median"], "만원/평", ["market.resale_count"],
+                                                        f"{window} 분양권 전매 전용평당 거래가 중앙값 — 분양가에 웃돈이 더해진 값"))

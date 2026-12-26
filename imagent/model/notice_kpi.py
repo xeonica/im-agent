@@ -258,6 +258,11 @@ def revenue_parts(bz, deal) -> dict:
         parts = [f"{t} {st['houses']}단지 {st['n']}개 주택형 중앙값 {st['median']:,.0f}만원·세대 가중 {st['wavg']:,.0f}만원·"
                  f"공급면적 {st['area']:,.1f}㎡(마지막 공고 {st['latest']})" for k, t in lab if (st := ps.get(k))]
         out["text"] += f". 참고: {ps.get('gu')} 청약홈 분양 공급평당 최고분양가 — " + "; ".join(parts)
+    rs = deal.meta.get("resale_stats") or {}
+    if rs.get("median"):
+        out["resale"] = rs
+        out["text"] += (f". 참고: 분양권 전매 실거래({rs['window']}) {rs['n']:,}건 전용평당 중앙값 {rs['median']:,.0f}만원"
+                        f"({rs['first']}~{rs['last']}, 분양가에 웃돈이 더해진 값)")
     return out
 
 

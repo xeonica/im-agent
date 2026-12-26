@@ -25,6 +25,7 @@ RTMS = {
     "offi_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade", "오피스텔 매매"),
     "nrg_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcNrgTrade/getRTMSDataSvcNrgTrade", "상업업무용 매매"),
     "land_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcLandTrade/getRTMSDataSvcLandTrade", "토지 매매"),
+    "silv_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcSilvTrade/getRTMSDataSvcSilvTrade", "아파트 분양권전매"),
 }
 REB_URL = "https://www.reb.or.kr/r-one/openapi/SttsApiTblData.do"
 
@@ -304,6 +305,7 @@ def rtms(c: Client, kind: str, lawd_cd: str, ymd: str) -> tuple[list[dict], Sour
                     "plottage_m2": to_num(i.get("plottageAr")), "land_use": (i.get("landUse") or "").strip(),
                     "btype": (i.get("buildingType") or "").strip(), "jimok": (i.get("jimok") or "").strip(),
                     "share": (i.get("shareDealingType") or "").strip(),
+                    "own": (i.get("ownershipGbn") or "").strip(),          # 분양권전매: 분(분양권)·입(입주권)
                     "monthly_10k": to_num(i.get("monthlyRent")) if kind.endswith("_rent") else None})
     src = Source(id=f"API_RTMS_{kind.upper()}", title=f"국토교통부 실거래가 ({label})", publisher="국토교통부",
                  url=url, retrieved_at=ts, as_of=f"{ymd[:4]}-{ymd[4:]}", method="api")

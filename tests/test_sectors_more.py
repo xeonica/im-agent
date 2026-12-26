@@ -137,3 +137,25 @@ def test_no_parcel_sum_warning_when_lot_area_known(tmp_path):
     cli.run(d, SEUN, None, "dev_residential", collect_data=False, log=Q)
     deal = Deal.load(d / "deal.json")
     assert not any(r.get("path") == "site.parcels_area_m2" for r in deal.review)
+
+
+def test_rent_comps_exclude_semi_jeonse():
+    """보증금이 월세 240개월치를 넘는 준전세는 월세·보증금 중앙값에서 빼고, 전체 중앙값은 참고로 남긴다."""
+    assert orchestrator.rent_kind(1000, 100) == "월세"
+    assert orchestrator.rent_kind(12000, 100) == "준월세"
+    assert orchestrator.rent_kind(50000, 100) == "준전세"
+    d = Deal({"meta": {"deal_id": "t"}})
+    src = Source(id="API_RTMS_APT_RENT", title="아파트 전월세", method="api", as_of="2026-11")
+    d.add_source(src)
+    py = 84 / 3.3058
+    items = [{"name": f"월세{i}", "date": f"2026-11-{i + 1:02d}", "area_m2": 84.0, "amount_10k": 5000,
+              "monthly_10k": 200, "src": src} for i in range(5)]
+    items += [{"name": f"준전세{i}", "date": f"2026-10-{i + 1:02d}", "area_m2": 84.0, "amount_10k": 60000,
+               "monthly_10k": 50, "src": src} for i in range(4)]
+    orchestrator._rent_comps_to_deal(d, items)
+    mix = d.meta["rent_mix"]
+    assert mix["counts"] == {"월세": 0, "준월세": 5, "준전세": 4}
+    assert d.get("market.res_rent_count").value == 5
+    assert d.get("market.res_rent_ppy_median").value == pytest.approx(200 * 1e4 / py, rel=1e-4)
+    assert d.get("market.res_deposit_ppy_median").value == pytest.approx(5000 * 1e4 / py, rel=1e-4)
+    assert mix["all"]["dep"] == pytest.approx(5000 * 1e4 / py, rel=1e-3)   # 9건 중앙값(5번째) — 따로 잡은 값

@@ -420,6 +420,13 @@ def test_rental_sale_estimated_from_std_build_cost_when_rental_area_known():
     e2 = estimator.Estimator(d2, housing_pfv.SPEC, "housing")
     e2.rental_sale()
     assert d2.get("estimates.rental_sale_rev").is_blank and any(r["name"] == "rental_sale_rev" and r["src"] == "빈칸" for r in e2.rows)
+    # 고시 총수입만 있는 딜(신월5): 임대 몫이 총수입 안에 있으므로 더하지 않음(더하면 고시 준용이 깨짐)
+    d3 = Deal({"meta": {"sector": "dev_residential", "address": "서울특별시 양천구 신월동 72-1"}})
+    d3.set("planning.units_rental", Fact.model(98, "세대", ["x"]))
+    d3.set("planning.excl_avg_rental_m2", Fact.model(46.6, "㎡", ["x"]))
+    d3.set("planning.notice_rev_total_100m", Fact.model(4892, "억원", ["x"]))
+    estimator.Estimator(d3, housing_pfv.SPEC, "housing").rental_sale()
+    assert d3.get("estimates.rental_sale_rev").is_blank
 
 
 def test_presale_collects_same_gu_types(monkeypatch):
@@ -466,3 +473,29 @@ def test_presale_collects_same_gu_types(monkeypatch):
             raise ApiError("HTTP 401: 등록되지 않은 인증키")
     presale.collect(d, Bad(), st2)
     assert st2["presale"].startswith("HTTP 401") and "활용신청 필요" in st2["presale"]
+
+
+@pytest.mark.parametrize("it", [n for n in notice_registry.entries() if n.get("addresses")], ids=lambda n: n["id"])
+def test_every_registered_notice_keeps_notice_fit_offline(tmp_path, it):
+    """고시가 있는 딜은 IM 결과의 총지출·총수입·비례율이 고시와 같아야 함(새 추정 규칙이 고시 총수입에 덧붙는 것을 막음)."""
+    res = cli.run(tmp_path, "서울특별시 " + it["addresses"][0], None, "dev_residential", collect_data=False, log=Q)
+    k = Deal.load(tmp_path / "deal.json").meta["notice_kpi"]
+    assert res["check"]["pass"] and k["fit_check"]["pass"], k["fit_check"]
+
+
+def test_resale_window_and_stats():
+    """분양권전매: 고시 공고일이 있으면 공고 전달까지 12개월, 입주권은 빼고 5건 미만이면 중앙값 없음."""
+    import datetime as dt
+    from imagent.collect import presale
+    d = Deal({"meta": {"deal_id": "t"}})
+    d.set("planning.notice_date", Fact.model("2026. 3. 5.", None, []))
+    months, window = presale.resale_months(d)
+    assert months[0] == "202602" and months[-1] == "202503" and len(months) == 12 and "2026-03-05" in window
+    m2, w2 = presale.resale_months(Deal({"meta": {"deal_id": "u"}}), today=dt.date(2026, 12, 26))
+    assert m2[0] == "202611" and "최근" in w2
+    py = 84 / 3.3058
+    items = [{"own": "분", "area_m2": 84.0, "amount_10k": 100000 + i, "date": f"2026-0{i + 1}-01"} for i in range(5)]
+    items.append({"own": "입", "area_m2": 84.0, "amount_10k": 10, "date": "2026-07-01"})
+    st = presale.resale_stats(items)
+    assert st["n"] == 5 and st["median"] == round(100002 / py, 0)
+    assert presale.resale_stats(items[:3]) == {"n": 3}

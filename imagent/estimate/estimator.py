@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import statistics
 from functools import lru_cache
 from pathlib import Path
 
@@ -662,12 +663,39 @@ class Estimator:
             return
         unit = self.spec.get("rent_ppy", (0, "원/평/월"))[1]
         scale = 1e-4 if unit.startswith("만원") else 1
-        basis = f"같은 시군구 아파트 월세 실거래 {n.value:,}건의 전용평당 월세 중앙값 — 신축·브랜드·가구 포함 여부 차이는 반영 안 됨"
+        mix = d.meta.get("rent_mix") or {}
+        basis = (f"같은 시군구 아파트 월세 실거래 {n.value:,}건의 전용평당 월세 중앙값"
+                 + (f"({mix['rule']}, 전체 {mix['n']:,}건 따로 잡은 중앙값은 월세 {mix['all']['rent']:,.0f}원·"
+                    f"보증금 {mix['all']['dep']:,.0f}원)" if mix else "")
+                 + " — 신축·브랜드·가구 포함 여부 차이는 반영 안 됨")
+        conv = self._rent_conversion()
+        if conv:
+            basis += f". 참고: {conv}"
         self.put("rent_ppy", round(rp.value * scale, 2), unit, "MODEL", basis, ["market.res_rent_ppy_median"])
         if not dp.is_blank and "deposit_ppy" in self.spec:
             du = self.spec["deposit_ppy"][1]
             self.put("deposit_ppy", round(dp.value * (1e-4 if du.startswith("만원") else 1), 0), du, "MODEL",
                      f"같은 표본의 전용평당 보증금 중앙값 {dp.value:,.0f}원", ["market.res_deposit_ppy_median"])
+
+    def _rent_conversion(self) -> str | None:
+        """같은 거래에서 보증금을 월세로 환산(보증금 × 전환율 ÷ 12 + 월세)한 전용평당 환산월세 중앙값 — 비교용 참고값.
+        전환율은 주택임대차보호법 시행령 제9조의 상한(기준금리 + 2%p)이라 시장 전환율과 다를 수 있음."""
+        base = self.deal.val("market.rate_base_pct")
+        rows = (self.deal.table("rent_comps") or {}).get("rows") or []
+        if not isinstance(base, (int, float)) or len(rows) < 5:
+            return None
+        r = base + 2.0
+        vals = []
+        for row in rows:
+            def g(k, row=row):
+                v = row.get(k)
+                return v.get("value") if isinstance(v, dict) else getattr(v, "value", v)
+            if g("area") and g("monthly") is not None and g("deposit") is not None:
+                vals.append((g("monthly") + g("deposit") * r / 100 / 12) * 1e4 / (g("area") / 3.3058))
+        if not vals:
+            return None
+        return (f"같은 거래의 보증금을 법정 전환율 상한 {r:.2f}%(기준금리 {base:.2f}% + 2%p, 주택임대차보호법 시행령 제9조)로 "
+                f"월세에 더한 전용평당 환산월세 중앙값 {statistics.median(vals):,.0f}원(보증금 없는 월세 기준)")
 
     def exit_cap(self, rg):
         sec = self.CAP_SECTOR.get(self.deal.meta.get("sector") or "")
@@ -963,6 +991,8 @@ class Estimator:
         재개발 임대주택 인수가격은 건축비(표준건축비)와 부속토지 가격으로 정하는데, 토지 몫은 공개 기준이 없어 넣지 않음."""
         if "rental_sale_rev" not in self.spec or self.kind != "housing" or self.known("rental_sale_rev") is not None:
             return
+        if not self.deal.get("planning.notice_rev_total_100m").is_blank:
+            return      # 고시 총수입이 있으면 임대 몫도 그 안에 있음(따로 더하면 고시와 어긋남)
         rent, ra = self.deal.get("planning.units_rental"), self.deal.get("planning.excl_avg_rental_m2")
         n_rent = 0 if rent.is_blank else (rent.value or 0)
         if not n_rent:

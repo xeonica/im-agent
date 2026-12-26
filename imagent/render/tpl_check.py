@@ -1,0 +1,252 @@
+"""템플릿 채움 점검: 장별로 빈 자리·글자 넘침·도형 겹침을 찾는다.
+
+- 자리표시 남음: 템플릿 안내 글([내용을 한 줄로 입력] 같은 [..])이 그대로 남은 도형
+- 빈칸: "[ ]"(출처 없는 값) 개수
+- 글자 넘침: 글상자·표 칸의 글이 도형 높이(또는 줄바꿈 없는 글상자의 폭)를 넘을 것으로 추정되는 도형
+- 표 넘침: 행이 늘어 표가 슬라이드 본문 아래 경계(레이아웃 하단 띠의 윗선)를 넘는 표
+- 도형 겹침: 글·표가 늘어난 크기로 다른 글·표·차트와 새로 겹치는 쌍(템플릿 배치 그대로의 겹침은 의도로 본다)
+
+글 폭은 글꼴 크기로 추정한다(한글·전각 1.0em, 영문·숫자 0.55em, 공백 0.3em, 줄 간격 1.2).
+실제 렌더와 조금 다를 수 있어 경계에 걸린 경우는 '주의'로 적는다.
+"""
+from __future__ import annotations
+
+import math
+import re
+import unicodedata
+from pathlib import Path
+
+from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
+from pptx.oxml.ns import qn
+
+TOKEN = re.compile(r"\[[^\[\]]*\]")
+BLANK = "[ ]"
+EMU_PT = 12700
+DEFAULT_PT = 10.0
+
+
+def _char_em(ch: str) -> float:
+    if ch.isspace():
+        return 0.3
+    if unicodedata.east_asian_width(ch) in ("W", "F"):
+        return 1.0
+    return 0.55
+
+
+def _para_pt(p, fallback):
+    for r in p.runs:
+        if r.font.size:
+            return r.font.size.pt
+    end = p._p.find(qn("a:endParaRPr"))
+    if end is not None and end.get("sz"):
+        return int(end.get("sz")) / 100
+    return fallback
+
+
+def _insets(tf):
+    bp = tf._txBody.find(qn("a:bodyPr"))
+    g = lambda k, d: int(bp.get(k)) if bp is not None and bp.get(k) is not None else d
+    return g("lIns", 91440), g("rIns", 91440), g("tIns", 45720), g("bIns", 45720)
+
+
+def _wrap_none(tf):
+    bp = tf._txBody.find(qn("a:bodyPr"))
+    return bp is not None and bp.get("wrap") == "none"
+
+
+def _autofit(tf):
+    bp = tf._txBody.find(qn("a:bodyPr"))
+    return bp is not None and (bp.find(qn("a:normAutofit")) is not None)
+
+
+def text_need(tf, width_emu, fallback_pt=DEFAULT_PT, insets=None):
+    """(필요 높이 EMU, 가장 긴 줄 폭 EMU)"""
+    l, r, t, b = insets or _insets(tf)
+    avail = max(width_emu - l - r, 1)
+    h = t + b
+    longest = 0
+    for p in tf.paragraphs:
+        pt = _para_pt(p, fallback_pt)
+        em = pt * EMU_PT
+        w = sum(_char_em(c) for c in "".join(x.text for x in p.runs)) * em
+        longest = max(longest, w)
+        lines = max(1, math.ceil(w / avail)) if w else 1
+        h += lines * em * 1.2
+    return int(h), int(longest + l + r)
+
+
+def _content_bottom(slide, slide_h):
+    """레이아웃 하단 띠(슬라이드 아래 20% 안의 레이아웃 도형) 윗선. 없으면 슬라이드 높이."""
+    tops = [sh.top for sh in slide.slide_layout.shapes
+            if sh.top is not None and sh.top > slide_h * 0.8 and not sh.is_placeholder]
+    return min(tops) if tops else slide_h
+
+
+def _table_fallback_pt(tbl):
+    for r in tbl.rows:
+        for c in r.cells:
+            for p in c.text_frame.paragraphs:
+                for run in p.runs:
+                    if run.font.size:
+                        return run.font.size.pt
+    return DEFAULT_PT
+
+
+def _box(sh, h=None):
+    return (sh.left, sh.top, sh.left + sh.width, sh.top + (h if h is not None else sh.height))
+
+
+def _overlap(a, b, tol):
+    return min(a[2], b[2]) - max(a[0], b[0]) > tol and min(a[3], b[3]) - max(a[1], b[1]) > tol
+
+
+def _contains(a, b):
+    return a[0] <= b[0] and a[1] <= b[1] and a[2] >= b[2] and a[3] >= b[3]
+
+
+def check_slide(slide, slide_w, slide_h, no, tgeom=None):
+    items = []
+    bottom = _content_bottom(slide, slide_h)
+    leftovers, blanks = [], 0
+    grown = {}  # shape_id -> 늘어난 높이
+    for sh in slide.shapes:
+        if sh.shape_type == MSO_SHAPE_TYPE.GROUP:
+            continue
+        name = sh.name
+        if getattr(sh, "has_table", False) and sh.has_table:
+            tbl = sh.table
+            fb = _table_fallback_pt(tbl)
+            total = 0
+            for ri, row in enumerate(tbl.rows):
+                need_row = row.height
+                for ci, c in enumerate(row.cells):
+                    if c.is_spanned:
+                        continue
+                    txt = c.text
+                    for tk in TOKEN.findall(txt):
+                        if tk == BLANK:
+                            blanks += 1
+                        else:
+                            leftovers.append(f"{name}[{ri+1},{ci+1}]")
+                    w = sum(tbl.columns[k].width for k in range(ci, min(ci + max(c.span_width, 1), len(tbl.columns))))
+                    ins = (c.margin_left, c.margin_right, c.margin_top, c.margin_bottom)
+                    need, longest = text_need(c.text_frame, w, fb, ins)
+                    rows_span = max(c.span_height, 1)
+                    if rows_span == 1:
+                        need_row = max(need_row, need)
+                    if need > sum(tbl.rows[k].height for k in range(ri, min(ri + rows_span, len(tbl.rows)))) * 1.15:
+                        items.append({"slide": no, "shape": f"{name}[{ri+1},{ci+1}]", "kind": "칸 글자 넘침(행 늘어남)"})
+                total += need_row
+            if total > sh.height * 1.02:
+                grown[sh.shape_id] = total
+            if sh.top + total > bottom:
+                items.append({"slide": no, "shape": name, "kind": "표 넘침(본문 아래 경계 넘음)",
+                              "detail": f"{(sh.top + total - bottom) / slide_h * 100:.1f}% 초과"})
+            continue
+        if not sh.has_text_frame:
+            continue
+        tf = sh.text_frame
+        txt = tf.text
+        for tk in TOKEN.findall(txt):
+            if tk == BLANK:
+                blanks += 1
+            else:
+                leftovers.append(name)
+        if not txt.strip():
+            continue
+        need, longest = text_need(tf, sh.width)
+        if _wrap_none(tf):
+            if longest > sh.width * 1.05:
+                items.append({"slide": no, "shape": name, "kind": "글자 넘침(폭)"})
+        elif need > sh.height * 1.10:
+            kind = "글자 넘침(자동 줄임 설정)" if _autofit(tf) else "글자 넘침"
+            items.append({"slide": no, "shape": name, "kind": kind,
+                          "detail": f"필요 {need / sh.height:.1f}배"})
+            grown[sh.shape_id] = need
+        if sh.top + max(sh.height, need if need > sh.height * 1.10 else 0) > bottom and sh.top < bottom:
+            if need > bottom - sh.top and not sh.is_placeholder:
+                items.append({"slide": no, "shape": name, "kind": "글 본문 아래 경계 넘음"})
+    if leftovers:
+        items.append({"slide": no, "shape": ", ".join(sorted(set(leftovers))[:12]), "kind": "자리표시 남음"})
+    # 겹침: 값 때문에 새로 생긴 겹침만 본다.
+    # tgeom(템플릿 원래 위치)이 있으면 템플릿에서 안 겹쳤던 쌍, 없으면 지금 배치에서 안 겹쳤던 쌍이 대상.
+    shapes = [s for s in slide.shapes if s.shape_type != MSO_SHAPE_TYPE.GROUP and s.width is not None and
+              ((getattr(s, "has_table", False) and s.has_table) or (getattr(s, "has_chart", False) and s.has_chart)
+               or (s.has_text_frame and s.text_frame.text.strip()))]
+    tol = int(slide_h * 0.003)
+    seen = set()
+    for a in shapes:
+        ga = _box(a, max(a.height, grown.get(a.shape_id, 0)))
+        base_a = (tgeom or {}).get(a.shape_id) if tgeom else _box(a)
+        if base_a is None:
+            continue
+        for b in shapes:
+            if b is a or (b.shape_id, a.shape_id) in seen:
+                continue
+            gb = _box(b, max(b.height, grown.get(b.shape_id, 0)))
+            base_b = (tgeom or {}).get(b.shape_id) if tgeom else _box(b)
+            if base_b is None:
+                continue
+            if _overlap(base_a, base_b, tol) or _contains(base_a, base_b) or _contains(base_b, base_a):
+                continue  # 원래부터 겹친 배치(라벨+상자 등)는 의도
+            if _overlap(ga, gb, tol):
+                seen.add((a.shape_id, b.shape_id))
+                items.append({"slide": no, "shape": f"{a.name} ↔ {b.name}", "kind": "도형 겹침(늘어난 글·표)"})
+    return items, blanks
+
+
+def check(pptx_path: str | Path, fill_issues: list | None = None, geom: dict | None = None) -> dict:
+    prs = Presentation(str(pptx_path))
+    out, blanks = [], {}
+    for i, s in enumerate(prs.slides, 1):
+        it, nb = check_slide(s, prs.slide_width, prs.slide_height, i, (geom or {}).get(i) or (geom or {}).get(str(i)))
+        out.extend(it)
+        blanks[i] = nb
+    for x in fill_issues or []:
+        if x.get("kind", "").startswith("자리 없음") or x.get("kind") in ("탭 없음", "글 자리 아님", "표 행 없음"):
+            out.append({"slide": int(re.match(r"(\d+)", x["where"]).group(1)), "shape": x.get("shape", ""),
+                        "kind": x["kind"]})
+    brand = []
+    rx = re.compile(r"태성|taesung", re.I)
+    for part in list(prs.slide_masters) + [l for m in prs.slide_masters for l in m.slide_layouts] + list(prs.slides):
+        for sh in part.shapes:
+            t = sh.text_frame.text if sh.has_text_frame else ""
+            if getattr(sh, "has_table", False) and sh.has_table:
+                t = " ".join(c.text for r in sh.table.rows for c in r.cells)
+            if rx.search(t) or rx.search(sh.name or ""):
+                brand.append(sh.name)
+            if sh.shape_type == MSO_SHAPE_TYPE.PICTURE:
+                brand.append(f"그림:{sh.name}")
+    for s in prs.slides:
+        if s.has_notes_slide and rx.search(s.notes_slide.notes_text_frame.text if s.notes_slide.notes_text_frame else ""):
+            brand.append("노트")
+    # 파일 속 전체(테마·속성·관계 포함)에서 회사명 글자와 남은 그림 파일
+    import zipfile
+    with zipfile.ZipFile(str(pptx_path)) as z:
+        for name in z.namelist():
+            if name.startswith("ppt/media/") and name.rsplit(".", 1)[-1].lower() in ("png", "jpg", "jpeg", "gif", "emf", "wmf", "svg"):
+                brand.append(f"그림 파일:{name}")
+            elif name.endswith((".xml", ".rels")) and rx.search(z.read(name).decode("utf-8", "ignore")):
+                brand.append(f"파일 속 글자:{name}")
+    ok = not any(x["kind"] != "빈칸" for x in out) and not brand
+    return {"ok": ok, "issues": out, "blanks": blanks, "brand_hits": brand}
+
+
+def summary(rep: dict) -> list[str]:
+    lines = []
+    by = {}
+    for x in rep["issues"]:
+        by.setdefault(x["slide"], []).append(x)
+    for no in sorted(set(list(by) + list(rep["blanks"]))):
+        xs = by.get(no, [])
+        nb = rep["blanks"].get(no, 0)
+        head = f"{no}쪽: " + ("문제 없음" if not xs else f"{len(xs)}건")
+        if nb:
+            head += f", 빈칸 {nb}개"
+        lines.append(head)
+        for x in xs:
+            lines.append(f"  - {x['kind']}: {x['shape']}" + (f" ({x['detail']})" if x.get("detail") else ""))
+    if rep["brand_hits"]:
+        lines.append("회사명·로고 남음: " + ", ".join(rep["brand_hits"]))
+    return lines

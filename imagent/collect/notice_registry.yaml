@@ -420,3 +420,61 @@ notices:
       planning.notice_cost_total_100m: {value: 29556.51, unit: '억원', note: '총지출 2,955,651,457천원 — 항목 내역 없음'}
       planning.prior_asset_100m: {value: 102862.72, unit: '억원', note: '종전자산 총액 10,286,272,000천원 — 공동주택은 KB부동산 일반평균 시세(2024-06-03), 다른 고시의 공시지가·약식감정 기반과 다름'}
       planning.notice_sale_ppy: {value: 8000, unit: '만원/평', note: '일반분양가 공급 3.3㎡당 추정액 8,000만원(조합원 분양가는 그 95%)'}
+
+  - id: SEOUL_2025_269_MACHEON2
+    title: 서울특별시고시 제2025-269호 거여·마천재정비촉진지구 변경 지정 및 재정비촉진계획 변경 결정 중 마천2구역(서울시보 제4063호)
+    publisher: 서울특별시
+    as_of: '2025-05-15'
+    url: 'https://urban.seoul.go.kr/UpisArchive/DATA/PM/pdf/11000NTC202505210005/%EC%84%9C%EC%9A%B8%ED%8A%B9%EB%B3%84%EC%8B%9C_%EC%A0%9C2025-269%ED%98%B8_%EA%B3%A0%EC%8B%9C.pdf'
+    zone_name: 마천2구역(거여·마천재정비촉진지구)
+    addresses: ['송파구 마천동 183']
+    facts:
+      planning.notice_no: {value: '서울특별시고시 제2025-269호'}
+      planning.notice_date: {value: '2025. 5. 15.'}
+      planning.zone_name: {value: '거여·마천재정비촉진지구 마천2구역'}
+      planning.zone_area_m2: {value: 77338.4, unit: '㎡'}
+      planning.lot_area_m2: {value: 54899.6, unit: '㎡', note: '2-2획지(공동주택)'}
+      planning.far_base_pct: {value: 221.27, unit: '%'}
+      planning.far_allowed_pct: {value: 244.9, unit: '%', note: '2-2획지 상한용적률'}
+      planning.far_max_pct: {value: 300.0, unit: '%', note: '2-2획지 법적상한용적률'}
+      planning.floors_above: {value: 41, unit: '층', note: '2-2획지 최고층수'}
+      planning.units_planned: {value: 1729, unit: '세대'}
+      planning.units_sale: {value: 1273, unit: '세대', note: '조합원 1,037 + 일반 236'}
+      planning.units_rental: {value: 456, unit: '세대', note: '인구·주택 수용계획 표(수입표의 임대주택은 406세대로 적혀 있어 다름)'}
+      planning.est_ratio_pct: {value: 101.26, unit: '%'}
+      planning.rev_resi_sale_100m: {value: 13899.54, unit: '억원', note: '분양주택 조합원 1,114,767,796 + 일반 281,954,178 − 매출부가세 6,778,593(천원)'}
+      planning.rev_rental_100m: {value: 1113.01, unit: '억원', note: '임대주택 406세대 111,301,485천원'}
+      planning.rev_nonres_100m: {value: 1535.85, unit: '억원', note: '기타시설(근린생활시설·오피스텔·오피스) 153,585,186천원'}
+      planning.notice_rev_total_100m: {value: 16548.3, unit: '억원', note: '수입 합계 1,654,830,052천원'}
+      planning.notice_cost_total_100m: {value: 9466.12, unit: '억원', note: '지출 합계 946,612,391천원: 공사비 672,691,482 · 보상비 89,319,213 · 관리비 5,232,296 · 설계비 10,788,723 · 감리비 9,521,290 · 부대경비 115,138,248 · 예비비 43,921,139(천원)'}
+      planning.prior_asset_100m: {value: 6993.95, unit: '억원', note: '종전자산 추정액 699,394,803천원'}
+      planning.notice_build_ppy: {value: 770, unit: '만원/평', note: '공사비 평균단위단가 7,700천원/3.3㎡(민감도표 0% 열)'}
+      planning.notice_build_cost_100m: {value: 6726.91, unit: '억원', note: '공사비 672,691,482천원(고시 지출 항목)'}
+      planning.notice_gfa_total_m2: {value: 288801.7, unit: '㎡', note: '공사비 6,726.91억원 ÷ 평균단가 770만원/3.3㎡ — 공사비 산정 연면적(계산값, 고시에 연면적 없음)'}
+      planning.notice_sale_ppy: {value: 3900, unit: '만원/평', note: '84형 일반분양가 39,000천원/3.3㎡(민감도표 0% 행)'}
+
+  - id: YEONGDEUNGPO_2026_89_YUWON2
+    title: 서울특별시 영등포구 고시 제2026-89호 유원제일2차아파트 재건축 정비구역·정비계획 결정(경미한 변경)
+    publisher: 서울특별시 영등포구
+    as_of: '2026-06-04'
+    url: 'https://urban.seoul.go.kr/UpisArchive/DATA/PM/pdf/11560TTC202606090002/%EA%B3%A0%EC%8B%9C%EB%AC%B8.pdf'
+    zone_name: 유원제일2차아파트 재건축 정비구역
+    addresses: ['영등포구 당산동5가 7-2']
+    facts:
+      planning.notice_no: {value: '서울특별시 영등포구 고시 제2026-89호'}
+      planning.notice_date: {value: '2026. 6. 4.'}
+      planning.zone_name: {value: '유원제일2차아파트 재건축 정비구역'}
+      planning.zone_area_m2: {value: 28654.1, unit: '㎡'}
+      planning.lot_area_m2: {value: 25997.7, unit: '㎡', note: '획지①(준공업지역) 변경 후'}
+      planning.far_base_pct: {value: 210, unit: '%'}
+      planning.far_allowed_pct: {value: 230, unit: '%'}
+      planning.far_max_pct: {value: 268.75, unit: '%', note: '정비계획 상한·계획 용적률 268.75% 이하(법적상한 300%)'}
+      planning.height_max_m: {value: 151, unit: 'm'}
+      planning.floors_above: {value: 49, unit: '층'}
+      planning.units_planned: {value: 703, unit: '세대', note: '국민주택규모주택 48세대 포함 — 분양·임대 구분은 고시에 없어 전부 분양으로 계산됨'}
+      planning.units_sale_small: {value: 609, unit: '세대', note: '60㎡ 이하 144 + 60~85㎡ 465'}
+      planning.units_sale_large: {value: 94, unit: '세대'}
+      planning.est_ratio_pct: {value: 97.87, unit: '%'}
+      planning.notice_rev_total_100m: {value: 11471.75, unit: '억원', note: '예상 총 분양수입 1,147,175,257(원문 단위 미표기, 종전자산 개별표가 천원이라 천원으로 봄) — 항목 내역 없음'}
+      planning.notice_cost_total_100m: {value: 5197.15, unit: '억원', note: '예상 총 사업비 519,714,710(천원으로 봄) — 항목 내역 없음'}
+      planning.prior_asset_100m: {value: 6411.08, unit: '억원', note: '종전자산 추정액 641,107,800천원(아파트 631,740,000 + 상가 15,367,800 − 현금청산 제외 6,000,000)'}

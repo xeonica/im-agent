@@ -60,7 +60,7 @@ def build(res: dict, start: str | None = None) -> dict:
     T, comp, X = res["months"], res["comp"], res["X"]
     led, rows = res["led"], res["rows"]
     fin = [led["bridge_int"][m] + led["trust"][m] + led["pf_fee"][m] + led["int_a"][m] + led["int_b"][m]
-           + led["int_s"][m] + led["int_c"][m] for m in range(T)]
+           + led["int_s"][m] + led["int_c"][m] + led.get("undrawn", [0.0] * T)[m] for m in range(T)]
     land_c = [sum(a[m] for k, a in rows.items() if treatment(k) == LAND) for m in range(T)]
     bldg_c = [sum(a[m] for k, a in rows.items() if treatment(k) == BLDG) for m in range(T)]
     exp_c = [sum(a[m] for k, a in rows.items() if treatment(k) == EXP) for m in range(T)]

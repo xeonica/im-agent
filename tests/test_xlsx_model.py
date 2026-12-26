@@ -40,7 +40,17 @@ def test_builds_without_soffice():
 
 
 @pytest.mark.skipif(not SOFFICE, reason="LibreOffice 없음")
-@pytest.mark.parametrize("over", [{}, {"pf_a": 1000, "pf_b_limit": 300}, {"middle_count": 0, "comm_area_py": 0}, {"middle_months": None}])
+@pytest.mark.parametrize("over", [
+    {}, {"pf_a": 1000, "pf_b_limit": 300}, {"middle_count": 0, "comm_area_py": 0}, {"middle_months": None},
+    # 모델링 2차: 토지 분할 지급·영향평가 5종·미인출수수료·우선배당·입주관리비·발코니
+    {"land_balance_month": 4, "land_deposit_pct": 10, "land_middle_pct": 20, "land_middle_month": 2,
+     "impact_env_cost": 3, "impact_traffic_cost": 2, "impact_underground_cost": 1.5, "move_in_cost": 4, "balcony_rev": 12,
+     "pf_a": 1000, "pf_b_limit": 900, "pf_b_undrawn_fee_pct": 0.5, "pref_rate_a": 8},
+    {"impact_disaster_cost": 1, "impact_edu_cost": 0.8, "impact_deposit_pct": 30, "land_balance_month": 3,
+     "land_deposit_pct": 10, "dev_charge": 7, "water_levy": 2, "housing_bond_cost": 1.2, "cm_cost": 6},
+    # 오피스텔: 85㎡ 이하 칸 0, 과세 칸에 호실
+    {"officetel": True, "units_small": 0, "area_small_m2": 0, "price_small_ppy": 0, "units_large": 300,
+     "area_large_m2": 30, "price_large_ppy": 9000}])
 def test_formulas_match_engine(tmp_path, over):
     p = _params(**over)
     res = pfv_dev.compute(p, "housing")

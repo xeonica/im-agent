@@ -31,8 +31,11 @@ COST_METHOD = {
     "retail": ("rough", "근린생활시설", "nonres", "주택 외 건축"),
     "rental_housing": ("rough", "아파트", "res", "주택(신축)"),
     "senior_housing": ("rough", "아파트", "res", "주택(신축)"),
+    "officetel": ("rough", "오피스텔", "res", "주택 외 건축"),
 }
 COST_METHOD_NOTE = {
+    "officetel": "조달청 DB에 오피스텔 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '오피스텔'(주거용 평균, 시스템에어컨 제외) × "
+                 "주거용 공사비지수 보정)를 씀. 지하 비율 30%는 공개 근거 없음",
     "housing": "조달청 DB에 공동주택 유형이 없어 템플릿 산출방식 2(건물신축단가표 2025 '아파트' × 주거용 공사비지수 보정)를 씀. "
                "26층 이상은 국토부 기본형건축비 층수별 비율로 고층 보정(50층 이상 초고층 가산·주상복합 사양 할증은 없음). "
                "지하층 단가는 공사비 템플릿 가정(지상 +10%)인데, 국토교통부 기본형건축비 고시(제2026-488호)는 지하층을 지하층면적 "
@@ -193,7 +196,9 @@ class Estimator:
         addr = self.deal.meta.get("address") or self.deal.get("site.address_input").value
         rg = region_of(addr)
         self.const("acq_tax_pct", "acq_tax_pct")
-        if self.kind == "housing":
+        if self.kind == "housing" and self.deal.meta.get("sector") == "dev_officetel":
+            self.officetel_market()
+        elif self.kind == "housing":
             self.housing_market(rg)
         if self.kind == "office" and self.cost_kind == "office":
             self.office_market(rg)
@@ -286,6 +291,25 @@ class Estimator:
                           ("market.supply_units", "공급(입주 예정): 지역 입주 물량 수집기가 아직 없어 빈칸(부동산원 확인 필요)")):
             if d.get(path).is_blank:
                 d.set(path, Fact.blank(unit="세대" if "units" in path else "배", note=why))
+        self.const("sale_months", "sale_months")
+        self.const("deposit_pct", "deposit_pct")
+        self.const("middle_pct", "middle_pct")
+
+    def officetel_market(self):
+        """오피스텔 분양: 분양가 = 주변 오피스텔 매매 실거래 전용평당 중앙값(호실 면적도 전용이라 전용률 환산 없음).
+        분양률은 HUG 초기분양률이 민간아파트 통계라 쓰지 않고 빈칸."""
+        d = self.deal
+        med, n = d.get("market.comps_ppy_median"), d.get("market.comps_count")
+        if not med.is_blank and not n.is_blank and (n.value or 0) >= self.COMPS_MIN_N:
+            self.put("price_large_ppy", med.value, "만원/평", "MODEL",
+                     f"주변 오피스텔 매매 실거래 {n.value:,.0f}건 전용평당 중앙값 — 기존 오피스텔 거래라 신축 분양가와 다를 수 있음",
+                     ["market.comps_ppy_median", "market.comps_count"])
+        else:
+            self.blank_reason("price_large_ppy", f"오피스텔 분양가: 주변 오피스텔 매매 실거래가 {self.COMPS_MIN_N}건 미만이라 추정 안 함"
+                                                 "(인근 분양 사례 필요)")
+        self.blank_reason("sale_rate_pct", "오피스텔 분양률: HUG 초기분양률은 민간아파트 통계라 쓰지 않음 — 인근 오피스텔 분양 실적 필요")
+        self.blank_reason("units_large", "오피스텔 호실 수: 설계안·건축 계획 필요(전용률 공개 기준 없음)")
+        self.blank_reason("area_large_m2", "호실당 전용면적: 설계안 필요")
         self.const("sale_months", "sale_months")
         self.const("deposit_pct", "deposit_pct")
         self.const("middle_pct", "middle_pct")

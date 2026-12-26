@@ -36,15 +36,17 @@ SPEC.update(dict([
     R.A("mh_cost", "억원", "모델하우스 임차·건설·운영 합계"),
     R.A("mid_loan_rate_pct", "%", "중도금 대출 금리(이자후불제, 시행사 부담)"),
     R.A("unsold_discount_pct", "%", "미분양분 할인율(분양률 밖 몫을 청산월에 할인 매각, 비우면 매각 안 함)"),
+    R.A("move_in_cost", "억원", "입주관리비(입주지원·사전점검·관리비 예치 등, 준공 월)"),
+    R.A("balcony_rev", "억원", "발코니 확장 매출(VAT 차감 후, 잔금 월 일괄)"),
 ]))
 OPTIONAL = R.COMMON_OPTIONAL | {"resi_sale_rev", "units_large", "area_large_m2", "price_large_ppy", "comm_area_py", "comm_price_ppy",
                                 "comm_sale_start_month", "comm_sale_months", "middle_count", "middle_months", "contractor_deferred_pct",
                                 "ad_pct", "agency_pct", "mh_cost", "mid_loan_rate_pct", "unsold_discount_pct",
-                                "other_sale_rev", "rental_sale_rev"}
+                                "other_sale_rev", "rental_sale_rev", "move_in_cost", "balcony_rev"}
 EXTRA = [("resi_rev", "revenue.resi", "억원", 2), ("comm_rev", "revenue.comm", "억원", 2),
          ("vat_collected", "revenue.vat_deducted", "억원", 2), ("unsold_rev", "revenue.unsold_sale", "억원", 2),
          ("other_rev", "revenue.nonres", "억원", 2), ("rental_rev", "revenue.rental_sale", "억원", 2),
-         ("nonres_all", "revenue.nonres_all", "억원", 2)]
+         ("nonres_all", "revenue.nonres_all", "억원", 2), ("balcony_rev", "revenue.balcony", "억원", 2)]
 
 
 def run(deal):
@@ -86,14 +88,14 @@ def _bep(p, kind):
     return round(hi, 1)
 
 
-def sale_downside(deal, base):
+def sale_downside(deal, base, name=NAME):
     """분양률 하방: HUG 지역별 초기분양률을 그대로 넣어 다시 계산 + 손익분기 분양률."""
     from . import pfv_dev
     from ..estimate.estimator import bench
     if base.get("result") is None:
         return
     p, kind = base["params"], base["kind"]
-    src = f"model.{NAME}"
+    src = f"model.{name}"
     hug = bench()["values"]["hug_initial_sale_pct"]["by_region"]
     cases = [("기준(모델 가정)", p["sale_rate_pct"])]
     cur = deal.get("market.hug_initial_region").value

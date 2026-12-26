@@ -109,7 +109,8 @@ def phase_funding(deal, res, src):
             return sum(sum(x[a:b]) for x in arrs)
         lines = [
             ("[사용] 사업비(금융비 제외)", [cost_m]),
-            ("[사용] 금융비(이자·수수료·신탁)", [led["trust"], led["bridge_int"], led["pf_fee"], led["int_a"], led["int_b"], led["int_c"], led["int_s"]]),
+            ("[사용] 금융비(이자·수수료·신탁)", [led["trust"], led["bridge_int"], led["pf_fee"], led["int_a"], led["int_b"], led["int_c"], led["int_s"],
+                                                      led.get("undrawn", [0.0] * len(led["int_a"]))]),
             ("[사용] 대출 상환", [led["bridge_out"], led["pf_out"], led["senior_out"]]),
             ("[사용] 법인세", [led["tax"]]),
             ("[사용] 출자자 원금 상환·배당", [led["eq_principal"], led["eq_profit"]]),

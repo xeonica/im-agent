@@ -4,6 +4,7 @@ from __future__ import annotations
 from . import residential_sale, office_lease, operating_hold, housing_pfv, datacenter_dev, office_dev
 from . import hotel_hold, dc_hold, logistics_dev, risks, narrative, ic_pack, dd_check, rate_scen, key_sources, vehicle, op_upside
 from . import op_advanced, op_detail, op_monthly, cost_approach, hotel_dev, retail_dev, rental_dev, senior_dev
+from . import officetel_pfv
 from .. import sectors
 
 MODELS = {
@@ -20,6 +21,7 @@ MODELS = {
     "retail_dev": retail_dev,
     "rental_dev": rental_dev,
     "senior_dev": senior_dev,
+    "officetel_pfv": officetel_pfv,
 }
 
 

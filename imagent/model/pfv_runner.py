@@ -67,6 +67,24 @@ COMMON = dict([
     A("pf_c", "억원", "본PF Tranche C 후순위(착공 시 인출, 청산 때 Tr.A·B 다음 상환, 비우면 미반영)"),
     A("pf_c_rate_pct", "%", "본PF Tranche C 금리(연)"),
     A("pf_c_fee_pct", "%", "본PF Tranche C 취급수수료 ÷ Tr.C"),
+    A("pf_b_undrawn_fee_pct", "%", "본PF Tranche B 미인출수수료(연, 한도 − 잔액에 착공~준공 매월, 한도 입력 시만)"),
+    A("pref_rate_a", "%", "출자자 A 우선배당률(연 단리, 원금 반환 뒤 이익에서 먼저 — 종류주)"),
+    A("pref_rate_b", "%", "출자자 B 우선배당률(연 단리)"),
+    A("pref_rate_c", "%", "출자자 C 우선배당률(연 단리)"),
+    A("land_deposit_pct", "%", "토지 계약금 ÷ 토지비(잔금월 입력 시만 분할, 토지 취득월 납부)"),
+    A("land_middle_pct", "%", "토지 중도금 ÷ 토지비"),
+    A("land_middle_month", "개월", "토지 취득 → 토지 중도금 납부(비우면 잔금월)"),
+    A("land_balance_month", "개월", "토지 취득 → 토지 잔금(취득세·등기 납부월, 비우면 전액 토지 취득월)"),
+    A("impact_env_cost", "억원", "환경영향평가 용역(환경영향평가법)"),
+    A("impact_traffic_cost", "억원", "교통영향평가 용역(도시교통정비 촉진법)"),
+    A("impact_disaster_cost", "억원", "재해영향평가 용역(자연재해대책법)"),
+    A("impact_underground_cost", "억원", "지하안전영향평가 용역(지하안전관리에 관한 특별법)"),
+    A("impact_edu_cost", "억원", "교육환경영향평가 용역(교육환경 보호에 관한 법률)"),
+    A("impact_deposit_pct", "%", "영향평가 용역 착수금 비율(토지 취득월, 나머지는 인허가 완료월 — 비우면 인허가 전 균등)"),
+    A("dev_charge", "억원", "개발부담금(개발이익환수법, 준공 월 — 각종 부담금에 넣었다면 비울 것)"),
+    A("water_levy", "억원", "상하수도 원인자부담금(지자체 조례, 준공 월 — 각종 부담금에 넣었다면 비울 것)"),
+    A("housing_bond_cost", "억원", "국민주택채권 매입 할인비용(토지 잔금월)"),
+    A("cm_cost", "억원", "CM·정비업체 등 사업관리 용역(착공~준공 균등)"),
     A("target_irr_pct", "%", "목표 자기자본 IRR(최대 토지비 계산용)"),
     A("target_margin_pct", "%", "목표 사업이익률(매출 대비, 최대 토지비 계산용)"),
 ])
@@ -77,7 +95,11 @@ COMMON_OPTIONAL = {"floors_above", "floors_below", "permit_cost", "far_pct", "be
                    "bridge_rate_pct", "bridge_fee_pct", "pf_b_limit", "pf_b_rate_pct", "pf_c", "pf_c_rate_pct",
                    "pf_c_fee_pct", "target_irr_pct", "target_margin_pct",
                    "mgmt_trust_fee_pct", "cost_escalation_pct", "compensation_cost", "eviction_cost",
-                   "demolition_cost", "public_contribution_cost", "other_dev_cost"}
+                   "demolition_cost", "public_contribution_cost", "other_dev_cost",
+                   "pf_b_undrawn_fee_pct", "pref_rate_a", "pref_rate_b", "pref_rate_c", "land_deposit_pct",
+                   "land_middle_pct", "land_middle_month", "land_balance_month", "impact_env_cost", "impact_traffic_cost",
+                   "impact_disaster_cost", "impact_underground_cost", "impact_edu_cost", "impact_deposit_pct",
+                   "dev_charge", "water_levy", "housing_bond_cost", "cm_cost"}
 # 분양가상한제 적용지역(민간택지) — 2023-01-05 국토부 발표 기준. 최신 지정 여부는 확인 필요
 PRICE_CAP_GU = ("강남구", "서초구", "송파구", "용산구")
 
@@ -125,6 +147,8 @@ OUTPUTS = [
     ("pf_b_total", "funding.pf_b", "억원", 2),
     ("senior", "funding.senior", "억원", 2),
     ("shortfall_total", "funding.extra_equity", "억원", 2),
+    ("undrawn_fee", "cost.pf_b_undrawn_fee", "억원", 2),
+    ("loan_bep_pct", "returns.loan_bep_sale_pct", "%", 1),
 ]
 
 
@@ -229,8 +253,9 @@ def zero_cost_check(deal, p, spec, res):
                         "reason": msg + ". 넣을 곳: " + ", ".join(f"assumptions.{n}" for n in names)})
 
 
-def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None):
+def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None, fixed=None):
     p, ins = read_inputs(deal, spec, optional)
+    p.update(fixed or {})          # 섹터 고정값(예: 오피스텔 = 주택 아님) — 입력 표에는 나오지 않음
     used_paths = ins.paths(*spec.keys())
     res = None
     if not ins.missing:
@@ -313,10 +338,14 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
     eq_rows = []
     for e in (res["eq_rows"] if res else []):
         eq_rows.append({"name": e["name"], "equity": mf(e["equity"]), "share": mf(e["profit_share"], "%"),
+                        "pref": mf(e.get("pref_paid") if e.get("pref_rate_pct") else None),
                         "profit": mf(e["profit"]), "multiple": mf(e["multiple"], "배", 3), "irr": mf(e["irr_pct"], "%")})
+    has_pref = any(e.get("pref_rate_pct") for e in (res["eq_rows"] if res else []))
     deal.set_table("equity_returns", "출자자별 배당", [
         {"key": "name", "label": "출자자"}, {"key": "equity", "label": "출자액(억원)", "fmt": ",.2f"},
-        {"key": "share", "label": "이익배분(%)", "fmt": ".1f"}, {"key": "profit", "label": "시행이익(억원)", "fmt": ",.2f"},
+        {"key": "share", "label": "이익배분(%)", "fmt": ".1f"},
+        *([{"key": "pref", "label": "우선배당(억원)", "fmt": ",.2f"}] if has_pref else []),
+        {"key": "profit", "label": "시행이익(억원)", "fmt": ",.2f"},
         {"key": "multiple", "label": "Multiple(배)", "fmt": ".2f"}, {"key": "irr", "label": "IRR(%)", "fmt": ".2f"}],
         eq_rows, unit="억원, %")
     # 연도별
@@ -389,7 +418,11 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
                     *([("미분양분 할인 매각(VAT 차감)", mf(rv.get("unsold_rev")),
                         f"분양률 밖 몫 × (1 − 할인율 {p.get('unsold_discount_pct')}%), 청산월 일괄")]
                       if rv.get("unsold_rev") else []),
+                    *([("발코니 확장 매출", mf(rv.get("balcony_rev")), "입력 합계, 잔금(준공) 월 일괄")]
+                      if rv.get("balcony_rev") else []),
                     ("최종 분양률(%)", I("sale_rate_pct"), "가정"), ("분양 기간(개월)", I("sale_months"), "가정"),
+                    ("대출금 BEP 분양률(%)", mf(res and res.get("loan_bep_pct"), "%", 1),
+                     "본PF(Tr.A·B·C) 합계 ÷ 100% 분양 시 매출 — 대출을 분양대금으로 다 갚는 분양률"),
                     ("계약금(%)", I("deposit_pct"), "분양 계약 월에 납부"),
                     ("중도금(%)", I("middle_pct"),
                      (f"분양 시작 후 {p.get('middle_months')}개월 차 회차별 납부, 잔금은 준공 월"

@@ -799,11 +799,19 @@ class Estimator:
                      f"지상 연면적 {above:,.0f}㎡ ÷ (대지 {site:,.0f}㎡ × 조례 건폐율 {bcr}%) 올림 — 건폐율을 다 채운 최소 층수. "
                      "타워형이면 바닥면적이 작아 층수가 더 많고, 고시 최고높이를 넘지 않아야 함(설계안으로 바꿀 것)")
         below = tot - above
+        extra = ""
+        if self._path("gfa_total_m2") == "planning.notice_gfa_total_m2":
+            # 고시 역산 연면적 − 용적률산정 연면적 = 용적률 산정 제외 면적 전체(지하 + 지상 주차·피난안전구역·주민공동시설 등).
+            # 전부를 지하로 보면 지하층수가 과하게 나와 지하 면적은 기본 지하비율로 잡는다
+            br = self.const_value("below_ratio_pct")
+            extra = (f" — 고시 역산 연면적의 용적률 제외 면적 {below:,.0f}㎡에는 지상 제외 면적도 섞여 있어 지하층수에는 "
+                     f"쓰지 않고 지하 = 지상 연면적 × 기본 지하비율 {br:g}%로 봄")
+            below = above * br / 100
         if below > 0 and self.known("floors_below") is None:
             n = math.ceil(below / (site * self.BASEMENT_PLATE))
             self.put("floors_below", n, "층", "ANALYSIS_DEFAULT",
                      f"분석 기본값(공개 출처 없음) — 지하 연면적 {below:,.0f}㎡ ÷ (대지 {site:,.0f}㎡ × 지하층 바닥 비율 "
-                     f"{self.BASEMENT_PLATE:.0%}) 올림. 주차 계획·설계안으로 바꿀 것")
+                     f"{self.BASEMENT_PLATE:.0%}) 올림. 주차 계획·설계안으로 바꿀 것" + extra)
 
     def design_defaults(self):
         """설계안이 없을 때: 지하비율·평형(분석 기본값)과 그로부터 세대수. 용적률·대지면적을 알 때만."""
@@ -855,12 +863,17 @@ class Estimator:
             cm0 = cm_known or 36
             res = self._calc(method, typ, ixk, env, tot, above, cm0, ms)
             if fa is not None and cm_known is None:
-                d = costcalc.duration("housing" if self.kind == "housing" else "other", tot, fa, fb or 0,
-                                      res["est_amount_pre_esc"] / 1e8)
+                # 공사비: 단가가 정해져 있으면(입력·고시 평균단가) 그 단가 × 연면적, 아니면 템플릿 산정액
+                kp = self.known("construction_ppy")
+                camt = kp * (tot / costcalc.M2_PER_PY) / 1e4 if kp else res["est_amount_pre_esc"] / 1e8
+                cwho = (f"공사비 {camt:,.0f}억원 = {'고시 평균단가' if self._path('construction_ppy') == 'planning.notice_build_ppy' else '입력 단가'} "
+                        f"{kp:,.0f}만원/평 × 연면적") if kp else f"공사비 {camt:,.0f}억원(템플릿 산정)"
+                d = costcalc.duration("housing" if self.kind == "housing" else "other", tot, fa, fb or 0, camt)
                 self.put("construction_months", d["months"], "개월", "MODEL",
                          f"국토부 2026 적정 공사기간 가이드라인 부록5 {d['formula']} + 준비45·정리30일 "
-                         f"(지상 {fa}층·지하 {fb or 0}층, 공사비 {res['est_amount_pre_esc'] / 1e8:,.0f}억원)",
-                         [self._path("floors_above")] + ([self._path("floors_below")] if fb is not None and "floors_below" in self.spec else []))
+                         f"(지상 {fa}층·지하 {fb or 0}층, {cwho})",
+                         [self._path("floors_above")] + ([self._path("floors_below")] if fb is not None and "floors_below" in self.spec else [])
+                         + ([self._path("construction_ppy")] if kp else []))
                 res = self._calc(method, typ, ixk, env, tot, above, d["months"], ms)
         if self.kind == "housing":
             self.const("construction_months", "housing_construction_months")

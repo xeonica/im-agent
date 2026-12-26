@@ -91,6 +91,13 @@ def derive(deal, sid: str) -> None:
     ins = ["planning.notice_ratio_build_low_pct", "planning.notice_ratio_build_high_pct",
            "planning.notice_build_step_pct", "planning.prior_asset_100m"]
     cost = (lo - hi) / 100 * c / (2 * step / 100)
+    spend = g("planning.notice_cost_total_100m")
+    if spend and cost >= 0.95 * spend:
+        # 공사비 변동을 총지출 전체에 건 민감도표(공사비 ≈ 총지출) — 공사비·연면적으로 역산하면 틀림
+        deal.review.append({"path": "planning.notice_ratio_build_low_pct", "kind": "고시 민감도표",
+                            "reason": f"민감도표의 공사비 ±{step:g}% 변동이 총지출 {spend:,.0f}억원 전체에 걸린 것으로 보임"
+                                      f"(역산 {cost:,.0f}억원 ≈ 총지출) — 공사비 총액·연면적을 역산하지 않음"})
+        return
     for path, val, unit, note, extra in (
         ("planning.notice_build_cost_100m", round(cost, 1), "억원",
          f"고시 민감도표 역산: 공사비 ±{step:g}% 때 비례율 {lo:g}% → {hi:g}%({lo - hi:.2f}%p) × 종전자산 {c:,.1f}억원 "

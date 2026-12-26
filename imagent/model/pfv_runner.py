@@ -30,7 +30,7 @@ COMMON = dict([
     A("construction_months", "개월", "공사기간"),
     A("months_after_completion", "개월", "준공 → 청산(매각) 개월 수"),
     A("floors_above", "층", "지상 층수(공사기간 산정공식용)", "planning.floors_above"),
-    A("floors_below", "층", "지하 층수(공사기간 산정공식용)"),
+    A("floors_below", "층", "지하 층수(공사기간 산정공식용)", "planning.floors_below"),
     A("construction_ppy", "만원/평", "공사비(연면적 평당 — 정비계획 고시 공사비 평균단가가 있으면 그 값)", "planning.notice_build_ppy"),
     A("contingency_pct", "%", "공사 예비비 ÷ 공사비"),
     A("design_ppy", "만원/평", "설계·감리비(지상 연면적 평당)"),

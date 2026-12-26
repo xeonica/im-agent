@@ -33,15 +33,16 @@ def _rows(data) -> list[dict]:
     return (data or {}).get("data") or [] if isinstance(data, dict) else []
 
 
-def houses(c, gu: str, since: str) -> tuple[list[dict], str]:
-    """모집공고일 since 이후 APT 분양 공고 중 공급위치에 gu 가 든 것."""
+def houses(c, gu: str, since: str, sido: str = "") -> tuple[list[dict], str]:
+    """모집공고일 since 이후 APT 분양 공고 중 공급위치에 gu 가 든 것(sido 가 있으면 시·도 앞 두 글자도 맞아야 함)."""
     out, ts = [], ""
     for page in range(1, MAX_PAGES + 1):
         data, ts = c.get(BASE + "getAPTLttotPblancDetail",
                          {"serviceKey": key("DATA_GO_KR_KEY"), "page": page, "perPage": PER_PAGE,
                           "cond[RCRIT_PBLANC_DE::GTE]": since})
         rows = _rows(data)
-        out += [r for r in rows if gu in str(r.get("HSSPLY_ADRES") or "")]
+        out += [r for r in rows if gu in str(r.get("HSSPLY_ADRES") or "")
+                and (not sido or str(r.get("HSSPLY_ADRES") or "").startswith(sido[:2]))]
         if len(rows) < PER_PAGE:
             break
     return out, ts
@@ -54,16 +55,40 @@ def types(c, house_no: str) -> list[dict]:
     return _rows(data)
 
 
+NOTICE_DATE_RE = re.compile(r"(\d{4})\D+(\d{1,2})\D+(\d{1,2})")
+
+
+def notice_date(deal) -> str | None:
+    m = NOTICE_DATE_RE.search(str(deal.val("planning.notice_date") or ""))
+    return f"{int(m.group(1)):04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}" if m else None
+
+
+def stats(rows: list[dict]) -> dict | None:
+    """주택형별 행 → 공급평당 최고분양가 중앙값·세대 가중 평당가·세대 가중 공급면적."""
+    rows = [r for r in rows if r.get("supply_m2") and r.get("top_10k")]
+    if not rows:
+        return None
+    w = [max(r.get("units") or 0, 1) for r in rows]
+    py = [r["supply_m2"] / M2_PER_PY for r in rows]
+    return {"n": len(rows), "houses": len({r["name"] for r in rows}),
+            "median": round(statistics.median(r["ppy"] for r in rows), 0),
+            "wavg": round(sum(r["top_10k"] * x for r, x in zip(rows, w)) / sum(p * x for p, x in zip(py, w)), 0),
+            "area": round(sum(r["supply_m2"] * x for r, x in zip(rows, w)) / sum(w), 1),
+            "latest": max(r["date"] for r in rows)}
+
+
 def collect(deal, c, status: dict, today: dt.date | None = None):
-    gu = next((g for g in (_gu(str(deal.val(p) or "")) for p in ("site.jibun_address", "site.road_address",
-                                                               "site.address_input")) if g), None) or _gu(str(deal.meta.get("address") or ""))
+    addrs = [str(deal.val(p) or "") for p in ("site.jibun_address", "site.road_address", "site.address_input")] \
+        + [str(deal.meta.get("address") or "")]
+    hit = next((a for a in addrs if _gu(a)), "")
+    gu, sido = _gu(hit), (hit.split() or [""])[0]
     if not gu:
         status["presale"] = "시·군·구를 주소에서 못 읽음"
         return
     today = today or dt.date.today()
     since = (today - dt.timedelta(days=365 * YEARS_BACK)).isoformat()
     try:
-        hs, ts = houses(c, gu, since)
+        hs, ts = houses(c, gu, since, sido)
     except CollectError as e:
         status["presale"] = str(e) + (" — 공공데이터포털에서 '한국부동산원_청약홈 분양정보 조회 서비스' 활용신청 필요"
                                       "(같은 DATA_GO_KR_KEY, 개발계정 자동승인)" if "401" in str(e) else "")
@@ -115,4 +140,20 @@ def collect(deal, c, status: dict, today: dt.date | None = None):
                                                       "주택형별 세대수 가중평균 공급면적 — " + note))
     deal.set("market.presale_latest_date", Fact.model(max(r["date"] for r in rows), None, ["tables.presale_comps"],
                                                       "비교 분양 단지 중 가장 늦은 모집공고일"))
+    nd = notice_date(deal)
+    dong = str(deal.val("site.dong") or "").strip()
+    out = {"gu": gu, "all": stats(rows), "notice_date": nd}
+    if nd:              # 고시 공고일 전에 모집공고한 분양만(고시를 만들 때 볼 수 있던 값)
+        out["pre"] = stats([r for r in rows if r["date"] and r["date"] < nd])
+    if dong:
+        out["dong"] = stats([r for r in rows if r["dong"] == dong and (not nd or r["date"] < nd)])
+    deal.meta["presale_stats"] = out
+    pre = out.get("pre")
+    if pre:
+        deal.set("market.presale_pre_count", Fact.model(pre["n"], "개", ["tables.presale_comps"],
+                                                        f"고시 공고일({nd}) 전 모집공고 {pre['houses']}단지 {pre['n']}개 주택형"))
+        deal.set("market.presale_pre_ppy_median", Fact.model(pre["median"], "만원/평", ["tables.presale_comps"],
+                                                             f"고시 공고일({nd}) 전 분양 주택형별 공급평당 최고분양가 중앙값"))
+        deal.set("market.presale_pre_area_avg_m2", Fact.model(pre["area"], "㎡", ["tables.presale_comps"],
+                                                              f"고시 공고일({nd}) 전 분양 세대 가중 공급면적"))
     status["presale"] = "ok"

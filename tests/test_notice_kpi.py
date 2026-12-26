@@ -442,6 +442,8 @@ def test_presale_collects_same_gu_types(monkeypatch):
                               "LTTOT_TOP_AMOUNT": "90000"}]}, "2026-12-26T00:00:00"
     d = Deal({"meta": {}})
     d.set("site.jibun_address", Fact.model("서울 송파구 마천동 183-1", None, []))
+    d.set("site.dong", Fact.model("마천동", None, []))
+    d.set("planning.notice_date", Fact.model("2025. 5. 15.", None, []))
     st = {}
     presale.collect(d, C(), st, today=dt.date(2026, 12, 26))
     assert st["presale"] == "ok" and d.val("market.presale_count") == 2
@@ -450,6 +452,12 @@ def test_presale_collects_same_gu_types(monkeypatch):
     assert d.val("market.presale_ppy_median") == round((120000 / (112.4 / 3.3058) + 90000 / (80 / 3.3058)) / 2, 0)
     assert d.val("market.presale_latest_date") == "2025-05-01"
     assert [r["dong"] for r in d.table("presale_comps")["rows"]] == ["마천동", "마천동"]
+    ps = d.meta["presale_stats"]
+    assert ps["notice_date"] == "2025-05-15" and ps["pre"]["n"] == 2 and ps["dong"]["houses"] == 1
+    assert ps["pre"]["wavg"] == round((120000 * 150 + 90000 * 50) / (112.4 / 3.3058 * 150 + 80 / 3.3058 * 50), 0)
+    d.set("planning.notice_date", Fact.model("2025. 4. 1.", None, []))
+    presale.collect(d, C(), {}, today=dt.date(2026, 12, 26))
+    assert d.meta["presale_stats"]["pre"] is None and d.meta["presale_stats"]["all"]["n"] == 2
     st2 = {}
 
     class Bad:

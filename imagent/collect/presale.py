@@ -20,7 +20,7 @@ MAX_PAGES = 8
 PER_PAGE = 500
 MAX_HOUSES = 25
 M2_PER_PY = 3.3058
-GU_RE = re.compile(r"(?:특별시|광역시|특별자치시|도)\s+(\S+?[시군구])(?:\s|$)")
+GU_RE = re.compile(r"^\S+\s+(\S+?[시군구])(?:\s|$)")     # '서울 송파구 …', '서울특별시 송파구 …' 모두
 DONG_RE = re.compile(r"\s(\S+?(?:동\d*가?|읍|면))(?:\s|$)")
 
 
@@ -55,8 +55,8 @@ def types(c, house_no: str) -> list[dict]:
 
 
 def collect(deal, c, status: dict, today: dt.date | None = None):
-    addr = str(deal.val("site.jibun_address") or deal.val("site.address_input") or deal.meta.get("address") or "")
-    gu = _gu(addr)
+    gu = next((g for g in (_gu(str(deal.val(p) or "")) for p in ("site.jibun_address", "site.road_address",
+                                                               "site.address_input")) if g), None) or _gu(str(deal.meta.get("address") or ""))
     if not gu:
         status["presale"] = "시·군·구를 주소에서 못 읽음"
         return

@@ -441,7 +441,7 @@ def test_presale_collects_same_gu_types(monkeypatch):
                              {"HOUSE_TY": "059.9", "SUPLY_AR": "80", "SUPLY_HSHLDCO": "50", "SPSPLY_HSHLDCO": "0",
                               "LTTOT_TOP_AMOUNT": "90000"}]}, "2026-12-26T00:00:00"
     d = Deal({"meta": {}})
-    d.set("site.address_input", Fact.model("서울특별시 송파구 마천동 183-1", None, []))
+    d.set("site.jibun_address", Fact.model("서울 송파구 마천동 183-1", None, []))
     st = {}
     presale.collect(d, C(), st, today=dt.date(2026, 12, 26))
     assert st["presale"] == "ok" and d.val("market.presale_count") == 2

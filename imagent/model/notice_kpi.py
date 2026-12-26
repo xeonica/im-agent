@@ -157,7 +157,7 @@ def attach_range(deal) -> dict | None:
         deal.meta["notice_kpi_range"] = None
         return None
     se = server_errors()
-    samples = list((se.get("notices") or {}).values())
+    samples = [s_ for s_ in (se.get("notices") or {}).values() if s_.get("range", True)]   # 수집 실패 표본(range: false) 제외
     fit = measure(deal)
     mf = lambda x, u, nd=1: Fact.model(None if x is None else round(x, nd), u, ["model.notice_kpi"])
     rows, out = [], {"measured": se.get("measured"), "n": len(samples), "items": {}}

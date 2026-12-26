@@ -1,8 +1,18 @@
 # 고시 대조 KPI — 서버(공공 API 수집 포함)에서 고시 없이 돌린 모델 오차(%·%p). 고시가 없는 주택 정비·복합 딜의
-# 오차 범위를 정하는 근거. 표본이 3건뿐이고 모두 서울 정비사업이라 통계적 신뢰구간이 아님.
-# 측정: 2026-12-26 서버 배포본(1436330) make_im. 모델을 고치면 다시 재서 갱신하고 이전 값은 CHANGELOG 에 남김.
-measured: "2026-12-26 (1436330)"
+# 오차 범위를 정하는 근거. 서울 정비사업 고시 12건뿐이라 통계적 신뢰구간이 아님.
+# 측정: 2026-12-26 서버 배포본(5ca3ffe) make_im. 모델을 고치면 다시 재서 갱신하고 이전 값은 CHANGELOG 에 남김.
+# range: false = 주소 수집이 실패해 주소만으로 돌린 결과로 볼 수 없는 표본(범위 계산에서 뺌).
+measured: "2026-12-26 (5ca3ffe)"
 notices:
-  SEOUL_2026_531_SEUN641:   {name: 세운6-4-1구역, construction: -54.7, spend: -53.0, revenue: -24.4, ratio: 138.5}
-  SEOUL_2026_112_SINSEOL:   {name: 신설동역세권, spend: -32.1, revenue: -25.5, ratio: -4.2}
-  SEOUL_2026_527_SINWOL5:   {name: 신월5동, spend: -15.8, revenue: 19.6, ratio: 82.8}
+  SEOUL_2026_531_SEUN641:   {name: 세운6-4-1구역, construction: -38.5, spend: -39.5, revenue: -24.4, ratio: 61.5}
+  SEOUL_2026_112_SINSEOL:   {name: 신설동역세권, spend: -9.4, revenue: -25.5, ratio: -85.0}
+  SEOUL_2026_527_SINWOL5:   {name: 신월5동, spend: 11.6, revenue: 19.6, ratio: 33.6}
+  SEOUL_2026_215_HYOCHANG:  {name: 효창공원앞역세권, construction: -2.8, spend: 19.7, revenue: 14.9, ratio: 8.6}
+  JUNGNANG_2026_32_MYEONMOK7: {name: 면목7구역, construction: 4.3, spend: 13.1, revenue: -22.8, ratio: -118.5}
+  SEOUL_2026_110_SADANG:    {name: 사당동, construction: -3.6, spend: -8.7, revenue: -5.5, ratio: -0.5}
+  SEOUL_2026_334_JANGAN1:   {name: 장안1구역, spend: 13.8, revenue: 50.1, ratio: 129.7}
+  SEOUL_2026_267_DOLGOJI:   {name: 돌곶이역세권, spend: 20.3, revenue: -3.9, ratio: -60.4}
+  SEOUL_2024_622_SUNGIN56:  {name: 숭인동56, construction: 0.1, spend: 11.0, revenue: -4.9, ratio: -38.5}
+  SEOUL_2025_136_APGUJEONG2: {name: 압구정2구역, spend: 61.9, revenue: 12.4, ratio: -6.7}
+  SEOUL_2025_269_MACHEON2:  {name: 마천2구역, construction: 4.9, spend: 22.0, revenue: 121.7, ratio: 258.3, range: false}
+  YEONGDEUNGPO_2026_89_YUWON2: {name: 유원제일2차, spend: -7.9, revenue: -6.5, ratio: -5.3}

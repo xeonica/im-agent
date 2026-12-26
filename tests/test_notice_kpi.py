@@ -276,7 +276,9 @@ def test_range_for_deal_without_notice_uses_server_errors():
         d.set(p, Fact.model(v, "억원", ["x"]))
     assert notice_kpi.attach(d) is None
     out = d.meta["notice_kpi_range"]
-    errs = [s["spend"] for s in notice_kpi.server_errors()["notices"].values()]
+    notices = notice_kpi.server_errors()["notices"]
+    errs = [s["spend"] for s in notices.values() if s.get("range", True)]
+    assert any(s.get("range") is False for s in notices.values())          # 주소 수집 실패 표본은 범위에서 뺌
     sp = out["items"]["spend"]
     assert sp["model"] == 1000.0 and sp["n"] == len(errs) >= 3
     assert sp["low"] == pytest.approx(min(1000 / (1 + e / 100) for e in errs))

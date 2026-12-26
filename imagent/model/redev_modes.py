@@ -72,6 +72,7 @@ def biz_modes(deal, p, res, src):
         {"item": "총지출, 토지 제외(억원)", "redev": mf(spend), "pfv": mf(spend)},
         {"item": "총사업비(억원)", "redev": mf(spend), "pfv": mf(tdc)},
         {"item": "비례율(%)", "redev": mf(ratio, "%"), "pfv": "해당 없음"},
+        {"item": "권리가액 합계(억원)", "redev": mf(prior.value * ratio / 100), "pfv": "해당 없음"},
         {"item": "사업이익(억원)", "redev": "해당 없음", "pfv": mf(res["profit"])},
         {"item": "매출 대비 이익률(%)", "redev": "해당 없음", "pfv": mf(res.get("margin_pct"), "%")},
         {"item": "자기자본 IRR(%)", "redev": "해당 없음", "pfv": mf(res.get("equity_irr_pct"), "%")},
@@ -80,9 +81,47 @@ def biz_modes(deal, p, res, src):
         {"key": "item", "label": "항목", "w": 2}, {"key": "redev", "label": "재개발 방식(종전자산·비례율)", "fmt": ",.1f", "w": 1.8},
         {"key": "pfv", "label": "토지 매입 방식(PFV)", "fmt": ",.1f", "w": 1.8}], rows, unit="억원",
         note="두 방식은 같은 총수입·총지출(토지 제외)을 쓰고 토지만 다르게 봄. 비례율 = (총수입 − 총지출) ÷ 종전자산(고시 정의). "
+             "권리가액 = 종전자산 × 비례율, 조합원 분담금 = 조합원 분양가 − 권리가액(조합원 분양가·조합원 수는 공개 자료에 없어 빈칸). "
              "토지 매입 방식의 토지비 출처: " + lnote + ". 총지출에는 토지 매입 금융비 일부가 섞여 있을 수 있음")
     deal.review.append({"kind": "사업 방식 비교", "path": "tables.biz_modes",
                         "reason": f"재개발 방식 비례율 {ratio:,.1f}%(종전자산 {prior.value:,.1f}억원 기준) · 토지 매입 방식 "
                                   f"토지비 {land:,.1f}억원에 사업이익 {res['profit']:,.1f}억원 — 두 결과는 서로 다른 사업 방식이라 "
                                   "섞어 읽지 말 것. 실제 사업 방식(조합·신탁·PFV 매입) 확인 필요"})
     return {"ratio": ratio, "profit": res["profit"], "land": land}
+
+
+# 필수사업비에서 빼는 항목(분양 연동 수수료 — 분양대금으로 지급)
+SALE_LINKED = ("분양대행 수수료", "관리형토지신탁 수수료")
+
+
+def completion_coverage(deal, p, res, src):
+    """책임준공 재원 확보: 분양대금 없이 확정된 조달(자기자본 + 본PF 일시 인출분)이 준공까지 꼭 드는 사업비
+    (토지 제외 공사비·용역·제세·판관비(분양 연동 수수료 제외)·금융비)를 얼마나 덮는지. 기준 비율은 대주·시공사마다
+    달라 넣지 않음."""
+    if not res:
+        return None
+    mf = lambda v, u="억원", nd=1: Fact.model(None if v is None else round(v, nd), u, [src])
+    cats = res["cats"]
+    need_parts = []
+    for c in ("공사비", "용역비 및 부대비용", "제세공과금", "판매비 및 관리비", "금융비용"):
+        v = sum(x for n, x in cats.get(c, []) if n not in SALE_LINKED)
+        need_parts.append((c, v))
+    need = sum(v for _, v in need_parts)
+    land = sum(x for _, x in cats.get("토지비 등", []))
+    eq = res["equity"] + (p.get("equity_b") or 0) + (p.get("equity_c") or 0)
+    fixed = eq + res["pf_a"] + (res.get("pf_c") or 0)
+    secured = fixed - land
+    ratio = secured / need * 100 if need else None
+    rows = [{"item": f"필수사업비 — {c}", "value": mf(v)} for c, v in need_parts]
+    rows += [{"item": "필수사업비 합계(B)", "value": mf(need), "_total": True},
+             {"item": "자기자본 + 본PF 일시 인출(Tr.A·C)", "value": mf(fixed)},
+             {"item": "− 토지비 등", "value": mf(land)},
+             {"item": "확보 재원(A)", "value": mf(secured), "_total": True},
+             {"item": "확보 비율(A÷B, %)", "value": mf(ratio, "%")}]
+    deal.set_table("completion_coverage", "책임준공 재원 확보(분양대금 제외)", [
+        {"key": "item", "label": "항목", "w": 2.4}, {"key": "value", "label": "금액(억원)·비율", "fmt": ",.1f"}], rows,
+        unit="억원", note="필수사업비 = 토지 제외 총사업비에서 분양대행·관리형신탁 수수료(분양대금으로 지급)를 뺀 값. "
+                         "Tr.B(부족분 한도 인출)는 분양 실적에 따라 달라 확보 재원에서 뺌. 요구 확보 비율은 대주·시공사 심의 기준 확인")
+    deal.set("funding.completion_coverage_pct", Fact.model(None if ratio is None else round(ratio, 1), "%", [src],
+                                                          "확보 재원(자기자본 + Tr.A·C − 토지비) ÷ 필수사업비"))
+    return {"ratio": ratio, "need": need, "secured": secured}

@@ -720,6 +720,7 @@ slides:
       items:
       - '본PF {finance.pf_total}억원 · 자기자본 {funding.equity}억원'
       - '부가세 미환급 최대 {funding.vat_peak}억원({funding.vat_peak_month}개월 차)'
+    - {kind: table, name: completion_coverage, title: 책임준공 재원 확보(분양대금 제외), font: 7, only_if: [tables.completion_coverage]}
   - - {kind: chart, kind_: barh_stacked, transpose: true, panel: 단계별 조달 구성(억원), table: phase_funding, x: item, series: [p0, p1, p2], rows: [5, 6, 7, 8, 9, 10], strip: '[조달]', number_format: '#,##0', w: 1}
     - {kind: table, name: phase_funding, title: 단계별 조달·사용, w: 1.45, font: 7}
 

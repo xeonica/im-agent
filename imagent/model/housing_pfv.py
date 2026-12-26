@@ -106,17 +106,27 @@ def sale_downside(deal, base):
     if bep is not None:
         cases.append(("손익분기 분양률", bep))
     rows = []
+    full = pfv_dev.compute(dict(p, sale_rate_pct=100.0), kind)["revenue"]
     for label, s in cases:
         r = pfv_dev.compute(dict(p, sale_rate_pct=s), kind)
+        # PF 상환: 분양대금 전부를 PF(Tr.A·B·C) 상환에 먼저 쓴다고 보고(분석 기본값) 남는 대출과 미분양 물건 대비 LTV
+        pf = r["pf_a"] + r["pf_b_total"] + (r.get("pf_c") or 0)
+        left = max(0.0, pf - r["revenue"])
+        unsold = max(0.0, full - r["revenue"])
         rows.append({"case": label, "rate": _mf(s, "%", 1, src), "profit": _mf(r["profit"], src=src),
                      "margin": _mf(r["margin_pct"], "%", src=src), "eq_irr": _mf(r["equity_irr_pct"], "%", src=src),
-                     "short": _mf(r["peak_shortfall"], src=src)})
+                     "short": _mf(r["peak_shortfall"], src=src), "pf_left": _mf(left, src=src),
+                     "ltv": _mf(left / unsold * 100 if unsold > 1e-6 and left > 0 else None if left > 0 else 0.0, "%", src=src)})
     deal.set_table("sale_downside", "분양률 하방 시나리오", [
         {"key": "case", "label": "시나리오", "w": 2.0}, {"key": "rate", "label": "분양률(%)", "fmt": ".1f"},
         {"key": "profit", "label": "사업이익(억원)", "fmt": ",.1f"}, {"key": "margin", "label": "이익률(%)", "fmt": ".1f"},
         {"key": "eq_irr", "label": "자기자본 IRR(%)", "fmt": ".1f"},
-        {"key": "short", "label": "최대 자금부족(억원)", "fmt": ",.1f"}], rows, unit="억원, %",
-        note="HUG 2026년 2분기 지역별 초기분양률(분양개시 후 6개월)을 최종 분양률로 넣어 다시 계산. 미분양분 할인매각은 입력이 있을 때만 반영")
+        {"key": "short", "label": "최대 자금부족(억원)", "fmt": ",.1f"},
+        {"key": "pf_left", "label": "PF 미상환(억원)", "fmt": ",.1f"}, {"key": "ltv", "label": "미분양 LTV(%)", "fmt": ".1f"}],
+        rows, unit="억원, %",
+        note="HUG 2026년 2분기 지역별 초기분양률(분양개시 후 6개월)을 최종 분양률로 넣어 다시 계산. 미분양분 할인매각은 입력이 있을 때만 반영. "
+             "PF 미상환 = 본PF(Tr.A·B·C) − 분양대금(분양대금 전부를 PF 상환에 먼저 쓴다고 본 분석 기본값, 실제는 대주 약정의 상환 비율), "
+             "미분양 LTV = PF 미상환 ÷ 미분양 물건 분양가")
     deal.set("returns.bep_sale_rate_pct", Fact.model(bep, "%", [src], "사업이익이 0 이 되는 분양률") if bep is not None
              else Fact.blank("%", "분양률 100%에서도 손실"))
     deal.set("returns.bep_sale_margin_pp", Fact.model(None if bep is None else round(p["sale_rate_pct"] - bep, 1), "%p",

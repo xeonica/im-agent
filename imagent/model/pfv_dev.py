@@ -270,6 +270,7 @@ def compute(p: dict, kind: str) -> dict:
     pre = _months_between(0, S - 1) or [0]
     a = line("토지비 등", "보상비"); _spread(a, p.get("compensation_cost") or 0, pre)
     a = line("토지비 등", "명도·이주비"); _spread(a, p.get("eviction_cost") or 0, pre)
+    a = line("공사비", "철거공사비"); _spread(a, p.get("demolition_cost") or 0, pre)
 
     # 2 공사비 (표준공정률)
     constr = gfa_total_py * p["construction_ppy"] / 1e4

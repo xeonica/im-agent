@@ -222,6 +222,7 @@ class Estimator:
                        ("cost_escalation_pct", "공사비 물가상승: 추정 공사비 단가에 이미 공사 중간시점까지 물가가 반영돼 있어 따로 넣지 않음(계약가 기준 단가를 넣을 때만 입력)"),
                        ("compensation_cost", "보상비: 조서·감정평가 필요(공개 기준값 없음)"),
                        ("eviction_cost", "명도·이주비: 임차인 현황·협의 자료 필요"),
+                       ("demolition_cost", "철거공사비: 기존 건축물 연면적은 건축물대장에 있으나 공개 철거 단가가 없음 — 철거 견적 필요"),
                        ("public_contribution_cost", "공공기여 비용: 고시문의 기부채납 내용을 금액으로 바꿀 자료 필요"),
                        ("mgmt_trust_fee_pct", "관리형토지신탁 수수료: 신탁사 제안 요율 필요(공개 기준값 없음)")):
             self.blank_reason(n, why)

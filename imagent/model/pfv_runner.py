@@ -52,6 +52,7 @@ COMMON = dict([
     A("cost_escalation_pct", "%", "공사비 물가상승률(연, 기성 월까지 복리)"),
     A("compensation_cost", "억원", "보상비(토지·지장물, 착공 전 균등)"),
     A("eviction_cost", "억원", "명도·이주비(착공 전 균등)"),
+    A("demolition_cost", "억원", "철거공사비(기존 건축물 철거, 착공 전 균등)"),
     A("public_contribution_cost", "억원", "공공기여·기부채납 비용(공사기간 균등)"),
     ("other_dev_cost", (["assumptions.other_dev_cost"], "억원",
                         "기타 사업비(항목 미상, 공사기간 균등) — 비우면 고시 총지출이 있을 때 그 차액으로 자동 산정")),
@@ -76,7 +77,7 @@ COMMON_OPTIONAL = {"floors_above", "floors_below", "permit_cost", "far_pct", "be
                    "bridge_rate_pct", "bridge_fee_pct", "pf_b_limit", "pf_b_rate_pct", "pf_c", "pf_c_rate_pct",
                    "pf_c_fee_pct", "target_irr_pct", "target_margin_pct",
                    "mgmt_trust_fee_pct", "cost_escalation_pct", "compensation_cost", "eviction_cost",
-                   "public_contribution_cost", "other_dev_cost"}
+                   "demolition_cost", "public_contribution_cost", "other_dev_cost"}
 # 분양가상한제 적용지역(민간택지) — 2023-01-05 국토부 발표 기준. 최신 지정 여부는 확인 필요
 PRICE_CAP_GU = ("강남구", "서초구", "송파구", "용산구")
 
@@ -201,7 +202,7 @@ def notice_fit(deal, p, res, kind):
 
 
 # 비우면 0으로 계산되는 비용 입력(값이 없다고 비용이 없는 건 아님 → 경고)
-ZERO_COST_ITEMS = ("ad_pct", "agency_pct", "mh_cost", "mid_loan_rate_pct", "compensation_cost", "eviction_cost",
+ZERO_COST_ITEMS = ("ad_pct", "agency_pct", "mh_cost", "mid_loan_rate_pct", "compensation_cost", "eviction_cost", "demolition_cost",
                    "public_contribution_cost", "permit_cost", "advisory_cost", "levies", "art_cost", "admin_monthly",
                    "trust_fee_pct", "amc_fee_pct")
 
@@ -434,6 +435,7 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None)
         from . import redev_modes
         redev_modes.use_split(deal, p, res, src)
         redev_modes.biz_modes(deal, p, res, src)
+        redev_modes.completion_coverage(deal, p, res, src)
     notes = list(res["notes"]) if res else []
     if res and res["shortfall_total"] > 1e-6:
         notes.append(f"자기자본·브릿지·PF로 모자란 {res['shortfall_total']:,.1f}억원을 추가 출자로 가정함")

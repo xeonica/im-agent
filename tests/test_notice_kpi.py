@@ -286,3 +286,14 @@ def test_range_for_deal_without_notice_uses_server_errors():
     o.set("cost.tdc", Fact.model(1.0, "억원", ["x"]))
     notice_kpi.attach(o)
     assert o.meta.get("notice_kpi_range") is None and o.table("notice_kpi_range") is None
+
+
+def test_completion_coverage_excludes_sale_linked_fees():
+    from imagent.model import redev_modes
+    d = Deal({"meta": {}})
+    res = {"cats": {"토지비 등": [("토지비", 100.0)], "공사비": [("공사비", 300.0), ("철거공사비", 10.0)],
+                    "판매비 및 관리비": [("분양대행 수수료", 20.0), ("광고선전비", 5.0)], "금융비용": [("PF 이자", 15.0)]},
+           "equity": 50.0, "pf_a": 300.0, "pf_c": 0.0}
+    out = redev_modes.completion_coverage(d, {}, res, "model.t")
+    assert out["need"] == 330.0 and out["secured"] == 250.0
+    assert d.get("funding.completion_coverage_pct").value == pytest.approx(250 / 330 * 100, abs=0.1)

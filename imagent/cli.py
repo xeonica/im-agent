@@ -328,6 +328,9 @@ def _restyle_report(res, pptx, deal, xlsx, before, lines):
             lines.append(f"- 새 디자인 결과가 숫자 대조에서 문제가 늘어 예전 디자인으로 만들었습니다"
                          f"(사라짐 {len(after['lost'])}, 불일치 {len(after['mismatch'])}, "
                          f"출처 없는 숫자 {len(after['unexplained'])})")
+            for x in (after["lost"] + after["mismatch"] + after["unexplained"])[:8]:
+                lines.append(f"  - {x.get('slide', '')}쪽 {x.get('path', x.get('text', ''))}: "
+                             f"{str(x.get('expected', x.get('found', x.get('number', ''))))[:60]}")
         else:
             lrep = layout_deck.layout_check(pptx, res, deal.get("deal.name").value or "")
             m = ", ".join(f"{k} {v}" for k, v in res["methods"].items())

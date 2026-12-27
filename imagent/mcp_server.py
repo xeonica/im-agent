@@ -185,7 +185,7 @@ def _design_summary(res, folder) -> dict:
     memo = (folder / "out" / "review.md").read_text(encoding="utf-8") if (folder / "out" / "review.md").exists() else ""
     sec = memo.split("## 디자인", 1)[1].split("\n## ", 1)[0].strip() if "## 디자인" in memo else ""
     if not lr:
-        return {"layout": False, "note": sec[:400] or "예전 디자인(classic)"}
+        return {"layout": False, "note": sec[:1500] or "예전 디자인(classic)"}
     return {"layout": True, "problems": len(lr["problems"]),
             "problem_list": [f"{x['slide']}쪽 {x['kind']}: {x.get('shape', '')}" for x in lr["problems"][:20]],
             "company_hits": len(lr["brand_hits"]), "meta_hits": len(lr["meta_hits"])}

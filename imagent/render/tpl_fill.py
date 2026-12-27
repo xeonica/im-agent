@@ -497,6 +497,12 @@ def _word_min(tbl, grid, n) -> list[float]:
             txt = "".join(t.text or "" for t in tc.iter(qn("a:t")))
             for w in _WORD.findall(txt):
                 out[j] = max(out[j], len(w) * 0.72 * sz * 12700 + mar)
+            # 짧은 이름 칸(예: 'Ⅰ 직접공사비')은 통째로 한 줄에 들어가게 — 한글은 글자 폭이 숫자보다 넓다
+            t1 = txt.strip()
+            if t1 and "\n" not in t1:
+                vis = sum(1.0 if ord(ch) > 0x2000 else 0.6 for ch in t1)
+                if vis <= 8.5:
+                    out[j] = max(out[j], vis * 1.02 * sz * 12700 + mar)
     return out
 
 
@@ -1031,7 +1037,7 @@ def _table_limit(slide, gf, tgeom, slide_h) -> int:
     cur = lambda sh: (sh.left, sh.top, sh.left + sh.width, sh.top + sh.height)
     g = (tgeom or {}).get(gf.shape_id) or cur(gf)
     tol = int(slide_h * 0.003)
-    gap = int(slide_h * 0.006)
+    gap = int(slide_h * 0.012)          # 표 끝과 출처 줄 사이 여백
     for sh in slide.shapes:
         if sh is gf or sh.width is None:
             continue

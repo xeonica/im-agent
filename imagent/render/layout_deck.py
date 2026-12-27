@@ -1266,6 +1266,8 @@ def restyle(pptx_path, deal, builder, layout: str | Path | None = None) -> dict:
         deal.meta["palette_result"] = {"primary": pr["scheme"]["accent1"], "accent": pr["scheme"]["accent2"],
                                        "notes": pr["notes"], "backgrounds": pr["backgrounds"],
                                        "left": sorted(pr["left"])}
+    from . import palette as _pal
+    deal.meta["contrast_fixed"] = _pal.fix_contrast(lprs)   # 연한 상자 위 흰 글자처럼 안 읽히는 글자색 고침
     corp = builder.b.ko_corp or ""
     dv_foot = dict(dv, 프로젝트명=(f"{corp}  ·  {name}" if corp else name))   # 바닥글: [회사명  ·  ]프로젝트명 투자제안서
     for m in lprs.slide_masters:

@@ -98,3 +98,30 @@ def test_senior_revenue_cards(tmp_path):
     rev = [p for p in _texts(res["pptx"]) if "수익 구조" in p and any(t.startswith("총수입") for t in p)]
     flat = " ".join(rev[0])
     assert "입주 보증금" in flat and "근생 분양수입" in flat and "주거 분양수입" not in flat
+
+
+def test_fix_contrast_light_box_white_text():
+    """연회색 상자 위 흰 글자는 본문색으로 바뀌고, 진한 상자 위 흰 글자는 그대로."""
+    from pptx import Presentation
+    from pptx.util import Emu
+    from lxml import etree
+    from imagent.render import palette
+    prs = Presentation(str(ROOT / "imagent" / "layouts" / "base19.pptx"))
+    s = prs.slides.add_slide(prs.slide_layouts[-1])
+
+    def box(x, fill):
+        r = s.shapes.add_shape(1, Emu(x), Emu(1000000), Emu(2000000), Emu(800000))
+        r.fill.solid()
+        r.fill.fore_color.rgb = __import__("pptx").dml.color.RGBColor.from_string(fill)
+        t = s.shapes.add_textbox(Emu(x + 200000), Emu(1200000), Emu(1600000), Emu(400000))
+        run = t.text_frame.paragraphs[0].add_run()
+        run.text = "글자"
+        run.font.color.rgb = __import__("pptx").dml.color.RGBColor.from_string("FFFFFF")
+        return run
+    light = box(500000, "B5B8BD")
+    dark = box(4000000, "1F3A5F")
+    n = palette.fix_contrast(prs)
+    assert n >= 1
+    q = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    assert light._r.find(f"{q}rPr/{q}solidFill/{q}schemeClr").get("val") == "tx1"
+    assert dark._r.find(f"{q}rPr/{q}solidFill/{q}srgbClr").get("val") == "FFFFFF"

@@ -182,3 +182,90 @@ def _cover_backgrounds(prs, ratio: float = 0.6) -> int:
                     el.set("val", "tx2")
                     n += 1
     return n
+
+
+# ------------------------------------------------------------------ 글자·바탕 대비 맞추기
+
+_SLOT_ALIAS = {"bg1": "lt1", "tx1": "dk1", "bg2": "lt2", "tx2": "dk2"}
+
+
+def _color_of(el, theme: dict) -> str | None:
+    """a:solidFill 아래 색 요소(schemeClr·srgbClr) → 'RRGGBB'. lumMod·lumOff·shade·tint 반영. 모르면 None."""
+    tag = etree.QName(el).localname
+    if tag == "srgbClr":
+        h = el.get("val")
+    elif tag == "schemeClr":
+        h = theme.get(_SLOT_ALIAS.get(el.get("val"), el.get("val")))
+    else:
+        return None
+    if not h:
+        return None
+    hh, l, s = colorsys.rgb_to_hls(*_rgb(h))
+    mod = {etree.QName(c).localname: int(c.get("val", "100000")) / 100000 for c in el}
+    if mod.get("alpha", 1) < 0.5:
+        return None
+    if "lumMod" in mod or "lumOff" in mod:
+        l = min(1.0, max(0.0, l * mod.get("lumMod", 1) + mod.get("lumOff", 0)))
+    rgb = colorsys.hls_to_rgb(hh, l, s)
+    if "shade" in mod:
+        rgb = tuple(c * mod["shade"] for c in rgb)
+    if "tint" in mod:
+        rgb = tuple(c + (1 - c) * (1 - mod["tint"]) for c in rgb)
+    return _hex(rgb)
+
+
+def _fill_hex(sh, theme: dict) -> str | None:
+    sppr = sh._element.find(f"{{{_P}}}spPr")
+    if sppr is None:
+        return None
+    sf = sppr.find(f"{{{_A}}}solidFill")
+    if sf is None or not len(sf):
+        return None
+    return _color_of(sf[0], theme)
+
+
+def fix_contrast(prs, min_ratio: float = 3.0) -> int:
+    """채운 도형 위 글자가 바탕과 대비가 낮으면(예: 연회색 상자 위 흰 글자) 본문색(tx1)·흰색(bg1) 중
+    더 잘 읽히는 쪽으로 글자색만 바꾼다. 도형 모양·채우기 색은 그대로. 반환: 바꾼 글 조각 수."""
+    from . import tpl_fill as tf
+    theme = tf._theme_colors(prs)
+    dark, light = theme.get("dk1", "000000"), theme.get("lt1", "FFFFFF")
+    n = 0
+
+    def walk(shapes):
+        nonlocal n
+        items = list(shapes)
+        for idx, sh in enumerate(items):
+            if sh.shape_type == 6:                      # 그룹: 안쪽끼리만 비교
+                walk(sh.shapes)
+                continue
+            if not getattr(sh, "has_text_frame", False) or not sh.has_text_frame or sh.width is None:
+                continue
+            bg = _fill_hex(sh, theme)
+            if bg is None:
+                cx, cy = sh.left + sh.width // 2, sh.top + sh.height // 2
+                for under in reversed(items[:idx]):
+                    if under.width is None or getattr(under, "has_table", False) or getattr(under, "has_chart", False):
+                        continue
+                    if under.left <= cx <= under.left + under.width and under.top <= cy <= under.top + under.height:
+                        bg = _fill_hex(under, theme)
+                        if bg is not None:
+                            break
+            if bg is None:
+                continue
+            for rpr in sh._element.iter(f"{{{_A}}}rPr"):
+                sf = rpr.find(f"{{{_A}}}solidFill")
+                if sf is None or not len(sf):
+                    continue
+                fg = _color_of(sf[0], theme)
+                if fg is None or contrast(fg, bg) >= min_ratio:
+                    continue
+                pick = "tx1" if contrast(dark, bg) >= contrast(light, bg) else "bg1"
+                for c in list(sf):
+                    sf.remove(c)
+                etree.SubElement(sf, f"{{{_A}}}schemeClr", val=pick)
+                n += 1
+
+    for s in prs.slides:
+        walk(s.shapes)
+    return n

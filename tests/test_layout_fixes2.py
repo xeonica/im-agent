@@ -109,3 +109,18 @@ def test_fit_shrink_loc_body():
     ld.fit_shrink(s)
     sizes = {r.font.size.pt for p in box.text_frame.paragraphs for r in p.runs}
     assert max(sizes) < 14
+
+
+def test_review_labels_korean():
+    import re
+    from imagent import labels
+    cases = ["planning.bcr_max_pct", "planning.est_ratio_pct", "planning.far_allowed_pct", "planning.far_base_pct",
+             "planning.lot_area_m2", "planning.notice_build_cost_100m", "planning.notice_build_step_pct",
+             "cost.other_dev_notice", "structure.vehicle", "model_flags", "market.lease_sample_n",
+             "tenancy.wale_area_yr", "images.photo_1", "assumptions.acq_tax_relief_pct", "returns.irr_prob_below_target_pct"]
+    for p in cases:
+        out = labels.path(None, p)
+        rest = re.sub(r"\b(IRR|WALE)\b", "", out)
+        assert not re.search(r"[a-z]{2,}", rest), (p, out)
+    assert labels.path(None, "planning.bcr_max_pct").endswith("건폐율 상한(%)")
+    assert labels.path(None, "model_flags") == "모델 경고"

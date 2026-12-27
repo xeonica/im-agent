@@ -2639,11 +2639,8 @@ class Builder:
                 {"key": "method", "label": "방법", "w": 1}]
         self._paged_table(spec, cols, rows, "sources")
 
-    AREA_LABEL = {"assumptions": "가정(사람 입력)", "model_inputs": "모델 입력", "planning": "도시계획·고시",
-                  "site": "대지·입지", "market": "시장", "building": "건축 규모", "revenue": "수입",
-                  "cost": "사업비", "returns": "수익률", "funding": "자금 조달", "tables": "표",
-                  "narrative": "서술 문장", "estimates": "추정값", "deal": "딜 정보", "leasing": "임대 시장",
-                  "rates": "금리", "exit": "매각", "operating": "운영"}
+    from ..labels import AREA as _AREA
+    AREA_LABEL = {**_AREA, "assumptions": "가정(사람 입력)"}     # 영역 이름은 labels.AREA 하나로 관리
 
     def _type_review(self, spec):
         """검토 메모는 요약 1장 + 우선 확인 1장만 싣고, 전체 목록은 review.md·model.xlsx 로 보낸다."""

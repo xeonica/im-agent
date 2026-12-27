@@ -845,7 +845,7 @@ slides:
   title: 월별 현금흐름(만기·공실·렌트프리)
   short: 월별 현금흐름
   only_if: [monthly.levered_irr_pct]
-  headline: 월별 원장 기준 자기자본 IRR {monthly.levered_irr_pct}%(연 단위 {returns.levered_irr_pct}%) · 최저 점유율 {monthly.low_occ_pct:.1f}%({monthly.low_occ_month})
+  headline: 월별 현금흐름 기준 자기자본 IRR {monthly.levered_irr_pct}%(연 단위 {returns.levered_irr_pct}%) · 최저 점유율 {monthly.low_occ_pct:.1f}%({monthly.low_occ_month})
   type: content
   heights: [1.25, 1.05]
   rows:
@@ -895,7 +895,7 @@ slides:
       - label: 자기자본 IRR
         value: '{returns.levered_irr_pct}%'
       - label: Equity Multiple
-        value: '{returns.equity_multiple}x'
+        value: '{returns.equity_multiple}배'
       - label: 매각가
         value: '{returns.exit_value}억원'
   - - kind: kv
@@ -1142,7 +1142,7 @@ slides:
   chapter: 리스크 요인
   title: 리스크 요인과 대응
   short: 리스크 요인
-  footnote: 위험·대응 문장은 실물 매입 IM 공통 분류 초안. 오른쪽 값은 이 딜의 모델 결과
+  footnote: 위험·대응은 실물 매입 공통 검토 항목 기준, 오른쪽 값은 본건 사업수지 결과
   type: content
   heights:
   - 2.6

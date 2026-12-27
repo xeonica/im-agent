@@ -157,7 +157,7 @@ sources:
     as_of: 2026-12
     rank: 3
   ANALYSIS_DEFAULT:
-    title: 분석 기본값 — 공개 출처 없음(사용자가 바꿀 값)
+    title: 분석 기본값(공개 출처 없음, 확인 필요)
     publisher: IM 에이전트 기본값
     rank: 9
   COST_TEMPLATE:

@@ -115,7 +115,7 @@ def _end(s: str | None) -> str | None:
     if not s:
         return None
     s = s.strip()
-    return s if s.endswith(("임", "함", "됨", "음", "필요", ")")) else s + "임"
+    return s if s.endswith(("임", "함", "됨", "음", "필요", "가정", "예상", "불필요", "참고", "증가", "범위", ")")) else s + "임"
 
 
 # ------------------------------------------------------------------ 파생값
@@ -203,11 +203,11 @@ def dev_thesis(w: W):
         or w.opt(lambda: f"{w.v('deal.sector')} 개발사업으로")
     if _neg(w, "returns.profit"):
         # 손실 딜은 '목표'처럼 읽히지 않게 사실만 쓴다
-        body = w.clauses(lambda: f"총투자비 {J(w.v('cost.tdc'), '이가')} 총수입 {w.v('revenue.total')}보다 커 "
-                                 f"사업이익 {J(w.v('returns.profit') + '(매출 대비 ' + w.v('returns.margin_pct') + ')', '으로')} 손실이 산정됨. "
+        body = w.clauses(lambda: f"총투자비 {J(w.v('cost.tdc'), '이가')} 총수입 {J(w.v('revenue.total'), '을를')} 넘어 "
+                                 f"사업이익 {w.v('returns.profit')}(매출 대비 {w.v('returns.margin_pct')})의 손실이 예상됨. "
                                  "토지비·분양가·공사비 조건 재검토 필요")
         if body:
-            return f"본건은 {head}, 현재 가정에서는 {body}" if head else f"본 개발사업은 현재 가정에서 {body}"
+            return f"본건은 {head} 현 가정 기준 {body}" if head else f"본 개발사업은 현 가정 기준 {body}"
     body = w.clauses(lambda: f"총투자비 {J(w.v('cost.tdc'), '을를')} 투입하여 총수입 {w.v('revenue.total')}, "
                              f"사업이익 {w.v('returns.profit')}(매출 대비 {w.v('returns.margin_pct')})을 목표로 함")
     if body:
@@ -228,27 +228,28 @@ def dev_pricing(w: W):
 
 
 def dev_schedule(w: W):
-    s = w.clauses(lambda: f"토지 취득 후 {w.v('model_inputs.months_to_start')} 뒤 착공",
+    s = w.clauses(lambda: f"토지 취득 {w.v('model_inputs.months_to_start')} 후 착공",
                   lambda: f"공사기간 {w.v('model_inputs.construction_months')}",
-                  lambda: f"준공 후 {w.v('model_inputs.months_after_completion')} 안에 청산")
-    return s + "하는 일정을 가정함" if s else None
+                  lambda: f"준공 {w.v('model_inputs.months_after_completion')} 후 청산")
+    return s + " 일정으로 가정" if s else None
 
 
 def dev_sensitivity(w: W):
-    return w.clauses(lambda: f"민감도 시나리오별 사업이익은 {w.v('returns.sens_profit_min')}~{w.v('returns.sens_profit_max')} 범위로 산정됨")
+    return w.clauses(lambda: f"시나리오별 사업이익은 {w.v('returns.sens_profit_min')}~{w.v('returns.sens_profit_max')} 범위")
 
 
 def dev_risks(w: W):
-    r1 = w.clauses(lambda: f"토지 취득 후 착공까지 {w.v('model_inputs.months_to_start')}로 가정하며, 인허가가 늦어지면 브릿지 금융비가 늘어남",
-                   lambda: "고시 지표 확보 여부는 원문 대조로 확인 필요", sep=". ")
-    r2 = w.clauses(lambda: f"최종 분양률 {w.v('model_inputs.sale_rate_pct')}, 분양기간 {w.v('model_inputs.sale_months')}로 가정함",
-                   lambda: f"매출 대비 사업이익률 {w.v('returns.margin_pct')} 기준 분양가 하락 영향은 민감도 표로 점검함", sep=". ")
-    r3 = w.clauses(lambda: f"공사비 {w.v('cost.construction')}(연면적 평당 {w.v('model_inputs.construction_ppy', unit='만원')})으로 가정함",
-                   lambda: f"본PF 금리는 {w.v('model_inputs.pf_rate_pct')}로 가정함",
-                   lambda: (f"최대 추가 출자 필요액은 {w.v('returns.peak_shortfall')}임" if w.num('returns.peak_shortfall') > 0
-                            else "자기자본·브릿지·PF로 사업비가 충당되어 추가 출자는 필요 없는 것으로 산정됨"), sep=". ")
-    r4 = w.clauses(lambda: f"청산 시 사업이익 {w.v('returns.profit')}, 자기자본 IRR {w.v('returns.equity_irr_pct')}로 예상하며 "
-                           "분양이 늦어지면 PF 상환 일정 조정이 필요할 수 있음")
+    r1 = w.clauses(lambda: f"착공까지 토지 취득 후 {w.v('model_inputs.months_to_start')} 가정, 인허가 지연 시 브릿지 금융비 증가",
+                   lambda: "고시 지표는 원문 대조 필요", sep=". ")
+    r2 = w.clauses(lambda: f"최종 분양률 {w.v('model_inputs.sale_rate_pct')}·분양기간 {w.v('model_inputs.sale_months')} 가정",
+                   lambda: f"매출 대비 사업이익률 {w.v('returns.margin_pct')} 수준으로 분양가 하락 영향은 민감도 표 참고", sep=". ")
+    r3 = w.clauses(lambda: f"공사비 {w.v('cost.construction')}(연면적 평당 {w.v('model_inputs.construction_ppy', unit='만원')})"
+                           + w.opt(lambda: f"·본PF 금리 {w.v('model_inputs.pf_rate_pct')}") + " 가정",
+                   lambda: (f"최대 추가 출자 {w.v('returns.peak_shortfall')} 필요" if w.num('returns.peak_shortfall') > 0
+                            else "자기자본·브릿지·PF로 사업비 충당, 추가 출자 불필요"), sep=". ")
+    r4 = w.clauses(lambda: f"청산 시 사업이익 {w.v('returns.profit')}"
+                           + w.opt(lambda: f"·자기자본 IRR {w.v('returns.equity_irr_pct')}")
+                           + " 예상, 분양 지연 시 PF 상환 일정 조정 필요")
     return {"risk_1": _end(r1), "risk_2": _end(r2), "risk_3": _end(r3), "risk_4": _end(r4)}
 
 
@@ -301,7 +302,7 @@ def op_market(w: W):
         return "추정 — 확인 필요" if est else "가정"
     a = w.clauses(lambda: f"시장 임대료는 월 평당 {w.v('model_inputs.rent_ppy', unit='원')}, "
                           f"관리비는 월 평당 {w.v('model_inputs.mgmt_ppy', unit='원')}({label('model_inputs.rent_ppy')})으로 반영함")
-    b = w.clauses(lambda: f"안정화 임대율은 {w.v('model_inputs.occupancy_pct')}로 가정함")
+    b = w.clauses(lambda: f"안정화 임대율 {w.v('model_inputs.occupancy_pct')} 가정")
     c = w.clauses(lambda: f"주변 실거래 {w.v('market.comps_count')}의 평당가 중위값은 {w.v('market.comps_ppy_median', unit='만원')}임")
     parts = [x for x in (a, b, c) if x]
     return ". ".join(parts) if parts else None
@@ -311,9 +312,7 @@ def op_leasing(w: W):
     a = w.clauses(lambda: f"임대료 연 {w.v('model_inputs.rent_growth_pct')} 상승",
                   lambda: f"렌트프리 연 {w.v('model_inputs.rent_free_months', unit='개월')}",
                   lambda: f"안정화 임대율 {w.v('model_inputs.occupancy_pct')}")
-    a = a + "를 가정함" if a else None
-    if a:
-        a = a[: -len("를 가정함")] + josa(a[: -len("를 가정함")], "을를") + " 가정함"
+    a = a + " 가정" if a else None
     b = w.clauses(lambda: f"{w.v('tenancy.max_expiry_year')} 만기 면적은 만기 전 재계약·사전 마케팅으로 공실 기간을 줄이는 전략임")
     parts = [x for x in (a, b) if x]
     return ". ".join(parts) if parts else None

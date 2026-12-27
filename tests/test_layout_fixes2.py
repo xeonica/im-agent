@@ -124,3 +124,19 @@ def test_review_labels_korean():
         assert not re.search(r"[a-z]{2,}", rest), (p, out)
     assert labels.path(None, "planning.bcr_max_pct").endswith("건폐율 상한(%)")
     assert labels.path(None, "model_flags") == "모델 경고"
+
+
+def test_sentence_not_nested_into_placeholder():
+    """자리표시 '[프로젝트명]'이 든 문장 자리에 완결 문장이 오면 통째로 바뀌어야 함(면책 문장 겹침 방지)."""
+    from pptx import Presentation
+    from pptx.util import Emu
+    from imagent.render.tpl_fill import set_text
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+    tb = s.shapes.add_textbox(Emu(0), Emu(0), Emu(1000000), Emu(300000))
+    tb.text_frame.text = "본 자료는 [프로젝트명]에 대한 투자 검토를 위해 작성한 참고자료입니다."
+    set_text(tb.text_frame, "본 자료는 시험 PFV 투자 검토를 위해 공개자료를 바탕으로 작성한 초안입니다.")
+    assert tb.text_frame.text == "본 자료는 시험 PFV 투자 검토를 위해 공개자료를 바탕으로 작성한 초안입니다."
+    tb.text_frame.text = "[프로젝트명] 투자제안서"
+    set_text(tb.text_frame, "시험 PFV")
+    assert tb.text_frame.text == "시험 PFV 투자제안서"

@@ -21,7 +21,7 @@ from .http import Client, CollectError, MissingKey
 
 M2_PER_PY = apis.M2_PER_PY
 
-USER_SRC = Source(id="USER_INPUT", title="사용자 입력(주소·가정값)", method="human")
+USER_SRC = Source(id="USER_INPUT", title="입력 가정(주소·가정값)", method="human")
 
 
 def _note(deal, path, err: Exception | str, step: str):

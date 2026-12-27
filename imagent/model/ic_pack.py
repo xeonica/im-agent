@@ -69,7 +69,7 @@ def ic_questions(deal, kind):
         {"key": "no", "label": "No", "w": 0.5}, {"key": "q", "label": "예상 질문", "w": 3.0},
         {"key": "metric", "label": "근거 지표", "w": 1.6}, {"key": "value", "label": "이 딜의 값", "w": 1.0},
         {"key": "a", "label": "답변 방향(초안)", "w": 3.4}], rows,
-        note="질문·답변 방향은 공통 초안. 근거 값은 이 딜의 모델·수집 결과 — 담당자 확인 필요")
+        note="예상 질의·답변은 공통 검토 항목 기준, 근거 값은 본건 사업수지·조사 결과(담당자 확인 필요)")
 
 
 # 점수 기준: (이하 → 점수) 오름차순. reverse=True 면 값이 클수록 위험이 낮음.
@@ -125,7 +125,7 @@ def risk_scores(deal, kind):
     deal.set_table("risk_scores", "리스크 점수표(1 낮음 ~ 5 높음)", [
         {"key": "cat", "label": "구분", "w": 0.9}, {"key": "metric", "label": "지표", "w": 2.0},
         {"key": "value", "label": "이 딜의 값", "w": 1.0}, {"key": "score", "label": "점수", "w": 0.7},
-        {"key": "rule", "label": "기준", "w": 3.6}], rows, note="기준은 내부 점검용 기본값 — 확인 필요")
+        {"key": "rule", "label": "기준", "w": 3.6}], rows, note="기준은 검토용 예시 기준(확인 필요)")
 
 
 def _permit_row(deal, kind):

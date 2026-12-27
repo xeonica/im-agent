@@ -53,7 +53,7 @@ def test_outputs_have_no_company_by_default(tmp_path):
     foot = _footers(res["pptx"], m["name"])
     assert foot and all(t == f"{m['name']} 투자제안서" for t in foot)
     texts = [sh.text_frame.text for s in Presentation(str(res["pptx"])).slides for sh in s.shapes if sh.has_text_frame]
-    assert any(t.startswith("본 자료는 ") and "자동 작성한 초안" in t for t in texts)
+    assert any(t.startswith("본 자료는 ") and "공개자료를 바탕으로 작성한 초안" in t for t in texts)
 
 
 def test_company_shows_only_when_given(tmp_path):

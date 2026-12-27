@@ -42,9 +42,9 @@ from .render import audience as audience_mod
 from .slide_types import load_outline
 
 ROOT = Path(__file__).resolve().parent
-ASSUMPTION_SRC = Source(id="USER_ASSUMPTION", title="검토자 가정값(assumptions.yaml)", method="human",
+ASSUMPTION_SRC = Source(id="USER_ASSUMPTION", title="검토자 가정값", method="human",
                         note="사람이 입력한 가정. 근거는 각 값의 note 참조")
-NARRATIVE_SRC = Source(id="USER_NARRATIVE", title="검토자 작성 문장(assumptions.yaml)", method="human")
+NARRATIVE_SRC = Source(id="USER_NARRATIVE", title="검토자 작성 문장", method="human")
 
 
 
@@ -198,7 +198,7 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
             (folder / fname).write_text(body, encoding="utf-8")
             log(f"  입력 틀 생성: {folder / fname}")
     deal.review = []                       # 매 실행마다 새로 기록
-    deal.add_source(Source(id="USER_INPUT", title="사용자 입력(주소·가정값)", method="human"))
+    deal.add_source(Source(id="USER_INPUT", title="입력 가정(주소·가정값)", method="human"))
     deal.set("deal.name", Fact(value=deal.meta.get("name") or folder.name, source_id="USER_INPUT", method="human"))
     deal.set("deal.sector", Fact(value=prof.sector, source_id="USER_INPUT", method="human", note="섹터 프로필"))
     deal.set("deal.track", Fact(value=sectors.TRACKS[prof.track], source_id="USER_INPUT", method="human"))

@@ -558,7 +558,7 @@ def land_bid(deal, p, kind, res, src):
         {"key": "land", "label": "최대 토지비(억원)", "fmt": ",.1f"}, {"key": "gap", "label": "현 토지비 대비(억원)", "fmt": ",.1f"},
         {"key": "gap_pct", "label": "증감(%)", "fmt": ".1f"}, {"key": "ppy", "label": "대지 평당(만원)", "fmt": ",.0f"}],
         rows, unit="억원",
-        note="토지비만 바꿔 다시 계산(취득세·브릿지 이자 등 토지비 연동 비용 포함). 공사비·분양가·일정은 그대로")
+        note="토지비만 변경해 재산정(취득세·브릿지 이자 등 토지비 연동 비용 포함), 공사비·분양가·일정은 고정")
     # 토지비 증감별 사업이익·이익률·IRR(같은 방식으로 토지비만 바꿈)
     srows = []
     for st in LAND_STEPS:

@@ -14,9 +14,9 @@ from .facts import Fact
 BLANK = "[ ]"
 _TOKEN = re.compile(r"\{([a-zA-Z0-9_.\[\]]+)(?::([^}]*))?\}")
 
-DEFAULT_SPEC = {"억원": ",.2f", "%": ".2f", "%p": ".2f", "㎡": ",.2f", "평": ",.1f",
+DEFAULT_SPEC = {"억원": ",.1f", "%": ".2f", "%p": ".2f", "㎡": ",.2f", "평": ",.1f",
                 "m": ",.1f", "세대": ",d", "대": ",d", "개": ",d", "층": "d", "원": ",.0f",
-                "만원": ",.1f", "원/평": ",.0f", "원/㎡": ",.0f", "만원/평": ",.1f", "배": ".3f",
+                "만원": ",.0f", "원/평": ",.0f", "원/㎡": ",.0f", "만원/평": ",.0f", "배": ".2f",
                 "개월": "d", "년": "d", "필지": "d", "명": ",d", "석": ",d", "건": ",d", "만원/㎡": ",.1f",
                 "실": ",d", "백만원/실": ",.1f", "억원/MW": ",.1f", "MW": ",.1f", "원/kW/월": ",.0f",
                 "가구": ",d", "호": ",d", "세": ".1f", "점": ".1f"}
@@ -31,6 +31,9 @@ def format_value(value, unit: str | None = None, spec: str | None = None) -> str
         if spec == "raw":                      # 차트 값: PPT 안에 원래 숫자 그대로 저장됨
             return repr(float(value) + 0.0)       # -0.0 → 0.0(엑셀·JSON 왕복 때 부호가 사라져 대조가 틀어지지 않게)
         sp = spec or DEFAULT_SPEC.get(unit or "")
+        if not spec and sp and sp.endswith("f") and unit != "배" and float(value).is_integer():
+            # 정수 값은 소수점 없이(1086.00% → 1,086%, 180.0m → 180m)
+            sp = ("," if "," in (DEFAULT_SPEC.get(unit or "") or "") or abs(value) >= 1000 else "") + ".0f"
         if sp is None:
             sp = ",d" if isinstance(value, int) or float(value).is_integer() and abs(value) >= 1000 else ",.2f"
         try:

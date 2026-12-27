@@ -506,7 +506,7 @@ Appendix	Appendix
 사업이익률(%)	Profit Margin (%)
 손익분기 공실률(%)	Break-even Vacancy (%)
 최대 임차인 비중(%)	Largest Tenant Share (%)
-Draft · 공개자료로 자동 생성한 검토용 초안. 붉은 [ ] 는 사람 확인이 필요한 값.	Draft · Review draft generated automatically from public data. Red [ ] marks values that need human review.
+Draft · 공개자료 기반 검토용 초안. 붉은 [ ]는 확인이 필요한 값.	Draft · Review draft generated automatically from public data. Red [ ] marks values that need human review.
 지도 API 키(VWORLD_KEY) 설정 시 자동 삽입	Inserted automatically once the map API key (VWORLD_KEY) is set
 배경지도: 브이월드	Base map: VWorld
 전용평당(만원)	Per Net Py (KRW 10k)
@@ -536,7 +536,7 @@ Draft · 공개자료로 자동 생성한 검토용 초안. 붉은 [ ] 는 사�
 값마다 출처·방법 필수	Every value needs a source and method
 빈칸(자료·가정 필요)	Blanks (data or assumptions needed)
 검토 메모 참조	See review notes
-사용자 입력(주소·가정값)	User input (address, assumptions)
+입력 가정(주소·가정값)	User input (address, assumptions)
 영역별 확인 항목 수	Items to verify by area
 표	Table
 가정(사람 입력)	Assumptions (human input)

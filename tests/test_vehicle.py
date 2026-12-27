@@ -30,7 +30,7 @@ def test_operating_default_fund_chart(tmp_path):
     assert deal.val("structure.vehicle") == "부동산집합투자기구(펀드)"
     assert any(x["path"] == "structure.vehicle" for x in deal.review)
     txt = " ".join(sh.text_frame.text for s in Presentation(r["pptx"]).slides for sh in s.shapes if sh.has_text_frame)
-    assert "신탁업자(수탁)" in txt and "출자 2,552.25억원" in txt.replace(" ", "").replace("출자", "출자 ")
+    assert "신탁업자(수탁)" in txt and "출자 2,552.2억원" in txt.replace(" ", "").replace("출자", "출자 ")
 
 
 def test_vehicle_choice_and_pref_split():

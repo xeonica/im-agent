@@ -137,7 +137,10 @@ def _set_para(p, text: str):
     """단락 글을 바꾼다. 토큰이 하나면 토큰만, 아니면 전체(첫 런 서식 유지)."""
     full = _runs_text(p)
     toks = TOKEN.findall(full)
-    if len(toks) == 1 and full.strip() != toks[0]:
+    # 넣을 글이 이미 완결된 문장(긴 글·마침표로 끝남)이면 자리표시 앞뒤 문구까지 통째로 바꾼다
+    # (예: 면책 '본 자료는 [프로젝트명]에 대한…' 자리에 면책 문장 전체가 오면 문장이 겹침)
+    whole = len(text) > 40 or text.rstrip().endswith((".", "다"))
+    if len(toks) == 1 and full.strip() != toks[0] and not whole:
         tok = toks[0]
         for r in p.runs:
             if tok in r.text:

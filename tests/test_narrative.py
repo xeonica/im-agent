@@ -78,7 +78,7 @@ def test_loss_deal_thesis_is_not_a_target():
     w = _Fake({"site.dong": ("인현동2가", None), "deal.sector": ("주거", None), "cost.tdc": (30258.89, "억원"),
                "revenue.total": (26982.12, "억원"), "returns.profit": (-3414.48, "억원"), "returns.margin_pct": (-12.65, "%")})
     s = narrative.dev_thesis(w)
-    assert "목표" not in s and "손실" in s and "-3,414.48억원" in s
+    assert "목표" not in s and "손실" in s and "-3,414.5억원" in s
     w2 = _Fake({"cost.tdc": (100.0, "억원"), "revenue.total": (120.0, "억원"),
                 "returns.profit": (20.0, "억원"), "returns.margin_pct": (16.67, "%")})
     assert "목표" in narrative.dev_thesis(w2)

@@ -44,7 +44,7 @@ def test_template_blank_and_value():
     d.add_source(Source(id="S1", title="합성 출처"))
     d.put("cost.tdc", 1234.5, "억원", "S1", method="document")
     segs = render_template(d, "총사업비 {cost.tdc}억원, 이익 {returns.profit}억원")
-    assert plain(segs) == f"총사업비 1,234.50억원, 이익 {BLANK}억원"
+    assert plain(segs) == f"총사업비 1,234.5억원, 이익 {BLANK}억원"
     assert any(s.blank for s in segs)
 
 
@@ -55,7 +55,7 @@ def test_validate_catches_unknown_source():
 
 
 def test_negative_zero_and_raw():
-    assert format_value(-0.0, "억원") == "0.00"
+    assert format_value(-0.0, "억원") == "0"
     assert format_value(3, None, "raw") == "3.0"
 
 

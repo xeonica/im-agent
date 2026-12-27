@@ -28,6 +28,15 @@ from ..fmt import Segment, render_template, format_value, numbers_in, BLANK, pla
 EMU_W, EMU_H = 12192000, 6858000
 
 
+
+def _tbl_label(name: str) -> str:
+    """표 이름(lease_comps_map)을 본문에 쓸 우리말로. 사전에 없으면 '해당 표'."""
+    from ..labels import path as _lp
+    t = _lp(None, f"tables.{name}")
+    t = t.split(" · ", 1)[-1] if " · " in t else t
+    return "해당 표" if any("a" <= c.lower() <= "z" for c in t) else t
+
+
 @dataclass
 class Theme:
     """IM 빈템플릿(도산대로173 · VELORA Ver41) 배치에서 옮긴 기본 테마.
@@ -184,7 +193,7 @@ class Builder:
                 if tot >= self.BLANK_DEMOTE_MIN and bl / tot > self.BLANK_DEMOTE_SHARE:
                     sl = {**sl, "chapter": "Appendix",
                           "footnote": ((sl.get("footnote") or "") + " · " if sl.get("footnote") else "")
-                          + f"값 {tot}개 중 {bl}개가 빈칸이라 부록으로 옮김(자료가 채워지면 본문으로)"}
+                          + f"값 {tot}개 중 {bl}개는 공개자료로 확인되지 않아 빈칸"}
                     moved.append(sl)
                     self.demoted.append(sl.get("id") or sl.get("title"))
                     continue
@@ -412,7 +421,7 @@ class Builder:
         if labels:
             src_line = "출처: " + " · ".join(labels)
         if uses_model:
-            src_line += (" / " if src_line else "출처: ") + "사업수지 모델(자동 산출)"
+            src_line += (" / " if src_line else "출처: ") + "사업수지 모델 산출"
         if src_line:
             self._text(s, 502920, y, 11185855, 228600, src_line, 7, False, t.note)
 
@@ -446,7 +455,7 @@ class Builder:
         t = self.t
         tb = self.deal.table(tname)
         if tb is None:
-            self._text(s, x, y, w, 300000, [Segment(f"표 없음: {tname} "), Segment(BLANK, path=f"tables.{tname}", blank=True)], 9)
+            self._text(s, x, y, w, 300000, [Segment(f"{_tbl_label(tname)} 자료 없음 "), Segment(BLANK, path=f"tables.{tname}", blank=True)], 9)
             return
         cols = tb["columns"]
         rows = tb["rows"][start:]
@@ -754,7 +763,7 @@ class Builder:
                 self._cur_sources.add(tb["source_id"])
             return self._waterfall(s, x, y, w, h, ch, tb)
         if tb is None:
-            self._image(s, x, y, w, h, {"kind": "차트", "note": f"표 없음: {ch['table']}"})
+            self._image(s, x, y, w, h, {"kind": "차트", "note": f"{_tbl_label(ch['table'])} 자료 없음"})
             return
         if tb.get("source_id"):
             self._cur_sources.add(tb["source_id"])
@@ -2090,7 +2099,7 @@ class Builder:
         who = f"of {self.b.en_title or self.b.ko_corp} " if (self.b.en_title or self.b.ko_corp) else ""
         return [[Segment(f"This report is solely for the use of prospective investors {who}"
                          "and may not be circulated, quoted, or reproduced without prior written approval.")],
-                [Segment("Draft · 공개자료로 자동 생성한 검토용 초안. 붉은 [ ] 는 사람 확인이 필요한 값.")]]
+                [Segment("Draft · 공개자료 기반 검토용 초안. 붉은 [ ]는 확인이 필요한 값.")]]
 
     def _cover_dark(self, s, spec):
         """IM 표지(도산대로173 양식): 어두운 전면 바탕 · 회사/자산유형 · 구분선 · 프로젝트명 ·
@@ -2481,7 +2490,7 @@ class Builder:
         tb = self.deal.table(spec["table"])
         x, y, w, h = self.BODY
         if not tb:
-            self._image(s, x, y, w, h, {"kind": "투자구조도", "note": f"표 없음: {spec['table']}"})
+            self._image(s, x, y, w, h, {"kind": "투자구조도", "note": f"{_tbl_label(spec['table'])} 자료 없음"})
             self._footnote(s, spec)
             return
         if tb.get("source_id"):
@@ -2667,7 +2676,7 @@ class Builder:
                 {"key": "tot", "label": "계", "w": 1}]
         sp = dict(spec)
         sp["headline"] = sp.get("headline") or (
-            f"사람 확인이 필요한 항목 {len(rows)}건 · 전체 목록: 함께 나가는 review.md · model.xlsx")
+            f"확인이 필요한 항목 {len(rows)}건 · 전체 목록은 별첨 검토 메모(review.md)와 사업수지 모델(model.xlsx) 참고")
         s = self._new_slide(sp)
         x, y, w, h = self.BODY
         tmp = "__review_sum"

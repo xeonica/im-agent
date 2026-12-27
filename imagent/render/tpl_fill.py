@@ -602,13 +602,17 @@ def blank_leftovers(slide, report, where):
         report.append({"where": where, "kind": "안내 글 남음→빈칸", "shapes": sorted(set(left))})
 
 
-def scrub_brand(prs, company: str | None = None):
+def scrub_brand(prs, company: str | None = None, keep_slide_pictures: bool = False):
     """템플릿에 박힌 회사명·로고를 지운다. company 를 주면 회사명 자리 대신 그 이름을 넣지 않고
-    덱 값 [회사명] 으로만 쓴다(빈 줄은 남기지 않는다)."""
-    parts = [m for m in prs.slide_masters] + [l for m in prs.slide_masters for l in m.slide_layouts] + list(prs.slides)
+    덱 값 [회사명] 으로만 쓴다(빈 줄은 남기지 않는다).
+    keep_slide_pictures: 장에 넣은 위치도·사진은 남기고 마스터·레이아웃의 그림만 지운다(새 디자인 출력)."""
+    slides = list(prs.slides)
+    parts = [m for m in prs.slide_masters] + [l for m in prs.slide_masters for l in m.slide_layouts] + slides
     for part in parts:
         for sh in list(part.shapes):
             if sh.shape_type == MSO_SHAPE_TYPE.PICTURE:  # 로고·사진
+                if keep_slide_pictures and part in slides:
+                    continue
                 sh._element.getparent().remove(sh._element)
                 continue
         for sh, _c, tf in _iter_text_frames(part.shapes):

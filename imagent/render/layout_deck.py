@@ -910,7 +910,7 @@ def restyle(pptx_path, deal, builder, layout: str | Path | None = None) -> dict:
         lst.append(ids[s.part])
     name = _seg(builder.tmpl("{deal.name}"))
     dv = {"프로젝트명": name, "회사명": builder.b.ko_corp or ""}
-    tf.scrub_brand(lprs)
+    tf.scrub_brand(lprs, keep_slide_pictures=True)     # 위치도·사진은 남김(레이아웃 파일 자체엔 그림 없음)
     tf.clean_package(lprs, f"{name} 투자제안서".strip())
     corp = builder.b.ko_corp or ""
     dv_foot = dict(dv, 프로젝트명=(f"{corp}  ·  {name}" if corp else name))   # 바닥글: [회사명  ·  ]프로젝트명 투자제안서

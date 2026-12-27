@@ -77,3 +77,23 @@ def test_layout_file_can_be_swapped(tmp_path, monkeypatch):
     assert res["check"]["pass"]
     tr = json.loads(Path(res["pptx"]).with_suffix(".trace.json").read_text(encoding="utf-8"))
     assert tr["design"]["layout"] == "edited.pptx"
+
+
+def test_pictures_survive_new_design(tmp_path):
+    """위치도·사진이 새 디자인에서도 남아야 한다(로고 지우기가 장의 그림까지 지우면 안 됨)."""
+    from PIL import Image
+    from imagent.deal import Deal
+    from imagent.facts import Fact, Source
+    folder = tmp_path / "demo_op_office"
+    shutil.copytree(ROOT / "deals" / "demo_op_office", folder)
+    (folder / "assets").mkdir(exist_ok=True)
+    Image.new("RGB", (800, 500), (90, 140, 200)).save(folder / "assets" / "location_panel.png")
+    d = Deal.load(folder / "deal.json")
+    d.add_source(Source(id="API_IMG", title="시험 그림", method="api"))
+    d.set("images.location_map", Fact("assets/location_panel.png", None, "API_IMG", None, "api"))
+    d.save()
+    res = cli.run(folder, None, None, None, offline=True, collect_data=False, log=lambda *a: None, design="layout")
+    assert res["check"]["pass"], res["check"]["lost"][:5]
+    assert res.get("layout_check"), "새 디자인으로 나와야 함(예전 디자인으로 돌아가면 안 됨)"
+    prs = Presentation(str(folder / "out" / "IM.pptx"))
+    assert any(sh.shape_type == 13 for s in prs.slides for sh in s.shapes)

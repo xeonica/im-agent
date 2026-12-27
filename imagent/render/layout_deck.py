@@ -609,6 +609,9 @@ def fit_text(slide, key="text", min_pt: float = 8.0):
                 r.font.size = int(new * 12700)
 
 
+HEAD_NAMES = ("locHead", "subhead", "hlHead")
+
+
 def fit_labels(slide, slack: float = 1.35):
     """한두 글자 차이로 줄이 넘어가 상자를 넘치는 짧은 글(꼬리표·소제목 등)은 한 줄에 들어가게 글자를 조금 줄인다.
     넘침이 크면(폭의 1.35배 넘게 긴 글) 건드리지 않는다 — 그건 배치를 고쳐야 할 문제."""
@@ -625,7 +628,8 @@ def fit_labels(slide, slack: float = 1.35):
         l, r, _t, _b = _insets(tf_)
         avail = sh.width - l - r
         long_ = longest - l - r
-        if long_ <= avail or long_ > avail * slack:
+        lim = 2.0 if sh.name in HEAD_NAMES else slack     # 소제목은 한 줄이어야 해서 더 많이 줄여도 맞춘다
+        if long_ <= avail or long_ > avail * lim:
             continue
         k = avail / long_ * 0.97
         for p_ in tf_.paragraphs:

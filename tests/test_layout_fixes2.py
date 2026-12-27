@@ -71,3 +71,14 @@ def test_fit_labels_shrinks_slightly_long_label():
     assert tc.text_need(tb.text_frame, tb.width)[0] > tb.height * 1.1
     ld.fit_labels(s)
     assert tc.text_need(tb.text_frame, tb.width)[0] <= tb.height * 1.1
+
+
+def test_fit_labels_head_allows_more_shrink():
+    _, s = _slide()
+    tb = s.shapes.add_textbox(Emu(500000), Emu(500000), Emu(1300000), Emu(260000))
+    tb.name = "locHead"
+    tb.text_frame.word_wrap = True
+    tb.text_frame.text = "대상지 위치와 주변 개발 사업 현황"
+    tb.text_frame.paragraphs[0].runs[0].font.size = Pt(9)
+    ld.fit_labels(s)
+    assert tc.text_need(tb.text_frame, tb.width)[0] <= tb.height * 1.1

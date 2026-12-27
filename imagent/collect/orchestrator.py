@@ -131,6 +131,15 @@ def months_back(n: int, today: dt.date | None = None) -> list[str]:
     return out
 
 
+def _dist_m(lon1, lat1, lon2, lat2) -> float:
+    import math
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
 def collect(deal, address: str, client: Client | None = None, pnus: list[str] | None = None,
             notice_pdf: str | Path | None = None, notice_source: Source | None = None,
             rtms_kinds=("apt_trade",), rtms_months: int = 12, comps_filter: dict | None = None,
@@ -192,13 +201,31 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     if j.get("dong"):
         deal.set("site.dong", Fact(value=j["dong"], source_id="USER_INPUT", method="human",
                                    note="입력 주소에서 읽음"))
+    elif info and info.get("dong"):                     # 도로명 주소: 길 이름이 아니라 찾은 지번의 법정동
+        _api(deal, "site.dong", info["dong"], src)
 
     # 2) 좌표·지도 (VWorld → 카카오 좌표) --------------------------------------
     lon = lat = None
+    # 도로명 주소면 찾은 지번 주소로 좌표를 찾는다(지번 좌표가 필지 중심이라 가장 정확)
+    geo_addr = address
+    if j.get("road") and info and info.get("jibun_address"):
+        geo_addr = info["jibun_address"]
     try:
-        g, src = apis.vworld_geocode(c, address)
+        g, src = apis.vworld_geocode(c, geo_addr)
         lon, lat = g["lon"], g["lat"]
         status["geocode"] = "ok"
+        k_lon, k_lat = (kakao or {}).get("lon"), (kakao or {}).get("lat")
+        if k_lon is not None and k_lat is not None:
+            gap = _dist_m(lon, lat, k_lon, k_lat)
+            deal.meta["geocode_check"] = {"query": geo_addr, "vworld_vs_kakao_m": round(gap, 0)}
+            if gap > 300:                               # 두 지오코더가 크게 다르면 주소 검색(카카오) 좌표를 씀
+                deal.review.append({"path": "site.lon", "kind": "확인",
+                                    "reason": f"브이월드 좌표가 카카오 주소 검색 좌표와 {gap:,.0f}m 달라 카카오 좌표를 씀"
+                                              f"(입력 주소 '{address}') — 위치 확인 필요"})
+                src = Source(id="API_KAKAO_ADDR", title="카카오 로컬 주소 검색 API", publisher="카카오",
+                             url=apis_ext.KAKAO_ADDR_URL, method="api", as_of=dt.date.today().isoformat())
+                lon, lat = k_lon, k_lat
+                status["geocode"] = "ok(카카오, 브이월드와 차이)"
     except CollectError as e:
         status["geocode"] = str(e)
         if kakao is None and "kakao_addr" not in status:
@@ -917,6 +944,17 @@ def _comps_dong(deal, rows: list[dict], al: str):
                                                         f"같은 법정동({dong}) 거래 {len(vals)}건 {al}평당가 중앙값"))
 
 
+def is_whole_building(it: dict) -> bool:
+    """상업업무용 실거래가 건물 한 동 전체 거래인지: 건축물 유형 '일반'이고 지분 거래가 아님.
+    '집합'은 구분소유(층·호 단위) 거래라 건물 매매 사례가 아니다. 유형이 비었으면 층이 적힌 거래도 호 단위로 본다."""
+    bt = (it.get("btype") or "").strip()
+    if "지분" in (it.get("share") or ""):
+        return False
+    if bt:
+        return bt == "일반"
+    return not it.get("floor")
+
+
 def _comps_to_deal(deal, comps: list[dict], flt: dict):
     """실거래 → 비교사례 표 + 요약값(중앙값 평당가). 계산값은 model Fact 로 입력 경로를 남긴다."""
     min_built = flt.get("min_built")
@@ -924,7 +962,7 @@ def _comps_to_deal(deal, comps: list[dict], flt: dict):
     kws = flt.get("use_keywords") or []
     al = flt.get("area_label", "전용")
     kinds = {f"API_RTMS_{k.upper()}" for k in flt.get("kinds") or ()}
-    rows = []
+    rows, dropped = [], []
     for it in comps:
         if it.get("area_m2") is None or it.get("amount_10k") is None:
             continue
@@ -936,12 +974,22 @@ def _comps_to_deal(deal, comps: list[dict], flt: dict):
             continue
         if kws and not any(k in (it.get("use") or "") for k in kws):
             continue
+        if al == "연면적" and not is_whole_building(it):     # 건물 비교표에 층·호(집합)·지분 거래를 섞지 않음
+            dropped.append(it)
+            continue
         src = it["src"]
-        rows.append({"name": it["name"], "date": it["date"],
+        nm = it["name"]
+        if src.id == "API_RTMS_NRG_TRADE":                   # 상업업무용 실거래에는 건물 이름이 없어 용도·법정동으로 표시
+            nm = f"{it.get('use') or nm}({it.get('dong') or '-'}) 동 전체"
+        rows.append({"name": nm, "date": it["date"],
                      "area": Fact(it["area_m2"], "㎡", src.id, src.as_of, "api"),
                      "amount": Fact(it["amount_10k"], "만원", src.id, src.as_of, "api"),
                      "built": str(it.get("built") or ""), "_dong": it.get("dong")})
     rows.sort(key=lambda r: r["date"], reverse=True)
+    if dropped:
+        deal.meta["comps_dropped_units"] = {"count": len(dropped),
+                                            "kinds": sorted({(d.get("btype") or "구분 없음") + ("·지분" if "지분" in (d.get("share") or "") else "")
+                                                             for d in dropped})}
     _comps_dong(deal, rows, al)
     for r in rows:
         r.pop("_dong", None)

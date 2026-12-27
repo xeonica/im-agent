@@ -231,6 +231,11 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
                          rtms_kinds=prof.rtms_kinds, comps_filter=prof.comps, log=log,
                          land_comps=prof.track == "development", extra_addresses=extra_addresses)
         deal.meta["collect_status"] = status
+        jib = deal.val("site.jibun_address")
+        if not sid and jib and str(jib).strip() != str(address).strip():    # 도로명 주소로 넣어도 고시 지번과 맞춰 봄
+            sid = notice_registry.apply(deal, str(jib))
+            if sid:
+                log(f"  고시 값 반영: {sid}(찾은 지번 주소 {jib}로 맞춤)")
     else:
         deal.meta["address"] = address
         deal.set("site.address_input", Fact(value=address, source_id="USER_INPUT", method="human"))

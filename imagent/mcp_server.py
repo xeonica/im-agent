@@ -93,6 +93,21 @@ def assumption_fields(sector: str) -> dict:
             "parties": ["contractor(시공사)", "developer(시행사)", "sponsor(스폰서)", "tenant(주요 임차인)"]}
 
 
+def _data_filters(deal) -> dict:
+    """수집 단계에서 걸러 낸 자료(기존 건물 허가·층호 거래·건물 사진이 아닌 검색 결과) 건수와 예."""
+    m = deal.meta
+    out = {}
+    if m.get("pipeline_dropped"):
+        out["pipeline_existing_dropped"] = {"count": len(m["pipeline_dropped"]), "examples": m["pipeline_dropped"][:5]}
+    if m.get("comps_dropped_units"):
+        out["comps_unit_trades_dropped"] = m["comps_dropped_units"]
+    if m.get("photo_docs_dropped"):
+        out["photo_results_dropped"] = m["photo_docs_dropped"]
+    if m.get("geocode_check"):
+        out["geocode_check"] = m["geocode_check"]
+    return out
+
+
 @server.tool()
 def make_im(address: str, sector: str, name: str | None = None, assumptions: dict | None = None,
             parties: dict | None = None, narrative: dict | None = None, collect: bool = True,
@@ -183,6 +198,7 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
         # 대조 실패 시 무엇이 틀렸는지(앞 10개씩)
         "check_detail": {k: rep[k][:10] for k in ("lost", "mismatch", "unexplained") if rep[k]},
         "collect_status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in (res["status"] or {}).items()},
+        "data_filters": _data_filters(deal),
         # est["filled"] 는 가정 이름(acq_tax_pct 등) — 값은 estimates.<이름> 에 있다
         "estimated": {p: {"value": deal.val(f"estimates.{p}"), "unit": deal.get(f"estimates.{p}").unit,
                           "note": deal.get(f"estimates.{p}").note} for p in est.get("filled", [])},
@@ -262,7 +278,7 @@ def lookup_site(address: str) -> dict:
               for n, t in d.tables.items() if t.get("rows")}
     return {"status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in st.items()},
             "site": _fact_list(d, "site."), "location": _fact_list(d, "location."),
-            "market": _fact_list(d, "market."), "tables": tables,
+            "market": _fact_list(d, "market."), "tables": tables, "data_filters": _data_filters(d),
             "review": [f"{r.get('path', '')}: {r.get('reason', '')}" for r in d.review]}
 
 

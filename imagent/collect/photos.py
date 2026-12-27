@@ -21,7 +21,16 @@ OUT_W = 960                   # 저장 폭(px). 장표 카드 폭에 충분
 BAD_SITES = ("youtube", "instagram", "facebook", "tiktok", "pinterest",   # 사람 얼굴·영상 캡처가 많음
              # 관광·맛집 사이트: 건물 외관보다 주변 명소·음식 사진이 많아 대상 건물이 아닐 수 있음
              "관광", "visitseoul", "visitkorea", "tripadvisor", "트립어드바이저", "다이닝코드", "diningcode",
-             "망고플레이트", "mangoplate", "맛집", "레시피", "catchtable", "캐치테이블")
+             "망고플레이트", "mangoplate", "맛집", "레시피", "catchtable", "캐치테이블",
+             # 카페(커뮤니티) 글 사진은 음식·인물 사진이 대부분이라 건물 사진으로 쓰지 않음
+             "cafe.daum", "cafe.naver", "daum카페", "다음카페", "네이버카페", "네이버 카페", "다음 카페",
+             "menu", "메뉴", "yogiyo", "baemin", "배달", "siksin", "식신", "poing", "kakaomap.com/place")
+BAD_COLLECTIONS = ("cafe",)   # 카카오 이미지 검색 collection: cafe(카페 글)는 빼고 news·blog·web 만
+# 비교 사례 이름이 건물 이름이 아니라 용도 이름이면(상업업무용 실거래) 사진을 찾지 않는다 — 검색어가 '종로구 업무'처럼
+# 되어 음식·인물 사진이 걸렸다
+GENERIC_USES = {"업무", "판매", "숙박", "근린", "의료", "교육연구", "교육", "창고", "물류", "공장", "운수", "위락", "문화및집회",
+                "종교", "노유자", "수련", "운동", "자동차관련", "판매및영업", "기타", "단독", "다가구", "다세대", "연립",
+                "업무용", "상업업무용"}
 
 
 def _gu(deal) -> str:
@@ -36,6 +45,13 @@ def _gu(deal) -> str:
 
 def _strval(v):
     return v.value if isinstance(v, Fact) else v
+
+
+def is_generic_name(name: str) -> bool:
+    """건물·단지 고유 이름이 아니라 용도 이름(예: '업무', '제2종근린생활', '업무(청진동) 동 전체')인지."""
+    base = re.sub(r"\(.*?\)", "", name).replace("시설", "").replace("생활", "").replace(" ", "").strip()
+    return (not base or base in GENERIC_USES or base.startswith(("제1종", "제2종")) or "동전체" in base
+            or "동 전체" in name)
 
 
 def candidates(deal) -> list[dict]:
@@ -53,10 +69,10 @@ def candidates(deal) -> list[dict]:
     site = deal.meta.get("name") or deal.val("site.road_address") or deal.val("site.address_input")
     addr = deal.val("site.road_address") or deal.val("site.address_input") or ""
     if site:
-        add("대상지", str(site), f"{addr} 건물" if addr else str(site), "site.road_address")
+        add("대상지", str(site), f"{addr} 건물 외관" if addr else str(site), "site.road_address")
     for i, r in enumerate((deal.table("comps") or {}).get("rows") or []):
         n = _strval(r.get("name"))
-        if n and not str(n).startswith(("-", "실거래")):
+        if n and not str(n).startswith(("-", "실거래")) and not is_generic_name(str(n)):
             add("실거래 사례", str(n), f"{gu} {n}".strip(), f"tables.comps[{i}].ppy", r.get("ppy"), "매매 평당")
     for i, r in enumerate((deal.table("lease_comps_map") or {}).get("rows") or []):
         a = _strval(r.get("address"))
@@ -83,12 +99,27 @@ def _fit(data: bytes) -> bytes | None:
     return buf.getvalue()
 
 
-def search(c, query: str, size: int = 10) -> tuple[list[dict], str]:
+def search(c, query: str, size: int = 10, tally: dict | None = None) -> tuple[list[dict], str]:
     data, ts = _kakao(c, KAKAO_IMG_URL, {"query": query, "sort": "accuracy", "size": size})
-    docs = [d for d in (data.get("documents") or [])
-            if not any(b in str(d.get("display_sitename", "")).lower() + str(d.get("doc_url", "")).lower()
-                       for b in BAD_SITES)]
+    raw = data.get("documents") or []
+    docs = [d for d in raw if usable_doc(d)]
+    if tally is not None:
+        for d in raw:
+            if not usable_doc(d):
+                k = str(d.get("display_sitename") or d.get("collection") or "기타")
+                tally[k] = tally.get(k, 0) + 1
+    # 뉴스·웹 문서 사진을 먼저, 블로그 사진은 뒤로(블로그는 건물 안 식당·인물 사진이 많음)
+    pri = {"news": 0, "web": 1}
+    docs.sort(key=lambda d: pri.get(str(d.get("collection") or "").lower(), 2))
     return docs, ts
+
+
+def usable_doc(d: dict) -> bool:
+    """건물 외관 사진일 가능성이 낮은 검색 결과(SNS·맛집·카페 글)를 뺀다."""
+    if str(d.get("collection") or "").lower() in BAD_COLLECTIONS:
+        return False
+    txt = (str(d.get("display_sitename", "")) + " " + str(d.get("doc_url", ""))).lower()
+    return not any(b in txt for b in BAD_SITES)
 
 
 def fetch_one(c, docs: list[dict]):
@@ -168,7 +199,7 @@ def collect(deal, c, status, log=None):
             rows.append(row)
             continue
         try:
-            docs, ts = search(c, cd["query"])
+            docs, ts = search(c, cd["query"], tally=deal.meta.setdefault("photo_docs_dropped", {}))
             jpg, d = fetch_one(c, docs) if docs else (None, None)
         except Exception as e:  # noqa: BLE001 — 검색 실패는 그 카드만 빈칸
             jpg, d, ts = None, None, None

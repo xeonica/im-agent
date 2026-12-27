@@ -121,7 +121,9 @@ def ledger(p: dict, leases: list[dict] | None, months: int) -> dict:
             z["pct"] = z["occ_py"] * O.overage_ppy(p, y) / 1e8
             z["rent"] += z["pct"]
         z["other"] = (p.get("other_income") or 0.0) * (1 + p["rent_growth_pct"] / 100) ** (y - 1) / 12
-        z["opex"] = p["nla_py"] * p["opex_ppy"] * goy / 1e8
+        # 보유세·보험료(연)는 연 단위 모델처럼 운영비에 더한다(운영비 상승률로 증가) — 빠지면 IRR 이 부풀려짐
+        z["hold_cost"] = ((p.get("holding_tax") or 0.0) + (p.get("insurance") or 0.0)) * goy / 12
+        z["opex"] = p["nla_py"] * p["opex_ppy"] * goy / 1e8 + z["hold_cost"]
         z["egi"] = z["rent"] + z["mgmt"] + z["other"]
         z["noi"] = z["egi"] - z["opex"]
         z["capex"] = z["egi"] * p["capex_pct"] / 100
@@ -140,25 +142,36 @@ def compute(p: dict, res: dict, leases: list[dict] | None) -> dict | None:
     rows = led["rows"]
     yrs = res["years_all"]
     am = res["price"] * (p.get("am_fee_pct") or 0.0) / 100 / 12
+    ff = (res.get("fund_fee_y1") or 0.0) / 12            # 수탁·사무관리·판매 보수(연 단위 모델과 같은 값)
     for z in rows[:M]:
         y = yrs[z["year"] - 1]
         z["am"] = am
+        z["fund_fee"] = ff
         z["leasing"] = z["ti"] + z["lc"]
-        z["cfbd"] = z["noi"] - z["capex"] - am - z["leasing"]
+        z["cfbd"] = z["noi"] - z["capex"] - am - ff - z["leasing"]
         end = z["month"] % 12 == 0
-        z["interest"] = y["interest"] / 12
+        z["interest"] = (y["interest"] + y.get("mezz_interest", 0.0)) / 12
         z["principal"] = y["principal"] if end else 0.0
         z["refi_net"] = y.get("refi_net", 0.0) if end else 0.0
         z["dep_in"] = y["dep_in"] if end else 0.0
-        z["equity_cf"] = z["cfbd"] - z["interest"] - z["principal"] + z["refi_net"] + z["dep_in"]
+        z["year_end_other"] = (y.get("dep_income", 0.0) + y.get("vat_in", 0.0) - y.get("trap_in", 0.0)) if end else 0.0
+        z["equity_cf"] = (z["cfbd"] - z["interest"] - z["principal"] + z["refi_net"] + z["dep_in"]
+                          + z["year_end_other"])
     fwd_rows = rows[M:M + 12]
     noi_fwd = sum(z["noi"] + z["downtime"] for z in fwd_rows)
     ev = noi_fwd / (p["exit_cap_pct"] / 100)
     net = ev * (1 - p["exit_cost_pct"] / 100)
-    unlev = [-(res["price"] + res["acq"])] + [z["cfbd"] for z in rows[:M]]
+    basis = (res["price"] + res["acq"] + (res.get("acq_fee") or 0.0) + (res.get("setup") or 0.0)
+             + (res.get("vat") or 0.0))
+    unlev = [-basis] + [z["cfbd"] + (yrs[z["year"] - 1].get("vat_in", 0.0) if z["month"] % 12 == 0 else 0.0)
+                        for z in rows[:M]]
     unlev[-1] += net
     lev = [-res["equity"]] + [z["equity_cf"] for z in rows[:M]]
-    lev[-1] += net - yrs[N - 1]["bal_end"] - yrs[N - 1]["dep_end"]
+    debt = yrs[N - 1]["bal_end"] + (res.get("mezz") or 0.0)
+    released = (sum(y.get("trap_in", 0.0) for y in yrs[:N]) + (res.get("dsra") or 0.0)
+                + (res.get("reserve") or 0.0))
+    prepay = (res.get("prepay") if res.get("prepay") is not None else (p.get("prepay_fee_pct") or 0.0) / 100)
+    lev[-1] += net - debt - debt * prepay - yrs[N - 1]["dep_end"] + released
     ann = lambda r: None if r is None else ((1 + r) ** 12 - 1) * 100  # noqa: E731
     hold = rows[:M]
     low = min(hold, key=lambda z: z["occ_pct"] if z["occ_pct"] is not None else 1e9)
@@ -171,9 +184,10 @@ def compute(p: dict, res: dict, leases: list[dict] | None) -> dict | None:
         "월별 NOI 합 = 연도별 합의 합": round(sum(z["noi"] for z in hold) - sum(b["noi"] for b in by_year), 9),
         "월별 NOI = 임대료 + 관리비 + 기타 − 운영비": round(sum(z["noi"] - (z["rent"] + z["mgmt"] + z["other"] - z["opex"])
                                                            for z in hold), 9),
-        "자기자본 월별 합 = 무차입 합 − 대출 수수료 − 이자": round(
-            sum(lev) - (sum(unlev) - res["loan_fee"] - sum(z["interest"] for z in hold)
-                        - sum(y.get("refi_fee", 0.0) for y in yrs[:N])), 6),
+        # 금융 항목(이자·원금·보증금·리파이낸싱·유보)이 빠짐없이 들어갔는지: 매각 전 자기자본 합의 차이 = 운영 현금 차이
+        "자기자본 월별 합(매각 전) − 연 단위 합 = 대출 전 현금 차이": round(
+            (sum(z["equity_cf"] for z in hold) - sum(O._eq_cf(y) for y in yrs[:N]))
+            - (sum(z["cfbd"] for z in hold) - sum(y["cfbd"] for y in yrs[:N])), 6),
     }
     return {"rows": hold, "fwd": fwd_rows, "basis": led["basis"], "noi_fwd": noi_fwd, "exit_value": ev,
             "unlevered_cf": unlev, "levered_cf": lev, "unlevered_irr_pct": ann(irr(unlev)),

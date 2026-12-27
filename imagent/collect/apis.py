@@ -34,9 +34,31 @@ M2_PER_PY = 3.305785
 
 
 # ------------------------------------------------------------------ 주소
+_ROAD_RE = re.compile(r"^[0-9A-Za-z가-힣·]+?(대로|로|길)(\d+(번)?(가)?(길)?)?$")
+_DONG_END = ("동", "가", "리", "읍", "면")
+_ROAD_LIKE_DONGS = {"세종로"}          # '로'로 끝나는 법정동(도로명은 세종대로)
+
+
+def is_road_address(address: str) -> bool:
+    """'종로3길 17'·'테헤란로 152'처럼 도로명 + 건물번호 주소인지. 동·가·리로 끝나는 지번 주소는 아님."""
+    a = " ".join((address or "").split())
+    m = re.search(r"(\S+)\s+(지하\s*)?\d+(?:-\d+)?\s*$", a)
+    if not m:
+        return False
+    tok = m.group(1)
+    if tok in _ROAD_LIKE_DONGS:
+        return False
+    if tok.endswith(_DONG_END) and not tok.endswith("길") and not re.search(r"\d+가길$", tok):
+        return False
+    return bool(_ROAD_RE.match(tok))
+
+
 def parse_jibun(address: str) -> dict:
-    """'서울특별시 중구 인현동2가 181-22' → {sido, sigungu, dong, san, bun, ji}. 키 없이 동작."""
+    """'서울특별시 중구 인현동2가 181-22' → {sido, sigungu, dong, san, bun, ji}. 키 없이 동작.
+    도로명 주소('종로3길 17')는 길 이름을 법정동으로 잘못 읽지 않게 {'raw', 'road': True} 만 돌려준다."""
     a = " ".join(address.split())
+    if is_road_address(a):
+        return {"raw": a, "road": True}
     m = re.search(r"(산\s*)?(\d+)(?:-(\d+))?(?:\s*번지)?\s*(?:일대|외.*)?$", a)
     if not m:
         return {"raw": a}
@@ -76,10 +98,13 @@ def juso_lookup(c: Client, address: str) -> tuple[dict, Source]:
     return out, src
 
 
-def vworld_geocode(c: Client, address: str) -> tuple[dict, Source]:
+def vworld_geocode(c: Client, address: str, kind: str | None = None) -> tuple[dict, Source]:
+    """주소 → 좌표. kind 를 비우면 도로명 주소는 'road', 지번 주소는 'parcel' 로 찾는다
+    (도로명 주소를 지번으로 찾으면 길 이름 숫자를 번지로 읽어 엉뚱한 곳이 나옴)."""
+    kind = kind or ("road" if is_road_address(address) else "parcel")
     data, ts = c.get(VW_ADDR_URL, {"service": "address", "request": "getcoord", "version": "2.0",
                                    "crs": "epsg:4326", "address": address, "refine": "true",
-                                   "simple": "false", "format": "json", "type": "parcel",
+                                   "simple": "false", "format": "json", "type": kind,
                                    "key": key("VWORLD_KEY")})
     r = data.get("response", {})
     if r.get("status") != "OK":

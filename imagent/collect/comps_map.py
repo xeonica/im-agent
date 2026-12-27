@@ -73,7 +73,7 @@ def geocode(c, address: str):
 
 def _vw(c, address, typ):
     if typ == "parcel":
-        return apis.vworld_geocode(c, address)
+        return apis.vworld_geocode(c, address, "parcel")
     from .http import ApiError, key
     data, ts = c.get(apis.VW_ADDR_URL, {"service": "address", "request": "getcoord", "version": "2.0",
                                         "crs": "epsg:4326", "address": address, "refine": "true",

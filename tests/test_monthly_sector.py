@@ -100,3 +100,21 @@ def test_hotel_incentive_fee():
     assert r["opex"] == pytest.approx(base["opex"] + r["incentive"])
     hi = {**p, "owner_priority_pct": 50}                           # 우선수익이 조정 GOP 보다 크면 0
     assert H.revenue(hi, 1)["incentive"] == 0
+
+
+def test_monthly_irr_includes_holding_tax_and_fees():
+    """회귀: 월별 현금흐름에 보유세·보험료·보수·중순위 이자가 빠지면 월별 IRR 이 연 단위보다 크게 부풀었다
+    (보고된 사례: 월별 9.70% vs 연 단위 5.01%). 이제 같은 입력이면 연 단위와 거의 같아야 한다."""
+    full = {"holding_tax": 30, "insurance": 3, "trustee_fee_pct": 0.05, "admin_fee_pct": 0.03, "acq_fee_pct": 1,
+            "setup_fee": 5, "mezz_ltv_pct": 10, "mezz_rate_pct": 8, "mezz_fee_pct": 1, "dsra_months": 6,
+            "deposit_yield_pct": 2, "prepay_fee_pct": 1}
+    for extra in ({}, {"holding_tax": 30, "insurance": 3}, full):
+        p = {**P, **extra}
+        res = O.compute(p)
+        mo = M.compute(p, res, None)
+        assert mo["levered_irr_pct"] == pytest.approx(res["levered_irr_pct"], abs=0.2)
+        assert mo["unlevered_irr_pct"] == pytest.approx(res["unlevered_irr_pct"], abs=0.2)
+        assert all(abs(v) < 1e-6 for v in mo["checks"].values())
+    rows = M.ledger({**P, "holding_tax": 12}, None, 12)["rows"]
+    base = M.ledger(P, None, 12)["rows"]
+    assert sum(z["opex"] for z in rows) - sum(z["opex"] for z in base) == pytest.approx(12)

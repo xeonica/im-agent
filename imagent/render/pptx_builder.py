@@ -1704,7 +1704,7 @@ class Builder:
             subs = it.get("sub") or []
             subs = [subs] if isinstance(subs, str) else subs
             if "".join(sg.text for sg in val).strip() in ("0억원", "0원", "0만원"):
-                val, subs = [Segment("미사용")], []      # 쓰지 않는 재원은 0억원·금리 대신 '미사용'
+                val, subs = [Segment(it.get("zero", "미사용"))], []      # 쓰지 않는 재원은 0억원·금리 대신 '미사용'(카드별 zero 로 바꿈)
             self._text(s, cx + 45720, cy + 320040, cw - 91440, val_h, val, 16, True,
                        t.text, PP_ALIGN.RIGHT if vertical else PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
             if subs:

@@ -67,6 +67,13 @@ def list_themes() -> list[dict]:
 
 
 @server.tool()
+def list_colors() -> list[dict]:
+    """색 지정 조합 목록(주 색상·강조 색상). make_im 의 color 에 id 또는 '#RRGGBB' 를 넣는다."""
+    from .render import palette as palette_mod
+    return palette_mod.list_presets()
+
+
+@server.tool()
 def list_sectors() -> list[dict]:
     """IM 을 만들 수 있는 섹터 프로필 목록(개발·실물). make_im 의 sector 값으로 id 를 쓴다."""
     return [{"id": p.id, "track": sectors.TRACKS[p.track], "sector": p.sector, "status": p.status,
@@ -92,8 +99,13 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
             estimate: bool = True, theme: str | None = None, audience: str | None = None,
             summary: bool = False, lang: str | None = None, assumptions_xlsx_b64: str | None = None,
             extra_addresses: list[str] | None = None, company: str | None = None,
-            company_en: str | None = None, design: str | None = None) -> dict:
+            company_en: str | None = None, design: str | None = None, color: str | None = None,
+            accent_color: str | None = None) -> dict:
     """주소 → 공개자료 수집 → 빈칸 추정 → 사업수지 모델 → IM PPT·엑셀·검토 메모.
+
+    color: 주 색상(선택). '#1F3A5F' 같은 색 코드 또는 list_colors 의 조합 id(navy·green 등).
+        탭·표 머리·차트·표지 배경 등 기준 레이아웃 전체 색이 따라 바뀐다. 비우면 기본(차콜·옐로).
+    accent_color: 강조 색상(선택, '#RRGGBB'). 비우면 조합의 강조 색(색 코드만 넣었으면 기본 옐로).
 
     design: 비우면 기준 레이아웃(19종) 디자인(기본). 'classic' 이면 예전 디자인(theme 적용).
         레이아웃 파일을 못 읽으면 자동으로 예전 디자인으로 만들고 검토 메모에 이유를 적는다.
@@ -116,6 +128,8 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     """
     prof = sectors.get(sector)
     get_theme(theme)
+    from .render import palette as palette_mod
+    palette_mod.resolve(color, accent_color)          # 잘못된 색이면 바로 알림
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     folder = WORK / f"{_slug(name or address)}-{stamp}"
     folder.mkdir(parents=True, exist_ok=True)
@@ -140,7 +154,7 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     res = run(folder, address, name, prof.id, collect_data=collect, estimate=estimate,
               log=lambda m: print(m, file=log), theme=theme, audience=audience, summary=summary,
               lang=lang, extra_addresses=extra_addresses, company=company, company_en=company_en,
-              design=design)
+              design=design, color=color, accent_color=accent_color)
     deal = Deal.load(folder / "deal.json")
     links = storage.publish([res["pptx"], res["xlsx"], folder / "out" / "review.md"]
                             + ([res["summary_pptx"]] if res.get("summary_pptx") else [])
@@ -188,7 +202,15 @@ def _design_summary(res, folder) -> dict:
         return {"layout": False, "note": sec[:1500] or "예전 디자인(classic)"}
     return {"layout": True, "problems": len(lr["problems"]),
             "problem_list": [f"{x['slide']}쪽 {x['kind']}: {x.get('shape', '')}" for x in lr["problems"][:20]],
-            "company_hits": len(lr["brand_hits"]), "meta_hits": len(lr["meta_hits"])}
+            "company_hits": len(lr["brand_hits"]), "meta_hits": len(lr["meta_hits"]),
+            **({"colors": {k: pr[k] for k in ("primary", "accent", "notes")}} if (pr := _palette_result(folder)) else {})}
+
+
+def _palette_result(folder):
+    try:
+        return Deal.load(folder / "deal.json").meta.get("palette_result")
+    except Exception:
+        return None
 
 
 @server.tool()

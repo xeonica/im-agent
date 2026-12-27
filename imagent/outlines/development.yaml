@@ -494,6 +494,7 @@ slides:
   chapter: 사업수지
   title: 수익 구조
   short: 수익 구조
+  skip_if: [revenue.sale_value, revenue.deposit_rev]   # 매각·운영형 개발과 시니어는 아래 장을 씀
   headline: '총수입 {revenue.total}억원 (주거 {revenue.resi}억원 · 비주거·임대 {revenue.nonres_all}억원)'
   heights: [0.9, 2]
   rows:
@@ -509,6 +510,47 @@ slides:
       items:
       - '{revenue.nonres_warning}'
       - '{narrative.pricing}'
+
+- id: revenue_sale
+  type: content
+  chapter: 사업수지
+  title: 수익 구조
+  short: 수익 구조
+  only_if: [revenue.sale_value]      # 오피스·물류·호텔·리테일·임대주택·데이터센터 개발(매각가 + 준공 후 운영 NOI)
+  headline: '총수입 {revenue.total}억원 = 매각수입 {revenue.sale}억원 · 운영 NOI {revenue.op_noi}억원'
+  heights: [0.9, 2]
+  rows:
+  - - kind: cards
+      items:
+      - {label: 매각수입, value: '{revenue.sale}억원', sub: '부가세 차감 매각가, 청산 시점 유입'}
+      - {label: 운영 NOI(준공~청산), value: '{revenue.op_noi}억원', sub: '준공 후 임대 운영 순수입 합계', zero: 해당 없음}
+      - {label: 총수입, value: '{revenue.total}억원', sub: '매각수입 + 운영 NOI'}
+  - - {kind: table, name: revenue_summary, title: 수입 산정, w: 1.6}
+    - kind: bullets
+      title: 근거
+      items:
+      - '매각가 = 안정화 NOI {revenue.noi_stabilized}억원 ÷ 매각 Cap {model_inputs.exit_cap_pct}%'
+      - '총수입은 사업수지 요약·수익률과 같은 정의(매각수입 + 운영 NOI)'
+
+- id: revenue_senior
+  type: content
+  chapter: 사업수지
+  title: 수익 구조
+  short: 수익 구조
+  only_if: [revenue.deposit_rev]     # 시니어하우징 개발(입주 보증금 + 근생 분양)
+  headline: '총수입 {revenue.total}억원 = 입주 보증금 {revenue.deposit_rev}억원 · 근생 분양 {revenue.comm}억원'
+  heights: [0.9, 2]
+  rows:
+  - - kind: cards
+      items:
+      - {label: 입주 보증금, value: '{revenue.deposit_rev}억원', sub: '세대수 × 전용평 × 평당 보증금 × 입소율'}
+      - {label: 근생 분양수입, value: '{revenue.comm}억원', sub: '계약면적 × 평당 분양가', zero: 해당 없음}
+      - {label: 총수입, value: '{revenue.total}억원', sub: '입주 보증금 + 근생 분양'}
+  - - {kind: table, name: revenue_summary, title: 수입 산정, w: 1.6}
+    - kind: bullets
+      title: 근거
+      items:
+      - '입주 보증금은 거주 기간이 끝나면 돌려줘야 하는 돈, 반환 재원 별도 확인 필요'
 
 - id: use_modes
   type: content

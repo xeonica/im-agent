@@ -1216,6 +1216,12 @@ def restyle(pptx_path, deal, builder, layout: str | Path | None = None) -> dict:
                 box = s0.shapes.add_textbox(int(104 * 9144 * comp.k / 1.9027559), int(1278 * 9144),
                                             int(2327 * 9144), int(38 * 9144))
                 box.text_frame.text = extra
+                if made[0][2] in (COVER, DISCLAIMER, TOC, CONTACT):   # 진한 배경 장: 밝은 글색(기본 글색이면 안 보임)
+                    from pptx.util import Pt
+                    for r in box.text_frame.paragraphs[0].runs:
+                        r.font.size = Pt(9)
+                        sf = tf.etree.SubElement(r._r.get_or_add_rPr(), tf._a("solidFill"))
+                        tf.etree.SubElement(sf, tf._a("schemeClr"), val="bg2")
             else:
                 tf.set_text(note.text_frame, [p for p in _paras(note)] + [extra])
             comp.report.append({"where": f"{i}쪽", "kind": "값을 각주로 옮김", "values": miss})
@@ -1253,6 +1259,13 @@ def restyle(pptx_path, deal, builder, layout: str | Path | None = None) -> dict:
     dv = {"프로젝트명": name, "회사명": builder.b.ko_corp or ""}
     tf.scrub_brand(lprs, keep_slide_pictures=True)     # 위치도·사진은 남김(레이아웃 파일 자체엔 그림 없음)
     tf.clean_package(lprs, f"{name} 투자제안서".strip())
+    pal = deal.meta.get("palette")
+    if pal:                                            # 색 지정: 테마 색 세트를 주 색상·강조 색상으로
+        from . import palette as pal_mod
+        pr = pal_mod.apply(lprs, pal)
+        deal.meta["palette_result"] = {"primary": pr["scheme"]["accent1"], "accent": pr["scheme"]["accent2"],
+                                       "notes": pr["notes"], "backgrounds": pr["backgrounds"],
+                                       "left": sorted(pr["left"])}
     corp = builder.b.ko_corp or ""
     dv_foot = dict(dv, 프로젝트명=(f"{corp}  ·  {name}" if corp else name))   # 바닥글: [회사명  ·  ]프로젝트명 투자제안서
     for m in lprs.slide_masters:

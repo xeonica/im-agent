@@ -26,7 +26,7 @@ SPEC.update(dict([
 ]))
 OPS = ("residence_years", "mgmt_fee_month", "meal_fee_month", "fee_growth_pct", "labor_pct", "food_cost_pct", "other_opex_pct")
 OPTIONAL = R.COMMON_OPTIONAL | {"comm_area_py", "comm_price_ppy", *OPS}
-EXTRA = [("deposit_rev", "revenue.deposit_rev", "억원", 2)]
+EXTRA = [("deposit_rev", "revenue.deposit_rev", "억원", 2), ("comm_rev", "revenue.comm", "억원", 2)]
 
 
 def run(deal):

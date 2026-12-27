@@ -166,8 +166,14 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
         outline_path: str | None = None, rtms_months: int = 12, estimate: bool = True, log=print,
         theme: str | None = None, audience: str | None = None, summary: bool = False,
         lang: str | None = None, extra_addresses: list[str] | None = None,
-        company: str | None = None, company_en: str | None = None, design: str | None = None) -> dict:
+        company: str | None = None, company_en: str | None = None, design: str | None = None,
+        color: str | None = None, accent_color: str | None = None) -> dict:
     th = get_theme(theme)
+    from .render import palette as palette_mod
+    try:
+        pal = palette_mod.resolve(color, accent_color)      # 잘못된 색이면 수집 전에 멈춤
+    except ValueError as e:
+        raise SystemExit(str(e))
     design = design or os.environ.get("IMAGENT_DESIGN") or "layout"   # 기본: 기준 레이아웃(19종)
     if lang not in (None, "ko", "en"):
         raise SystemExit(f"lang 은 ko 또는 en: {lang}")
@@ -189,6 +195,12 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
         deal.meta["company"] = company.strip()
     if company_en is not None:
         deal.meta["company_en"] = company_en.strip()
+    if color is not None or accent_color is not None:   # 색 지정: 넣을 때만 바꿈(빈 값이면 기준 레이아웃 색으로)
+        if pal:
+            deal.meta["palette"] = pal
+        else:
+            deal.meta.pop("palette", None)
+    deal.meta.pop("palette_result", None)
     address = address or deal.meta.get("address")
     if not address:
         raise SystemExit("주소가 필요합니다: --address")
@@ -250,6 +262,8 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
     design_lines, layout_rep = [], None
     if design != "classic":                    # 기본: 기준 레이아웃(19종) 디자인. classic = 예전 디자인
         design_lines, layout_rep = _restyle(pptx, deal, outline, th, cs, xlsx, log)
+    elif deal.meta.get("palette"):
+        design_lines = ["## 디자인", "", "- 색 지정은 기준 레이아웃 디자인에만 적용(예전 디자인은 theme 로 색을 고름)", ""]
 
     log("[5/5] 숫자 대조")
     rep = check(pptx, deal=deal, xlsx_path=xlsx)
@@ -335,6 +349,10 @@ def _restyle_report(res, pptx, deal, xlsx, before, lines):
             lrep = layout_deck.layout_check(pptx, res, deal.get("deal.name").value or "")
             m = ", ".join(f"{k} {v}" for k, v in res["methods"].items())
             lines.append(f"- 기준 레이아웃 디자인({layout_deck.layout_path().name}) {res['slides']}장 · 장 만든 방식: {m}")
+            pr = deal.meta.get("palette_result")
+            if pr:
+                lines.append(f"- 색 지정: 주 색상 #{pr['primary']} · 강조 색상 #{pr['accent']}"
+                             + "".join(f" — {n}" for n in pr.get("notes", [])))
             lines.append(f"- 글자 넘침·도형 겹침 {len(lrep['problems'])}건, 회사명 {len(lrep['brand_hits'])}건, "
                          f"원본 정보 {len(lrep['meta_hits'])}건")
             lines += [f"  - {x['slide']}쪽 {x['kind']}: {x.get('shape', '')}" for x in lrep["problems"][:15]]
@@ -431,6 +449,8 @@ def main(argv=None):
     r.add_argument("--theme", choices=list(THEMES), default=None, help="디자인 테마(예전 디자인에만 적용)")
     r.add_argument("--design", choices=["layout", "classic"], default=None,
                    help="layout = 기준 레이아웃 19종(기본), classic = 예전 디자인")
+    r.add_argument("--color", default=None, help="주 색상(#RRGGBB 또는 navy·green 같은 조합 이름). 기준 레이아웃 디자인에만 적용")
+    r.add_argument("--accent-color", default=None, help="강조 색상(#RRGGBB). 비우면 조합의 강조 색")
     r.add_argument("--audience", choices=["full", "equity", "lender", "forward", "ic"], default=None,
                    help="읽는 사람별 장 순서(equity 출자자 · lender 대주 · ic 투자심의)")
     r.add_argument("--summary", action="store_true", help="IC 보고용 5~6장 요약본도 만들기(out/IM_IC요약.pptx)")
@@ -475,7 +495,7 @@ def main(argv=None):
         res = run(Path(a.deal), a.address, a.name, a.sector, a.notice, a.offline, not a.no_collect,
                   a.outline, a.months, estimate=not a.no_estimate, theme=a.theme,
                   audience=a.audience, summary=a.summary, lang=a.lang, extra_addresses=a.extra_address,
-                  design=a.design)
+                  design=a.design, color=a.color, accent_color=a.accent_color)
         return 0 if res["check"]["pass"] else 1
     if a.cmd == "regen":
         r = regen(Path(a.deal), Path(a.xlsx), theme=a.theme, audience=a.audience)

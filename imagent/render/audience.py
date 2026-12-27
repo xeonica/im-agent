@@ -75,7 +75,7 @@ KPI_HEADLINE = {
     ("forward", "op"): "매입가 {cost.purchase_price}억원 · 1년차 NOI {revenue.noi_y1}억원 · Going-in Cap {returns.going_in_cap_pct}%",
     ("forward", "dev"): "총사업비 {cost.tdc}억원 · 총수입 {revenue.total}억원 · 사업이익 {returns.profit}억원",
 }
-DEV_IDS = {"pnl_summary", "revenue", "cost", "pricing", "notice"}
+DEV_IDS = {"pnl_summary", "revenue", "revenue_sale", "revenue_senior", "cost", "pricing", "notice"}
 
 
 def kind_of(outline: dict) -> str:

@@ -76,6 +76,8 @@ def _is_dark(cell) -> bool:
     return (0.299 * r + 0.587 * g + 0.114 * b) < 120
 
 
+BADGE_RE = re.compile(r"^\d{1,2}$")
+SLOT_RE = re.compile(r"자리|이미지|사진|지도|조감도|그림|투시도")
 UNIT_RE = re.compile(r"^\(?\s*단위\s*[:：]")
 CONT_TEXTS = ("다음 쪽에 계속", "(다음 쪽에 계속)", "다음 쪽 계속")
 TOTAL_NAMES = ("합계", "총계", "소계", "계", "합 계", "total", "Total", "TOTAL", "총합", "총액")
@@ -116,6 +118,142 @@ def _table_rows(tbl) -> dict:
     return {"header": [head], "rows": rows, "kv": True, "marks": _row_marks(tbl, 0)}
 
 
+class _Rect:
+    """여러 도형을 묶은 자리(가짜 도형): 정렬·단위 붙이기에 쓰는 위치만 가진다."""
+    def __init__(self, shapes):
+        self.left = min(sh.left or 0 for sh in shapes)
+        self.top = min(sh.top or 0 for sh in shapes)
+        self.width = max((sh.left or 0) + (sh.width or 0) for sh in shapes) - self.left
+        self.height = max((sh.top or 0) + (sh.height or 0) for sh in shapes) - self.top
+
+
+TAG_MAX = 10           # '핵심 요약'·'확인할 것' 같은 꼬리표 상자 글자 수
+THIN = 30000           # 이보다 얇은 상자는 장식(밑줄·강조 띠)
+CELL_MAX_H = 1000000   # 칸으로 볼 상자 최대 높이(그 위는 그림 자리 등)
+
+
+def _inside(inner, outer, tol=25000) -> bool:
+    return ((inner.left or 0) >= (outer.left or 0) - tol and (inner.top or 0) >= (outer.top or 0) - tol
+            and (inner.left or 0) + (inner.width or 0) <= (outer.left or 0) + (outer.width or 0) + tol
+            and (inner.top or 0) + (inner.height or 0) <= (outer.top or 0) + (outer.height or 0) + tol)
+
+
+def _cells(body: list) -> tuple[list, set, set]:
+    """기존 엔진이 '상자 + 같은 자리 글상자'로 그린 칸(지표 카드·항목/내용 줄·꼬리표)을 찾는다.
+    반환: (items, 쓴 도형 id, 남은 빈 상자 id). 칸은 행·열이 맞으면 표로, 지표 카드 한 줄은 글로 바꾼다.
+    꼬리표('핵심 요약' 등)는 지우고 옆 글만 남긴다(AI 같은 네모 상자를 없앰)."""
+    autos = [sh for sh in body if sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE]
+    texts = [sh for sh in body if sh.shape_type == MSO_SHAPE_TYPE.TEXT_BOX]
+    pics = [sh for sh in body if sh.shape_type == MSO_SHAPE_TYPE.PICTURE]
+    used, orphan, cells = set(), set(), []
+    for b in autos:
+        if (b.height or 0) <= THIN or (b.width or 0) <= 64008:
+            used.add(b.shape_id)                      # 장식
+            continue
+        if (b.height or 0) > CELL_MAX_H:
+            continue                                  # 큰 상자(그림 자리 등)는 칸으로 보지 않음
+        if (b.height or 0) > 760000 and any(_inside(t, b) and SLOT_RE.search(_txt(t)) for t in texts):
+            continue                                  # '사진 자리' 같은 그림 자리
+        if any(_inside(b, pc) for pc in pics):        # 사진 위 꼬리표(대상지·실거래 사례)
+            used.add(b.shape_id)
+            used.update(t.shape_id for t in texts if _inside(t, b))
+            continue
+        inner = [t for t in texts if t.shape_id not in used and _inside(t, b) and _txt(t).strip()]
+        own = _paras(b) if _txt(b).strip() else []
+        if not inner and not own:
+            orphan.add(b.shape_id)
+            continue
+        lines = own + [x for t in sorted(inner, key=lambda t: ((t.top or 0), t.left or 0)) for x in _paras(t)]
+        for t in inner:
+            used.add(t.shape_id)
+        used.add(b.shape_id)
+        cells.append({"box": b, "lines": lines, "dark": _is_dark(b), "parts": [b] + inner})
+    # 빈 상자 안에 다른 칸이 다 들어가면(카드 바탕) 바탕으로 보고 지운다
+    for b in autos:
+        if b.shape_id in orphan and any(_inside(c["box"], b) for c in cells):
+            orphan.discard(b.shape_id)
+            used.add(b.shape_id)
+    items = []
+    # 꼬리표: 짧은 글 칸 하나 + 같은 높이 오른쪽에 상자 밖 글상자
+    rest = []
+    for c in cells:
+        b = c["box"]
+        txt = " ".join(c["lines"])
+        side = [t for t in texts if t.shape_id not in used and abs((t.top or 0) - (b.top or 0)) < 40000
+                and (t.left or 0) >= (b.left or 0) + (b.width or 0) - 25000
+                and (t.width or 0) >= 2 * (b.width or 0)]
+        if len(txt) <= TAG_MAX and side and not c["dark"] and not re.search(r"\d", txt):
+            continue                                 # 꼬리표는 버림(옆 글은 보통 글로 남음)
+        rest.append(c)
+    rows = []
+    for c in sorted(rest, key=lambda c: ((c["box"].top or 0), c["box"].left or 0)):
+        if rows and abs((rows[-1][0]["box"].top or 0) - (c["box"].top or 0)) < 30000:
+            rows[-1].append(c)
+        else:
+            rows.append([c])
+    for r in rows:
+        r.sort(key=lambda c: c["box"].left or 0)
+
+    def lefts(r):
+        return [c["box"].left or 0 for c in r]
+
+    blocks = []
+    for r in rows:
+        if blocks:
+            prev = blocks[-1][-1]
+            gap = (r[0]["box"].top or 0) - max((c["box"].top or 0) + (c["box"].height or 0) for c in prev)
+            if (len(r) == len(prev) and all(abs(a - b) < 30000 for a, b in zip(lefts(r), lefts(prev)))
+                    and gap < 300000):
+                blocks[-1].append(r)
+                continue
+        blocks.append([r])
+    for bl in blocks:
+        shapes = [sh for r in bl for c in r for sh in c["parts"]]
+        rect = _Rect(shapes)
+        n = len(bl[0])
+        grid = [[" ".join(c["lines"]) for c in r] for r in bl]
+        if n == 1 and len(bl) == 1:
+            ls = bl[0][0]["lines"]
+            items.append({"k": "text", "sh": rect, "v": ls})
+            continue
+        if len(bl) == 2 and n >= 3 and all(c["dark"] for c in bl[0]) and not any(c["dark"] for c in bl[1]):
+            line = " · ".join(f"{a} {b}" for a, b in zip(grid[0], grid[1]))   # 지표 카드 한 줄 → 글 한 줄
+            items.append({"k": "text", "sh": rect, "v": [line], "kpi": True})
+            continue
+        if len(bl) > 1 and all(c["dark"] for c in bl[0]) and not all(c["dark"] for c in bl[1]):
+            items.append({"k": "table", "sh": rect, "v": {"header": [grid[0]], "rows": grid[1:], "marks": []}})
+            continue
+        head = ["항목", "내용"] if n == 2 else [""] * n
+        items.append({"k": "table", "sh": rect, "v": {"header": [head], "rows": grid, "kv": True, "marks": []}})
+    return items, used, orphan
+
+
+def _tags(body: list) -> tuple[set, dict]:
+    """꼬리표 상자('핵심 요약'·'확인할 것' 등 짧은 글 상자 + 오른쪽 글). 반환: (지울 도형 id, {옆 글 id: 새 left})."""
+    autos = [sh for sh in body if sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE
+             and (sh.height or 0) > THIN and (sh.width or 0) > 64008 and (sh.height or 0) <= CELL_MAX_H]
+    texts = [sh for sh in body if sh.shape_type == MSO_SHAPE_TYPE.TEXT_BOX]
+    drop, move = set(), {}
+    for b in autos:
+        if _is_dark(b):
+            continue
+        inner = [t for t in texts if _inside(t, b) and _txt(t).strip()]
+        words = " ".join([_txt(b).strip()] + [_txt(t).strip() for t in inner]).strip()
+        if not words or len(words) > TAG_MAX or re.search(r"\d", words):
+            continue
+        right = (b.left or 0) + (b.width or 0)
+        side = [t for t in texts if t not in inner and abs((t.top or 0) - (b.top or 0)) < 40000
+                and (t.left or 0) >= right - 25000 and _txt(t).strip()
+                and (t.width or 0) >= 2 * (b.width or 0)]
+        if not side:
+            continue
+        drop.add(b.shape_id)
+        drop.update(t.shape_id for t in inner)
+        for t in side:
+            move[t.shape_id] = b.left or 0
+    return drop, move
+
+
 def harvest(slide) -> dict:
     """기존 엔진이 그린 장을 역할별로 나눈다."""
     out = {"title": "", "lead": "", "notes": [], "items": [], "complex": False, "chrome": [], "body": []}
@@ -144,6 +282,21 @@ def harvest(slide) -> dict:
             out["notes"].append(t.strip())
             continue
         out["body"].append(sh)
+    if any(sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and sh.has_text_frame
+           and BADGE_RE.match(sh.text_frame.text.strip())
+           and abs((sh.width or 0) - (sh.height or 0)) < 60000 for sh in out["body"]):
+        out["complex"] = True                         # 01·02 번호 글머리 장은 원래 배치 그대로
+    cell_items, cell_used, orphan = _cells(out["body"])
+    out["items"].extend(cell_items)
+    for sh in out["body"]:
+        if sh.shape_id in cell_used:
+            if sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE:
+                used_boxes.add((sh.left, sh.top, sh.width, sh.height))
+            continue
+        top, h = sh.top or 0, sh.height or 0
+        t = _txt(sh)
+        is_text = sh.shape_type == MSO_SHAPE_TYPE.TEXT_BOX or (sh.has_text_frame and t.strip()
+                                                               and sh.shape_type != MSO_SHAPE_TYPE.AUTO_SHAPE)
         if sh.shape_type == MSO_SHAPE_TYPE.GROUP:
             out["complex"] = True
             continue
@@ -169,9 +322,11 @@ def harvest(slide) -> dict:
             out["chrome"].append(t)                # '다음 쪽에 계속'은 새 디자인에서 뺌
         elif is_text:
             key = (sh.left, sh.top, sh.width, sh.height)
-            if key in boxes:                       # 그림 자리(상자 + 같은 크기 글상자)
+            if key in boxes and SLOT_RE.search(t):  # 그림 자리(상자 + 같은 크기 글상자)
                 used_boxes.add(key)
                 out["items"].append({"k": "imgslot", "sh": sh, "v": _paras(sh)})
+            elif key in boxes:                     # 큰 상자에 든 지표 묶음 등은 원래 배치대로
+                out["complex"] = True
             elif (sh.height or 0) in (210312, 274320) and len(sh.text_frame.paragraphs) == 1:
                 out["items"].append({"k": "head", "sh": sh, "v": t.strip()})
             else:
@@ -182,24 +337,24 @@ def harvest(slide) -> dict:
         if key not in used_boxes and (sh.top or 0) + (sh.height or 0) > HEAD_BOTTOM and (sh.top or 0) < FOOT_TOP:
             if sh.width not in (45720, 64008):
                 out["complex"] = True
+    if sum(1 for it in out["items"] if it["k"] == "pic") >= 2:
+        out["complex"] = True                      # 사진 여러 장(사진 비교 카드)은 원래 배치대로
     out["items"].sort(key=lambda it: ((it["sh"].top or 0) // 120000, it["sh"].left or 0))
     # 단위 글('(단위 : 억원)')은 글머리 불릿이 아니라 같은 줄·바로 아래 표의 소제목 뒤에 붙인다
     units = [it for it in out["items"] if it["k"] == "unit"]
     out["items"] = [it for it in out["items"] if it["k"] != "unit"]
     # 머리([소제목])를 바로 아래 요소에 붙인다
-    items, pend = [], None
-    for it in out["items"]:
-        if it["k"] == "head":
-            if pend is not None:
-                items.append({"k": "text", "v": [pend["v"]], "sh": pend["sh"]})
-            pend = it
-            continue
-        if pend is not None and abs((it["sh"].left or 0) - (pend["sh"].left or 0)) < 260000:
-            it["head"] = pend["v"]
-            pend = None
-        items.append(it)
-    if pend is not None:
-        items.append({"k": "text", "v": [pend["v"]], "sh": pend["sh"]})
+    heads = [it for it in out["items"] if it["k"] == "head"]
+    items = [it for it in out["items"] if it["k"] != "head"]
+    for hd in sorted(heads, key=lambda it: (it["sh"].top or 0, it["sh"].left or 0)):
+        hl, ht = hd["sh"].left or 0, hd["sh"].top or 0
+        cands = [it for it in items if "head" not in it and (it["sh"].top or 0) >= ht - 40000
+                 and abs((it["sh"].left or 0) - hl) < 260000]
+        if cands:
+            min(cands, key=lambda it: (it["sh"].top or 0))["head"] = hd["v"]
+        else:
+            items.append({"k": "text", "v": [hd["v"]], "sh": hd["sh"]})
+    items.sort(key=lambda it: ((it["sh"].top or 0) // 120000, it["sh"].left or 0))
     for u in units:
         ut = u["sh"].top or 0
         cands = [it for it in items if it["k"] in ("table", "chart") and (it["sh"].top or 0) >= ut - 60000]
@@ -670,7 +825,13 @@ class Composer:
         tf.fill_slide(s, v, self.report, h["title"])
         _drop(s, "opsTable")
         _cleanup_common(s, v)
+        drop, move = _tags(h["body"])       # 꼬리표 상자는 빼고 옆 글을 왼쪽으로 넓힘
         for sh in h["body"]:
+            if sh.shape_id in drop:
+                continue
+            if sh.shape_id in move:
+                r = (sh.left or 0) + (sh.width or 0)
+                sh.left, sh.width = move[sh.shape_id], r - move[sh.shape_id]
             new = copy_shape(sh, s, self.k)
             _tighten(new)
         self.method["본문 옮김"] += 1
@@ -777,6 +938,11 @@ class Composer:
                     t2._element.getparent().remove(t2._element)
                 tf.fill_slide(s, v, self.report, h["title"])
                 self._drop_heads(s, v, 2)
+                tb, txt = tf._resolve(s, "table"), tf._resolve(s, "text")
+                if tb is not None and txt is not None:     # 짧은 표면 글을 표 바로 아래로 올림
+                    want = tb.top + tb.height + 260000
+                    if want < txt.top:
+                        txt.height, txt.top = txt.height + (txt.top - want), want
                 _cleanup_common(s, v)
                 out.append((s, g, TWO))
                 self.method["표+글"] += 1

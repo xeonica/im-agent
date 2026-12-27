@@ -407,12 +407,46 @@ def fill_table(gf, value, report: list, where: str):
             if v is None and i < nh and j >= len(row):
                 continue
             set_text(_cell_tf(tc, tbl).text_frame, v)
+    _auto_widths(gf, tbl, len(header or []))
     marks = value.get("marks") if isinstance(value, dict) else None
     for ri in marks or []:
         i = len(header or []) + ri
         if nh <= i < len(grid):
             _emphasize_row(grid[i])
     _fit_height(gf, tbl)
+
+
+def _auto_widths(gf, tbl, nh: int):
+    """열 너비를 글 길이에 맞춰 다시 나눈다(긴 설명 열이 좁아 글이 여러 줄로 쪼개지던 문제).
+    열마다 가장 긴 줄의 글자 수(4.5~28자로 자름)를 비중으로, 열 하나는 전체의 8% 이상."""
+    grid = _tc_grid(tbl)
+    cols = tbl._tbl.find(qn("a:tblGrid")).findall(qn("a:gridCol"))
+    n = len(cols)
+    if n < 2:
+        return
+    lens = [0.0] * n
+    for i, row in enumerate(grid):
+        for j, tc in enumerate(row[:n]):
+            if tc.get("hMerge") == "1" or tc.get("vMerge") == "1" or int(tc.get("gridSpan", "1")) > 1:
+                continue
+            txt = "".join(t.text or "" for t in tc.iter(qn("a:t")))
+            longest = max([len(x) for x in txt.split("\n")] + [0])
+            lens[j] = max(lens[j], float(longest))
+    w = [min(max(x, 4.5), 28.0) for x in lens]
+    total = sum(int(c.get("w")) for c in cols)
+    tot_w = sum(w)
+    share = [x / tot_w for x in w]
+    floor = 0.08
+    low = [i for i, x in enumerate(share) if x < floor]
+    if low and len(low) < n:
+        rest = 1 - floor * len(low)
+        hi = sum(share[i] for i in range(n) if i not in low)
+        share = [floor if i in low else share[i] * rest / hi for i in range(n)]
+    acc = 0
+    for i, c in enumerate(cols):
+        ww = total - acc if i == n - 1 else round(share[i] * total)
+        c.set("w", str(ww))
+        acc += ww
 
 
 def _fill_key(tc):

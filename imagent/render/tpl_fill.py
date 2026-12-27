@@ -437,7 +437,7 @@ def _auto_widths(gf, tbl, nh: int):
             lens[j] = max(lens[j], float(longest))
     w = [min(max(x, 4.5), 28.0) for x in lens]
     total = sum(int(c.get("w")) for c in cols)
-    need = _word_min(tbl, grid, n)
+    need = _word_min(tbl, grid, n, total)
     tot_w = sum(w)
     share = [x / tot_w for x in w]
     floor = 0.08
@@ -475,7 +475,7 @@ def _auto_widths(gf, tbl, nh: int):
 _WORD = re.compile(r"[+\-−]?[0-9A-Za-z][0-9A-Za-z.,%+\-−×~/:]{2,}")
 
 
-def _word_min(tbl, grid, n) -> list[float]:
+def _word_min(tbl, grid, n, total: int = 0) -> list[float]:
     """열마다 가장 긴 숫자·영문 덩어리가 한 줄에 들어갈 최소 폭(EMU, 좌우 여백 포함)."""
     pt = 10.0
     for t in tbl._tbl.iter(qn("a:rPr")):
@@ -483,6 +483,7 @@ def _word_min(tbl, grid, n) -> list[float]:
             pt = int(t.get("sz")) / 100
             break
     out = [0.0] * n
+    lab = [0.0] * n
     for row in grid:
         for j, tc in enumerate(row[:n]):
             if tc.get("hMerge") == "1" or tc.get("vMerge") == "1" or int(tc.get("gridSpan", "1")) > 1:
@@ -502,7 +503,10 @@ def _word_min(tbl, grid, n) -> list[float]:
             if t1 and "\n" not in t1:
                 vis = sum(1.0 if ord(ch) > 0x2000 else 0.6 for ch in t1)
                 if vis <= 8.5:
-                    out[j] = max(out[j], vis * 1.02 * sz * 12700 + mar)
+                    lab[j] = max(lab[j], vis * 1.02 * sz * 12700 + mar)
+    # 이름 칸 한 줄은 숫자 칸 폭이 다 지켜질 때만(숫자가 갈라지는 것이 더 나쁨)
+    if total and sum(max(a, b) for a, b in zip(out, lab)) <= 0.95 * total:
+        out = [max(a, b) for a, b in zip(out, lab)]
     return out
 
 

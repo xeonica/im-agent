@@ -166,6 +166,7 @@ def collect(deal, c, status, log=None):
             deal.add_source(g[2])
             n = str(i + 1)
             lease_pts.append(((g[0], g[1]), n))
+            deal.meta.setdefault("lease_comp_points", {})[r["address"]] = [g[0], g[1]]   # 사례 항공사진용
             won = lambda k, u="만원/평": Fact(round(r[k] / 1e4, 2), u, lsid, lsrc["as_of"], "document") if r[k] else Fact.blank(u)
             lease_rows.append({"no": n, "address": r["address"],
                                "dist": Fact.model(round(dist, 2), "km", ["site.lon", "site.lat"], "대상지와 직선거리(지오코딩 좌표)"),

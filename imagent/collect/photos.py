@@ -23,9 +23,11 @@ BAD_SITES = ("youtube", "instagram", "facebook", "tiktok", "pinterest",   # 사�
              "관광", "visitseoul", "visitkorea", "tripadvisor", "트립어드바이저", "다이닝코드", "diningcode",
              "망고플레이트", "mangoplate", "맛집", "레시피", "catchtable", "캐치테이블",
              # 카페(커뮤니티) 글 사진은 음식·인물 사진이 대부분이라 건물 사진으로 쓰지 않음
-             "cafe.daum", "cafe.naver", "daum카페", "다음카페", "네이버카페", "네이버 카페", "다음 카페",
+             "cafe.daum", "cafe.naver", "blog.naver", "blog.daum", "tistory", "brunch", "네이버블로그", "티스토리", "daum카페", "다음카페", "네이버카페", "네이버 카페", "다음 카페",
              "menu", "메뉴", "yogiyo", "baemin", "배달", "siksin", "식신", "poing", "kakaomap.com/place")
-BAD_COLLECTIONS = ("cafe",)   # 카카오 이미지 검색 collection: cafe(카페 글)는 빼고 news·blog·web 만
+# 카카오 이미지 검색 collection: 카페·블로그 글 사진은 건물 안 식당 음식·인물 사진이 대부분이라 뺀다(뉴스·웹만).
+# 웹 사진이 없으면 사례 좌표의 항공사진을 쓴다.
+BAD_COLLECTIONS = ("cafe", "blog")
 # 비교 사례 이름이 건물 이름이 아니라 용도 이름이면(상업업무용 실거래) 사진을 찾지 않는다 — 검색어가 '종로구 업무'처럼
 # 되어 음식·인물 사진이 걸렸다
 GENERIC_USES = {"업무", "판매", "숙박", "근린", "의료", "교육연구", "교육", "창고", "물류", "공장", "운수", "위락", "문화및집회",
@@ -149,9 +151,9 @@ def fetch_one(c, docs: list[dict]):
 AERIAL_ZOOM = 18                 # 대상지 항공사진 확대 단계(브이월드 최대 부근, 건물 윤곽이 보이는 수준)
 
 
-def aerial(deal, c, n: str) -> Fact | None:
-    """대상지 항공사진(디자인 D4): 좌표가 있으면 브이월드 항공사진을 기본 사진으로. 실패하면 None(웹 사진으로)."""
-    lon, lat = deal.val("site.lon"), deal.val("site.lat")
+def aerial(deal, c, n: str, point=None) -> Fact | None:
+    """항공사진(디자인 D4): 대상지는 기본 사진, 비교 사례는 웹 사진이 없을 때 사례 좌표로. 실패하면 None."""
+    lon, lat = point if point else (deal.val("site.lon"), deal.val("site.lat"))
     if lon is None or lat is None or not deal.path:
         return None
     try:
@@ -204,6 +206,15 @@ def collect(deal, c, status, log=None):
         except Exception as e:  # noqa: BLE001 — 검색 실패는 그 카드만 빈칸
             jpg, d, ts = None, None, None
             status[f"photos_{n}"] = str(e)[:120]
+        if not (jpg and d):
+            pt = (deal.meta.get("lease_comp_points") or {}).get(cd["name"]) if cd["kind"] == "임대 사례" else None
+            af = aerial(deal, c, n, pt) if pt else None
+            if af:
+                deal.set(f"images.photo_{n}", af)
+                row["site"] = Fact("브이월드 항공사진", None, af.source_id, af.as_of, "api")
+                aerials += 1
+                rows.append(row)
+                continue
         if jpg and d:
             p = deal.path.parent / "assets" / f"photo_{n}.jpg"
             p.parent.mkdir(parents=True, exist_ok=True)

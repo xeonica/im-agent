@@ -148,7 +148,8 @@ def test_search_drops_tourism_and_food_sites(monkeypatch):
     from imagent.collect import photos as _p
     docs = [{"display_sitename": "서울시 공식 관광 웹사이트", "doc_url": "https://korean.visitseoul.net/x"},
             {"display_sitename": "다이닝코드", "doc_url": "https://www.diningcode.com/x"},
-            {"display_sitename": "네이버블로그", "doc_url": "https://blog.naver.com/x"}]
+            {"display_sitename": "네이버블로그", "doc_url": "https://blog.naver.com/x"},     # 블로그도 뺌(음식·인물 사진)
+            {"display_sitename": "한국경제", "doc_url": "https://www.hankyung.com/x", "collection": "news"}]
     monkeypatch.setattr(_p, "_kakao", lambda c, url, params: ({"documents": docs}, "2026-12-26"))
     got, _ = _p.search(None, "q")
-    assert [d["display_sitename"] for d in got] == ["네이버블로그"]
+    assert [d["display_sitename"] for d in got] == ["한국경제"]

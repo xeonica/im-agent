@@ -109,3 +109,27 @@ def test_collect_road_address_dong_and_coords(monkeypatch, tmp_path):
     assert asked and asked[0] == "서울 종로구 청진동 246"
     assert (d.val("site.lon"), d.val("site.lat")) == (126.9790, 37.5715)
     assert any("카카오 주소 검색 좌표와" in r["reason"] for r in d.review)
+
+
+def test_lease_comp_without_web_photo_uses_aerial(monkeypatch, tmp_path):
+    """카페·블로그 사진만 나오면(음식·인물 사진) 버리고 사례 좌표 항공사진을 쓴다."""
+    from imagent.collect import apis as A
+    monkeypatch.setenv("KAKAO_REST_KEY", "x" * 10)
+    d = Deal(path=tmp_path / "deal.json") if "path" in Deal.__init__.__code__.co_varnames else Deal()
+    d.meta["name"] = "대상"
+    d.set_table("lease_comps_map", "l", [{"key": "no"}, {"key": "address"}], [{"no": "1", "address": "서울 종로구 종로 51"}])
+    d.meta["lease_comp_points"] = {"서울 종로구 종로 51": [126.98, 37.57]}
+    seen = []
+    def vmap(c, lon, lat, **k):
+        seen.append((lon, lat))
+        return b"\x89PNG", Source(id="API_VWORLD_MAP", title="m", publisher="v", as_of="2026-12-28", method="api")
+    monkeypatch.setattr(A, "vworld_map", vmap)
+
+    class C:
+        def get(self, url, params, **k):
+            return {"documents": [{"collection": "blog", "display_sitename": "네이버블로그", "doc_url": "https://blog.naver.com/x",
+                                   "image_url": "https://x/a.jpg", "width": 900, "height": 900}]}, "2026-12-28T08:00:00+0900"
+    photos.collect(d, C(), {})
+    rows = d.tables["photo_cards"]["rows"]
+    comp = [r for r in rows if r["kind"] == "임대 사례"][0]
+    assert comp["site"].value == "브이월드 항공사진" and (126.98, 37.57) in seen

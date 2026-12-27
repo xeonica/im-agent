@@ -62,7 +62,7 @@ def test_template_layout_parts(tmp_path):
     d = tmp_path / "demo_office_dev"
     shutil.copytree(ROOT / "deals" / "demo_office_dev", d, ignore=shutil.ignore_patterns("out", "cache", "deal.json"))
     m = json.loads((ROOT / "deals" / "demo_office_dev" / "deal.json").read_text(encoding="utf-8"))["meta"]
-    res = cli.run(d, m.get("address"), m.get("name"), m.get("sector"), collect_data=False, log=lambda *_: None)
+    res = cli.run(d, m.get("address"), m.get("name"), m.get("sector"), collect_data=False, log=lambda *_: None, design="classic")
     assert res["check"]["pass"], res["check"]["unexplained"][:3]
     prs = Presentation(str(d / "out" / "IM.pptx"))
     # 일정: 간트 단계 이름 + 비고 불릿이 요약 띠로 올라감(본문 영역 맨 위)
@@ -107,7 +107,7 @@ def test_meters_block_bars(tmp_path):
     d = tmp_path / "demo_op_office"
     shutil.copytree(ROOT / "deals" / "demo_op_office", d, ignore=shutil.ignore_patterns("out", "cache", "deal.json"))
     m = json.loads((ROOT / "deals" / "demo_op_office" / "deal.json").read_text(encoding="utf-8"))["meta"]
-    res = cli.run(d, m.get("address"), m.get("name"), m.get("sector"), collect_data=False, log=lambda *_: None)
+    res = cli.run(d, m.get("address"), m.get("name"), m.get("sector"), collect_data=False, log=lambda *_: None, design="classic")
     assert res["check"]["pass"]
     prs = Presentation(str(d / "out" / "IM.pptx"))
     sl = _find(prs, "만기 집중도")

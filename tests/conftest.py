@@ -6,6 +6,9 @@ import pytest
 from imagent.collect import http
 
 os.environ["IMAGENT_NO_DOTENV"] = "1"
+# 전체 시험 시간을 줄이려고 기본은 예전 디자인으로 돌린다. 새 디자인(기본 출력)은 design="layout" 을 넘기는
+# tests/test_layout_deck.py · test_brand_free.py 가 따로 시험한다.
+os.environ.setdefault("IMAGENT_DESIGN", "classic")
 http._ENV_LOADED = True
 
 

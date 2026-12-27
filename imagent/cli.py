@@ -166,8 +166,9 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
         outline_path: str | None = None, rtms_months: int = 12, estimate: bool = True, log=print,
         theme: str | None = None, audience: str | None = None, summary: bool = False,
         lang: str | None = None, extra_addresses: list[str] | None = None,
-        company: str | None = None, company_en: str | None = None) -> dict:
+        company: str | None = None, company_en: str | None = None, design: str | None = None) -> dict:
     th = get_theme(theme)
+    design = design or os.environ.get("IMAGENT_DESIGN") or "layout"   # 기본: 기준 레이아웃(19종)
     if lang not in (None, "ko", "en"):
         raise SystemExit(f"lang 은 ko 또는 en: {lang}")
     audience_mod.apply({"chapters": [], "slides": []}, audience)      # 잘못된 audience 면 수집 전에 멈춤                    # 잘못된 테마 이름이면 수집 전에 멈춤
@@ -244,17 +245,23 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
     prev = versions.keep_previous(pptx)
     build_pptx(deal, outline, pptx, theme=th)
     rep = check(pptx, deal=deal, xlsx_path=xlsx)
-    build_pptx(deal, outline, pptx, check_summary={"items": summary_items(rep, deal)}, theme=th)
+    cs = {"items": summary_items(rep, deal)}
+    build_pptx(deal, outline, pptx, check_summary=cs, theme=th)
+    design_lines, layout_rep = [], None
+    if design != "classic":                    # 기본: 기준 레이아웃(19종) 디자인. classic = 예전 디자인
+        design_lines, layout_rep = _restyle(pptx, deal, outline, th, cs, xlsx, log)
 
     log("[5/5] 숫자 대조")
     rep = check(pptx, deal=deal, xlsx_path=xlsx)
     (out / "check.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
-    extra = []
+    extra = list(design_lines)
     summ = None
     if summary or (audience or "").lower() == "ic":   # IC 보고용 5~6장 요약본
         summ = out / "IM_IC요약.pptx"
         so = audience_mod.summary_outline(outline)
         build_pptx(deal, so, summ, theme=th)
+        if design != "classic":
+            _restyle(summ, deal, so, th, None, xlsx, log)
         srep = check(summ, deal=deal, xlsx_path=xlsx)
         extra += ["## IC 요약본", "", f"- {summ.name}: {len(so['slides'])}장, 숫자 대조 {'통과' if srep['pass'] else '실패'} "
                   f"(값 {srep['values_checked']}개, 사라짐 {len(srep['lost'])}, 불일치 {len(srep['mismatch'])}, "
@@ -289,7 +296,51 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
         f"불일치 {len(rep['mismatch'])}, 출처 없는 숫자 {len(rep['unexplained'])}")
     log(f"  결과: {pptx}, {xlsx}, {out / 'review.md'}")
     return {"pptx": pptx, "xlsx": xlsx, "check": rep, "status": status, "model": res, "summary_pptx": summ,
-            "english_pptx": en}
+            "english_pptx": en, "layout_check": layout_rep}
+
+
+def _restyle(pptx, deal, outline, th, cs, xlsx, log):
+    """기존 엔진 결과를 기준 레이아웃 디자인으로 바꾼다. 못 하면 예전 디자인을 두고 이유를 적는다."""
+    from .render import layout_deck
+    before = check(pptx, deal=deal, xlsx_path=xlsx)
+    res = layout_deck.apply(pptx, deal, outline, theme=th, check_summary=cs)
+    lines, lrep = ["## 디자인", ""], None
+    try:
+        lines, lrep = _restyle_report(res, pptx, deal, xlsx, before, lines)
+    except Exception as e:                 # 점검 중 오류 → 예전 디자인으로
+        if res.get("ok"):
+            layout_deck.revert(res, pptx)
+        lines = ["## 디자인", "", f"- 새 디자인 점검 중 오류로 예전 디자인으로 만들었습니다({type(e).__name__}: {e})"]
+        lrep = None
+    log("  " + lines[-1].lstrip("- "))
+    layout_deck.cleanup(res)
+    return lines + [""], lrep
+
+
+def _restyle_report(res, pptx, deal, xlsx, before, lines):
+    from .render import layout_deck
+    lrep = None
+    if res.get("ok"):
+        after = check(pptx, deal=deal, xlsx_path=xlsx)
+        bad = lambda r: len(r["lost"]) + len(r["mismatch"]) + len(r["unexplained"])
+        if bad(after) > bad(before):
+            layout_deck.revert(res, pptx)
+            lines.append(f"- 새 디자인 결과가 숫자 대조에서 문제가 늘어 예전 디자인으로 만들었습니다"
+                         f"(사라짐 {len(after['lost'])}, 불일치 {len(after['mismatch'])}, "
+                         f"출처 없는 숫자 {len(after['unexplained'])})")
+        else:
+            lrep = layout_deck.layout_check(pptx, res, deal.get("deal.name").value or "")
+            m = ", ".join(f"{k} {v}" for k, v in res["methods"].items())
+            lines.append(f"- 기준 레이아웃 디자인({layout_deck.layout_path().name}) {res['slides']}장 · 장 만든 방식: {m}")
+            lines.append(f"- 글자 넘침·도형 겹침 {len(lrep['problems'])}건, 회사명 {len(lrep['brand_hits'])}건, "
+                         f"원본 정보 {len(lrep['meta_hits'])}건")
+            lines += [f"  - {x['slide']}쪽 {x['kind']}: {x.get('shape', '')}" for x in lrep["problems"][:15]]
+            moved = [x for x in res.get("issues", []) if x.get("kind") == "값을 각주로 옮김"]
+            if moved:
+                lines.append(f"- 레이아웃에 자리가 없어 각주로 옮긴 값 {len(moved)}곳(확인 필요)")
+    else:
+        lines.append(f"- {res['reason']}")
+    return lines, lrep
 
 
 def review_memo(deal: Deal, rep: dict, status: dict) -> str:
@@ -374,7 +425,9 @@ def main(argv=None):
     r.add_argument("--no-collect", action="store_true", help="수집 단계 건너뜀(가정·문서값만)")
     r.add_argument("--months", type=int, default=12, help="실거래 조회 개월 수")
     r.add_argument("--no-estimate", action="store_true", help="빈 가정값을 공개자료 추정값으로 채우지 않음")
-    r.add_argument("--theme", choices=list(THEMES), default=None, help="디자인 테마(기본 velora)")
+    r.add_argument("--theme", choices=list(THEMES), default=None, help="디자인 테마(예전 디자인에만 적용)")
+    r.add_argument("--design", choices=["layout", "classic"], default=None,
+                   help="layout = 기준 레이아웃 19종(기본), classic = 예전 디자인")
     r.add_argument("--audience", choices=["full", "equity", "lender", "forward", "ic"], default=None,
                    help="읽는 사람별 장 순서(equity 출자자 · lender 대주 · ic 투자심의)")
     r.add_argument("--summary", action="store_true", help="IC 보고용 5~6장 요약본도 만들기(out/IM_IC요약.pptx)")
@@ -418,7 +471,8 @@ def main(argv=None):
     if a.cmd == "run":
         res = run(Path(a.deal), a.address, a.name, a.sector, a.notice, a.offline, not a.no_collect,
                   a.outline, a.months, estimate=not a.no_estimate, theme=a.theme,
-                  audience=a.audience, summary=a.summary, lang=a.lang, extra_addresses=a.extra_address)
+                  audience=a.audience, summary=a.summary, lang=a.lang, extra_addresses=a.extra_address,
+                  design=a.design)
         return 0 if res["check"]["pass"] else 1
     if a.cmd == "regen":
         r = regen(Path(a.deal), Path(a.xlsx), theme=a.theme, audience=a.audience)

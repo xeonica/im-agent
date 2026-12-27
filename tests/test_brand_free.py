@@ -23,14 +23,19 @@ def _zip_hits(path):
 
 def _footers(pptx, name):
     """바닥글: '[회사명  ·  ]프로젝트명 투자제안서' (표지 부제 '… 투자제안서' 는 프로젝트명이 없어 빠진다)."""
-    return [sh.text_frame.text for s in Presentation(str(pptx)).slides for sh in s.shapes
-            if sh.has_text_frame and sh.text_frame.text.endswith(f"{name} 투자제안서")]
+    out = []
+    for s in Presentation(str(pptx)).slides:     # 새 디자인은 바닥글이 슬라이드 레이아웃에 있다
+        for sh in list(s.shapes) + list(s.slide_layout.shapes):
+            if sh.has_text_frame and sh.text_frame.text.endswith(f"{name} 투자제안서"):
+                out.append(sh.text_frame.text)
+    return out
 
 
 def _run(tmp_path, **kw):
     d = tmp_path / "op"
     shutil.copytree(ROOT / "deals" / "demo_op_office", d, ignore=shutil.ignore_patterns("out"))
     m = json.loads((d / "deal.json").read_text(encoding="utf-8"))["meta"]
+    kw.setdefault("design", "layout")            # 기본 출력(새 디자인)으로 시험
     return cli.run(d, m.get("address"), m.get("name"), m.get("sector"), collect_data=False,
                    log=lambda *a: None, **kw), m
 

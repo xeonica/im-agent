@@ -80,7 +80,8 @@ def check(pptx_path, trace_path=None, deal=None, xlsx_path=None) -> dict:
     for i, slide in enumerate(prs.slides, 1):
         tr = trace.get(str(i)) or trace.get(i) or {"values": [], "static": []}
         texts = slide_texts(slide)
-        joined = "\n".join(texts)
+        # 바닥글처럼 슬라이드 레이아웃에 있는 글도 그 장에 보이는 글(새 디자인: '[프로젝트명] 투자제안서')
+        joined = "\n".join(texts + slide_texts(slide.slide_layout))
         allowed = Counter(tr.get("static", []))
         allowed[str(i)] += 1
         for v in tr["values"]:

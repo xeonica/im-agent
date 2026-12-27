@@ -92,9 +92,11 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
             estimate: bool = True, theme: str | None = None, audience: str | None = None,
             summary: bool = False, lang: str | None = None, assumptions_xlsx_b64: str | None = None,
             extra_addresses: list[str] | None = None, company: str | None = None,
-            company_en: str | None = None) -> dict:
+            company_en: str | None = None, design: str | None = None) -> dict:
     """주소 → 공개자료 수집 → 빈칸 추정 → 사업수지 모델 → IM PPT·엑셀·검토 메모.
 
+    design: 비우면 기준 레이아웃(19종) 디자인(기본). 'classic' 이면 예전 디자인(theme 적용).
+        레이아웃 파일을 못 읽으면 자동으로 예전 디자인으로 만들고 검토 메모에 이유를 적는다.
     address: 지번 주소 권장(예: 서울특별시 중구 인현동2가 181-22)
     extra_addresses: 함께 개발하는 다른 필지의 지번 주소 목록(통합 개발). 대지면적·공시지가·용도지역을 필지 합으로 계산.
     company: 작성 회사명(선택). 비우면 표지·바닥글·면책·연락처에 회사명을 넣지 않는다. company_en: 영문 회사명(선택).
@@ -137,7 +139,8 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
     from .cli import run
     res = run(folder, address, name, prof.id, collect_data=collect, estimate=estimate,
               log=lambda m: print(m, file=log), theme=theme, audience=audience, summary=summary,
-              lang=lang, extra_addresses=extra_addresses, company=company, company_en=company_en)
+              lang=lang, extra_addresses=extra_addresses, company=company, company_en=company_en,
+              design=design)
     deal = Deal.load(folder / "deal.json")
     links = storage.publish([res["pptx"], res["xlsx"], folder / "out" / "review.md"]
                             + ([res["summary_pptx"]] if res.get("summary_pptx") else [])
@@ -156,6 +159,7 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
         "check": {"pass": rep["pass"] and (nfc or {}).get("pass", True), "values_checked": rep["values_checked"],
                   "lost": len(rep["lost"]), "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"]),
                   **({"notice_fit": nfc["pass"], "notice_fit_err": nfc["items"]} if nfc else {})},
+        "design": _design_summary(res, folder),
         "summary_check": ({k: (len(v) if isinstance(v, list) else v) for k, v in rep["summary"].items()
                            if k in ("pass", "values_checked", "lost", "mismatch", "unexplained")}
                           if rep.get("summary") else None),
@@ -173,6 +177,18 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
         "review_count": len(deal.review),
         "log": log.getvalue()[-3000:],
     }
+
+
+def _design_summary(res, folder) -> dict:
+    """새 디자인 결과 요약: 레이아웃 적용 여부, 글자 넘침·도형 겹침, 회사명·원본 정보 남음."""
+    lr = res.get("layout_check")
+    memo = (folder / "out" / "review.md").read_text(encoding="utf-8") if (folder / "out" / "review.md").exists() else ""
+    sec = memo.split("## 디자인", 1)[1].split("\n## ", 1)[0].strip() if "## 디자인" in memo else ""
+    if not lr:
+        return {"layout": False, "note": sec[:400] or "예전 디자인(classic)"}
+    return {"layout": True, "problems": len(lr["problems"]),
+            "problem_list": [f"{x['slide']}쪽 {x['kind']}: {x.get('shape', '')}" for x in lr["problems"][:20]],
+            "company_hits": len(lr["brand_hits"]), "meta_hits": len(lr["meta_hits"])}
 
 
 @server.tool()

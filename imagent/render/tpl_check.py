@@ -147,7 +147,7 @@ def _contains(a, b):
     return a[0] <= b[0] and a[1] <= b[1] and a[2] >= b[2] and a[3] >= b[3]
 
 
-def check_slide(slide, slide_w, slide_h, no, tgeom=None):
+def check_slide(slide, slide_w, slide_h, no, tgeom=None, tokens=None):
     items = []
     bottom = _content_bottom(slide, slide_h)
     leftovers, blanks = [], 0
@@ -169,7 +169,7 @@ def check_slide(slide, slide_w, slide_h, no, tgeom=None):
                     for tk in TOKEN.findall(txt):
                         if tk == BLANK:
                             blanks += 1
-                        else:
+                        elif tokens is None or tk in tokens:
                             leftovers.append(f"{name}[{ri+1},{ci+1}]")
                     w = sum(tbl.columns[k].width for k in range(ci, min(ci + max(c.span_width, 1), len(tbl.columns))))
                     ins = (c.margin_left, c.margin_right, c.margin_top, c.margin_bottom)
@@ -193,7 +193,7 @@ def check_slide(slide, slide_w, slide_h, no, tgeom=None):
         for tk in TOKEN.findall(txt):
             if tk == BLANK:
                 blanks += 1
-            else:
+            elif tokens is None or tk in tokens:
                 leftovers.append(name)
         if not txt.strip():
             continue
@@ -282,11 +282,13 @@ def meta_hits(pptx_path, forbid: list[str] | None = None, title: str | None = No
 
 
 def check(pptx_path: str | Path, fill_issues: list | None = None, geom: dict | None = None,
-          forbid: list[str] | None = None, title: str | None = None) -> dict:
+          forbid: list[str] | None = None, title: str | None = None, tokens: set | None = None) -> dict:
+    """tokens: 레이아웃 안내 토큰 모음. 주면 그 토큰만 '자리표시 남음'으로 본다(값 속 [사용] 같은 글은 제외)."""
     prs = Presentation(str(pptx_path))
     out, blanks = [], {}
     for i, s in enumerate(prs.slides, 1):
-        it, nb = check_slide(s, prs.slide_width, prs.slide_height, i, (geom or {}).get(i) or (geom or {}).get(str(i)))
+        it, nb = check_slide(s, prs.slide_width, prs.slide_height, i, (geom or {}).get(i) or (geom or {}).get(str(i)),
+                             tokens)
         out.extend(it)
         blanks[i] = nb
     for x in fill_issues or []:
@@ -339,3 +341,179 @@ def summary(rep: dict) -> list[str]:
     if rep.get("meta_hits"):
         lines.append("원본 정보 남음: " + ", ".join(rep["meta_hits"]))
     return lines
+
+
+# ------------------------------------------------------------------ 글자색 대비 · 원문 글자 빠짐
+
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+_SCHEME_MAP = {"tx1": "dk1", "bg1": "lt1", "tx2": "dk2", "bg2": "lt2"}
+
+
+def _theme_colors(slide) -> dict:
+    """슬라이드 마스터 테마의 색 이름 → 'RRGGBB'."""
+    from lxml import etree
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    master = slide.slide_layout.slide_master
+    try:
+        part = master.part.part_related_by(RT.THEME)
+        root = etree.fromstring(part.blob)
+    except Exception:
+        return {}
+    out = {}
+    cs = root.find(f".//{_A}clrScheme")
+    if cs is None:
+        return out
+    for el in cs:
+        name = el.tag.split("}")[1]
+        c = el[0] if len(el) else None
+        if c is None:
+            continue
+        v = c.get("val") if c.tag.endswith("srgbClr") else c.get("lastClr")
+        if v:
+            out[name] = v.upper()
+    return out
+
+
+def _rgb(hexv):
+    return tuple(int(hexv[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+def _apply_mods(rgb, el):
+    import colorsys
+    h, l, s = colorsys.rgb_to_hls(*rgb)
+    for m in el:
+        tag = m.tag.split("}")[1]
+        v = int(m.get("val", "100000")) / 100000
+        if tag == "lumMod":
+            l *= v
+        elif tag == "lumOff":
+            l += v
+        elif tag == "tint":
+            l = l + (1 - l) * (1 - v)
+        elif tag == "shade":
+            l *= v
+    return colorsys.hls_to_rgb(h, max(0, min(1, l)), s)
+
+
+def _color_of(fill_el, theme):
+    """a:solidFill → (r,g,b) 0~1. 알 수 없으면 None."""
+    if fill_el is None or not len(fill_el):
+        return None
+    c = fill_el[0]
+    tag = c.tag.split("}")[1]
+    if tag == "srgbClr":
+        base = c.get("val")
+    elif tag == "schemeClr":
+        nm = c.get("val")
+        base = theme.get(_SCHEME_MAP.get(nm, nm))
+    else:
+        return None
+    if not base:
+        return None
+    return _apply_mods(_rgb(base), c)
+
+
+def _lum(rgb):
+    f = lambda x: x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4
+    r, g, b = (f(x) for x in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b) -> float:
+    la, lb = sorted((_lum(a), _lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def _run_colors(txBody, theme):
+    out = []
+    for r in txBody.iter(f"{_A}r"):
+        t = r.find(f"{_A}t")
+        if t is None or not (t.text or "").strip():
+            continue
+        pr = r.find(f"{_A}rPr")
+        sf = pr.find(f"{_A}solidFill") if pr is not None else None
+        c = _color_of(sf, theme) if sf is not None else _color_of_name("tx1", theme)
+        if c is not None:
+            out.append((c, t.text.strip()))
+    return out
+
+
+def _color_of_name(name, theme):
+    v = theme.get(_SCHEME_MAP.get(name, name))
+    return _rgb(v) if v else None
+
+
+def check_contrast(slide, no, min_ratio: float = 2.0) -> list:
+    """칸·도형의 채움색과 글자색 대비가 낮은 곳(진한 바탕에 진한 글자 등)."""
+    theme = _theme_colors(slide)
+    if not theme:
+        return []
+    items = []
+    for sh in slide.shapes:
+        if getattr(sh, "has_table", False) and sh.has_table:
+            for ri, row in enumerate(sh.table.rows):
+                for ci, cell in enumerate(row.cells):
+                    tc = cell._tc
+                    pr = tc.find(f"{_A}tcPr")
+                    bg = _color_of(pr.find(f"{_A}solidFill"), theme) if pr is not None else None
+                    if bg is None:
+                        continue
+                    body = tc.find(f"{_A}txBody")
+                    for col, txt in (_run_colors(body, theme) if body is not None else []):
+                        if contrast(bg, col) < min_ratio:
+                            items.append({"slide": no, "shape": f"{sh.name}[{ri+1},{ci+1}]",
+                                          "kind": "글자색 대비 낮음", "detail": txt[:20]})
+                            break
+            continue
+        if not sh.has_text_frame or not sh.text_frame.text.strip():
+            continue
+        sp = sh._element.find(qn("p:spPr"))
+        bg = _color_of(sp.find(f"{_A}solidFill"), theme) if sp is not None else None
+        if bg is None:
+            continue
+        for col, txt in _run_colors(sh.text_frame._txBody, theme):
+            if contrast(bg, col) < min_ratio:
+                items.append({"slide": no, "shape": sh.name, "kind": "글자색 대비 낮음", "detail": txt[:20]})
+                break
+    return items
+
+
+def _norm(t: str) -> str:
+    return re.sub(r"\s+", "", t or "")
+
+
+def table_labels(prs) -> list[str]:
+    """표 머리 행·첫 열의 이름(한글이나 [ ]가 아닌 꺾쇠 글이 든 것)."""
+    out = []
+    for s in prs.slides:
+        for sh in s.shapes:
+            if not (getattr(sh, "has_table", False) and sh.has_table):
+                continue
+            tbl = sh.table
+            cells = [c for c in tbl.rows[0].cells] + [r.cells[0] for r in list(tbl.rows)[1:]]
+            for c in cells:
+                t = (c.text or "").strip()
+                if not t or len(t) > 40 or not re.search(r"[가-힣]", t):
+                    continue
+                if t not in out:
+                    out.append(t)
+    return out
+
+
+def lost_labels(classic_path, new_path) -> list[str]:
+    """예전 디자인 표에 있던 이름이 새 디자인 어디에도 없는 것(예: '[사용] 사업비'가 '[ ] 사업비'로 바뀜)."""
+    old = Presentation(str(classic_path))
+    new = Presentation(str(new_path))
+    parts = []
+    for s in new.slides:
+        for sh in s.shapes:
+            if getattr(sh, "has_table", False) and sh.has_table:
+                parts.extend(c.text for r in sh.table.rows for c in r.cells)
+            elif sh.has_text_frame:
+                parts.append(sh.text_frame.text)
+            elif sh.shape_type == MSO_SHAPE_TYPE.GROUP:
+                for g in sh.shapes:
+                    if g.has_text_frame:
+                        parts.append(g.text_frame.text)
+    got = _norm("\n".join(parts))
+    return [t for t in table_labels(old) if _norm(t) not in got]

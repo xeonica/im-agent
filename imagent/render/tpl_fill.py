@@ -360,6 +360,8 @@ def fill_table(gf, value, report: list, where: str):
     trs = tbl._tbl.findall(qn("a:tr"))
     n_tpl_body = len(trs) - nh
     _unmerge_from(tbl, nh)
+    _normalize_body(tbl, nh, keep_last=total is not None)
+    _plain_body_text(tbl, nh, keep_last=total is not None)
 
     # 행 수 맞추기(합계 행은 템플릿 마지막 행 서식을 쓴다)
     want = len(body_rows)
@@ -405,7 +407,92 @@ def fill_table(gf, value, report: list, where: str):
             if v is None and i < nh and j >= len(row):
                 continue
             set_text(_cell_tf(tc, tbl).text_frame, v)
+    marks = value.get("marks") if isinstance(value, dict) else None
+    for ri in marks or []:
+        i = len(header or []) + ri
+        if nh <= i < len(grid):
+            _emphasize_row(grid[i])
     _fit_height(gf, tbl)
+
+
+def _fill_key(tc):
+    """칸 채움 색 이름(schemeClr 값 또는 srgb 값). 없으면 None."""
+    pr = tc.find(qn("a:tcPr"))
+    if pr is None:
+        return None
+    sf = pr.find(qn("a:solidFill"))
+    if sf is None or not len(sf):
+        return None
+    c = sf[0]
+    return c.get("val")
+
+
+def _normalize_body(tbl, nh: int, keep_last: bool):
+    """본문 행 모양을 가장 흔한 본문 행 하나로 맞춘다.
+    레이아웃 표의 마지막(합계) 행·강조 행이 늘린 행에 복제돼 진하게 칠해지던 문제를 막는다."""
+    trs = tbl._tbl.findall(qn("a:tr"))
+    body = trs[nh:]
+    if keep_last and len(body) >= 2:
+        body = body[:-1]
+    if len(body) < 1:
+        return
+    keys = [_fill_key(tr.findall(qn("a:tc"))[0]) if tr.findall(qn("a:tc")) else None for tr in body]
+    from collections import Counter
+    common = Counter(keys).most_common(1)[0][0]
+    plain = body[keys.index(common)]
+    n_plain = len(plain.findall(qn("a:tc")))
+    for tr, k in zip(body, keys):
+        if k == common or len(tr.findall(qn("a:tc"))) != n_plain:
+            continue
+        new = copy.deepcopy(plain)
+        new.set("h", tr.get("h", plain.get("h", "0")))
+        tr.addprevious(new)
+        tr.getparent().remove(tr)
+
+
+def _plain_body_text(tbl, nh: int, keep_last: bool):
+    """본문 칸의 강조 글자색(accent)을 기본 글자색으로. 늘린 열·행이 모두 주황 글자가 되어
+    밝은 바탕에서 잘 안 읽히던 문제를 막는다(합계 행은 그대로)."""
+    trs = tbl._tbl.findall(qn("a:tr"))[nh:]
+    if keep_last and len(trs) >= 2:
+        trs = trs[:-1]
+    for tr in trs:
+        for tc in tr.findall(qn("a:tc")):
+            pr = tc.find(qn("a:tcPr"))
+            fill = pr.find(qn("a:solidFill")) if pr is not None else None
+            dark = fill is not None and len(fill) and fill[0].get("val") in ("tx1", "tx2", "dk1", "dk2")
+            if dark:
+                continue
+            for tag in ("a:rPr", "a:endParaRPr", "a:defRPr"):
+                for rpr in tc.iter(qn(tag)):
+                    sf = rpr.find(qn("a:solidFill"))
+                    if sf is not None and len(sf) and (sf[0].get("val") or "").startswith("accent"):
+                        sf[0].tag = qn("a:schemeClr")
+                        sf[0].set("val", "tx1")
+                        for m in list(sf[0]):
+                            sf[0].remove(m)
+
+
+def _emphasize_row(tcs):
+    """원래 표에서 강조된 행(합계 등): 글자를 굵게, 칸을 조금 진한 밝은색으로. 글자색은 그대로 둬 대비를 지킨다."""
+    for tc in tcs:
+        for r in tc.iter(qn("a:rPr")):
+            r.set("b", "1")
+        pr = tc.find(qn("a:tcPr"))
+        if pr is None:
+            continue
+        for tag in ("a:solidFill", "a:noFill", "a:gradFill"):
+            for el in pr.findall(qn(tag)):
+                pr.remove(el)
+        sf = etree.SubElement(pr, qn("a:solidFill"))
+        clr = etree.SubElement(sf, qn("a:schemeClr"), val="bg2")
+        etree.SubElement(clr, qn("a:lumMod"), val="90000")
+        # a:solidFill 은 선(ln*) 뒤, cell3D/headers/extLst 앞
+        for tag in ("a:cell3D", "a:headers", "a:extLst"):
+            el = pr.find(qn(tag))
+            if el is not None:
+                el.addprevious(sf)
+                break
 
 
 # ------------------------------------------------------------------ 차트
@@ -588,13 +675,33 @@ def replace_tokens(shapes, mapping: dict):
                     r.text = t
 
 
-def blank_leftovers(slide, report, where):
+def layout_tokens(prs) -> set:
+    """레이아웃 파일 안의 안내 토큰([소제목] 등) 모음. 이것만 빈칸으로 바꾼다(값의 [사용] 같은 글은 남김)."""
+    found = set()
+    parts = list(prs.slides) + list(prs.slide_masters) + [l for m in prs.slide_masters for l in m.slide_layouts]
+    for part in parts:
+        for _sh, _c, tf in _iter_text_frames(part.shapes):
+            for p in tf.paragraphs:
+                found.update(TOKEN.findall(_runs_text(p)))
+    found.discard(BLANK)
+    return found
+
+
+def blank_leftovers(slide, report, where, only=None):
+    """남은 안내 토큰을 빈칸으로. only 를 주면 그 토큰만 바꾼다."""
     left = []
+
+    def sub(m):
+        t = m.group(0)
+        if t == BLANK or (only is not None and t not in only):
+            return t
+        return BLANK
+
     for sh, cell, tf in _iter_text_frames(slide.shapes):
         for p in tf.paragraphs:
             for r in p.runs:
                 if TOKEN.search(r.text):
-                    new = TOKEN.sub(lambda m: m.group(0) if m.group(0) == BLANK else BLANK, r.text)
+                    new = TOKEN.sub(sub, r.text)
                     if new != r.text:
                         left.append(sh.name + (f"[{cell[0]+1},{cell[1]+1}]" if cell else ""))
                         r.text = new

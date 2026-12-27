@@ -76,14 +76,44 @@ def _is_dark(cell) -> bool:
     return (0.299 * r + 0.587 * g + 0.114 * b) < 120
 
 
+UNIT_RE = re.compile(r"^\(?\s*단위\s*[:：]")
+CONT_TEXTS = ("다음 쪽에 계속", "(다음 쪽에 계속)", "다음 쪽 계속")
+TOTAL_NAMES = ("합계", "총계", "소계", "계", "합 계", "total", "Total", "TOTAL", "총합", "총액")
+
+
+def _fill_rgb(cell):
+    try:
+        if cell.fill.type != 1:
+            return None
+        return str(cell.fill.fore_color.rgb)
+    except Exception:
+        return None
+
+
+def _row_marks(tbl, start: int) -> list[int]:
+    """원래 표에서 강조된 본문 행(합계 이름, 또는 다른 행과 다른 채움색)의 번호(본문 기준)."""
+    trs = list(tbl.rows)[start:]
+    fills = [_fill_rgb(r.cells[0]) for r in trs]
+    from collections import Counter
+    common = Counter(fills).most_common(1)[0][0] if fills else None
+    marks = []
+    for i, r in enumerate(trs):
+        name = (r.cells[0].text or "").strip()
+        if name in TOTAL_NAMES or name.startswith(("합계", "총계", "소계")):
+            marks.append(i)
+        elif fills[i] != common and len(trs) >= 3:
+            marks.append(i)
+    return marks
+
+
 def _table_rows(tbl) -> dict:
     rows = [[c.text for c in r.cells] for r in tbl.rows]
     has_head = bool(rows) and _is_dark(tbl.cell(0, 0))
     if has_head:
-        return {"header": [rows[0]], "rows": rows[1:]}
+        return {"header": [rows[0]], "rows": rows[1:], "marks": _row_marks(tbl, 1)}
     n = max((len(r) for r in rows), default=1)
     head = ["항목", "내용"] if n == 2 else [""] * n
-    return {"header": [head], "rows": rows, "kv": True}
+    return {"header": [head], "rows": rows, "kv": True, "marks": _row_marks(tbl, 0)}
 
 
 def harvest(slide) -> dict:
@@ -133,6 +163,10 @@ def harvest(slide) -> dict:
                 pass                               # 그림 자리 상자일 수 있음(아래에서 짝 확인)
             else:
                 out["complex"] = True
+        elif is_text and UNIT_RE.match(t.strip()) and len(t.strip()) <= 30:
+            out["items"].append({"k": "unit", "sh": sh, "v": t.strip()})
+        elif is_text and t.strip() in CONT_TEXTS:
+            out["chrome"].append(t)                # '다음 쪽에 계속'은 새 디자인에서 뺌
         elif is_text:
             key = (sh.left, sh.top, sh.width, sh.height)
             if key in boxes:                       # 그림 자리(상자 + 같은 크기 글상자)
@@ -149,6 +183,9 @@ def harvest(slide) -> dict:
             if sh.width not in (45720, 64008):
                 out["complex"] = True
     out["items"].sort(key=lambda it: ((it["sh"].top or 0) // 120000, it["sh"].left or 0))
+    # 단위 글('(단위 : 억원)')은 글머리 불릿이 아니라 같은 줄·바로 아래 표의 소제목 뒤에 붙인다
+    units = [it for it in out["items"] if it["k"] == "unit"]
+    out["items"] = [it for it in out["items"] if it["k"] != "unit"]
     # 머리([소제목])를 바로 아래 요소에 붙인다
     items, pend = [], None
     for it in out["items"]:
@@ -163,6 +200,23 @@ def harvest(slide) -> dict:
         items.append(it)
     if pend is not None:
         items.append({"k": "text", "v": [pend["v"]], "sh": pend["sh"]})
+    for u in units:
+        ut = u["sh"].top or 0
+        cands = [it for it in items if it["k"] in ("table", "chart") and (it["sh"].top or 0) >= ut - 60000]
+        if not cands:
+            items.append({"k": "text", "v": [u["v"]], "sh": u["sh"]})
+            continue
+        ul, ur = u["sh"].left or 0, (u["sh"].left or 0) + (u["sh"].width or 0)
+
+        def _cost(it):
+            l, r = it["sh"].left or 0, (it["sh"].left or 0) + (it["sh"].width or 0)
+            side = 0 if (ur > l and ul < r and ur <= r + 200000) else 10 ** 8    # 단위 글이 표 가로 범위 안(오른쪽 끝 맞춤)
+            return side + abs((it["sh"].top or 0) - ut)
+
+        tgt = min(cands, key=_cost)
+        if u["v"] in (tgt.get("head") or ""):
+            continue
+        tgt["head"] = (tgt.get("head", "") + "  " + u["v"]).strip()
     out["items"] = items
     return out
 
@@ -287,8 +341,13 @@ def _tighten(sh):
     if len(paras) != 1 or not paras[0].runs:
         return
     need_h, need_w = text_need(sh.text_frame, 10 ** 9)
-    need_w = int(need_w * 1.08) + 20000
-    if need_w >= sh.width or need_h > sh.height * 1.05:
+    need_w = int(need_w * 1.18) + 40000      # 글꼴 폭 추정이 실제보다 좁아 줄바꿈되던 문제 → 여유를 더 둠
+    bp = sh.text_frame._txBody.find(qn("a:bodyPr"))
+    if need_h > sh.height * 1.05:
+        return
+    if bp is not None and len("".join(r.text for r in paras[0].runs)) <= 24 and need_w <= sh.width * 1.12:
+        bp.set("wrap", "none")                # 한 줄짜리 숫자·이름은 줄바꿈하지 않음(1086.00 %·999 세대 갈라짐 방지)
+    if need_w >= sh.width:
         return
     al = paras[0].alignment
     if al == PP_ALIGN.RIGHT:
@@ -417,9 +476,27 @@ def _common(h, tabs, active) -> dict:
     return v
 
 
+LEAD_GAP = 200000     # 제목과 핵심 문장 사이를 조금 띄운다(레이아웃 단위 EMU)
+
+
 def _cleanup_common(slide, v):
     if "lead" not in v:
         _drop(slide, "lead")
+    else:
+        from .tpl_check import text_need
+        lead = tf._resolve(slide, "lead")
+        if lead is not None and lead.has_text_frame:
+            need, _w = text_need(lead.text_frame, lead.width)
+            bottom = lead.top + max(need, 1)
+            below = [sh.top for sh in slide.shapes if sh.shape_id != lead.shape_id and sh.top is not None and sh.width
+                     and sh.top >= lead.top + 50000 and sh.top < lead.top + 3_000_000
+                     and sh.left < lead.left + lead.width and sh.left + sh.width > lead.left]
+            room = (min(below) - 40000 - bottom) if below else LEAD_GAP
+            shift = min(LEAD_GAP, room)
+            if shift > 60000:
+                lead.top = lead.top + shift
+                cap = (min(below) - 40000 - lead.top) if below else lead.height
+                lead.height = int(max(need, min(lead.height, cap)))
     if "note" not in v:
         _drop(slide, "note")
 
@@ -850,6 +927,7 @@ def restyle(pptx_path, deal, builder, layout: str | Path | None = None) -> dict:
     src = Presentation(str(pptx_path))
     comp = Composer(lprs, builder, deal)
     originals = list(lprs.slides)
+    ltoks = tf.layout_tokens(lprs)
     lay_nums = {no: _layout_numbers(sl) for no, sl in L.items()}
     pages = []   # (builder page no, new slide, geom, layout no)
     for i, sl in enumerate(src.slides, 1):
@@ -920,7 +998,7 @@ def restyle(pptx_path, deal, builder, layout: str | Path | None = None) -> dict:
             tf.replace_tokens(l_.shapes, dv_foot)
     for p, (_i, s, _no) in enumerate(final, 1):
         tf.replace_tokens(s.shapes, dv)
-        tf.blank_leftovers(s, comp.report, f"{p}쪽")
+        tf.blank_leftovers(s, comp.report, f"{p}쪽", only=ltoks)
         _set_page_numbers(s, p)
     for m in lprs.slide_masters:
         for l_ in m.slide_layouts:
@@ -964,7 +1042,7 @@ def restyle(pptx_path, deal, builder, layout: str | Path | None = None) -> dict:
     tmp.replace(pptx_path)
     trace_path.write_text(json.dumps(trace, ensure_ascii=False, indent=1), encoding="utf-8")
     return {"ok": True, "reason": "", "slides": len(final), "methods": dict(comp.method), "issues": comp.report,
-            "geom": geoms}
+            "geom": geoms, "layout": str(lp)}
 
 
 def apply(pptx_path, deal, outline, theme=None, check_summary=None, lang=None, layout=None) -> dict:
@@ -1012,8 +1090,19 @@ def layout_check(pptx_path, res: dict, deal_name: str = "") -> dict:
     from . import tpl_check
     fills = [x for x in res.get("issues") or [] if re.match(r"\d+쪽", str(x.get("where", "")))
              and x.get("kind") != "값을 각주로 옮김"]
-    rep = tpl_check.check(pptx_path, fills, res.get("geom"), title=f"{deal_name} 투자제안서".strip())
+    try:
+        toks = tf.layout_tokens(Presentation(str(res.get("layout") or layout_path())))
+    except Exception:
+        toks = None
+    rep = tpl_check.check(pptx_path, fills, res.get("geom"), title=f"{deal_name} 투자제안서".strip(), tokens=toks)
     rep["brand_hits"] = [b for b in rep["brand_hits"] if not b.startswith(("그림:", "그림 파일:"))]
+    prs = Presentation(str(pptx_path))
+    for i, s in enumerate(prs.slides, 1):
+        rep["issues"].extend(tpl_check.check_contrast(s, i))
+    classic = res.get("classic")
+    if classic and Path(classic).exists():
+        for t in tpl_check.lost_labels(classic, pptx_path)[:12]:
+            rep["issues"].append({"slide": 0, "shape": t, "kind": "표 이름 글자 빠짐(예전 디자인 대비)"})
     probs = [x for x in rep["issues"] if x["kind"] != "빈칸"]
     rep["problems"] = probs
     return rep

@@ -434,6 +434,7 @@ def _auto_widths(gf, tbl, nh: int):
             lens[j] = max(lens[j], float(longest))
     w = [min(max(x, 4.5), 28.0) for x in lens]
     total = sum(int(c.get("w")) for c in cols)
+    need = _word_min(tbl, grid, n)
     tot_w = sum(w)
     share = [x / tot_w for x in w]
     floor = 0.08
@@ -442,11 +443,58 @@ def _auto_widths(gf, tbl, nh: int):
         rest = 1 - floor * len(low)
         hi = sum(share[i] for i in range(n) if i not in low)
         share = [floor if i in low else share[i] * rest / hi for i in range(n)]
+    # 숫자·영문 덩어리가 칸 안에서 갈라지지 않게 열마다 최소 폭을 지키고, 모자라는 몫은 여유 있는 열에서 덜어 온다
+    mins = [min(x / total, 0.6) for x in need]
+    if sum(mins) < 0.98:
+        for _ in range(4):
+            short = [i for i in range(n) if share[i] < mins[i]]
+            if not short:
+                break
+            gap = sum(mins[i] - share[i] for i in short)
+            for i in short:
+                share[i] = mins[i]
+            spare = {i: share[i] - mins[i] for i in range(n) if i not in short and share[i] > mins[i]}
+            tot_sp = sum(spare.values())
+            if tot_sp <= 0:
+                break
+            take = min(gap, tot_sp)
+            for i, sp in spare.items():
+                share[i] -= take * sp / tot_sp
+        k = sum(share)
+        share = [x / k for x in share]
     acc = 0
     for i, c in enumerate(cols):
         ww = total - acc if i == n - 1 else round(share[i] * total)
         c.set("w", str(ww))
         acc += ww
+
+
+_WORD = re.compile(r"[+\-−]?[0-9A-Za-z][0-9A-Za-z.,%+\-−×~/:]{2,}")
+
+
+def _word_min(tbl, grid, n) -> list[float]:
+    """열마다 가장 긴 숫자·영문 덩어리가 한 줄에 들어갈 최소 폭(EMU, 좌우 여백 포함)."""
+    pt = 10.0
+    for t in tbl._tbl.iter(qn("a:rPr")):
+        if t.get("sz"):
+            pt = int(t.get("sz")) / 100
+            break
+    out = [0.0] * n
+    for row in grid:
+        for j, tc in enumerate(row[:n]):
+            if tc.get("hMerge") == "1" or tc.get("vMerge") == "1" or int(tc.get("gridSpan", "1")) > 1:
+                continue
+            pr = tc.find(qn("a:tcPr"))
+            mar = sum(int(pr.get(k)) if pr is not None and pr.get(k) else 91440 for k in ("marL", "marR"))
+            sz = pt
+            for r in tc.iter(qn("a:rPr")):
+                if r.get("sz"):
+                    sz = int(r.get("sz")) / 100
+                    break
+            txt = "".join(t.text or "" for t in tc.iter(qn("a:t")))
+            for w in _WORD.findall(txt):
+                out[j] = max(out[j], len(w) * 0.72 * sz * 12700 + mar)
+    return out
 
 
 def _fill_key(tc):
@@ -647,7 +695,7 @@ def _resolve(slide, key):
     return None
 
 
-def _set_tabs(slide, names, active, report, where):
+def _set_tabs(slide, names, active, report, where, off=False):
     tabs = [sh for sh in slide.shapes if sh.name == "tab"]
     if not tabs:
         report.append({"where": where, "kind": "탭 없음", "shape": "tab"})
@@ -660,6 +708,20 @@ def _set_tabs(slide, names, active, report, where):
         cur = min(order, key=lambda s: abs(s.left - on.left))
     for i, sh in enumerate(order):
         set_text(sh.text_frame, names[i] if i < len(names) else "")
+    if off and on is not None:
+        # 어느 장에도 속하지 않는 쪽(부록 등): 켜짐 표시를 지우고 켜진 탭 글자도 꺼진 서식으로
+        other = next((t for t in order if t is not cur and t.text_frame.text.strip()), None)
+        b = [r._r.find(qn("a:rPr")) for p in other.text_frame.paragraphs for r in p.runs] if other is not None else []
+        if b and b[0] is not None:
+            for p in cur.text_frame.paragraphs:
+                for r in p.runs:
+                    old_pr = r._r.find(qn("a:rPr"))
+                    if old_pr is not None:
+                        r._r.replace(old_pr, copy.deepcopy(b[0]))
+        for el in (on, under):
+            if el is not None:
+                el._element.getparent().remove(el._element)
+        return
     if active and on is not None and 1 <= active <= len(order):
         tgt = order[active - 1]
         dx = tgt.left - cur.left
@@ -873,7 +935,8 @@ def fill_slide(slide, values: dict, report: list, where: str):
         else:
             report.append({"where": where, "kind": "글 자리 아님", "shape": key})
     if "tabs" in values:
-        _set_tabs(slide, values["tabs"], values.get("tab_active"), report, where)
+        _set_tabs(slide, values["tabs"], values.get("tab_active"), report, where,
+                  off="tab_active" in values and not values.get("tab_active"))
 
 
 def build(template: str | Path, plan: list[dict], out: str | Path, deck_values: dict | None = None,

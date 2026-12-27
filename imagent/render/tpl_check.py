@@ -76,6 +76,22 @@ def text_need(tf, width_emu, fallback_pt=DEFAULT_PT, insets=None):
     return int(h), int(longest + l + r)
 
 
+WORD = re.compile(r"[+\-−]?[0-9A-Za-z][0-9A-Za-z.,%+\-−×~/:]{2,}")   # 줄바꿈 없이 붙어 나와야 하는 숫자·영문 덩어리
+
+
+def split_words(tf, width_emu, fallback_pt=DEFAULT_PT, insets=None) -> list[str]:
+    """칸 폭보다 긴 숫자·영문 덩어리(200,081 → '200,0' / '81'로 갈라짐)."""
+    l, r, _, _ = insets or _insets(tf)
+    avail = max(width_emu - l - r, 1)
+    out = []
+    for p in tf.paragraphs:
+        em = _para_pt(p, fallback_pt) * EMU_PT
+        for w in WORD.findall("".join(x.text for x in p.runs)):
+            if sum(max(_char_em(c), 0.62) for c in w) * em > avail:    # 숫자 폭은 0.55em보다 넓게 잡는다
+                out.append(w)
+    return out
+
+
 def _content_bottom(slide, slide_h):
     """레이아웃 하단 띠(슬라이드 아래 20% 안의 레이아웃 도형) 윗선. 없으면 슬라이드 높이."""
     tops = [sh.top for sh in slide.slide_layout.shapes
@@ -174,6 +190,8 @@ def check_slide(slide, slide_w, slide_h, no, tgeom=None, tokens=None):
                     w = sum(tbl.columns[k].width for k in range(ci, min(ci + max(c.span_width, 1), len(tbl.columns))))
                     ins = (c.margin_left, c.margin_right, c.margin_top, c.margin_bottom)
                     need, longest = text_need(c.text_frame, w, fb, ins)
+                    if split_words(c.text_frame, w, fb, ins):
+                        items.append({"slide": no, "shape": f"{name}[{ri+1},{ci+1}]", "kind": "칸 숫자 갈라짐"})
                     rows_span = max(c.span_height, 1)
                     if rows_span == 1:
                         need_row = max(need_row, need)
@@ -233,6 +251,9 @@ def check_slide(slide, slide_w, slide_h, no, tgeom=None, tokens=None):
                 continue
             if _overlap(base_a, base_b, tol) or _contains(base_a, base_b) or _contains(base_b, base_a):
                 continue  # 원래부터 겹친 배치(라벨+상자 등)는 의도
+            if (a.shape_id not in grown and b.shape_id not in grown and
+                    (_contains(_box(a), _box(b)) or _contains(_box(b), _box(a)))):
+                continue  # 한쪽이 다른 쪽 안에 통째로 든 배치(도넛 가운데 합계 등)는 의도
             if _overlap(ga, gb, tol):
                 seen.add((a.shape_id, b.shape_id))
                 items.append({"slide": no, "shape": f"{a.name} ↔ {b.name}", "kind": "도형 겹침(늘어난 글·표)"})

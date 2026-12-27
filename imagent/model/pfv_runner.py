@@ -423,7 +423,7 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
                       if rv.get("balcony_rev") else []),
                     ("최종 분양률(%)", I("sale_rate_pct"), "가정"), ("분양 기간(개월)", I("sale_months"), "가정"),
                     ("대출금 BEP 분양률(%)", mf(res and res.get("loan_bep_pct"), "%", 1),
-                     "본PF(Tr.A·B·C) 합계 ÷ 100% 분양 시 매출 — 대출을 분양대금으로 다 갚는 분양률"),
+                     "본PF 합계 ÷ 100% 분양 매출(대출을 다 갚는 분양률)"),
                     ("계약금(%)", I("deposit_pct"), "분양 계약 월에 납부"),
                     ("중도금(%)", I("middle_pct"),
                      (f"분양 시작 후 {p.get('middle_months')}개월 차 회차별 납부, 잔금은 준공 월"
@@ -579,12 +579,24 @@ def land_bid(deal, p, kind, res, src):
         {"key": "irr", "label": "자기자본 IRR(%)", "fmt": ".1f"}], srows, unit="억원, %")
 
 
+# 단가 대신 합계(억원)로 넣은 수입(예: 정비계획 고시 사업수입표 준용) — 시나리오에서 단가를 바꾸면 합계도 같은 비율로 바꾼다.
+# 기본안은 고시 합계 그대로. 임대주택 매각(rental_sale_rev)은 분양가와 무관해 고정.
+PRICE_TOTALS = {"resi_sale_rev": ("price_small_ppy", "price_large_ppy"),
+                "other_sale_rev": ("comm_price_ppy",)}
+
+
 def scale(p, chg):
     q = dict(p)
     for k, v in chg.items():
         if q.get(k) is None:
             continue
         q[k] = q[k] + v[1] if isinstance(v, tuple) else q[k] * v
+    for total, keys in PRICE_TOTALS.items():
+        if not q.get(total):
+            continue
+        mult = next((chg[k] for k in keys if k in chg and not isinstance(chg[k], tuple)), None)
+        if mult is not None:
+            q[total] = q[total] * mult
     return q
 
 

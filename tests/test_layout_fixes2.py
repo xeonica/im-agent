@@ -1,0 +1,73 @@
+"""12-27 확인에서 나온 디자인 오류: 표 칸 숫자 갈라짐 검사, 부록 장 탭 끄기, 긴 표 나누기, 짧은 글 맞춤."""
+from pptx import Presentation
+from pptx.util import Emu, Pt
+
+from imagent.render import layout_deck as ld
+from imagent.render import tpl_check as tc
+from imagent.render import tpl_fill as tf
+
+
+def _slide():
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Emu(12192000), Emu(6858000)
+    return prs, prs.slides.add_slide(prs.slide_layouts[6])
+
+
+def test_checker_flags_number_split_in_narrow_cell():
+    _, s = _slide()
+    gf = s.shapes.add_table(2, 2, Emu(500000), Emu(500000), Emu(1200000), Emu(600000))
+    t = gf.table
+    t.columns[0].width, t.columns[1].width = Emu(900000), Emu(300000)
+    t.cell(1, 1).text = "200,081"
+    for c in (t.cell(1, 0), t.cell(1, 1)):
+        for r in c.text_frame.paragraphs[0].runs:
+            r.font.size = Pt(10)
+    items, _ = tc.check_slide(s, 12192000, 6858000, 1)
+    assert any(x["kind"] == "칸 숫자 갈라짐" for x in items)
+
+
+def test_auto_widths_keep_numbers_whole():
+    _, s = _slide()
+    gf = s.shapes.add_table(3, 3, Emu(500000), Emu(500000), Emu(4000000), Emu(900000))
+    t = gf.table
+    vals = [["용도", "면적", "근거"], ["공동주택", "200,081", "분양·이분양·임대 수입 " * 4], ["합계", "363,093", ""]]
+    for i, row in enumerate(vals):
+        for j, v in enumerate(row):
+            t.cell(i, j).text = v
+            for r in t.cell(i, j).text_frame.paragraphs[0].runs:
+                r.font.size = Pt(10)
+    tf._auto_widths(gf, t, 1)
+    items, _ = tc.check_slide(s, 12192000, 6858000, 1)
+    assert not any(x["kind"] == "칸 숫자 갈라짐" for x in items)
+
+
+def test_appendix_tab_is_off():
+    from pathlib import Path
+    lp = Path(__file__).resolve().parents[1] / "imagent" / "layouts" / "base19.pptx"
+    prs = Presentation(str(lp))
+    s = prs.slides[ld.TABLE - 1]
+    rep = []
+    tf._set_tabs(s, ["가", "나", "다"], None, rep, "x", off=True)
+    names = [sh.name for sh in s.shapes]
+    assert "tabActive" not in names and "tabUnderline" not in names
+
+
+def test_split_rows_and_dense():
+    long = "가" * 130
+    v = {"header": [["항목", "근거"]], "rows": [[f"항목{i}", long] for i in range(12)], "marks": [0, 11]}
+    parts = ld._split_rows(v)
+    assert len(parts) >= 2 and sum(len(p["rows"]) for p in parts) == 12
+    assert parts[0]["marks"] == [0] and parts[-1]["marks"] == [len(parts[-1]["rows"]) - 1]
+    assert ld._dense(v)
+    assert ld._split_rows({"rows": [["a", "b"]] * 5}) == [{"rows": [["a", "b"]] * 5}]
+
+
+def test_fit_labels_shrinks_slightly_long_label():
+    _, s = _slide()
+    tb = s.shapes.add_textbox(Emu(500000), Emu(500000), Emu(1300000), Emu(260000))
+    tb.text_frame.word_wrap = True
+    tb.text_frame.text = "명목 임대료(권역 중앙값)"
+    tb.text_frame.paragraphs[0].runs[0].font.size = Pt(9)
+    assert tc.text_need(tb.text_frame, tb.width)[0] > tb.height * 1.1
+    ld.fit_labels(s)
+    assert tc.text_need(tb.text_frame, tb.width)[0] <= tb.height * 1.1

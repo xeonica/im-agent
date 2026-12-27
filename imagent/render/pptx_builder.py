@@ -1039,7 +1039,14 @@ class Builder:
             cx_, cy_ = x + w // 2, y + h // 2
         if ch.get("center"):
             bw = min(w, h) * 6 // 10
-            self._text(s, cx_ - bw // 2, cy_ - 182880, bw, 365760, self.tmpl(ch["center"]), 8.5, True, t.text,
+            segs = self.tmpl(ch["center"])
+            # 큰 합계(30,258.89억원)가 고리 안에서 '30,258 / 89억원'으로 갈라지지 않게: 숫자와 단위를 두 줄로,
+            # 숫자 줄이 한 줄에 들어가는 크기로 글자를 줄인다
+            paras = [segs[:-1], [segs[-1]]] if len(segs) > 1 and not segs[-1].is_value else [segs]
+            em = max(sum(0.6 if ord(c_) < 0x1100 else 1.0 for sg in pa_ for c_ in sg.text) for pa_ in paras)
+            pt = max(5.5, min(8.5, (bw - 91440) / max(em * 12700 * 1.08, 1)))
+            bh = int(len(paras) * pt * 12700 * 1.3) + 36576
+            self._text(s, cx_ - bw // 2, cy_ - bh // 2, bw, bh, paras, pt, True, t.text,
                        PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
 
     @staticmethod
@@ -1886,9 +1893,14 @@ class Builder:
                 self._box(s, cx, yy, cw, sh, fill=tone, line=t.white)
                 if sh >= 365760:
                     paras = [[Segment(lab)], [seg, Segment(f" {unit}")]]
+                    pt = 8.5
                 else:
                     paras = [[Segment(lab + "  "), seg, Segment(f" {unit}")]]
-                self._text(s, cx, yy, cw, sh, paras, 8.5 if sh >= 365760 else 7.5, sh >= 365760, col,
+                    # 얇은 칸은 한 줄로: 글이 칸 폭보다 길면 글자를 줄여 줄바꿈(금액 갈라짐)을 막는다
+                    em = sum(0.3 if c_ == " " else 0.6 if ord(c_) < 0x1100 else 1.0
+                             for sg in paras[0] for c_ in sg.text)
+                    pt = max(5.5, min(7.5, (cw - 91440) / max(em * 12700 * 1.05, 1)))
+                self._text(s, cx, yy, cw, sh, paras, pt, sh >= 365760, col,
                            PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
                 yy += sh
             if total is not None:

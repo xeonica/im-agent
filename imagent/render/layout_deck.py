@@ -609,6 +609,31 @@ def fit_text(slide, key="text", min_pt: float = 8.0):
                 r.font.size = int(new * 12700)
 
 
+def fit_labels(slide, slack: float = 1.35):
+    """한두 글자 차이로 줄이 넘어가 상자를 넘치는 짧은 글(꼬리표·소제목 등)은 한 줄에 들어가게 글자를 조금 줄인다.
+    넘침이 크면(폭의 1.35배 넘게 긴 글) 건드리지 않는다 — 그건 배치를 고쳐야 할 문제."""
+    from .tpl_check import text_need, _para_pt, _insets
+    for sh in slide.shapes:
+        if sh.is_placeholder or not sh.has_text_frame or sh.width is None or not sh.text_frame.text.strip():
+            continue
+        if sh.name in ("tab", "text", "note", "lead"):
+            continue
+        tf_ = sh.text_frame
+        need, longest = text_need(tf_, sh.width)
+        if need <= sh.height * 1.10:
+            continue
+        l, r, _t, _b = _insets(tf_)
+        avail = sh.width - l - r
+        long_ = longest - l - r
+        if long_ <= avail or long_ > avail * slack:
+            continue
+        k = avail / long_ * 0.97
+        for p_ in tf_.paragraphs:
+            pt = _para_pt(p_, 10) * k
+            for run in p_.runs:
+                run.font.size = int(pt * 12700)
+
+
 # ------------------------------------------------------------------ 장 종류별 값 만들기
 
 def _seg(segs) -> str:
@@ -618,6 +643,39 @@ def _seg(segs) -> str:
 def _note(h) -> list[str]:
     lines = [re.sub(r"^※\s*", "", n) for n in h["notes"]]
     return lines
+
+
+DENSE_CHARS = 900      # 표 하나의 글자 수가 이보다 많으면 반쪽 칸에 넣지 않는다
+PAGE_LINES = 26        # 전폭 표 한 장에 들어가는 줄 수(머리행 제외, 대략)
+LINE_CHARS = 60        # 전폭 표에서 가장 넓은 열 한 줄 글자 수(대략)
+
+
+def _dense(v) -> bool:
+    return sum(len(str(c or "")) for r in v.get("rows", []) for c in r) > DENSE_CHARS
+
+
+def _row_lines(row) -> int:
+    longest = max([len(str(c or "")) for c in row] + [0])
+    return max(1, -(-longest // LINE_CHARS))
+
+
+def _split_rows(v) -> list:
+    """줄 수가 한 장을 넘는 표를 여러 장으로(머리행 반복, 강조 행 번호도 따라 옮김)."""
+    rows = v.get("rows") or []
+    if sum(_row_lines(r) for r in rows) <= PAGE_LINES:
+        return [v]
+    parts, cur, n, start = [], [], 0, 0
+    for i, r in enumerate(rows):
+        k = _row_lines(r)
+        if cur and n + k > PAGE_LINES:
+            parts.append((start, cur))
+            cur, n, start = [], 0, i
+        cur.append(r)
+        n += k
+    if cur:
+        parts.append((start, cur))
+    marks = v.get("marks") or []
+    return [{**v, "rows": rr, "marks": [m - st for m in marks if st <= m < st + len(rr)]} for st, rr in parts]
 
 
 def _common(h, tabs, active) -> dict:
@@ -900,6 +958,13 @@ class Composer:
             self.method["차트+표"] += 1
             return out
 
+        if len(tables) >= 2 and any(_dense(t_["v"]) for t_ in tables[:2]):
+            # 글이 긴 표 두 개를 반씩 나눠 놓으면 칸이 빽빽해져 글이 잘린다 → 표마다 전폭 장
+            for i, t_ in enumerate(tables):
+                out += self._table_page(spec, h, t_, tabs, act, cont=i > 0)
+            self.method["전폭 표"] += 1
+            return out
+
         if len(tables) >= 2:
             s, g = self.new(TWO)
             v = _common(h, tabs, act)
@@ -1007,6 +1072,12 @@ class Composer:
                     dots[i]._element.getparent().remove(dots[i]._element)
 
     def _table_page(self, spec, h, t_, tabs, act, cont=False):
+        parts = _split_rows(t_["v"])
+        if len(parts) > 1:
+            out = []
+            for i, part in enumerate(parts):
+                out += self._table_page(spec, h, {**t_, "v": part}, tabs, act, cont=cont or i > 0)
+            return out
         cells = [c for r in t_["v"]["rows"] for c in r if c]
         avg = sum(len(c) for c in cells) / max(len(cells), 1)
         no, key = (GATE, "gateTable") if avg > 22 else (TABLE, "opsTable")
@@ -1128,6 +1199,7 @@ def restyle(pptx_path, deal, builder, layout: str | Path | None = None) -> dict:
             fit_note(s)
             if id(s) not in comp.copied:
                 fit_text(s)
+            fit_labels(s)
         lead = None
         for s, g, no in made:
             lead = comp._extra_lead.pop(id(s), None) or lead

@@ -187,9 +187,27 @@ def planning(w: W):
 
 
 # ------------------------------------------------------------------ 개발
+def _neg(w: W, *paths) -> bool:
+    """값 중 하나라도 0보다 작으면 True(빈칸은 건너뜀)."""
+    for p in paths:
+        try:
+            if w.num(p) < 0:
+                return True
+        except Missing:
+            pass
+    return False
+
+
 def dev_thesis(w: W):
     head = w.opt(lambda: f"{w.v('site.dong')} 소재 {w.v('deal.sector')} 개발사업으로") \
         or w.opt(lambda: f"{w.v('deal.sector')} 개발사업으로")
+    if _neg(w, "returns.profit"):
+        # 손실 딜은 '목표'처럼 읽히지 않게 사실만 쓴다
+        body = w.clauses(lambda: f"총투자비 {J(w.v('cost.tdc'), '이가')} 총수입 {w.v('revenue.total')}보다 커 "
+                                 f"사업이익 {J(w.v('returns.profit') + '(매출 대비 ' + w.v('returns.margin_pct') + ')', '으로')} 손실이 산정됨. "
+                                 "토지비·분양가·공사비 조건 재검토 필요")
+        if body:
+            return f"본건은 {head}, 현재 가정에서는 {body}" if head else f"본 개발사업은 현재 가정에서 {body}"
     body = w.clauses(lambda: f"총투자비 {J(w.v('cost.tdc'), '을를')} 투입하여 총수입 {w.v('revenue.total')}, "
                              f"사업이익 {w.v('returns.profit')}(매출 대비 {w.v('returns.margin_pct')})을 목표로 함")
     if body:
@@ -247,7 +265,10 @@ def op_thesis(w: W):
     if buy:
         s += buy + "에 매입하여 "
     if tgt:
-        s += J(tgt, "을를") + " 목표로 함"
+        if _neg(w, "returns.avg_coc_pct", "returns.levered_irr_pct"):
+            s += J(tgt, "으로") + " 산정되어 마이너스 수익률이 포함됨. 매입가·임대 조건·차입 구조 재검토 필요"   # 손실은 목표로 쓰지 않음
+        else:
+            s += J(tgt, "을를") + " 목표로 함"
     return s.strip()
 
 

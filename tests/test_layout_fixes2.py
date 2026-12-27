@@ -82,3 +82,11 @@ def test_fit_labels_head_allows_more_shrink():
     tb.text_frame.paragraphs[0].runs[0].font.size = Pt(9)
     ld.fit_labels(s)
     assert tc.text_need(tb.text_frame, tb.width)[0] <= tb.height * 1.1
+
+
+def test_text_need_wraps_by_word():
+    """칸 끝에서 단어가 통째로 다음 줄로 넘어가는 몫까지 센다(70쪽 검토 메모 표 넘침)."""
+    em = 10 * 12700
+    # 3글자 단어 셋, 줄 폭 5글자: 글자 단위로는 2줄이지만 실제로는 단어마다 한 줄
+    assert tc._wrap_lines("가나다 라마바 사아자", em, 5 * em) == 3
+    assert tc._wrap_lines("가나다라마바사아자차카", em, 5 * em) == 3     # 띄어쓰기 없는 긴 단어는 글자로 끊음

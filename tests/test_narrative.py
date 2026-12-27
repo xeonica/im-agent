@@ -58,3 +58,36 @@ def test_josa():
     assert narrative.J("1,097.93억원(매출 대비 23.23%)", "을를").endswith("을")
     assert narrative.josa("8개월", "으로") == "로" and narrative.josa("3년", "으로") == "으로"
     assert narrative.josa("10", "으로") == "으로" and narrative.josa("2", "으로") == "로"
+
+
+class _Fake(narrative.W):
+    """Deal 없이 값만 주는 W."""
+    def __init__(self, vals):
+        super().__init__(None)
+        self.vals = vals
+
+    def f(self, path):
+        from imagent.facts import Fact
+        if path not in self.vals:
+            raise narrative.Missing(path)
+        v, u = self.vals[path]
+        return Fact.model(v, u, [], "시험")
+
+
+def test_loss_deal_thesis_is_not_a_target():
+    w = _Fake({"site.dong": ("인현동2가", None), "deal.sector": ("주거", None), "cost.tdc": (30258.89, "억원"),
+               "revenue.total": (26982.12, "억원"), "returns.profit": (-3414.48, "억원"), "returns.margin_pct": (-12.65, "%")})
+    s = narrative.dev_thesis(w)
+    assert "목표" not in s and "손실" in s and "-3,414.48억원" in s
+    w2 = _Fake({"cost.tdc": (100.0, "억원"), "revenue.total": (120.0, "억원"),
+                "returns.profit": (20.0, "억원"), "returns.margin_pct": (16.67, "%")})
+    assert "목표" in narrative.dev_thesis(w2)
+
+
+def test_loss_op_thesis_is_not_a_target():
+    w = _Fake({"cost.purchase_price": (1000.0, "억원"), "returns.avg_coc_pct": (3.1, "%"),
+               "returns.levered_irr_pct": (-2.4, "%")})
+    s = narrative.op_thesis(w)
+    assert "목표" not in s and "마이너스" in s
+    w2 = _Fake({"cost.purchase_price": (1000.0, "억원"), "returns.levered_irr_pct": (7.0, "%")})
+    assert "목표" in narrative.op_thesis(w2)

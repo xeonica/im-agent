@@ -6,7 +6,7 @@
 - 표 넘침: 행이 늘어 표가 슬라이드 본문 아래 경계(레이아웃 하단 띠의 윗선)를 넘는 표
 - 도형 겹침: 글·표가 늘어난 크기로 다른 글·표·차트와 새로 겹치는 쌍(템플릿 배치 그대로의 겹침은 의도로 본다)
 
-글 폭은 글꼴 크기로 추정한다(한글·전각 1.0em, 영문·숫자 0.55em, 공백 0.3em, 줄 간격 1.2).
+글 폭은 글꼴 크기로 추정한다(한글·전각 1.0em, 영문·숫자 0.55em, 공백 0.3em, 줄 간격 1.27, 공백에서 단어 단위로 줄바꿈).
 실제 렌더와 조금 다를 수 있어 경계에 걸린 경우는 '주의'로 적는다.
 """
 from __future__ import annotations
@@ -60,6 +60,33 @@ def _autofit(tf):
     return bp is not None and (bp.find(qn("a:normAutofit")) is not None)
 
 
+LINE_H = 1.27   # 줄 높이 ÷ 글자 크기 — LibreOffice 그림에서 잰 값(17pt 글자 줄 간격 21.6pt)
+
+
+def _wrap_lines(text: str, em: float, avail: float) -> int:
+    """단어 단위 줄바꿈(파워포인트·LibreOffice처럼 공백에서 끊음). 한 단어가 줄보다 길면 글자로 끊는다."""
+    if not text:
+        return 1
+    lines, cur = 1, 0.0
+    sp = _char_em(" ") * em
+    for word in text.split(" "):
+        ww = sum(_char_em(c) for c in word) * em
+        add = ww if cur == 0 else sp + ww
+        if cur and cur + add > avail:
+            lines += 1
+            cur, add = 0.0, ww
+        if add > avail:                       # 줄보다 긴 단어
+            for c in word:
+                cw = _char_em(c) * em
+                if cur and cur + cw > avail:
+                    lines += 1
+                    cur = 0.0
+                cur += cw
+            continue
+        cur += add
+    return lines
+
+
 def text_need(tf, width_emu, fallback_pt=DEFAULT_PT, insets=None):
     """(필요 높이 EMU, 가장 긴 줄 폭 EMU)"""
     l, r, t, b = insets or _insets(tf)
@@ -69,10 +96,10 @@ def text_need(tf, width_emu, fallback_pt=DEFAULT_PT, insets=None):
     for p in tf.paragraphs:
         pt = _para_pt(p, fallback_pt)
         em = pt * EMU_PT
-        w = sum(_char_em(c) for c in "".join(x.text for x in p.runs)) * em
-        longest = max(longest, w)
-        lines = max(1, math.ceil(w / avail)) if w else 1
-        h += lines * em * 1.2
+        text = "".join(x.text for x in p.runs)
+        longest = max(longest, sum(_char_em(c) for c in text) * em)
+        lines = sum(_wrap_lines(part, em, avail) for part in text.split("\v")) if text else 1
+        h += lines * em * LINE_H
     return int(h), int(longest + l + r)
 
 

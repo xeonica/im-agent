@@ -610,6 +610,26 @@ def fit_text(slide, key="text", min_pt: float = 8.0):
 
 
 HEAD_NAMES = ("locHead", "subhead", "hlHead")
+SHRINK_NAMES = ("locBody",)     # 지도 옆 본문: 자리를 늘릴 수 없어 글자만 줄인다
+
+
+def fit_shrink(slide, names=SHRINK_NAMES, min_pt: float = 8.0):
+    """이름이 names 인 글상자 중 하나라도 넘치면 같은 이름 상자들의 글자를 함께 10%씩 줄인다(최소 min_pt).
+    한 장 안 본문 칸들의 글자 크기를 맞추려고 같이 줄인다."""
+    from .tpl_check import text_need, _para_pt
+    for name in names:
+        boxes = [sh for sh in slide.shapes
+                 if sh.name == name and sh.has_text_frame and sh.text_frame.text.strip()]
+        for _ in range(12):
+            if all(text_need(b.text_frame, b.width)[0] <= b.height for b in boxes):
+                break
+            if max(_para_pt(p_, 10) for b in boxes for p_ in b.text_frame.paragraphs) <= min_pt:
+                break
+            for b in boxes:
+                for p_ in b.text_frame.paragraphs:
+                    new = max(min_pt, _para_pt(p_, 10) * 0.9)
+                    for r in p_.runs:
+                        r.font.size = int(new * 12700)
 
 
 def fit_labels(slide, slack: float = 1.35):
@@ -1203,6 +1223,7 @@ def restyle(pptx_path, deal, builder, layout: str | Path | None = None) -> dict:
             fit_note(s)
             if id(s) not in comp.copied:
                 fit_text(s)
+                fit_shrink(s)
             fit_labels(s)
         lead = None
         for s, g, no in made:

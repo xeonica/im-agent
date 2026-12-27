@@ -90,3 +90,22 @@ def test_text_need_wraps_by_word():
     # 3글자 단어 셋, 줄 폭 5글자: 글자 단위로는 2줄이지만 실제로는 단어마다 한 줄
     assert tc._wrap_lines("가나다 라마바 사아자", em, 5 * em) == 3
     assert tc._wrap_lines("가나다라마바사아자차카", em, 5 * em) == 3     # 띄어쓰기 없는 긴 단어는 글자로 끊음
+
+
+def test_fit_shrink_loc_body():
+    from pptx import Presentation
+    from pptx.util import Emu, Pt
+    from imagent.render import layout_deck as ld
+    from imagent.render import tpl_check as tc
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+    box = s.shapes.add_textbox(Emu(0), Emu(0), Emu(3_000_000), Emu(600_000))
+    box.name = "locBody"
+    box.text_frame.word_wrap = True
+    for i in range(6):
+        p = box.text_frame.paragraphs[0] if i == 0 else box.text_frame.add_paragraph()
+        r = p.add_run(); r.text = "역세권 도보 5분 거리 지하철역과 버스 정류장"; r.font.size = Pt(14)
+    assert tc.text_need(box.text_frame, box.width)[0] > box.height
+    ld.fit_shrink(s)
+    sizes = {r.font.size.pt for p in box.text_frame.paragraphs for r in p.runs}
+    assert max(sizes) < 14

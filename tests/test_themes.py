@@ -46,10 +46,13 @@ def test_every_theme_passes_number_check(tmp_path, theme):
 
 
 def test_no_template_files_or_logo_in_repo():
-    """회사 템플릿 원본(pptx)은 저장소에 올리지 않는다. 디자인 값만 코드(themes.py)에 있다."""
+    """템플릿 원본(pptx)·로고는 저장소에 올리지 않는다. 디자인 값만 코드(themes.py)에 있다.
+    예외: 새 기본 디자인의 기준 레이아웃(imagent/layouts/base19.pptx). 회사명·로고·사진이 없는 파일로,
+    사용자가 공개 저장소에 올리기로 함(2026-12-27). 그 파일이 깨끗한지는 test_layout_deck 이 본다."""
     import subprocess
     try:
         files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
     except (OSError, subprocess.CalledProcessError):
         pytest.skip("git 저장소가 아님")
-    assert [f for f in files if f.lower().endswith((".pptx", ".potx", ".pptm"))] == []
+    allowed = {"imagent/layouts/base19.pptx"}
+    assert [f for f in files if f.lower().endswith((".pptx", ".potx", ".pptm")) and f not in allowed] == []

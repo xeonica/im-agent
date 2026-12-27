@@ -46,7 +46,30 @@ def format_value(value, unit: str | None = None, spec: str | None = None) -> str
         if out.startswith("-") and not any(ch in "123456789" for ch in out):
             out = out[1:]                      # -0.0 → 0.0
         return out
-    return str(value)
+    return polish_note(str(value))
+
+
+# 추정 근거·메모 글은 개발 메모 말투(…바꿀 것, …못 받음)를 IM 문장 끝맺음으로 바꿔 보여 준다
+_NOTE_FIX = [
+    (re.compile(r"(으로|로) 바꿀 것"), r"\1 갱신 필요"),
+    (re.compile(r"바꿀 것"), "갱신 필요"),
+    (re.compile(r"넣을 것"), "입력 필요"),
+    (re.compile(r"확인할 것"), "확인 필요"),
+    (re.compile(r"를 못 받음|을 못 받음|못 받음"), " 미확보"),
+    (re.compile(r"이라 쓰지 않음|라 쓰지 않음"), "으로 미반영"),
+    (re.compile(r"쓰지 않음"), "미반영"),
+    (re.compile(r"쓰지 않고"), "반영하지 않고"),
+    (re.compile(r"(으로|로) 봄(?=$|[ .,)—·])"), r"\1 가정"),
+    (re.compile(r"못 나눠"), "구분할 수 없어"),
+]
+
+
+def polish_note(s: str) -> str:
+    if not s or not any("\uac00" <= c <= "\ud7a3" for c in s):
+        return s
+    for rx, rep in _NOTE_FIX:
+        s = rx.sub(rep, s)
+    return s.replace("  미확보", " 미확보").replace("( 미확보", "(미확보")
 
 
 def format_fact(f: Fact, spec: str | None = None, with_unit: bool = False) -> str:

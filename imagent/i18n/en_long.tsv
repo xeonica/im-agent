@@ -1,5 +1,5 @@
 대주 관점 요약 — LTV·LTC·DSCR·상환 재원	Lender Summary — LTV · LTC · DSCR · Repayment Sources
-개발: LTC = 본PF ÷ 총사업비, LTV = 본PF ÷ 총수입(분양·매각가치), 상환 재원 배수 = 총수입 ÷ 본PF. 실물: 대출 약정 기준과 비교 필요	Development: LTC = senior PF ÷ total project cost, LTV = senior PF ÷ total revenue (sales/exit value), repayment cover = total revenue ÷ senior PF. Operating: compare against loan covenants
+개발: LTC = 본PF ÷ 총사업비, LTV = 본PF ÷ 분양·매각수입(운영 NOI 제외), 상환 재원 배수 = 총수입(운영 NOI 포함) ÷ 본PF. 실물: 대출 약정 기준과 비교 필요	Development: LTC = senior PF ÷ total development cost, LTV = senior PF ÷ sale proceeds (excl. operating NOI), repayment cover = total revenue (incl. operating NOI) ÷ senior PF. Operating: compare against loan covenants
 입지·임차인(매출)·시장·인허가·금융 5개 항목 평균 {risk.score_avg}점(1 낮음 ~ 5 높음, {risk.score_count}개 항목 산정)	Average score {risk.score_avg} across location, tenant (sales), market, permits and financing (1 low ~ 5 high; {risk.score_count} items scored)
 점수 기준은 검토용 예시 기준(확인 필요), 값이 없는 항목은 점수 제외	Scoring thresholds are internal defaults — to verify. Items with blank values are not scored
 예상 질의·답변은 공통 검토 항목 기준, 근거 값은 본건 사업수지·조사 결과(담당자 확인 필요)	Questions and answer directions are a common draft; supporting values come from this deal's model and data — reviewer to verify

@@ -338,11 +338,12 @@ def test_base_theme_matches_template():
     p = Path(__file__).resolve().parents[1] / "samples" / "IM양식_데모_오피스개발.pptx"
     if not p.exists():
         return
-    prs = Presentation(str(p))
-    xml = prs.slides[4]._element.xml
-    for col in ("E3DFDC", "FFB718", "3E3A39"):
-        assert col in xml
-    assert "KoPubWorldDotum" in xml
+    prs = Presentation(str(p))      # 데모는 기본 출력(새 디자인)으로 만든 오피스 개발 IM
+    assert "KoPubWorldDotum" in prs.slides[4]._element.xml
+    text = " ".join(c.text for s in prs.slides for sh in s.shapes if sh.has_table
+                    for r in sh.table.rows for c in r.cells)
+    for label in ("매각수입", "운영 NOI(준공~청산)", "매각수입 + 운영 NOI"):    # 총수입 = 매각수입 + 운영 NOI 를 나눠 표시
+        assert label in text
 
 
 def test_deposit_roll_with_expiring_leases(tmp_path):

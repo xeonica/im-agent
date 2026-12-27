@@ -8,7 +8,7 @@
     short: 대주 지표
     only_if: [tables.lender_terms]
     headline: '대주 관점 요약 — LTV·LTC·DSCR·상환 재원'
-    footnote: '개발: LTC = 본PF ÷ 총사업비, LTV = 본PF ÷ 총수입(분양·매각가치), 상환 재원 배수 = 총수입 ÷ 본PF. 실물: 대출 약정 기준과 비교 필요'
+    footnote: '개발: LTC = 본PF ÷ 총사업비, LTV = 본PF ÷ 분양·매각수입(운영 NOI 제외), 상환 재원 배수 = 총수입(운영 NOI 포함) ÷ 본PF. 실물: 대출 약정 기준과 비교 필요'
     rows:
     - - kind: bullets
         title: 핵심 요약
@@ -191,7 +191,7 @@
     title: 연도별 현금흐름표·손익계산서
     short: 현금흐름·손익
     only_if: [tables.fs_cf]
-    headline: '{returns.fs_years}개 연도 현금흐름·손익 — 당기순이익 합계 {returns.fs_net_income}억원(사업이익과 일치)'
+    headline: '{returns.fs_years}개 연도 현금흐름·손익 — 당기순이익 합계 {returns.fs_net_income:,.2f}억원, 사업이익 {returns.profit:,.2f}억원과 일치'
     footnote: '월별 현금흐름을 회계연도(1~12월)로 합산. 분양·매각 수익은 청산 월에 인식(인도기준 단순화), 그 전 분양대금은 분양선수금. 준공 전 금융비용은 건설중인자산에 포함. 금액 억원'
     heights: [1.25, 1.0]
     rows:
@@ -263,14 +263,14 @@
     title: 분양률 하방 시나리오
     short: 분양률 하방
     only_if: [tables.sale_downside]
-    headline: '손익분기 분양률 {returns.bep_sale_rate_pct}% — 가정 분양률보다 {returns.bep_sale_margin_pp}%p 여유'
+    headline: '{narrative.sale_downside}'
     footnote: HUG 지역별 초기분양률(2026년 2분기, 분양개시 후 6개월)을 최종 분양률로 넣어 다시 계산. 손익분기 = 사업이익 0
     heights: [0.5, 1.6]
     rows:
     - - kind: bullets
         title: 핵심 요약
         items:
-        - '손익분기 분양률 {returns.bep_sale_rate_pct}% · 여유 {returns.bep_sale_margin_pp}%p'
+        - '기준 사업이익 {returns.profit}억원 · 손익분기 분양률 {returns.bep_sale_rate_pct}% · 여유 {returns.bep_sale_margin_pp}%p'
         - 'HUG 지역별 초기분양률로 다시 계산한 사업이익·IRR·최대 자금부족'
     - - {kind: table, name: sale_downside, font: 8, w: 1.5, emph: [profit]}
       - {kind: chart, panel: 분양률별 사업이익(억원), kind_: barh, table: sale_downside, x: case, series: [profit], number_format: '#,##0', w: 1.0}
@@ -282,7 +282,7 @@
     short: 트랜치 구조
     only_if: [tables.pf_tranches]
     headline: '착공 {finance.refi_month}개월차에 브릿지론을 본PF로 차환 — 본PF 트랜치 {finance.pf_tranche_count}개, 상환 순위대로 정리'
-    footnote: 월별 현금흐름 기준. 누적 LTC·LTV는 해당 상환 순위까지의 대출 합계 ÷ 총사업비·총수입, Tr.C(후순위)는 조건이 있을 때만 표시
+    footnote: 월별 현금흐름 기준. 누적 LTC·LTV는 해당 상환 순위까지의 대출 합계 ÷ 총사업비·분양·매각수입, Tr.C(후순위)는 조건이 있을 때만 표시
     heights: [0.5, 1.4]
     rows:
     - - kind: bullets
@@ -363,7 +363,7 @@
     title: 토네이도 민감도
     short: 토네이도
     only_if: [tables.tornado]
-    headline: '{sens.tornado_metric}에 가장 크게 작용하는 변수는 {sens.tornado_top} — 위아래 같은 폭에서 {sens.tornado_top_swing:,.2f}{sens.tornado_unit} 차이'
+    headline: '{sens.tornado_metric}에 가장 크게 작용하는 변수는 {sens.tornado_top} — 위아래 같은 폭에서 {sens.tornado_top_swing}{sens.tornado_unit} 차이'
     footnote: '민감도 시나리오의 변수별 최대 폭을 위아래로 같게 적용해 다시 계산한 값(나머지 가정은 기본안). 막대는 기본안 대비 변화'
     heights: [2.4]
     rows:

@@ -62,7 +62,7 @@ def pf_tranches(deal, p, res, src):
         {"key": "draw", "label": "인출(개월차)", "fmt": ",.0f"}, {"key": "repay", "label": "상환(개월차)", "fmt": ",.0f"},
         {"key": "ltc", "label": "누적 LTC(%)", "fmt": ".1f"}, {"key": "ltv", "label": "누적 LTV(%)", "fmt": ".1f"},
         {"key": "note", "label": "비고", "w": 1.8}], rows, unit="억원, %",
-        note="누적 LTC = 같은 단계(본PF) 안에서 상환 순위까지 더한 대출 ÷ 총사업비, 누적 LTV = 같은 값 ÷ 총수입. "
+        note="누적 LTC = 같은 단계(본PF) 안에서 상환 순위까지 더한 대출 ÷ 총사업비, 누적 LTV = 같은 값 ÷ 분양·매각수입(운영 NOI 제외). "
              "브릿지론은 착공 때 본PF로 차환돼 본PF와 겹치지 않음")
     deal.set("finance.refi_month", _m(S + 1, "개월차", src, 0, "브릿지론 → 본PF 차환(착공)"))
     deal.set("finance.pf_tranche_count", _m(sum(1 for r in rows if r["name"].startswith("본PF")), "개", src, 0))

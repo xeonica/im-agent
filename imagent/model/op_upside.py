@@ -105,7 +105,7 @@ def hotel_perf(deal, base) -> None:
         {"key": "gop", "label": "GOP", "fmt": ",.1f"}, {"key": "gop_m", "label": "GOP 마진(%)", "fmt": ".1f"},
         {"key": "fee", "label": "운영사 보수", "fmt": ",.1f"}, {"key": "noi", "label": "NOI", "fmt": ",.1f"},
         {"key": "noi_m", "label": "NOI 마진(%)", "fmt": ".1f"}, {"key": "revpar", "label": "RevPAR(원)", "fmt": ",.0f"}],
-        rows, unit="억원", note="과거 운영실적이 아니라 가정으로 계산한 예상치 — 실제 실적(최근 3년 P&L)은 운영사 자료로 바꿀 것")
+        rows, unit="억원", note="과거 운영실적이 아니라 가정으로 계산한 예상치 — 실제 실적(최근 3년 P&L)은 운영사 자료로 갱신 필요")
     kp = []
     if on:
         y1 = res["years"][0]

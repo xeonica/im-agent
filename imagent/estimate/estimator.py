@@ -1289,6 +1289,8 @@ def run(deal, enabled: bool = True) -> dict:
     rows = est.run()
     cols = [{"key": "desc", "label": "항목", "w": 2.4}, {"key": "value", "label": "추정값", "w": 1},
             {"key": "unit", "label": "단위", "w": 0.7}, {"key": "basis", "label": "근거", "w": 4}]
+    from ..fmt import polish_note
+    rows = [{**r, "basis": polish_note(r["basis"]) if isinstance(r.get("basis"), str) else r.get("basis")} for r in rows]
     filled = [r for r in rows if r["src"] != "빈칸"]
     blank = [r for r in rows if r["src"] == "빈칸"]
     deal.set_table("estimates", "추정 가정값 — 확인 필요", cols,

@@ -117,30 +117,34 @@ def check(pptx_path, trace_path=None, deal=None, xlsx_path=None) -> dict:
 def summary_items(report: dict, deal=None) -> list[dict]:
     """부록 '모델 검산' 쪽에 올릴 표 행."""
     items = [
-        {"item": "슬라이드 값 보존(사라짐)", "value": str(len(report["lost"])),
+        {"item": "본문 수치 누락", "value": str(len(report["lost"])),
          "verdict": "PASS" if not report["lost"] else "FAIL", "basis": f"대조 값 {report['values_checked']}개"},
-        {"item": "슬라이드-모델 불일치", "value": str(len(report["mismatch"])),
-         "verdict": "PASS" if not report["mismatch"] else "FAIL", "basis": "사업수지 엑셀 Values 시트와 대조"},
-        {"item": "출처 없는 숫자", "value": str(len(report["unexplained"])),
-         "verdict": "PASS" if not report["unexplained"] else "FAIL", "basis": "모든 숫자는 Fact 또는 고정 문구에서 와야 함"},
+        {"item": "본문·사업수지 모델 수치 불일치", "value": str(len(report["mismatch"])),
+         "verdict": "PASS" if not report["mismatch"] else "FAIL", "basis": "사업수지 모델 산출값과 대조"},
+        {"item": "출처 미표시 수치", "value": str(len(report["unexplained"])),
+         "verdict": "PASS" if not report["unexplained"] else "FAIL", "basis": "본문 수치는 모두 모델 산출값 또는 출처 표기 자료"},
     ]
     if deal is not None:
         errs = deal.validate()
-        items.append({"item": "출처 장부 원칙 위반", "value": str(len(errs)),
-                      "verdict": "PASS" if not errs else "FAIL", "basis": "값마다 출처·방법 필수"})
+        items.append({"item": "출처 누락 항목", "value": str(len(errs)),
+                      "verdict": "PASS" if not errs else "FAIL", "basis": "수치별 출처·산정 방법 기재"})
         blanks = len([1 for p, _ in deal.blanks() if not p.startswith("tables.__")])
         items.append({"item": "빈칸(자료·가정 필요)", "value": str(blanks),
-                      "verdict": "REVIEW" if blanks else "PASS", "basis": "검토 메모 참조"})
+                      "verdict": "REVIEW" if blanks else "PASS", "basis": "검토 메모 참고"})
         fc = (deal.meta.get("notice_kpi") or {}).get("fit_check")
         if fc:
             items.append({"item": "고시 준용 일치", "value": "일치" if fc["pass"] else "불일치",
-                          "verdict": "PASS" if fc["pass"] else "FAIL", "basis": "총지출(토지 제외)·총수입·비례율이 고시와 같아야 함"})
+                          "verdict": "PASS" if fc["pass"] else "FAIL", "basis": "총지출(토지 제외)·총수입·비례율의 고시 값 일치 여부"})
+        for r in deal.meta.get("pnl_identity") or []:      # 사업수지 요약 표에 적힌 값으로 합계 검산
+            ok = abs(r["diff"]) <= 0.03                       # 소수 2자리 반올림 값 3~4개 합의 오차 범위
+            items.append({"item": "사업수지 합계 검산", "value": "0" if abs(r["diff"]) < 0.005 else f"{r['diff']:,.2f}",
+                          "verdict": "PASS" if ok else "FAIL", "basis": r["rule"] + " (표에 적힌 값 기준)"})
         for r in (deal.tables.get("model_checks") or {}).get("rows", []):
             v = getattr(r["value"], "value", r["value"])
             if isinstance(v, (int, float)) and abs(v) < 0.005:      # 검산 차이는 반올림 오차 수준이면 0 으로(0.000000 대신)
                 txt = "0"
             elif isinstance(v, (int, float)):
-                txt = format_value(v, getattr(r["value"], "unit", None), ",.2f")
+                txt = format_value(v, getattr(r["value"], "unit", None))
             else:
                 txt = format_value(v, None) if hasattr(r["value"], "value") else str(r["value"])
             items.append({"item": r["item"], "value": txt,

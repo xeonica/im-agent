@@ -665,6 +665,7 @@ def compute(p: dict, kind: str) -> dict:
         "자금원천 = 자금사용(청산까지)": round(sources - uses, 6),
         "대출 잔액(청산 후)": round(bal_a + bal_b + bal_s + bal_c, 6),
         "시공사 분양불 미지급액": round(deferred_total - paid_contractor, 6) if deferred_total else 0.0,
+        "사업이익 = 매각수입 + 운영 NOI − 총사업비 − 법인세": round(profit - (revenue + op_total - tic - cit), 6),
         "사업이익 = 배분 이익(원금 초과분)": round(profit - led["eq_profit"][X], 6) if dist >= principal else None,
     }
     annual = []
@@ -679,10 +680,12 @@ def compute(p: dict, kind: str) -> dict:
         "kind": kind, "months": T, "S": S, "comp": comp, "X": X, "P": P,
         "gfa_total_m2": gfa_total, "gfa_above_m2": gfa_above, "gfa_total_py": gfa_total_py,
         "bldg_ratio": bldg_ratio, "revenue": revenue, "rv": rv, "op_income": op_total,
+        # 총수입 = 매각(분양)수입 + 준공 후 운영 NOI. 사업이익·이익률은 이 합계 기준
+        "revenue_total": revenue + op_total,
         "land": land, "acq": acq, "constr": constr, "design": design,
         "tic_ex_finance": tic_ex_fin, "finance": finance_cost, "tdc": tic, "cats": cats,
         "rows": rows, "cost_m": cost_m, "corp_tax": cit, "profit": profit,
-        "margin_pct": profit / revenue * 100 if revenue else None,
+        "margin_pct": profit / (revenue + op_total) * 100 if (revenue + op_total) else None,
         "margin_on_cost_pct": profit / tic * 100 if tic else None,
         "project_irr_pct": None if proj is None else proj * 100,
         "equity_irr_pct": None if eq_irr is None else eq_irr * 100,

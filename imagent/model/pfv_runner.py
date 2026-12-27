@@ -124,7 +124,9 @@ def _mf(v, unit="억원", nd=2, src="model.pfv_dev"):
 OUTPUTS = [
     ("gfa_above_m2", "building.gfa_above_m2", "㎡", 2),
     ("gfa_total_m2", "building.gfa_total_m2", "㎡", 2),
-    ("revenue", "revenue.total", "억원", 2),
+    ("revenue_total", "revenue.total", "억원", 2),
+    ("revenue", "revenue.sale", "억원", 2),
+    ("op_income", "revenue.op_noi", "억원", 2),
     ("land", "cost.land", "억원", 2),
     ("acq", "cost.acq_tax", "억원", 2),
     ("constr", "cost.construction", "억원", 2),
@@ -150,6 +152,22 @@ OUTPUTS = [
     ("undrawn_fee", "cost.pf_b_undrawn_fee", "억원", 2),
     ("loan_bep_pct", "returns.loan_bep_sale_pct", "%", 1),
 ]
+
+
+def pnl_identity(deal, pnl):
+    """사업수지 요약 표에 적힌 값(소수 2자리)으로 합계 검산: 총수입 = 매각수입 + 운영 NOI,
+    총수입 − 총사업비 − 법인세 = 사업이익. 결과는 meta.pnl_identity 에 남기고 검산 장에서 보여 준다."""
+    val = {a: (b.value if isinstance(b, Fact) else None) for a, b, *_ in pnl}
+    num = lambda k: val[k] if k in val else next((v for a, v in val.items() if a.startswith(k + "(")
+                                                  and "제외" not in a), None)
+    rev, sale, noi = num("총수입"), val.get("매각수입"), val.get("운영 NOI(준공~청산)")
+    tdc, tax, prof = num("총사업비"), num("법인세"), num("사업이익")
+    out = []
+    if None not in (rev, sale, noi):
+        out.append({"rule": "총수입 = 매각수입 + 운영 NOI", "diff": round(rev - (sale + noi), 2)})
+    if None not in (rev, tdc, tax, prof):
+        out.append({"rule": "총수입 − 총사업비 − 법인세 = 사업이익", "diff": round(rev - tdc - tax - prof, 2)})
+    deal.meta["pnl_identity"] = out
 
 
 NONRES_COVER_MIN = 0.8     # 분양 면적 ÷ 지상 연면적이 이보다 작으면 비주거 수입 누락 경고(판정 기준일 뿐 가정값 아님)
@@ -262,6 +280,8 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
     if not ins.missing:
         res = pfv_dev.compute(p, kind)
         res = notice_fit(deal, p, res, kind)
+        # 총수입은 표에 적는 두 값(소수 2자리)의 합으로: 매각수입 + 운영 NOI = 총수입이 표에서 그대로 맞게
+        res["revenue_total"] = round(res["revenue"], 2) + round(res["op_income"], 2)
     zero_cost_check(deal, p, spec, res)
     miss_note = ("입력 빈칸: " + ", ".join(ins.missing)) if ins.missing else None
     src = f"model.{name}"
@@ -293,7 +313,14 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
     # 사업수지 요약(매출 − 사업비 − 세금 = 이익)
     g = (lambda k: res.get(k) if res else None)
     gfa_py = (res["gfa_total_m2"] / 3.305785) if res and res.get("gfa_total_m2") else None
-    pnl = [("총수입(" + KIND_LABEL[kind] + ")", mf(g("revenue")), "억원", "VAT 차감 매출"),
+    has_op = bool(res and abs(res.get("op_income") or 0) > 1e-9)
+    if has_op:       # 매각수입과 운영 NOI를 나눠 적고 합계를 총수입으로(사업이익 계산과 같은 정의)
+        rev_rows = [("매각수입", mf(g("revenue")), "억원", "VAT 차감 매각가"),
+                    ("운영 NOI(준공~청산)", mf(g("op_income")), "억원", "준공 후 임대 운영 순수입 합계"),
+                    ("총수입", mf(g("revenue_total")), "억원", "매각수입 + 운영 NOI")]
+    else:
+        rev_rows = [("총수입(" + KIND_LABEL[kind] + ")", mf(g("revenue_total")), "억원", "VAT 차감 매출")]
+    pnl = rev_rows + [
            ("총사업비(금융비 제외)", mf(g("tic_ex_finance")), "억원", "토지·공사·용역·제세·판매관리"),
            ("금융비용", mf(g("finance")), "억원", "신탁·브릿지·본PF 이자·수수료"),
            ("총사업비", mf(tdc), "억원", "연면적 평당 " + (f"{tdc * 1e4 / gfa_py:,.0f}만원" if tdc and gfa_py else "[ ]")),
@@ -302,6 +329,7 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
            ("매출 대비 이익률", mf(g("margin_pct"), "%"), "%", "사업이익 ÷ 총수입"),
            ("사업비 대비 이익률", mf(g("margin_on_cost_pct"), "%"), "%", "사업이익 ÷ 총사업비"),
            ("자기자본 IRR", mf(g("equity_irr_pct"), "%"), "%", "월별 출자·배당 기준")]
+    pnl_identity(deal, pnl if res else [])
     deal.set_table("pnl_summary", "사업수지 요약", [
         {"key": "item", "label": "항목", "w": 2}, {"key": "value", "label": "값", "fmt": ",.2f"},
         {"key": "unit", "label": "단위", "w": 0.6}, {"key": "basis", "label": "산정", "w": 2.2}],
@@ -652,7 +680,7 @@ def _fin_tables(deal, fs, mf):
                 r[f"p{i}"] = mf(v, nd=1)
             rows.append(r)
         deal.set_table(tid, title, head + pcols, rows, unit="억원")
-    deal.set("returns.fs_net_income", mf(fs["net_income"], nd=1))
+    deal.set("returns.fs_net_income", mf(fs["net_income"], nd=2))
     deal.set("returns.fs_years", Fact.model(len(fs["periods"]), "개", ["model.fin_statements"]))
     cap_total = sum(v for n, v in fs["cap"] if "자산화" in n)
     deal.set("cost.capitalized", mf(cap_total, nd=1))

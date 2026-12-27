@@ -37,6 +37,97 @@ def _tbl_label(name: str) -> str:
     return "해당 표" if any("a" <= c.lower() <= "z" for c in t) else t
 
 
+_CLAUSE_SEP = re.compile(r" · |, ")
+
+
+def _is_loss(deal) -> bool:
+    f = deal.get("returns.profit")
+    return isinstance(f.value, (int, float)) and not f.is_blank and f.value < 0
+
+
+def tidy_clauses(deal, segs: list[Segment]) -> list[Segment]:
+    """제목·불릿 한 줄을 다듬는다.
+    - 손실 딜의 빈 IRR 은 '산정 불가', 0배 Multiple 은 '0배(출자금 전액 손실)'로(빈칸·0.00배 대신)
+    - ' · ' 나 ', ' 로 이어진 구절 중 값이 빈칸이거나 0억원인 구절은 뺀다(남는 구절이 있을 때만)"""
+    if not segs:
+        return segs
+    loss = _is_loss(deal)
+    out: list[Segment] = []
+    skip_unit = None
+    for sg in segs:
+        if skip_unit and not sg.path and sg.text.startswith(skip_unit):
+            sg = Segment(sg.text[len(skip_unit):], color=sg.color)
+        skip_unit = None
+        if loss and sg.path and sg.blank and sg.path.endswith("irr_pct"):
+            out.append(Segment("산정 불가"))
+            skip_unit = "%"
+            continue
+        if loss and sg.path and sg.path.endswith("multiple") and not sg.blank:
+            f = deal.get(sg.path)
+            if isinstance(f.value, (int, float)) and f.value == 0:
+                out.append(Segment("0배(출자금 전액 손실)"))
+                skip_unit = "배"
+                continue
+        out.append(sg)
+    segs = out
+    # 구절 나누기(괄호 안의 쉼표는 나누지 않음)
+    clauses, seps, depth = [[]], [], 0
+    cur = clauses[0]
+    for sg in segs:
+        if sg.path:
+            cur.append(sg)
+            continue
+        txt, start = sg.text, 0
+        i = 0
+        while i < len(txt):
+            ch = txt[i]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth = max(0, depth - 1)
+            if depth == 0:
+                m = _CLAUSE_SEP.match(txt, i)
+                if m:
+                    if i > start:
+                        cur.append(Segment(txt[start:i], color=sg.color))
+                    seps.append(m.group(0))
+                    cur = []
+                    clauses.append(cur)
+                    i = m.end()
+                    start = i
+                    continue
+            i += 1
+        if start < len(txt):
+            cur.append(Segment(txt[start:], color=sg.color))
+    if len(clauses) < 2:
+        return segs
+
+    def empty(cl):
+        for sg in cl:
+            if not sg.path:
+                continue
+            if sg.blank:
+                return True
+            f = deal.get(sg.path)
+            if f.unit == "억원" and isinstance(f.value, (int, float)) and f.value == 0:
+                return True
+        return False
+
+    keep = [not empty(cl) for cl in clauses]
+    if not any(keep) or all(keep):
+        return segs
+    res: list[Segment] = []
+    first = True
+    for k, cl in enumerate(clauses):
+        if not keep[k]:
+            continue
+        if not first:
+            res.append(Segment(seps[k - 1]))
+        first = False
+        res.extend(cl)
+    return res
+
+
 @dataclass
 class Theme:
     """IM 빈템플릿(도산대로173 · VELORA Ver41) 배치에서 옮긴 기본 테마.
@@ -323,7 +414,7 @@ class Builder:
     def tmpl(self, s):
         if isinstance(s, str) and "배경지도: 브이월드" in s and not self.deal.get("images.map_credit").is_blank:
             s = s.replace("배경지도: 브이월드", "{images.map_credit}")    # OSM 판넬 지도면 그 저작권 표시로
-        return render_template(self.deal, self.tr(s)) if s else []
+        return tidy_clauses(self.deal, render_template(self.deal, self.tr(s))) if s else []
 
     # ================================================================ chrome
     def _chrome(self, s, spec):
@@ -704,7 +795,7 @@ class Builder:
                 self._log_static(repr(abs(v.value)))       # 감소 막대 높이(= 같은 값의 절댓값, 그리기용)
             run += v.value
         if not vals:
-            self._image(s, x, y, w, h, {"kind": "차트", "note": "값이 모두 빈칸이라 그릴 수 없음"})
+            self._image(s, x, y, w, h, {"kind": "차트", "note": "공개자료로 확인된 값이 없어 차트 생략"})
             return
         tot = ch.get("total") or {}
         tv, tpath, tf = self._waterfall_total(tot) if tot else (None, None, None)
@@ -800,7 +891,7 @@ class Builder:
                 vals = [z for v_ in vals for z in (v_, v_)]
             cd.add_series(label, vals, number_format=ch.get("number_format", "#,##0.0"))
         if not any_val:
-            self._image(s, x, y, w, h, {"kind": "차트", "note": "값이 모두 빈칸이라 그릴 수 없음"})
+            self._image(s, x, y, w, h, {"kind": "차트", "note": "공개자료로 확인된 값이 없어 차트 생략"})
             return
         kind = {"bar": XL_CHART_TYPE.COLUMN_CLUSTERED, "barh": XL_CHART_TYPE.BAR_CLUSTERED,
                 "stacked": XL_CHART_TYPE.COLUMN_STACKED, "line": XL_CHART_TYPE.LINE_MARKERS,
@@ -920,7 +1011,7 @@ class Builder:
                 any_val = any_val or val is not None
             cd.add_series(name, vals, number_format=ch.get("number_format", "#,##0.0"))
         if not any_val:
-            self._image(s, x, y, w, h, {"kind": "차트", "note": "값이 모두 빈칸이라 그릴 수 없음"})
+            self._image(s, x, y, w, h, {"kind": "차트", "note": "공개자료로 확인된 값이 없어 차트 생략"})
             return
         t = self.t
         kind = XL_CHART_TYPE.BAR_STACKED if ch.get("kind") == "barh_stacked" else XL_CHART_TYPE.COLUMN_STACKED
@@ -1609,10 +1700,13 @@ class Builder:
                        anchor=MSO_ANCHOR.MIDDLE)
             self._log_static(it.get("label", ""))
             val_h = min(ch * 45 // 100, 480000)
-            self._text(s, cx + 45720, cy + 320040, cw - 91440, val_h, self.tmpl(it.get("value", "")), 16, True,
-                       t.text, PP_ALIGN.RIGHT if vertical else PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+            val = self.tmpl(it.get("value", ""))
             subs = it.get("sub") or []
             subs = [subs] if isinstance(subs, str) else subs
+            if "".join(sg.text for sg in val).strip() in ("0억원", "0원", "0만원"):
+                val, subs = [Segment("미사용")], []      # 쓰지 않는 재원은 0억원·금리 대신 '미사용'
+            self._text(s, cx + 45720, cy + 320040, cw - 91440, val_h, val, 16, True,
+                       t.text, PP_ALIGN.RIGHT if vertical else PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
             if subs:
                 self._text(s, cx + 45720, cy + 320040 + val_h, cw - 91440, ch - 340000 - val_h,
                            [self.tmpl(z) for z in subs], 7.5, False, t.muted,
@@ -1835,7 +1929,8 @@ class Builder:
                 lab = lab.value if isinstance(lab, Fact) else lab
                 if not isinstance(f, Fact) or not isinstance(f.value, (int, float)):
                     continue
-                seg = Segment(format_value(f.value, f.unit, fmt), path=f"tables.{tname}[{i}].{vk}", spec=fmt)
+                # 막대 칸 금액은 본문 기본 자릿수(억원 소수 1자리)로 — 표의 소수 2자리를 그대로 쓰면 빽빽함
+                seg = Segment(format_value(f.value, f.unit), path=f"tables.{tname}[{i}].{vk}")
                 if r.get("_total") or str(lab).strip() in self.TOTAL_LABELS:
                     total = seg
                 elif f.value > 0:
@@ -1860,7 +1955,7 @@ class Builder:
                 if r.get("_total") or (isinstance(first, str) and first.strip() == tt.get("label", "합계")):
                     f = r.get(vk)
                     if isinstance(f, Fact) and isinstance(f.value, (int, float)):
-                        total = Segment(format_value(f.value, f.unit, fmt), path=f"tables.{tt['table']}[{i}].{vk}", spec=fmt)
+                        total = Segment(format_value(f.value, f.unit), path=f"tables.{tt['table']}[{i}].{vk}")
         return out, total
 
     def _twin(self, s, x, y, w, h, b):
@@ -1901,10 +1996,10 @@ class Builder:
                 col = t.white if dark else t.text
                 self._box(s, cx, yy, cw, sh, fill=tone, line=t.white)
                 if sh >= 365760:
-                    paras = [[Segment(lab)], [seg, Segment(f" {unit}")]]
+                    paras = [[Segment(lab)], [seg, Segment(unit)]]
                     pt = 8.5
                 else:
-                    paras = [[Segment(lab + "  "), seg, Segment(f" {unit}")]]
+                    paras = [[Segment(lab + "  "), seg, Segment(unit)]]
                     # 얇은 칸은 한 줄로: 글이 칸 폭보다 길면 글자를 줄여 줄바꿈(금액 갈라짐)을 막는다
                     em = sum(0.3 if c_ == " " else 0.6 if ord(c_) < 0x1100 else 1.0
                              for sg in paras[0] for c_ in sg.text)
@@ -1914,7 +2009,7 @@ class Builder:
                 yy += sh
             if total is not None:
                 self._text(s, cx, top + head + bh + 73152, cw, foot - 73152,
-                           [Segment("총액  "), total, Segment(f" {unit}")], 10, False, t.text, PP_ALIGN.CENTER,
+                           [Segment("총액  "), total, Segment(unit)], 10, False, t.text, PP_ALIGN.CENTER,
                            MSO_ANCHOR.MIDDLE)
         self._box(s, x + gap // 2, top + head + bh + 27432, w - gap, 27432, fill=t.accent, line=None)
 
@@ -2642,14 +2737,14 @@ class Builder:
                 continue
             rows.append({"id": str(len(rows) + 1), "title": src.title, "publisher": src.publisher or "",
                          "as_of": src.as_of or "", "method": {"api": "API", "document": "문서",
-                                                               "human": "사람 입력"}.get(src.method, src.method)})
+                                                               "human": "직접 입력"}.get(src.method, src.method)})
         cols = [{"key": "id", "label": "번호", "w": 0.6}, {"key": "title", "label": "자료", "w": 5.4},
                 {"key": "publisher", "label": "기관", "w": 2}, {"key": "as_of", "label": "기준일", "w": 1.3},
                 {"key": "method", "label": "방법", "w": 1}]
         self._paged_table(spec, cols, rows, "sources")
 
     from ..labels import AREA as _AREA
-    AREA_LABEL = {**_AREA, "assumptions": "가정(사람 입력)"}     # 영역 이름은 labels.AREA 하나로 관리
+    AREA_LABEL = {**_AREA, "assumptions": "가정(직접 입력)"}     # 영역 이름은 labels.AREA 하나로 관리
 
     def _type_review(self, spec):
         """검토 메모는 요약 1장 + 우선 확인 1장만 싣고, 전체 목록은 review.md·model.xlsx 로 보낸다."""
@@ -2676,7 +2771,7 @@ class Builder:
                 {"key": "tot", "label": "계", "w": 1}]
         sp = dict(spec)
         sp["headline"] = sp.get("headline") or (
-            f"확인이 필요한 항목 {len(rows)}건 · 전체 목록은 별첨 검토 메모(review.md)와 사업수지 모델(model.xlsx) 참고")
+            f"확인이 필요한 항목 {len(rows)}건 · 전체 목록은 별첨 검토 메모와 사업수지 모델 참고")
         s = self._new_slide(sp)
         x, y, w, h = self.BODY
         tmp = "__review_sum"

@@ -149,18 +149,25 @@ def lender_terms(deal, kind):
     m = lambda v, u, ins, nd=2: Fact.model(None if v is None else round(v, nd), u, ins)
     if kind == "development":
         pf, tdc, rev = deal.val("funding.pf_a"), deal.val("cost.tdc"), deal.val("revenue.total")
+        sale = deal.val("revenue.sale")
+        noi = deal.val("revenue.op_noi") or 0
+        has_op = isinstance(noi, (int, float)) and abs(noi) > 1e-9
+        sale_p = "revenue.sale" if isinstance(sale, (int, float)) else "revenue.total"
+        sale = sale if isinstance(sale, (int, float)) else rev
         pfb = deal.val("funding.pf_b") or 0
         debt = (pf or 0) + pfb if pf is not None else None
         ins = ["funding.pf_a", "funding.pf_b"]
         deal.set("finance.pf_total", m(debt, "억원", ins))
         deal.set("finance.ltc_pct", m(debt / tdc * 100 if debt and tdc else None, "%", ins + ["cost.tdc"]))
-        deal.set("finance.ltv_value_pct", m(debt / rev * 100 if debt and rev else None, "%", ins + ["revenue.total"]))
+        deal.set("finance.ltv_value_pct", m(debt / sale * 100 if debt and sale else None, "%", ins + [sale_p]))
         deal.set("finance.repay_cover_x", m(rev / debt if debt and rev else None, "배", ins + ["revenue.total"], 2))
         sf, eq = deal.val("returns.peak_shortfall"), deal.val("funding.equity")
         deal.set("finance.shortfall_ratio_pct", m(sf / eq * 100 if sf is not None and eq else None, "%",
                                                   ["returns.peak_shortfall", "funding.equity"], 1))
         rows = [("본PF 합계(억원)", "finance.pf_total"), ("LTC(본PF ÷ 총사업비, %)", "finance.ltc_pct"),
-                ("LTV(본PF ÷ 총수입, %)", "finance.ltv_value_pct"), ("상환 재원 배수(총수입 ÷ 본PF, 배)", "finance.repay_cover_x"),
+                ("LTV(본PF ÷ 매각수입, %)" if has_op else "LTV(본PF ÷ 총수입, %)", "finance.ltv_value_pct"),
+                ("상환 재원 배수(총수입(매각+운영 NOI) ÷ 본PF, 배)" if has_op else "상환 재원 배수(총수입 ÷ 본PF, 배)",
+                 "finance.repay_cover_x"),
                 ("본PF 금리(%)", "model_inputs.pf_rate_pct"), ("자기자본(억원)", "funding.equity"),
                 ("최대 자금 부족(억원)", "returns.peak_shortfall")]
     else:

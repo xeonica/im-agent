@@ -495,9 +495,9 @@ Appendix	Appendix
 원문 대조 필요	Verify against original
 검토	Review
 차트	Chart
-값이 모두 빈칸이라 그릴 수 없음	All values blank; chart not drawn
+공개자료로 확인된 값이 없어 차트 생략	All values blank; chart not drawn
 기본안	Base case
-사람 입력	Human input
+직접 입력	Human input
 미반영	Not reflected
 연도별 원장 합산	Sum of annual ledger
 본PF 금리(%)	PF Rate (%)
@@ -507,7 +507,7 @@ Appendix	Appendix
 손익분기 공실률(%)	Break-even Vacancy (%)
 최대 임차인 비중(%)	Largest Tenant Share (%)
 Draft · 공개자료 기반 검토용 초안. 붉은 [ ]는 확인이 필요한 값.	Draft · Review draft generated automatically from public data. Red [ ] marks values that need human review.
-지도 API 키(VWORLD_KEY) 설정 시 자동 삽입	Inserted automatically once the map API key (VWORLD_KEY) is set
+위치도 자료 확보 후 삽입	Inserted automatically once the map API key (VWORLD_KEY) is set
 배경지도: 브이월드	Base map: VWorld
 전용평당(만원)	Per Net Py (KRW 10k)
 주변 실거래 비교사례	Nearby Transaction Comparables
@@ -527,19 +527,19 @@ Draft · 공개자료 기반 검토용 초안. 붉은 [ ]는 확인이 필요한
 리스크 점수표(1 낮음 ~ 5 높음)	Risk Scorecard (1 low ~ 5 high)
 가까운 역까지 거리	Distance to Nearest Station
 분양률 가정(%)	Sales Rate Assumption (%)
-슬라이드 값 보존(사라짐)	Slide values preserved (lost)
-슬라이드-모델 불일치	Slide–model mismatch
-사업수지 엑셀 Values 시트와 대조	Checked against the model workbook's Values sheet
-출처 없는 숫자	Unsourced numbers
-모든 숫자는 Fact 또는 고정 문구에서 와야 함	Every number must come from a sourced fact or fixed text
-출처 장부 원칙 위반	Source ledger violations
-값마다 출처·방법 필수	Every value needs a source and method
+본문 수치 누락	Slide values preserved (lost)
+본문·사업수지 모델 수치 불일치	Slide–model mismatch
+사업수지 모델 산출값과 대조	Checked against the model workbook's Values sheet
+출처 미표시 수치	Unsourced numbers
+본문 수치는 모두 모델 산출값 또는 출처 표기 자료	Every number must come from a sourced fact or fixed text
+출처 누락 항목	Source ledger violations
+수치별 출처·산정 방법 기재	Every value needs a source and method
 빈칸(자료·가정 필요)	Blanks (data or assumptions needed)
-검토 메모 참조	See review notes
+검토 메모 참고	See review notes
 입력 가정(주소·가정값)	User input (address, assumptions)
 영역별 확인 항목 수	Items to verify by area
 표	Table
-가정(사람 입력)	Assumptions (human input)
+가정(직접 입력)	Assumptions (human input)
 모델 입력	Model input
 대지·입지	Site & Location
 수익률	Returns

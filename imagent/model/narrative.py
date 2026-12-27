@@ -115,7 +115,15 @@ def _end(s: str | None) -> str | None:
     if not s:
         return None
     s = s.strip()
-    return s if s.endswith(("임", "함", "됨", "음", "필요", "가정", "예상", "불필요", "참고", "증가", "범위", ")")) else s + "임"
+    # 개조식: 명사·숫자로 끝나면 그대로 두고, 그 밖에만 '임'을 붙인다
+    if s.endswith(_ENDS) or s[-1].isdigit() or s[-1] in "%)㎡m":
+        return s
+    return s + "임"
+
+
+_ENDS = ("임", "함", "됨", "음", "필요", "가정", "예상", "불필요", "참고", "증가", "범위", "소재", "입지", "확인", "적용",
+         "목표", "반영", "분산", "점검", "조정", "발생", "상승", "하락", "여유", "불가", "손실", "억원", "만원", "원", "배",
+         "평", "년", "개월", "건", "개", "곳", "명", "세대", "가구", "개사", "포함", "검토")
 
 
 # ------------------------------------------------------------------ 파생값
@@ -149,13 +157,13 @@ def _derive(deal):
 
 # ------------------------------------------------------------------ 공통 문장
 def location(w: W):
-    a = w.clauses(lambda: f"본건은 {w.v('site.address_input')}에 위치함")
+    a = w.clauses(lambda: f"{w.v('site.address_input')} 소재")
     def st():
         m = w.num("location.nearest_station_m")
-        s = f"최근접 지하철역은 {w.v('location.nearest_station')}(직선거리 {w.v('location.nearest_station_m')})"
-        return s + (josa(s, "으로") + " 역세권 입지임" if m <= 500 else josa(s, "이가")[0:0] + "임")
+        s = f"최근접 지하철역 {w.v('location.nearest_station')}(직선거리 {w.v('location.nearest_station_m')})"
+        return s + (", 역세권 입지" if m <= 500 else "")
     b = w.clauses(st)
-    c = w.clauses(lambda: f"반경 1.5km 안에 지하철역 {w.v('location.stations_count')}가 분포함")
+    c = w.clauses(lambda: f"반경 1.5km 내 지하철역 {w.v('location.stations_count')}")
     s = " ".join(_end(x) + "." for x in (a, b, c) if x)
     return s.rstrip(".") or None
 
@@ -163,23 +171,23 @@ def location(w: W):
 def access(w: W):
     def pop():
         yr = w.v("location.stats_year", unit=False)
-        return (f"배후 행정동({w.v('location.adm_name')})의 인구는 {w.v('location.population', unit='명')}, "
-                f"가구는 {w.v('location.households', unit='가구')}, 사업체는 {w.v('location.businesses', unit='개')}"
-                f"({yr}년 기준)로 상주·업무 수요 기반을 확인함")
+        return (f"배후 행정동({w.v('location.adm_name')}) 인구 {w.v('location.population', unit='명')}·"
+                f"가구 {w.v('location.households', unit='가구')}·사업체 {w.v('location.businesses', unit='개')}"
+                f"({yr}년 기준), 상주·업무 수요 기반 확인")
     s = w.clauses(pop)
     if s:
-        t = w.opt(lambda: f"종사자 수는 {w.v('location.workers', unit='명')}임")
-        s += ". " + (t or "종사자 수는 확인 필요")
+        t = w.opt(lambda: f"종사자 {w.v('location.workers', unit='명')}")
+        s += ". " + (t or "종사자 수 확인 필요")
     return s
 
 
 def planning(w: W):
-    z = w.clauses(lambda: f"본건 필지의 용도지역은 {w.v('site.zoning')}임")
+    z = w.clauses(lambda: f"용도지역 {w.v('site.zoning')}")
     items = w.clauses(lambda: f"구역면적 {w.v('planning.zone_area_m2')}",
                       lambda: f"상한 용적률 {w.v('planning.far_max_pct')}",
                       lambda: f"최고높이 {w.v('planning.height_max_m')}",
                       lambda: f"계획 세대수 {w.v('planning.units_planned')}")
-    p = w.clauses(lambda: f"{w.v('planning.notice_no')}({w.v('planning.notice_date')}) 기준 {J(items, '이가')} 적용됨"
+    p = w.clauses(lambda: f"{w.v('planning.notice_no')}({w.v('planning.notice_date')}) 기준 {items} 적용"
                   if items else None)
     if not p:
         p = "적용 용적률·높이 등 인허가 지표는 고시·지구단위계획 원문 확인 필요"
@@ -208,21 +216,20 @@ def dev_thesis(w: W):
                                  "토지비·분양가·공사비 조건 재검토 필요")
         if body:
             return f"본건은 {head} 현 가정 기준 {body}" if head else f"본 개발사업은 현 가정 기준 {body}"
-    body = w.clauses(lambda: f"총투자비 {J(w.v('cost.tdc'), '을를')} 투입하여 총수입 {w.v('revenue.total')}, "
-                             f"사업이익 {w.v('returns.profit')}(매출 대비 {w.v('returns.margin_pct')})을 목표로 함")
+    body = w.clauses(lambda: f"총투자비 {w.v('cost.tdc')} 투입, 총수입 {w.v('revenue.total')}·"
+                             f"사업이익 {w.v('returns.profit')}(매출 대비 {w.v('returns.margin_pct')}) 목표")
     if body:
-        body = body.replace(")을 목표", ")" + josa(body[:body.rindex(")을")+1], "을를") + " 목표")
         return f"본건은 {head} {body}" if head else f"본 개발사업은 {body}"
-    return f"본건은 {head} 사업수지는 가정 입력 후 산정 예정임(확인 필요)" if head else None
+    return f"본건은 {head} 사업수지는 가정 입력 후 산정 예정(확인 필요)" if head else None
 
 
 def dev_pricing(w: W):
-    a = w.clauses(lambda: f"주변 실거래 {w.v('market.comps_count')}의 평당가 중위값은 {w.v('market.comps_ppy_median', unit='만원')}"
-                          + w.opt(lambda: f", 상위 25%는 {w.v('market.comps_ppy_p75', unit='만원')}"))
-    b = w.clauses(lambda: f"본건 85㎡ 이하 계획 분양가는 공급평당 {w.v('model_inputs.price_small_ppy', unit='만원')}으로, "
+    a = w.clauses(lambda: f"주변 실거래 {w.v('market.comps_count')} 평당가 중위값 {w.v('market.comps_ppy_median', unit='만원')}"
+                          + w.opt(lambda: f", 상위 25% {w.v('market.comps_ppy_p75', unit='만원')}"))
+    b = w.clauses(lambda: f"본건 85㎡ 이하 계획 분양가 공급평당 {w.v('model_inputs.price_small_ppy', unit='만원')}, "
                           "실거래(전용 기준)와 면적 기준이 달라 비교 시 환산 확인 필요")
-    c = w.clauses(lambda: f"토지 실거래 {w.v('market.land_comps_count')}의 대지 평당가 중위값은 "
-                          f"{w.v('market.land_ppy_median', unit='만원')}, 본건 토지비는 대지 평당 {w.v('cost.land_ppy', unit='만원')}임")
+    c = w.clauses(lambda: f"토지 실거래 {w.v('market.land_comps_count')} 대지 평당가 중위값 "
+                          f"{w.v('market.land_ppy_median', unit='만원')}, 본건 토지비 대지 평당 {w.v('cost.land_ppy', unit='만원')}")
     parts = [x for x in (_end(a), b, c) if x]
     return ". ".join(parts) if parts else None
 
@@ -236,6 +243,22 @@ def dev_schedule(w: W):
 
 def dev_sensitivity(w: W):
     return w.clauses(lambda: f"시나리오별 사업이익은 {w.v('returns.sens_profit_min')}~{w.v('returns.sens_profit_max')} 범위")
+
+
+def dev_sale_downside(w: W):
+    """분양률 하방 장 제목: 손익분기 분양률이 있으면 여유·부족을, 분양률 100%에서도 손실이면 그 사실을 쓴다."""
+    try:
+        m = w.num("returns.bep_sale_margin_pp")
+        bep = w.v("returns.bep_sale_rate_pct")
+        if m >= 0:
+            return f"손익분기 분양률 {bep}, 가정 분양률보다 {w.v('returns.bep_sale_margin_pp')} 여유"
+        return f"손익분기 분양률 {bep}로 가정 분양률보다 높아 현 가정 기준 손실"
+    except Missing:
+        pass
+    if _neg(w, "returns.profit"):
+        return (f"가정 분양률 {w.v('model_inputs.sale_rate_pct')}에서도 사업이익 {w.v('returns.profit')} 손실, "
+                "분양률만으로는 손익분기 도달 불가")
+    return None
 
 
 def dev_risks(w: W):
@@ -264,12 +287,12 @@ def op_thesis(w: W):
         return None
     s = "본건은 " + (head + " " if head else "")
     if buy:
-        s += buy + "에 매입하여 "
+        s += buy + " 조건 매입" + (", " if tgt else "")
     if tgt:
         if _neg(w, "returns.avg_coc_pct", "returns.levered_irr_pct"):
-            s += J(tgt, "으로") + " 산정되어 마이너스 수익률이 포함됨. 매입가·임대 조건·차입 구조 재검토 필요"   # 손실은 목표로 쓰지 않음
+            s += tgt + "로 마이너스 수익률 포함. 매입가·임대 조건·차입 구조 재검토 필요"   # 손실은 목표로 쓰지 않음
         else:
-            s += J(tgt, "을를") + " 목표로 함"
+            s += tgt + " 목표"
     return s.strip()
 
 
@@ -280,15 +303,15 @@ def op_tenancy(w: W):
     b = None
     try:
         top = w.num("tenancy.top_tenant_share_pct")
-        x = f"최대 임차인 비중은 {w.v('tenancy.top_tenant_share_pct')}"
-        b = x + (josa(x, "으로") + " 임차인 집중도가 높아 갱신 협의 관리가 필요함" if top >= 30 else "임")
+        x = f"최대 임차인 비중 {w.v('tenancy.top_tenant_share_pct')}"
+        b = x + (", 임차인 집중도가 높아 갱신 협의 관리 필요" if top >= 30 else "")
     except Missing:
         pass
     c = None
     try:
         sh = w.num("tenancy.max_expiry_share_pct")
-        x = f"{w.v('tenancy.max_expiry_year')} 만기 면적 비중이 {w.v('tenancy.max_expiry_share_pct')}"
-        c = x + josa(x, "으로") + (" 만기 집중에 대비한 사전 임대 마케팅이 필요함" if sh >= 30 else " 만기가 분산되어 있음")
+        x = f"{w.v('tenancy.max_expiry_year')} 만기 면적 비중 {w.v('tenancy.max_expiry_share_pct')}"
+        c = x + (", 만기 집중 대비 사전 임대 마케팅 필요" if sh >= 30 else ", 만기 분산")
     except Missing:
         pass
     parts = [x for x in (_end(a), b, c) if x]
@@ -300,10 +323,10 @@ def op_market(w: W):
         f = w.f(path)
         est = any(i.startswith("estimates.") for i in (f.inputs or [])) or (f.note or "").startswith("추정")
         return "추정 — 확인 필요" if est else "가정"
-    a = w.clauses(lambda: f"시장 임대료는 월 평당 {w.v('model_inputs.rent_ppy', unit='원')}, "
-                          f"관리비는 월 평당 {w.v('model_inputs.mgmt_ppy', unit='원')}({label('model_inputs.rent_ppy')})으로 반영함")
+    a = w.clauses(lambda: f"시장 임대료 월 평당 {w.v('model_inputs.rent_ppy', unit='원')}, "
+                          f"관리비 월 평당 {w.v('model_inputs.mgmt_ppy', unit='원')}({label('model_inputs.rent_ppy')}) 반영")
     b = w.clauses(lambda: f"안정화 임대율 {w.v('model_inputs.occupancy_pct')} 가정")
-    c = w.clauses(lambda: f"주변 실거래 {w.v('market.comps_count')}의 평당가 중위값은 {w.v('market.comps_ppy_median', unit='만원')}임")
+    c = w.clauses(lambda: f"주변 실거래 {w.v('market.comps_count')} 평당가 중위값 {w.v('market.comps_ppy_median', unit='만원')}")
     parts = [x for x in (a, b, c) if x]
     return ". ".join(parts) if parts else None
 
@@ -313,50 +336,51 @@ def op_leasing(w: W):
                   lambda: f"렌트프리 연 {w.v('model_inputs.rent_free_months', unit='개월')}",
                   lambda: f"안정화 임대율 {w.v('model_inputs.occupancy_pct')}")
     a = a + " 가정" if a else None
-    b = w.clauses(lambda: f"{w.v('tenancy.max_expiry_year')} 만기 면적은 만기 전 재계약·사전 마케팅으로 공실 기간을 줄이는 전략임")
+    b = w.clauses(lambda: f"{w.v('tenancy.max_expiry_year')} 만기 면적은 만기 전 재계약·사전 마케팅으로 공실 기간 축소 필요")
     parts = [x for x in (a, b) if x]
     return ". ".join(parts) if parts else None
 
 
 def op_exit(w: W):
-    a = w.clauses(lambda: f"보유 {w.v('model_inputs.hold_years')} 후 매각 Cap {J(w.v('model_inputs.exit_cap_pct'), '을를')} 적용하면 "
-                          f"예상 매각가는 {w.v('returns.exit_value')}"
-                          + w.opt(lambda: f"(평당 {w.v('returns.exit_ppy', unit='만원')})") + "임")
+    a = w.clauses(lambda: f"보유 {w.v('model_inputs.hold_years')} 후 매각 Cap {w.v('model_inputs.exit_cap_pct')} 적용 시 "
+                          f"예상 매각가 {w.v('returns.exit_value')}"
+                          + w.opt(lambda: f"(평당 {w.v('returns.exit_ppy', unit='만원')})"))
     def cagr():
         g = w.num("returns.price_cagr_pct")
         f = w.f("returns.price_cagr_pct")
         txt = format_value(abs(g), f.unit, ".2f") + "%"
         w.inputs.append("returns.price_cagr_pct")
         w.pieces.append(txt)
-        return f"매입가 대비 연 {txt} " + ("상승" if g >= 0 else "하락") + " 수준임"
+        return f"매입가 대비 연 {txt} " + ("상승" if g >= 0 else "하락")
     b = w.clauses(cagr)
-    c = w.clauses(lambda: f"자기자본 IRR이 0%가 되는 손익분기 매각 Cap은 {w.v('returns.breakeven_exit_cap_pct')}임")
+    c = w.clauses(lambda: f"손익분기 매각 Cap(자기자본 IRR 0%) {w.v('returns.breakeven_exit_cap_pct')}")
     parts = [x for x in (a, b, c) if x]
     return ". ".join(parts) if parts else None
 
 
 def op_sensitivity(w: W):
-    return w.clauses(lambda: f"1년차 원리금을 감당하는 손익분기 공실률은 {w.v('returns.breakeven_vacancy_pct')}임",
-                     lambda: f"보유기간 최저 DSCR은 {w.v('returns.min_dscr')}임", sep=". ")
+    return w.clauses(lambda: f"1년차 원리금 기준 손익분기 공실률 {w.v('returns.breakeven_vacancy_pct')}",
+                     lambda: f"보유기간 최저 DSCR {w.v('returns.min_dscr')}", sep=". ")
 
 
 def op_exit_sens(w: W):
-    return w.clauses(lambda: f"매각 Cap·임대율 변화에 따른 자기자본 IRR은 {w.v('returns.exit_grid_irr_min_pct')}~"
-                             f"{w.v('returns.exit_grid_irr_max_pct')} 범위임")
+    return w.clauses(lambda: f"매각 Cap·임대율 변화에 따른 자기자본 IRR {w.v('returns.exit_grid_irr_min_pct')}~"
+                             f"{w.v('returns.exit_grid_irr_max_pct')} 범위")
 
 
 def op_risks(w: W):
-    r1 = w.clauses(lambda: f"대출 금리 {w.v('model_inputs.loan_rate_pct')} 기준 최저 DSCR은 {w.v('returns.min_dscr')}이며, "
-                           "금리 상승 시 배당 감소 폭은 금리 민감도로 점검함")
-    r2 = w.clauses(lambda: f"손익분기 공실률은 {w.v('returns.breakeven_vacancy_pct')}임",
-                   lambda: f"최대 임차인 비중이 {w.v('tenancy.top_tenant_share_pct')}로 주요 임차인 퇴거 시 영향 확인 필요", sep=". ")
-    r3 = w.clauses(lambda: f"매각 Cap이 {w.v('returns.breakeven_exit_cap_pct')}를 넘으면 자기자본 손실이 발생하며, "
-                           "매각 시점 시장 상황에 따라 매각 시기를 조정함")
+    r1 = w.clauses(lambda: f"대출 금리 {w.v('model_inputs.loan_rate_pct')} 기준 최저 DSCR {w.v('returns.min_dscr')}, "
+                           "금리 상승 시 배당 감소 폭은 금리 민감도로 점검")
+    r2 = w.clauses(lambda: f"손익분기 공실률 {w.v('returns.breakeven_vacancy_pct')}",
+                   lambda: f"최대 임차인 비중 {w.v('tenancy.top_tenant_share_pct')}, 주요 임차인 퇴거 시 영향 확인 필요", sep=". ")
+    r3 = w.clauses(lambda: f"매각 Cap {w.v('returns.breakeven_exit_cap_pct')} 초과 시 자기자본 손실 발생, "
+                           "매각 시점 시장 상황에 따라 매각 시기 조정")
     return {"risk_1": _end(r1), "risk_2": _end(r2), "risk_3": _end(r3)}
 
 
 DEV = {"thesis": dev_thesis, "location": location, "access": access, "planning": planning,
-       "pricing": dev_pricing, "schedule": dev_schedule, "sensitivity": dev_sensitivity}
+       "pricing": dev_pricing, "schedule": dev_schedule, "sensitivity": dev_sensitivity,
+       "sale_downside": dev_sale_downside}
 OP = {"thesis": op_thesis, "location": location, "access": access, "tenancy": op_tenancy, "market": op_market,
       "leasing": op_leasing, "exit": op_exit, "sensitivity": op_sensitivity, "exit_sensitivity": op_exit_sens}
 

@@ -921,7 +921,14 @@ def clean_package(prs, title: str = ""):
         app._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
+def _same_line(a, b) -> bool:
+    norm = lambda x: re.sub(r"\s*\(계속\)\s*$", "", str(x).replace("▪", "")).strip()
+    return isinstance(a, str) and isinstance(b, str) and norm(a) == norm(b)
+
+
 def fill_slide(slide, values: dict, report: list, where: str):
+    if _same_line(values.get("lead"), values.get("title")):
+        values.pop("lead")              # 제목과 같은 말을 핵심 문장 자리에 되풀이하지 않음(자리는 정리 단계에서 지움)
     for key, v in values.items():
         if key in ("tabs", "tab_active"):
             continue

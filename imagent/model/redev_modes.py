@@ -41,7 +41,7 @@ def use_split(deal, p, res, src):
     if rev_nonres and not has_nonres:
         rows.insert(len(rows) - (1 if parts[-1]["below"] else 0),
                     {"use": "비주거(면적 미상)", "area": mf(None, "㎡"), "unit": mf(None, "만원/평"), "constr": mf(None),
-                     "rev": mf(rev_nonres), "basis": "수입만 있음 — 비주거 면적을 못 나눠 공사비는 공동주택 행에 포함"})
+                     "rev": mf(rev_nonres), "basis": "수입만 반영, 비주거 면적 구분 자료가 없어 공사비는 공동주택 행에 포함"})
     rows.append({"use": "합계", "area": mf(tot_m2, "㎡", 0), "unit": mf(None, "만원/평"), "constr": mf(res["constr"]),
                  "rev": mf(res["revenue"]), "basis": "", "_total": True})
     note = ("단가 = 건물신축단가표 2025 용도별 단가 × 공사비지수 보정(지상은 고층 보정, 지하는 할증 10%). "

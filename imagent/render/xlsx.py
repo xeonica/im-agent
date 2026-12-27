@@ -58,7 +58,7 @@ def export(deal, out_path, model_result: dict | None = None) -> Path:
     ws.append(["딜", deal.meta.get("name") or deal.meta.get("deal_id"), None, None])
     ws.append(["섹터", deal.meta.get("sector"), None, None])
     ws.append(["주소", deal.meta.get("address"), None, None])
-    for label, path in [("총 분양수입", "revenue.total"), ("총사업비(TDC)", "cost.tdc"),
+    for label, path in [("총수입", "revenue.total"), ("총사업비(TDC)", "cost.tdc"),
                         ("사업이익", "returns.profit"), ("이익률", "returns.margin_pct"),
                         ("프로젝트 IRR", "returns.project_irr_pct"), ("자기자본 IRR", "returns.equity_irr_pct"),
                         ("자기자본 배수", "returns.equity_multiple"), ("추가 출자 필요(최대)", "returns.peak_shortfall"),

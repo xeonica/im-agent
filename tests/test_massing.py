@@ -125,7 +125,7 @@ def test_page_has_engine_inlined():
 
 @needs_node
 def test_one_by_one_placement_beats_few_towers():
-    r = node("""const s = spec("housing", { poly: [[-70,-60],[70,-60],[70,60],[-70,60]] }), best = m => { s.tower.maxCount = m; return Math.max(...M.searchAll(s, 200).options.map(o => o.farPct)); };
+    r = node("""const s = spec("housing", { poly: [[-70,-60],[70,-60],[70,60],[-70,60]] }), best = m => { s.law.aptSetback = 0; s.tower.maxCount = m; return Math.max(...M.searchAll(s, 200).options.map(o => o.farPct)); };
       console.log(JSON.stringify([best(2), best(8)]))""")
     assert r[1] > r[0] * 1.1
 
@@ -207,3 +207,33 @@ def test_feasibility_names_missing_inputs_and_needs_token(monkeypatch):
     with pytest.raises(ValueError):
         mcp_server.massing_feasibility("retail", "", BASE)
     assert "/massing/feasibility" not in mcp_server.OPEN_PATHS
+
+
+@needs_node
+def test_short_corner_edge_keeps_podium_and_missing_podium_is_not_hidden():
+    r = node("""const poly = [[-80,-60],[80,-60],[80,60],[-70,60],[-80,52]], s = spec("officetel", { poly, podium: 2 }); s.law.bcr = 40; s.site.edges = poly.map(() => ({ setback: 3 }));
+      const S = M.prepare(s), t = spec("officetel", { podium: 2 }); t.site.edges = t.site.edges.map(() => ({ setback: 36 })); const q = M.searchAll(t, 60);
+      console.log(JSON.stringify({ foot: S.base && S.base.area, site: S.siteArea, none: q.options.length, warn: q.S.warn }))""")
+    assert r["foot"] == pytest.approx(r["site"] * 0.4, rel=0.01) and r["none"] == 0 and r["warn"]
+
+
+@needs_node
+def test_zone_and_plan_limits():
+    r = node("""const s = spec("housing"); Object.assign(s.law, { zone: "seoul-ind", planFar: 250, planFloors: 6 }); const a = M.searchAll(s, 100), S = a.S, o = a.options[0], c = M.checks(S, o).find(c => c.name === "계획 변경 필요");
+      console.log(JSON.stringify({ far: o.farPct, text: c && c.text, hotel: M.zoneRule("seoul-ind", "hotel").ban, office: M.zoneRule("seoul-ind", "office").farMax, set: Math.min(...S.clear), dc: M.PARK_M2.datacenter }))""")
+    assert r["far"] > 250 and "250%" in r["text"] and "6층" in r["text"] and r["hotel"] and r["office"] is None and r["set"] == 3
+    from imagent.estimate.estimator import bench
+    assert r["dc"] == bench()["scale_review"]["parking_m2_per_space"]["datacenter"]["seoul"]
+
+
+@pytest.mark.parametrize("sector,far", [("dev_residential", 250), ("dev_officetel", 250), ("dev_senior_housing", 250), ("dev_office", 400)])
+def test_seoul_industrial_zone_far_depends_on_use(sector, far):
+    from imagent.deal import Deal
+    from imagent.estimate import estimator
+    from imagent.facts import Fact, Source
+    d = Deal({"meta": {"deal_id": "t", "sector": sector, "address": "서울특별시 성동구 성수동2가 1"}})
+    d.add_source(Source(id="USER_INPUT", title="사용자 입력", method="human"))
+    d.set_table("parcels", "필지", [{"key": "zoning", "label": "용도지역"}, {"key": "area", "label": "면적"}],
+                [{"zoning": Fact(value="준공업지역", source_id="USER_INPUT", method="human"), "area": Fact(value=1000, unit="㎡", source_id="USER_INPUT", method="human")}])
+    estimator.run(d)
+    assert d.val("estimates.far_pct") == far

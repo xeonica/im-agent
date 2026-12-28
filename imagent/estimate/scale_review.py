@@ -150,7 +150,7 @@ def _bcr(est, zones, seoul):
         return None, None, []
     est._src("SEOUL_BCR_ORDINANCE" if seoul else "LAW_BCR_LIMIT")
     v = sum(a * b for a, b in hit) / sum(a for a, _ in hit)
-    return round(v, 2), ("서울시 조례 제54조" if seoul else "국토계획법 시행령 제84조 상한(시·군 조례가 더 낮을 수 있음)"), ["tables.parcels"]
+    return round(v, 2), ("서울시 조례 제44조" if seoul else "국토계획법 시행령 제84조 상한(시·군 조례가 더 낮을 수 있음)"), ["tables.parcels"]
 
 
 def envelope(est):

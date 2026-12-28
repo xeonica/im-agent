@@ -45,27 +45,22 @@
     }
     return true;
   }
-  /** 변마다 다른 거리로 안쪽으로 민 다각형. 모양이 무너지면 null */
+  /** 변마다 다른 거리로 안쪽으로 민 다각형. 밀다가 사라지는 짧은 변은 빼고 이웃한 변을 잇는다. 모양이 무너지면 null */
   function inset(p, ds) {
-    const n = p.length, L = [];
-    for (let i = 0; i < n; i++) {
-      const a = p[i], b = p[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-      L.push({ o: [a[0] - d[1] * ds[i], a[1] + d[0] * ds[i]], d });
+    let L = p.map((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; return { o: [a[0] - d[1] * ds[i], a[1] + d[0] * ds[i]], d }; });
+    for (;;) {
+      const n = L.length, out = []; if (n < 3) return null;
+      for (let i = 0; i < n; i++) {
+        const A = L[(i + n - 1) % n], B = L[i], k = A.d[0] * B.d[1] - A.d[1] * B.d[0];
+        if (Math.abs(k) < 1e-4) { if (n < p.length) return null; out.push(B.o.slice()); continue; }
+        const t = ((B.o[0] - A.o[0]) * B.d[1] - (B.o[1] - A.o[1]) * B.d[0]) / k;
+        out.push([A.o[0] + A.d[0] * t, A.o[1] + A.d[1] * t]);
+      }
+      const len = i => { const a = out[i], b = out[(i + 1) % n]; return (b[0] - a[0]) * L[i].d[0] + (b[1] - a[1]) * L[i].d[1]; }, flip = L.map((_, i) => i).filter(i => len(i) <= 0).sort((a, b) => len(b) - len(a));
+      if (flip.length) { if (flip.length > n - 3) return null; L = L.filter((_, i) => i !== flip[0]); continue; } // 가장 먼저 사라진 변 하나를 빼고 다시
+      for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) if ((j + 1) % n !== i && segHit(out[i], out[(i + 1) % n], out[j], out[(j + 1) % n])) return null;
+      return area(out) > 1 ? out : null;
     }
-    const out = [];
-    for (let i = 0; i < n; i++) {
-      const A = L[(i + n - 1) % n], B = L[i], k = A.d[0] * B.d[1] - A.d[1] * B.d[0];
-      if (Math.abs(k) < 1e-4) { out.push(B.o.slice()); continue; }
-      const t = ((B.o[0] - A.o[0]) * B.d[1] - (B.o[1] - A.o[1]) * B.d[0]) / k;
-      out.push([A.o[0] + A.d[0] * t, A.o[1] + A.d[1] * t]);
-    }
-    for (let i = 0; i < n; i++) { // 변이 뒤집히면 실패
-      const a = out[i], b = out[(i + 1) % n];
-      if ((b[0] - a[0]) * L[i].d[0] + (b[1] - a[1]) * L[i].d[1] <= 0) return null;
-      for (let j = i + 2; j < n; j++) if ((j + 1) % n !== i && segHit(a, b, out[j], out[(j + 1) % n])) return null;
-    }
-    return area(out) > 1 ? out : null;
   }
   /** 넓이가 target 이하가 되도록 더 민다. wt[i]: 그 변을 미는 비율(없으면 고르게) */
   function insetTo(p, ds, target, wt) {
@@ -173,7 +168,7 @@
     community: { name: "커뮤니티·의료시설", fh: 4.5, unit: 0, plan: "open", minD: 12, unitWord: "" },
   };
   /** 주차 기준. perArea: ㎡/대, 없으면 세대·호실당 대수(전용 30㎡ 이하 0.5, 60㎡ 이하 0.8, 초과 1.0) */
-  const PARK_M2 = { retail: 134, office: 100, hotel: 134, datacenter: 200, senior: 200, community: 200 }; // senior·community: 노유자시설 = 조례의 "그 밖의 건축물"
+  const PARK_M2 = { retail: 134, office: 100, hotel: 134, datacenter: 400, senior: 200, community: 200 }; // senior·community: 노유자시설 = 조례의 "그 밖의 건축물"
   const BY_AREA = ["hotel", "senior"]; // 실·세대가 있어도 주차는 면적으로 세는 용도
   const perUnitCars = m2 => m2 <= 30 ? 0.5 : m2 <= 60 ? 0.8 : m2 <= 85 ? 1.0 : m2 / 65; // 85㎡ 초과: scale_review.py 와 같은 식
 
@@ -355,7 +350,7 @@
     S.siteArea = spec.site.area || area(poly); S.maxFar = S.siteArea * law.far / 100; S.maxFoot = S.siteArea * law.bcr / 100;
     const t = S.tower = Object.assign({ forms: ["bar", "ell", "tower"], maxCount: 3 }, S.tower), U = USES[t.use];
     t.fh = t.fh || U.fh; t.unitArea = t.unitArea || U.unit; t.gapK = t.gapK == null ? U.gapK : t.gapK; t.minGap = U.minGap; t.maxFloors = t.maxFloors || U.maxFloors || MAX_FLOORS;
-    S.clear = edges.map(e => e.setback || 0);
+    S.clear = edges.map(e => Math.max(e.setback || 0, isHousing(t.use) ? (law.aptSetback == null ? 3 : law.aptSetback) : 0)); // 아파트는 건축선·인접 경계에서 3m(서울 건축조례)
     S.base = null; S.warn = [];
     if (S.mode === "extend") {
       const e = S.existing, foot = e.foot_m2 || e.gfa_m2 / Math.max(1, e.floors);
@@ -474,7 +469,7 @@
 
   function* search(spec, budget) {
     const S = prepare(spec), t = S.tower, rand = rng(7), list = []; let tried = 0;
-    const regions = S.mode === "extend" ? (!S.base ? [] : { vertical: ["on"], horizontal: ["off"], both: ["on", "off"] }[S.existing.how || "both"]) : [S.base ? "on" : "ground"];
+    const regions = S.mode === "extend" ? (!S.base ? [] : { vertical: ["on"], horizontal: ["off"], both: ["on", "off"] }[S.existing.how || "both"]) : S.podium && S.podium.floors > 0 && !S.base ? [] : [S.base ? "on" : "ground"]; // 저층부가 안 들어가면 저층부 없는 안으로 바꿔치지 않는다
     const angs = []; S.site.poly.map((a, i) => { const b = S.site.poly[(i + 1) % S.site.poly.length]; return [Math.hypot(b[0] - a[0], b[1] - a[1]), Math.atan2(b[1] - a[1], b[0] - a[0])]; })
       .sort((p, q) => q[0] - p[0]).forEach(([, a]) => { const m = ((a / DEG) % 90 + 90) % 90; if (angs.length < 3 && !angs.some(x => { const d = Math.abs(x - m); return Math.min(d, 90 - d) < 6; })) angs.push(m); });
     const shp = shapes(t), step = Math.max(3, Math.sqrt(S.siteArea) / 26), jobs = [];
@@ -631,9 +626,16 @@
 
   // ── 피난·승강기와 인허가 문턱(건축법 시행령 34·35·90조, 도시교통정비법 시행령 별표1 등) ──
   const TRAFFIC = { officetel: 25000, office: 25000, housing: 60000, hotel: 40000, datacenter: 43000, retail: 11000 }; // 교통영향평가 연면적 ㎡
+  /** 용도지역이 용도에 따로 거는 한도. farMax: 그 용도의 용적률 한도(%), ban: 지을 수 없음 */
+  const ZONES = { "seoul-ind": { name: "서울 준공업지역", home: 250, ban: ["hotel"], text: "공동주택·노인복지주택·오피스텔은 섞어 지어도 250%. 공공시설 등을 내놓는 지구단위계획으로만 400%까지(도시계획 조례 제50조)" } };
+  const zoneRule = (zone, use) => { const z = ZONES[zone]; return z ? { ban: z.ban.includes(use), farMax: ["housing", "officetel", "senior"].includes(use) ? z.home : null, name: z.name, text: z.text } : { ban: false, farMax: null }; };
   /** 검토 항목 목록. level: ok 맞음 / need 갖춰야 함 / bad 고쳐야 함 */
   function checks(S, o, e) {
     const u = S.tower.use, out = [], add = (level, name, text) => out.push({ level, name, text }), nf = v => Math.round(v).toLocaleString("ko-KR"), homes = ["housing"].includes(u), below = o.region === "on" && o.base ? o.base.floors : 0;
+    const zr = zoneRule(S.law.zone, u), over = S.law.planFar && o.farPct > S.law.planFar * 1.001, zover = zr.farMax && o.farPct > zr.farMax * 1.001;
+    if (zr.ban) add("bad", "용도 허용", `${zr.name}에는 ${USES[u].name}을 지을 수 없음`);
+    const high = S.law.planFloors && o.floors > S.law.planFloors;
+    if (over || zover || high) add("need", "계획 변경 필요", [high ? `지구단위계획 층수 ${S.law.planFloors}층을 넘음` : "", over ? `지구단위계획 용적률 ${S.law.planFar}%를 넘음` : "", zover ? `${zr.name}: ${zr.text}` : ""].filter(Boolean).join(". "));
     let far = 0, two = 0, plate = 0;
     o.towers.forEach(t => {
       const gs = t.groups.filter(g => g.f0 === 0), cores = gs.flatMap(g => g.plan.cores.map(c => localRect(g.w, c)));
@@ -729,6 +731,6 @@
     return ccw(best.map(p => [(p[0] - cx) * k, (p[1] - cy) * k]));
   }
 
-  const api = { USES, ECON, COST, feas, checks, grossOf, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
+  const api = { USES, ECON, COST, feas, checks, zoneRule, grossOf, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Massing = api;
 })(typeof self !== "undefined" ? self : this);

@@ -30,6 +30,7 @@ from .collect import apis_ext, leasing
 from .collect.http import KEYS, NOT_SECRET, Client, CollectError, load_dotenv
 from .deal import Deal
 from .facts import Fact
+from .estimate import estimator, scale_review as scale_mod
 from .estimate.estimator import bench
 from .render.themes import get_theme, list_themes as _list_themes
 
@@ -88,7 +89,8 @@ def assumption_fields(sector: str) -> dict:
     prof = sectors.get(sector)
     spec = MODELS[prof.model].SPEC
     return {"sector": prof.id, "model": prof.model,
-            "assumptions": {n: {"unit": u, "desc": d} for n, (_p, u, d) in spec.items()},
+            "assumptions": {n: {"unit": u, "desc": d} for n, (_p, u, d) in spec.items()}
+            | ({n: {"unit": u, "desc": d} for n, (u, d) in scale_mod.NUMERIC_OPTIONS.items()} if "far_pct" in spec else {}),
             "narrative": list(prof.narrative),
             "parties": ["contractor(시공사)", "developer(시행사)", "sponsor(스폰서)", "tenant(주요 임차인)"]}
 
@@ -282,6 +284,47 @@ def lookup_site(address: str) -> dict:
             "site": _fact_list(d, "site."), "location": _fact_list(d, "location."),
             "market": _fact_list(d, "market."), "tables": tables, "data_filters": _data_filters(d),
             "review": [f"{r.get('path', '')}: {r.get('reason', '')}" for r in d.review]}
+
+
+@server.tool()
+def scale_review(address: str, sector: str, assumptions: dict | None = None, extra_addresses: list[str] | None = None,
+                 collect: bool = True) -> dict:
+    """개략 규모검토만 빠르게(PPT·엑셀 없음): 건폐율·용적률·높이·일조 사선으로 지을 수 있는 지상 연면적·층수,
+    배치 대안 3개, 법정 주차 대수, 조경·공개공지 면적. 개발 섹터(dev_*)만. make_im 에도 같은 계산이 들어간다.
+
+    assumptions: 알고 있는 값만. 예 {"far_pct": 400, "bcr_pct": 60, "height_limit_m": 50, "floor_height_m": 4.0, "site_area_m2": 2335}
+    결과의 basis 가 '정사각형 대지로 가정한 참고 계산'이면 필지 윤곽을 못 받은 것이라 일조 결과가 실제와 다를 수 있다.
+    limits_note 와 review 를 사용자에게 꼭 같이 보여 줄 것."""
+    from .cli import apply_inputs
+    from .collect import notice_registry
+    from .collect.orchestrator import collect as collect_site
+    from .model import MODELS
+    prof = sectors.get(sector)
+    if prof.track != "development" or "far_pct" not in MODELS[prof.model].SPEC:
+        raise ValueError(f"규모검토는 용적률로 규모를 정하는 개발 섹터만 됩니다: {prof.id}")
+    folder = WORK / f"scale-{_slug(address)}-{dt.datetime.now():%Y%m%d%H%M%S}"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "assumptions.yaml").write_text(yaml.safe_dump({"assumptions": assumptions or {}}, allow_unicode=True),
+                                             encoding="utf-8")
+    d = Deal({"meta": {"deal_id": "scale", "sector": prof.id, "address": address}}, path=folder / "deal.json")
+    apply_inputs(d, folder, log=lambda m: None)
+    st = {}
+    if collect:
+        st = collect_site(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None,
+                          extra_addresses=extra_addresses, shape=True)
+    if not notice_registry.apply(d, address) and d.val("site.jibun_address"):
+        notice_registry.apply(d, str(d.val("site.jibun_address")))
+    estimator.run(d)
+    if not d.table("scale_limits"):
+        return {"error": "대지면적·용적률·건폐율(용도지역) 중 모르는 값이 있어 계산하지 못함 — assumptions 에 "
+                         "site_area_m2, far_pct, bcr_pct 를 넣으면 계산됩니다",
+                "status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in st.items()}}
+    tb = {n: [{k: (v.value if isinstance(v, Fact) else v) for k, v in r.items()} for r in d.table(n)["rows"]]
+          for n in ("scale_limits", "scale_options", "scale_floors")}
+    return {"address": address, "sector": prof.id, "basis": d.val("scale.basis"),
+            "summary": _fact_list(d, "scale."), **tb, "limits_note": scale_mod.LIMITS_NOTE,
+            "review": [f"{r.get('path', '')}: {r.get('reason', '')}" for r in d.review
+                       if r.get("kind") == "규모검토" or "far_pct" in str(r.get("path"))]}
 
 
 @server.tool()

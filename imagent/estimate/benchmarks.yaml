@@ -151,6 +151,39 @@ sources:
     url: https://www.law.go.kr/자치법규/서울특별시도시계획조례
     as_of: 2026-07
     rank: 2
+  LAW_BCR_LIMIT:
+    title: 국토의 계획 및 이용에 관한 법률 시행령 제84조 — 용도지역별 건폐율 상한(시·군 조례가 이보다 낮을 수 있음)
+    publisher: 법령
+    url: https://www.law.go.kr/법령/국토의계획및이용에관한법률시행령
+    rank: 3
+  BUILDING_ACT_61:
+    title: 건축법 제61조 제1항(법률 제21880호) — 정북방향 일조 높이제한. 높이 10m 이하 1.5m, 10m 초과 17m 이하 5m, 17m 초과 높이의 2분의 1 이상(조례로 더 넓힐 수 있음)
+    publisher: 법령(2026-11-12 시행)
+    url: https://www.law.go.kr/법령/건축법
+    as_of: 2026-11
+    rank: 2
+  SEOUL_PARKING_ORDINANCE:
+    title: 서울특별시 주차장 설치 및 관리 조례 별표2 — 부설주차장 설치기준(광진구청 안내로 확인, 조례 원문 대조 필요)
+    publisher: 서울특별시 조례
+    url: https://www.gwangjin.go.kr/portal/main/contents.do?menuNo=200638
+    as_of: 2026-10
+    rank: 3
+  PARKING_ACT_TABLE1:
+    title: 주차장법 시행령 별표1 — 부설주차장 설치기준(시·군 조례로 달라질 수 있음)
+    publisher: 법령
+    url: https://www.law.go.kr/LSW/flDownload.do?flSeq=141997893
+    rank: 3
+  HOUSING_PARKING_RULE:
+    title: 주택건설기준 등에 관한 규정 제27조 — 공동주택·오피스텔 주차대수(서울은 조례 별표2 세대당 최소 대수 함께 적용, 면적당 기준은 원문 표 대조 필요)
+    publisher: 법령
+    url: https://www.law.go.kr/법령/주택건설기준등에관한규정
+    rank: 3
+  SEOUL_LANDSCAPE_ORDINANCE:
+    title: 서울특별시 건축 조례 — 대지 안의 조경(연면적 2,000㎡ 이상 15%, 1,000㎡ 이상 10%, 미만 5%). 2009년 서울시 안내 기준이라 현행 조례 대조 필요
+    publisher: 서울특별시
+    url: https://opengov.seoul.go.kr/civilappeal/2897401
+    as_of: 2009-10
+    rank: 4
   NOTICE_GFA_SAMPLES:
     title: 서울시 정비계획 고시 4건 공사비 산정 연면적 역산(세운641·효창공원앞역세권·면목7·마천2, IM 에이전트 고시 표본)
     publisher: 서울특별시·중랑구 정비계획 고시(공사비 ÷ 공사비 평균단가 역산)
@@ -235,3 +268,17 @@ constants:
   housing_excl_ratio_pct: {value: 75, unit: '%', source: ANALYSIS_DEFAULT, note: '분석 기본값(공개 출처 없음) — 전용/공급면적 비율. 설계 면적표로 바꿀 것'}
   housing_excl_gfa_ratio_pct: {value: 76.2, unit: '%', source: NOTICE_GFA_SAMPLES, note: '정비계획 고시 4건(세운641 1.815·효창 1.747·면목7 1.733·마천2 1.754배)의 공사비 산정 연면적 ÷ 용적률 산정 연면적 평균 1.762배 — 지하에 지상 용적률 제외 면적(주차·피난안전구역·주민공동시설 등)까지 든 값. 한 건씩 빼고 맞춰 본 연면적 오차 -3.9~+2.3%. 대지 2.6만~7만㎡ 정비사업 표본이라 소규모 대지·단지형이 아닌 건물은 다를 수 있음, 설계안으로 바꿀 것'}
   below_ratio_pct: {value: 30, unit: '%', source: ANALYSIS_DEFAULT, note: '분석 기본값(공개 출처 없음) — 지하 연면적 ÷ 지상 연면적. 주차 대수·설계안으로 바꿀 것'}
+
+# 규모검토(estimate/scale_review.py). 층고·이격·주차 면적은 공개 출처가 없는 분석 기본값 — 설계안으로 바꿀 것
+scale_review:
+  floor_height_m: {housing: 3.0, rental_housing: 3.0, senior_housing: 3.0, officetel: 3.3, office: 4.2, hotel: 3.5, retail: 4.5, logistics: 10.0, datacenter: 6.0}
+  boundary_margin_m: 0.5       # 대지경계선 최소 이격(민법 제242조 0.5m). 조례의 대지 안의 공지는 더 클 수 있음
+  min_plate_m2: 60             # 이보다 작은 층은 쌓지 않음
+  parking_area_m2: {value: 40, note: '차로·램프를 포함한 주차 1대당 면적'}
+  parking_m2_per_space:        # 시설면적 ㎡당 1대. seoul = 조례 별표2, law = 주차장법 시행령 별표1
+    office: {seoul: 100, law: 150, use: 업무시설}
+    retail: {seoul: 100, law: 150, use: 판매시설}
+    hotel: {seoul: 134, law: 200, use: 숙박시설}
+    logistics: {seoul: 267, law: 400, use: 창고시설}
+    datacenter: {seoul: 200, law: 400, use: 데이터센터}
+    senior: {seoul: 200, law: 300, use: 그 밖의 건축물}

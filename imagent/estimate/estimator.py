@@ -17,6 +17,7 @@ import yaml
 from ..facts import Fact, Source
 from ..cost import costcalc
 from .. import sectors
+from . import scale_review
 
 HERE = Path(__file__).resolve().parent
 NOTE = "추정 — 확인 필요: "
@@ -207,10 +208,12 @@ class Estimator:
         if self.deal.meta.get("sector") in self.RES_RENT:   # 임대주택: 아파트 월세 실거래
             self.residential_rent()
         self.far_legal()
+        scale_review.envelope(self)      # 용적률이 실제로 들어가는지 — 세대수·층수 추정보다 먼저
         self.design_defaults()
         self.nonres_sale()
         self.rental_sale()
         self.floors()
+        scale_review.tables(self)
         self.schedule()
         self.cost()
         self.statutory_costs(rg)
@@ -874,6 +877,10 @@ class Estimator:
     SEOUL_BCR = (("제1종전용주거", 50), ("제2종전용주거", 40), ("제1종일반주거", 60), ("제2종일반주거", 60),
                  ("제3종일반주거", 50), ("준주거", 60), ("중심상업", 60), ("일반상업", 60), ("근린상업", 60),
                  ("유통상업", 60), ("전용공업", 60), ("일반공업", 60), ("준공업", 60), ("녹지", 20))
+    # 국토계획법 시행령 제84조 용도지역별 건폐율 상한(%) — 서울 밖 규모검토용(시·군 조례가 더 낮을 수 있음)
+    LAW_BCR = (("제1종전용주거", 50), ("제2종전용주거", 50), ("제1종일반주거", 60), ("제2종일반주거", 60),
+               ("제3종일반주거", 50), ("준주거", 70), ("중심상업", 90), ("일반상업", 80), ("근린상업", 70),
+               ("유통상업", 80), ("전용공업", 70), ("일반공업", 70), ("준공업", 70), ("녹지", 20))
     BASEMENT_PLATE = 0.85      # 분석 기본값(공개 출처 없음) — 지하층 바닥면적 ÷ 대지면적
 
     def floors(self):

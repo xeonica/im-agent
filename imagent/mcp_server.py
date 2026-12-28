@@ -285,6 +285,72 @@ def lookup_site(address: str) -> dict:
 
 
 @server.tool()
+def land_value(address: str, asset: str = "datacenter", gfa_m2: float | None = None, grid_mw: float | None = None,
+               revenue_100m: float | None = None, cost_ex_land_100m: float | None = None, months: float = 36,
+               target_margin_pct: float = 10.0) -> dict:
+    """토지 매입가를 매매사례·공시지가기준·개발법으로 나란히 추정하고, 자산에 필요한 가정(목표 MW, MW당 매각가, 분양 단가 등)도 함께 낸다.
+    정식 감정평가가 아니다. 근거가 모자라면 값을 비우고 missing 에 필요한 자료를 적으니 사용자에게 그대로 보여 줄 것.
+
+    asset: datacenter·office·housing·officetel·logistics·hotel·senior·retail
+    gfa_m2: 지하를 포함한 연면적(규모검토 결과). 데이터센터 목표 MW 에 필요
+    grid_mw: 한전에서 회신받은 공급 가능 용량(있으면 목표 MW 의 상한)
+    revenue_100m·cost_ex_land_100m: 개발법용 매출과 토지비를 뺀 사업비(억원, 금융비 제외). 비우면 데이터센터만 공개 사례로 가늠
+    """
+    from .collect import apis, land_appraisal, land_trades
+    from .collect.orchestrator import collect, months_back, site_zoning
+    from .estimate import asset_inputs, land_value as lv
+    from .estimate.land_value import evidence
+    if asset not in evidence()["needs"]:
+        raise ValueError(f"asset 은 {', '.join(evidence()['needs'])} 중 하나")
+    folder = WORK / f"land-{_slug(address)}-{dt.datetime.now():%Y%m%d%H%M%S}"
+    folder.mkdir(parents=True, exist_ok=True)
+    d, c, today = Deal({"meta": {"deal_id": "land"}}, path=folder / "deal.json"), Client(cache_dir=WORK / "cache"), dt.date.today()
+    collect(d, address, client=c, rtms_kinds=(), log=None)
+    parcel = next(iter((d.table("parcels") or {}).get("rows") or []), {})
+    val = lambda k: getattr(parcel.get(k), "value", parcel.get(k))
+    code, where = str(d.val("site.legal_dong_code") or ""), str(d.val("site.jibun_address") or address).split()
+    sido, sigungu = (where or [""])[0], " ".join(w for w in where[1:3] if w.endswith(("시", "군", "구")))
+    # 실거래의 법정동은 '동면 장학리'처럼 읍·면까지 적힌다
+    dong = " ".join(w for w in where[2:] if w.endswith(("동", "가", "읍", "면", "리"))) or str(d.val("site.dong") or "")
+    site = {"lawd": code[:5], "dong": dong, "sigungu": sigungu, "zone": site_zoning(d)[0], "jimok": val("category"),
+            "area_m2": d.val("site.parcels_area_m2"), "official_won_m2": val("price")}
+    notes = [] if site["zone"] and site["lawd"] else ["대상지 용도지역 또는 지역 코드를 읽지 못함"]
+    trades, index, std, tf = [], None, None, None
+    if not notes:
+        trades, notes = land_trades.gather(c, site)
+        try:
+            index = land_trades.change_index(c, sido, sigungu, f"{today.year - 5}01", f"{today.year}12") or None
+        except CollectError as e:
+            notes.append(f"지가변동률을 받지 못함: {str(e)[:100]}")
+        try:
+            stds, _ = land_appraisal.standard_lands(c, str(d.val("site.pnu") or code)[:10], today.year)
+            s, _, _ = land_appraisal.pick_standard(stds, site["zone"], val("land_use") or "", site["official_won_m2"])
+            same = sorted(x["price"] for x in stds if s and x["zone"] == s["zone"])
+            std = {"price": s["price"], "median": same[len(same) // 2]} if s else None
+        except CollectError as e:
+            notes.append(f"표준지공시지가를 받지 못함: {str(e)[:100]}")
+    if index and any(k >= f"{today.year}01" for k in index):
+        tf = lv._factor(index, f"{today.year - 1}-12")
+    comps = []
+    kind = {"housing": "apt_trade", "officetel": "offi_trade", "office": "nrg_trade", "retail": "nrg_trade", "logistics": "indu_trade"}.get(asset)
+    if kind and site["lawd"]:
+        words = {"office": ("업무",), "retail": ("판매", "근린"), "logistics": ("창고", "물류")}.get(asset, ("",))
+        for ymd in months_back(12):
+            try:
+                comps += [i for i in apis.rtms(c, kind, site["lawd"], ymd)[0] if any(w in i["use"] for w in words)]
+            except CollectError as e:
+                notes.append(f"{apis.RTMS[kind][1]} 실거래를 받지 못함: {str(e)[:100]}")
+                break
+    inputs = asset_inputs.inputs_for(asset, address, gfa_m2, grid_mw, comps, site["dong"], today.isoformat())
+    ceiling, area = None, site["area_m2"]
+    if area and revenue_100m and cost_ex_land_100m:
+        ceiling = lv.by_residual(area, {"base": {"revenue": revenue_100m, "cost": cost_ex_land_100m, "months": months}}, target_pct=target_margin_pct)
+    elif area and asset == "datacenter" and inputs[0]["base"]:
+        ceiling = asset_inputs.dc_ceiling(area, inputs[0]["base"], address, months, target_margin_pct)
+    return {"site": site, "land": lv.land_estimate(site, trades, index, std, tf, ceiling), "inputs": inputs, "notes": notes}
+
+
+@server.tool()
 def office_rents() -> dict:
     """리서치사 임대 안내문에서 모은 권역별 오피스 임대료 중위값(만원/평/월). 사용자 규칙상 시장조사 1순위 자료."""
     return {"source": f"리서치사·중개법인 임대 안내문({leasing.SOURCE['as_of']} 수집, 중개인 연락처 제거)",

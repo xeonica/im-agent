@@ -137,3 +137,73 @@ def test_replan_and_envelope():
       console.log(JSON.stringify({ same: M.replan(S, o.wings, f, o.region).opt.far === o.far, out: M.replan(S, mv(60), f, o.region).why, near: M.replan(S, [o.wings[0], o.wings[0].map(w => Object.assign({}, w, { x: w.x + 1 }))], [f[0], f[0]], o.region).why, over: over.length, top: M.envelope(S).top }))""")
     assert r["same"] and r["out"] == "건축 가능선을 벗어납니다" and r["near"] in ("동간거리가 모자랍니다", "건축 가능선을 벗어납니다")
     assert r["over"] == 0 and r["top"] > 30                                          # 만든 안은 모두 '지을 수 있는 덩어리' 안에 있다
+
+
+@needs_node
+def test_senior_and_large_homes_parking():
+    r = node("""const r = M.searchAll(Object.assign(spec("senior"), { podium: { use: "community", floors: 1, fh: 4.5 } }), 60), o = r.options[0];
+      console.log(JSON.stringify({ units: o.units, cars: o.cars, far: o.far, big: M.perUnitCars(130), base: o.base.use, names: M.checks(r.S, o).map(c => c.name) }))""")
+    assert r["units"] > 30 and r["cars"] == math.ceil(r["far"] / 200 - 1e-9) and r["base"] == "community"
+    assert r["big"] == pytest.approx(2) and "노인복지주택 세대수" in r["names"]
+
+
+@needs_node
+def test_extension_counts_only_added_parking():
+    r = node("""const r = M.searchAll(spec("office", { mode: "extend" }), 100); console.log(JSON.stringify(r.options.map(o => [o.cars, o.towerGfa])))""")
+    assert r and all(c == math.ceil(g / 100 - 1e-9) for c, g in r)
+
+
+@needs_node
+def test_quick_feasibility_adds_up():
+    r = node("""const r = M.searchAll(spec("officetel", { podium: 2 }), 60), S = r.S, o = r.options[0], by = { officetel: { price: 4000 }, retail: { price: 3000 } }, f = M.feas(S, o, { land: 500, other: 20, by });
+      const at = p => M.feas(S, o, { land: 500, other: 20, by: { officetel: { price: p }, retail: { price: 3000 } } });
+      console.log(JSON.stringify({ f, sale: o.excl / 3.305785 * 4000 / 1e4 + o.base.far / 3.305785 * 3000 / 1e4, be: at(f.be).profit, land0: M.feas(S, o, { land: f.landMax, other: 20, by }).profit, blank: M.feas(S, o, { land: 500 }), noLand: M.feas(S, o, { by }).cost }))""")
+    f = r["f"]
+    assert f["total"] == pytest.approx(r["sale"]) and f["profit"] == pytest.approx(f["total"] - f["cost"])
+    assert f["cost"] == pytest.approx(f["land"] + f["acq"] + f["build"] + f["design"] + f["spare"] + f["other"] + f["fin"])
+    assert r["be"] == pytest.approx(0, abs=1e-6) and r["land0"] == pytest.approx(0, abs=1e-6)    # 손익분기 단가·토지비를 넣으면 이익 0
+    assert r["blank"]["total"] is None and "오피스텔 단가" in r["blank"]["miss"] and r["blank"]["bePy"] > 0 and r["noLand"] is None
+
+
+@needs_node
+def test_elevation_stl_and_checks():
+    r = node("""const r = M.searchAll(spec("office", { podium: 1 }), 60), S = r.S, o = r.options[0], f = M.elevation(o, [0, -1]), L = [[0,0],[4,0],[4,1],[1,1],[1,4],[0,4]];
+      const st = M.stl(S, o), vol = (() => { let v = 0; const q = [...st.matchAll(/vertex (\\S+) (\\S+) (\\S+)/g)].map(m => m.slice(1).map(Number)); for (let i = 0; i < q.length; i += 3) { const [a, b, c] = [q[i], q[i + 1], q[i + 2]]; v += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6; } return v; })();
+      let want = S.siteArea * 0.5 + o.base.far * o.base.fh + o.towerGfa * S.tower.fh; o.towers.forEach(t => t.groups.forEach(g => { if (g.z1 >= t.z) g.plan.cores.forEach(c => { want += (c.u1 - c.u0) * (c.v1 - c.v0) * 3; }); }));
+      console.log(JSON.stringify({ top: Math.max(...f.map(x => x.z1)), h: o.height, sorted: f.every((x, i) => !i || f[i - 1].depth <= x.depth), tri: M.triangles(L).reduce((s, t) => s + M.area(t), 0), vol, want, names: M.checks(S, o).map(c => c.name) }))""")
+    assert r["top"] == pytest.approx(r["h"]) and r["sorted"] and r["tri"] == pytest.approx(7)
+    assert r["vol"] == pytest.approx(r["want"], rel=1e-3)                            # 닫힌 덩어리이고 면 방향이 바깥
+    assert {"계단까지 보행거리", "비상용 승강기", "공개공지"} <= set(r["names"])
+
+
+@needs_node
+def test_cost_defaults_follow_estimator():
+    econ = node("console.log(JSON.stringify([M.ECON, M.COST]))")
+    from imagent.estimate.estimator import bench
+    b = bench()
+    c, v = b["constants"], b["values"]
+    assert (econ[1]["acq"], econ[1]["rate"], econ[1]["fee"], econ[1]["supply"]) == tuple(c[k]["value"] for k in ("acq_tax_pct", "pf_rate_pct", "pf_fee_pct", "housing_excl_ratio_pct"))
+    assert econ[0]["housing"]["price"] == pytest.approx(v["hug_price_won_m2"]["by_region"]["서울"] * 3.305785, abs=1)
+    assert econ[0]["office"]["price"] == pytest.approx(v["office_eff_rent_won_py"]["by_region"]["서울"] / 1e4, abs=0.05)
+    assert econ[0]["office"]["cap"] == v["exit_cap_pct"]["by_sector"]["office"]["by_region"]["CBD"] and econ[0]["hotel"]["cap"] == v["exit_cap_pct"]["by_sector"]["hotel"]["by_region"]["서울"]
+
+
+BASE = dict(site_area_m2=10000, far_pct=390, gfa_above_m2=39000, gfa_total_m2=52000, floors_above=25, floors_below=2, land_cost=900, equity=560, pf_a=2240)
+
+
+@pytest.mark.parametrize("use,extra", [
+    ("officetel", dict(units_large=600, area_large_m2=29, price_large_ppy=4000, comm_area_py=2000, comm_price_ppy=3000)),
+    ("housing", dict(units_small=420, area_small_m2=78.7, price_small_ppy=6000)),
+    ("office", dict(nla_py=15000, rent_ppy=15, mgmt_ppy=0, opex_ppy=0, exit_cap_pct=4.2, occupancy_pct=95)),
+    ("datacenter", dict(capacity_mw=25, price_per_mw=150)), ("senior", dict(senior_units=400, unit_excl_py=14, deposit_ppy=4000))])
+def test_feasibility_runs_real_model(use, extra):
+    r = mcp_server.massing_feasibility(use, "", {**BASE, **extra, "evil": 1, "note": "x"})
+    assert r["missing"] == [] and r["tdc"] > 900 and r["profit"] is not None and "evil" not in r["inputs"]
+
+
+def test_feasibility_names_missing_inputs_and_needs_token(monkeypatch):
+    r = mcp_server.massing_feasibility("datacenter", "", {**BASE, "capacity_mw": 25})
+    assert r["profit"] is None and any("MW당" in m for m in r["missing"])
+    with pytest.raises(ValueError):
+        mcp_server.massing_feasibility("retail", "", BASE)
+    assert "/massing/feasibility" not in mcp_server.OPEN_PATHS

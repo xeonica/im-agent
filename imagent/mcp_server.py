@@ -486,6 +486,8 @@ def massing_site(address: str) -> dict:
            "bcr_pct": d.val("scale.bcr_limit_pct"), "far_pct": d.val("scale.far_limit_pct"),
            "plans": sorted({r["name"] for r in rows("land_use_plan") if r.get("name")}),
            "existing": rows("existing_buildings"), "poly": None, "note": None}
+    pa = [(r["price"], r["area"]) for r in rows("parcels") if r.get("price") and r.get("area")]
+    out["land_price"] = round(sum(p * a for p, a in pa) / sum(a for _, a in pa)) if pa else None   # 개별공시지가(원/㎡) 면적 가중 평균
     if d.meta.get("site_shape"):
         try:
             out.update(local_outline(d.meta["site_shape"]))
@@ -509,6 +511,51 @@ async def massing_site_route(request):
         return PlainTextResponse("주소를 넣어 주세요", status_code=400)
     try:
         return JSONResponse(await to_thread.run_sync(lambda: massing_site(address)))
+    except (SystemExit, ValueError, CollectError) as e:
+        return PlainTextResponse(str(e), status_code=422)
+
+
+MASSING_SECTORS = {"officetel": "dev_officetel", "housing": "dev_residential", "office": "dev_office", "datacenter": "dev_datacenter",
+                   "hotel": "dev_hotel", "senior": "dev_senior_housing"}
+
+
+def massing_feasibility(use: str, address: str, assumptions: dict) -> dict:
+    """3차원 규모검토 시나리오 하나를 사업수지 모델에 넣은 결과. PPT 없이 숫자만. 모자란 입력은 missing 에 이름으로 준다."""
+    from . import cli
+    from .model import MODELS, run_model
+    if use not in MASSING_SECTORS:
+        raise ValueError(f"사업수지 모델이 없는 용도입니다: {use}")
+    sector = MASSING_SECTORS[use]
+    spec = MODELS[sectors.get(sector).model].SPEC
+    vals = {k: v for k, v in assumptions.items() if k in spec and isinstance(v, (int, float)) and not isinstance(v, bool)}
+    vals.setdefault("sale_rate_pct", 100)            # 간이 계산과 같은 조건(전량 분양·입소, 준공 2개월 뒤 정산)
+    vals.setdefault("move_in_pct", 100)
+    vals.setdefault("months_after_completion", 2)
+    vals = {k: v for k, v in vals.items() if k in spec}
+    d = Deal({"meta": {"deal_id": "massing", "sector": sector, "address": address or None}})
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "assumptions.yaml").write_text(yaml.safe_dump({"assumptions": vals}), encoding="utf-8")
+        cli.apply_inputs(d, Path(tmp), log=lambda *_: None)
+    estimator.run(d)
+    run_model(d)
+    missing = (d.meta.get("model") or {}).get("missing_inputs") or []
+    out = {k: d.val(p) for k, p in (("profit", "returns.profit"), ("margin_pct", "returns.margin_pct"), ("equity_irr_pct", "returns.equity_irr_pct"),
+                                    ("project_irr_pct", "returns.project_irr_pct"), ("tdc", "cost.tdc"), ("land_breakeven", "cost.land_breakeven"))}
+    return {**out, "missing": [spec[n][2] if n in spec else n for n in missing], "inputs": vals}
+
+
+@server.custom_route("/massing/feasibility", methods=["POST"])
+async def massing_feasibility_route(request):
+    """시나리오 사업수지. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
+    from anyio import to_thread
+    from starlette.responses import JSONResponse, PlainTextResponse
+    try:
+        b = await request.json()
+        use, address, a = str(b.get("use") or ""), str(b.get("address") or "").strip(), dict(b.get("assumptions") or {})
+    except (ValueError, AttributeError, TypeError):
+        return PlainTextResponse("JSON 본문이 필요합니다", status_code=400)
+    try:
+        return JSONResponse(await to_thread.run_sync(lambda: massing_feasibility(use, address, a)))
     except (SystemExit, ValueError, CollectError) as e:
         return PlainTextResponse(str(e), status_code=422)
 

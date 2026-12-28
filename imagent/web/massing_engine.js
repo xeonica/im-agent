@@ -168,11 +168,14 @@
     office: { name: "오피스", fh: 4.2, unit: 0, plan: "open", minD: 16, unitWord: "", gapK: 0, minGap: 10 },
     datacenter: { name: "데이터센터", fh: 6.0, unit: 0, plan: "hall", minD: 28, unitWord: "", gapK: 0, minGap: 12, maxFloors: 12 },
     hotel: { name: "호텔", fh: 3.5, unit: 26, plan: "corridor", minD: 14, unitWord: "객실", gapK: 0, minGap: 10 },
+    senior: { name: "시니어하우징", fh: 3.0, unit: 46, plan: "corridor", minD: 14, unitWord: "세대", gapK: 0, minGap: 10 },
     retail: { name: "상업시설", fh: 4.5, unit: 0, plan: "open", minD: 12, unitWord: "" },
+    community: { name: "커뮤니티·의료시설", fh: 4.5, unit: 0, plan: "open", minD: 12, unitWord: "" },
   };
   /** 주차 기준. perArea: ㎡/대, 없으면 세대·호실당 대수(전용 30㎡ 이하 0.5, 60㎡ 이하 0.8, 초과 1.0) */
-  const PARK_M2 = { retail: 134, office: 100, hotel: 134, datacenter: 200 };
-  const perUnitCars = m2 => m2 <= 30 ? 0.5 : m2 <= 60 ? 0.8 : 1.0;
+  const PARK_M2 = { retail: 134, office: 100, hotel: 134, datacenter: 200, senior: 200, community: 200 }; // senior·community: 노유자시설 = 조례의 "그 밖의 건축물"
+  const BY_AREA = ["hotel", "senior"]; // 실·세대가 있어도 주차는 면적으로 세는 용도
+  const perUnitCars = m2 => m2 <= 30 ? 0.5 : m2 <= 60 ? 0.8 : m2 <= 85 ? 1.0 : m2 / 65; // 85㎡ 초과: scale_review.py 와 같은 식
 
   const MAX_FLOORS = 49, SLENDER = 10; // 50층부터 초고층 규제, 높이는 건물 짧은 변의 10배까지(추정 — 확인 필요)
   const COR = 1.8, CORE_W = 8.4;
@@ -457,8 +460,8 @@
   function parking(S, o) {
     const t = S.tower, P = Object.assign({}, PARK_M2, S.parkM2 || {});
     const rows = [];
-    if (S.base) rows.push({ use: S.base.use, qty: S.base.far, unit: "㎡", rate: P[S.base.use] || 134, cars: S.base.far / (P[S.base.use] || 134) });
-    if (USES[t.use].unitWord && t.use !== "hotel") { const r = S.carsPerUnit || perUnitCars(t.unitArea); rows.push({ use: t.use, qty: o.units, unit: USES[t.use].unitWord, rate: r, cars: o.units * r }); }
+    if (S.base && !S.base.existing) rows.push({ use: S.base.use, qty: S.base.far, unit: "㎡", rate: P[S.base.use] || 134, cars: S.base.far / (P[S.base.use] || 134) });
+    if (USES[t.use].unitWord && !BY_AREA.includes(t.use)) { const r = S.carsPerUnit || perUnitCars(t.unitArea); rows.push({ use: t.use, qty: o.units, unit: USES[t.use].unitWord, rate: r, cars: o.units * r }); }
     else rows.push({ use: t.use, qty: o.towerGfa, unit: "㎡", rate: P[t.use], cars: o.towerGfa / P[t.use] });
     o.parkRows = rows; o.cars = Math.ceil(rows.reduce((s, r) => s + r.cars, 0) - 1e-9);
     if (S.mode === "extend") { o.stalls = 0; o.bFloors = S.existing.basements || 0; o.bArea = 0; return; } // 기존 주차장 사정은 모른다
@@ -576,6 +579,93 @@
   }
   function searchAll(spec, budget) { const g = search(spec, budget); let r = g.next(); while (!r.done) r = g.next(); return r.value; }
 
+  // ── 간이 사업성 ────────────────────────────────────────
+  /** 용도별 공사비(만원/평)·공기(개월): estimator 가 연면적 60,000㎡ 서울 신축에 내는 값(추정 — 확인 필요, 데이터센터 전용설비·호텔 집기 제외).
+   *  price: 공개 통계가 있는 것만(공동주택 = HUG 서울 평균 분양가, 오피스 = JLL 서울 Grade A 실질임대료), 나머지는 사용자가 넣는다. */
+  const ECON = {
+    officetel: { kind: "sale", unit: "만원/전용평", build: 732, months: 35, price: null },
+    housing: { kind: "sale", unit: "만원/공급평", build: 726, months: 35, price: 6264 },
+    office: { kind: "rent", unit: "월 만원/평", build: 1212, months: 52, price: 15.3, cap: 4.2, occ: 95.5 },
+    datacenter: { kind: "mw", unit: "억원/MW", build: 1407, months: 53, price: null, kw: 0.8 },
+    hotel: { kind: "rent", unit: "월 만원/평", build: 1257, months: 52, price: null, cap: 5.1, occ: 100 },
+    senior: { kind: "sale", unit: "보증금 만원/전용평", build: 738, months: 49, price: null },
+    retail: { kind: "sale", unit: "만원/계약평", build: 740, months: 49, price: null },
+    community: { kind: "none", unit: "", build: 738, months: 49, price: null },
+  };
+  const COST = { acq: 4.6, design: 9.7, contingency: 5, rate: 5.5, fee: 1.5, supply: 75 }; // %. supply: 공동주택 전용 ÷ 공급면적
+  const PY = 3.305785;
+  /** 본 용도 몫의 연면적(지상 + 지하를 지상 면적 비율로 나눈 몫). 임대면적과 데이터센터 전력은 이 값으로 센다 */
+  const grossOf = o => o.towerGfa + (o.bArea || 0) * o.towerGfa / (o.towerGfa + (o.base && !o.base.existing ? o.base.far : 0));
+  /** 안 하나의 매출·총사업비·이익(억원). e: { land, other, by: { 용도: { price, build, cap, occ, kw } } }. 모르는 단가는 null 로 두고 손익분기로 답한다 */
+  function feas(S, o, e) {
+    const main = S.tower.use, get = u => Object.assign({}, ECON[u], (e.by || {})[u]), num = v => v == null || v === "" || !isFinite(v) ? null : +v, rev = [];
+    const add = (use, m2, isMain) => { // qty × price × k = 억원
+      const x = get(use); let qty = m2 / PY, unit = "평", k = 1e-4;
+      if (x.kind === "none") return;
+      if (isMain && use === "housing") qty = o.units * S.tower.unitArea / (COST.supply / 100) / PY;
+      else if (isMain) qty = o.excl / PY;
+      if (isMain && x.kind === "rent") qty = grossOf(o) / PY;
+      if (x.kind === "rent") k = 12e-4 * x.occ / 100 / (x.cap / 100);
+      if (x.kind === "mw") { qty = (isMain ? grossOf(o) : m2) * x.kw / 1000; unit = "MW"; k = 1; }
+      const price = num(x.price); rev.push({ use, qty, unit, price, priceUnit: x.unit, k, amount: price == null ? null : qty * price * k });
+    };
+    add(main, 0, true); if (o.base) add(o.base.use, o.base.far, false);
+    const ext = !!(o.base && o.base.existing), m = get(main), bld = [[main, o.towerGfa]];
+    if (o.base && !ext) bld.push([o.base.use, o.base.far]); if (o.bArea) bld.push(["지하", o.bArea]);
+    const build = bld.reduce((s, [u, a]) => s + a / PY * (u === "지하" ? m : get(u)).build * 1e-4, 0), land = num(e.land), other = num(e.other) || 0;
+    const design = build * COST.design / 100, spare = build * COST.contingency / 100, soft = build + design + spare + other;
+    // 이자: 토지비는 공기 내내, 나머지는 고르게 나간다고 보아 절반 기간. 전액 차입으로 본다
+    const yr = m.months / 12, acq = (land || 0) * COST.acq / 100, lands = (land || 0) + acq, fin = (lands * yr + soft * yr / 2) * COST.rate / 100 + (lands + soft) * COST.fee / 100;
+    const r = { rev, build, design, spare, other, acq, fin, land, months: m.months, cost: land == null ? null : lands + soft + fin, exLand: soft + fin, miss: [] };
+    if (land == null) r.miss.push("토지비"); rev.filter(x => x.amount == null).forEach(x => r.miss.push(USES[x.use].name + " 단가"));
+    const known = rev.reduce((s, x) => s + (x.amount || 0), 0), blank = rev.filter(x => x.amount == null);
+    r.total = blank.length ? null : known; const kl = yr * COST.rate / 100 + COST.fee / 100, ks = yr / 2 * COST.rate / 100 + COST.fee / 100;
+    if (r.total != null) r.landMax = (r.total - soft * (1 + ks)) / ((1 + COST.acq / 100) * (1 + kl)); // 이익이 0 이 되는 토지비
+    if (r.cost != null) {
+      r.bePy = r.cost / (o.far / PY) * 1e4; // 지상 연면적 평당 손익분기 매출(만원)
+      if (r.total != null) { r.profit = r.total - r.cost; r.margin = r.total ? r.profit / r.total * 100 : null; }
+      const x = rev[0], rest = rev.slice(1); r.be = rest.every(q => q.amount != null) && x.qty ? Math.max(0, (r.cost - rest.reduce((s, q) => s + q.amount, 0)) / (x.qty * x.k)) : null; // 본 용도 손익분기 단가
+    }
+    return r;
+  }
+
+  // ── 피난·승강기와 인허가 문턱(건축법 시행령 34·35·90조, 도시교통정비법 시행령 별표1 등) ──
+  const TRAFFIC = { officetel: 25000, office: 25000, housing: 60000, hotel: 40000, datacenter: 43000, retail: 11000 }; // 교통영향평가 연면적 ㎡
+  /** 검토 항목 목록. level: ok 맞음 / need 갖춰야 함 / bad 고쳐야 함 */
+  function checks(S, o, e) {
+    const u = S.tower.use, out = [], add = (level, name, text) => out.push({ level, name, text }), nf = v => Math.round(v).toLocaleString("ko-KR"), homes = ["housing"].includes(u), below = o.region === "on" && o.base ? o.base.floors : 0;
+    let far = 0, two = 0, plate = 0;
+    o.towers.forEach(t => {
+      const gs = t.groups.filter(g => g.f0 === 0), cores = gs.flatMap(g => g.plan.cores.map(c => localRect(g.w, c)));
+      if (cores.length) for (const g of gs) for (const q of g.plan.units) for (const v of localRect(g.w, q)) far = Math.max(far, Math.min(...cores.map(c => { const [U, V] = axes(g.w); let bx = Infinity, by = Infinity; const a = c.map(k => (k[0] - v[0]) * U[0] + (k[1] - v[1]) * U[1]), b = c.map(k => (k[0] - v[0]) * V[0] + (k[1] - v[1]) * V[1]); bx = Math.max(0, Math.min(...a), -Math.max(...a)); by = Math.max(0, Math.min(...b), -Math.max(...b)); return bx + by; })));
+      const net = gs.reduce((s, g) => s + g.plan.excl, 0), n = gs.reduce((s, g) => s + g.plan.units.length, 0); plate = Math.max(plate, gs.reduce((s, g) => s + wingArea(g.w), 0));
+      two = Math.max(two, homes ? (n > 4 && net >= 300 ? 1 : 0) : u === "officetel" ? (net >= 300 ? 1 : 0) : net >= 400 ? 1 : 0);
+    });
+    const lim = homes && o.floors >= 16 ? 40 : 50;
+    add(far > lim ? "bad" : "ok", "계단까지 보행거리", `가장 먼 곳 약 ${far.toFixed(1)}m, 한도 ${lim}m(내화구조)${far > lim ? ". 계단을 더 두어야 함" : ""}`);
+    if (two) add("need", "직통계단 2개소", "층 바닥이 커서 계단이 2개 필요함. 코어 안에 떨어뜨려 두거나 코어를 나눠야 함");
+    if (o.floors >= (homes ? 16 : 11)) add("need", "특별피난계단", `${homes ? 16 : 11}층 이상이라 전실이 있는 계단이 필요함`);
+    if (o.height > 31) add("need", "비상용 승강기", `동마다 ${1 + Math.max(0, Math.ceil((plate - 1500) / 3000))}대 이상(높이 31m 초과, 가장 큰 층 ${nf(plate)}㎡)`);
+    const tot = grossOf(o), ret = o.base && !o.base.existing && o.base.use === "retail" ? o.far + (o.bArea || 0) - tot : 0;
+    if (TRAFFIC[u] && tot >= TRAFFIC[u]) add("need", "교통영향평가", `${USES[u].name} 연면적 ${nf(tot)}㎡, 기준 ${nf(TRAFFIC[u])}㎡`); else if (ret >= TRAFFIC.retail) add("need", "교통영향평가", `상업시설 연면적 ${nf(ret)}㎡, 기준 ${nf(TRAFFIC.retail)}㎡`);
+    if (o.far + (o.bArea || 0) >= 100000) add("need", "환경영향평가(서울)", `연면적 ${nf(o.far + (o.bArea || 0))}㎡, 기준 100,000㎡`);
+    if (["office", "officetel"].includes(u) && tot >= 25000 || ret >= 15000) add("need", "과밀부담금(서울)", u === "officetel" && ret < 15000 ? "업무시설 25,000㎡ 이상. 오피스텔에 붙는지는 확인 필요" : "업무 25,000㎡ 또는 판매 15,000㎡ 이상");
+    if (["office", "officetel", "hotel"].includes(u) || ret) if (o.far >= 5000) add("need", "공개공지", "업무·판매·숙박 5,000㎡ 이상. 대지의 10% 이내에서 조례로 정함");
+    if (u === "datacenter") { const mw = tot * Object.assign({}, ECON.datacenter, ((e || {}).by || {}).datacenter).kw / 1000; o.mw = mw; if (mw >= 10) add("need", "전력계통영향평가", `약 ${nf(mw)}MW, 기준 10MW. 면적보다 전력이 먼저 한도가 될 수 있음`); }
+    if (u === "senior") { add(o.units >= 30 ? "ok" : "bad", "노인복지주택 세대수", `${nf(o.units)}세대, 기준 30세대 이상`); add(S.tower.unitArea >= 20 ? "need" : "bad", "노인복지주택 시설", "침실 20㎡ 이상, 식당·의료·체력단련실 등 공용시설을 갖춰야 함"); add("need", "주차 기준 확인", `면적 기준(200㎡당 1대)으로 ${nf(o.cars)}대. 세대당 ${S.tower.unitArea <= 60 ? 0.2 : 0.3}대를 적용하면 본 용도는 ${nf(Math.ceil(o.units * (S.tower.unitArea <= 60 ? 0.2 : 0.3)))}대. 구청 확인 필요`); }
+    if (o.base && o.base.existing) add("need", "구조 확인", "기존 기둥·기초의 여유와 내진 성능은 구조기술사 검토가 있어야 함");
+    return out;
+  }
+
+  /** 입면: 바깥 법선 n 쪽에서 본 면들을 뒤에서 앞 순서로. x 는 화면 오른쪽 좌표 */
+  function elevation(o, n) {
+    const r = [-n[1], n[0]], X = p => p[0] * r[0] + p[1] * r[1], Z = p => p[0] * n[0] + p[1] * n[1], out = [];
+    const add = (p, z0, z1, extra) => p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = ((b[1] - a[1]) * n[0] - (b[0] - a[0]) * n[1]) / l; if (k > 0.05) out.push(Object.assign({ x0: Math.min(X(a), X(b)), x1: Math.max(X(a), X(b)), z0, z1, len: l, k, depth: (Z(a) + Z(b)) / 2 }, extra)); });
+    if (o.base) add(o.base.poly, 0, o.base.top, { base: true, floors: o.base.floors });
+    o.towers.forEach((t, i) => t.groups.forEach(g => add(corners(g.w), g.z0, g.z1, { tower: i, floors: g.n })));
+    return out.sort((a, b) => a.depth - b.depth);
+  }
+
   /** 직선(p, 방향 d)이 다각형을 지나는 구간들 */
   function cut(poly, p, d) {
     const ts = [];
@@ -605,6 +695,23 @@
     if (o.bFloors && S.basement.poly && o.stallPolys) for (let i = 1; i <= o.bFloors; i++) { poly("BASEMENT", S.basement.poly, -i * 3.6); for (const s of o.stallPolys) poly("PARKING", s, -i * 3.6); }
     g(0, "ENDSEC"); g(0, "EOF"); return L.join("\r\n") + "\r\n";
   }
+  /** 오목한 다각형도 되는 귀 자르기 삼각 분할(반시계) */
+  function triangles(p) {
+    const v = p.slice(), out = []; let guard = 0;
+    while (v.length > 3 && guard++ < 999) {
+      const i = v.findIndex((b, i) => { const a = v[(i + v.length - 1) % v.length], c = v[(i + 1) % v.length]; return cross(a, b, c) > 0 && !v.some(q => q !== a && q !== b && q !== c && cross(a, b, q) >= 0 && cross(b, c, q) >= 0 && cross(c, a, q) >= 0); });
+      if (i < 0) break; out.push([v[(i + v.length - 1) % v.length], v[i], v[(i + 1) % v.length]]); v.splice(i, 1);
+    }
+    out.push(v); return out;
+  }
+  /** 덩어리(대지판·저층부·동·코어)만 담은 STL(미터). DXF 를 내보낼 수 없는 곳에서 쓴다 */
+  function stl(S, o) {
+    const L = ["solid massing"], n = x => x.toFixed(3), tri = (a, b, c) => { const u = [0, 1, 2].map(i => b[i] - a[i]), v = [0, 1, 2].map(i => c[i] - a[i]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m) || 1; L.push("facet normal " + m.map(x => n(x / l)).join(" "), "outer loop"); for (const q of [a, b, c]) L.push("vertex " + q.map(n).join(" ")); L.push("endloop", "endfacet"); };
+    const prism = (p, z0, z1) => { p.forEach((a, i) => { const b = p[(i + 1) % p.length]; tri([...a, z0], [...b, z0], [...b, z1]); tri([...a, z0], [...b, z1], [...a, z1]); }); for (const [a, b, c] of triangles(p)) { tri([...a, z1], [...b, z1], [...c, z1]); tri([...a, z0], [...c, z0], [...b, z0]); } };
+    prism(S.site.poly, -0.5, 0); if (o.base) prism(o.base.poly, 0, o.base.top);
+    o.towers.forEach(t => t.groups.forEach(g => { prism(corners(g.w), g.z0, g.z1); if (g.z1 >= t.z) g.plan.cores.forEach(c => prism(localRect(g.w, c), g.z1, g.z1 + 3)); }));
+    L.push("endsolid massing"); return L.join("\n") + "\n";
+  }
   /** DXF 에서 가장 큰 닫힌 폴리라인을 대지 경계로 읽는다 */
   function readDxf(text) {
     const ls = text.split(/\r\n|\r|\n/), out = []; let cur = null, vert = null, type = "", x = null;
@@ -622,6 +729,6 @@
     return ccw(best.map(p => [(p[0] - cx) * k, (p[1] - cy) * k]));
   }
 
-  const api = { USES, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, readDxf, longest };
+  const api = { USES, ECON, COST, feas, checks, grossOf, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Massing = api;
 })(typeof self !== "undefined" ? self : this);

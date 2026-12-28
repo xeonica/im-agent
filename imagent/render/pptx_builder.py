@@ -779,6 +779,7 @@ class Builder:
         t = self.t
         key = ch["series"][0]
         cats, vals, base, run, neg, neg_txt = [], [], [], 0.0, [], []
+        spans = []                                          # 막대마다 (시작 누계, 끝 누계, 부호 있는 값)
         for i, r in enumerate(tb["rows"]):
             v = r.get(key)
             if not (isinstance(v, Fact) and isinstance(v.value, (int, float))):
@@ -788,6 +789,7 @@ class Builder:
             self._log_static(cats[-1])
             self._log_value(f"tables.{ch['table']}[{i}].{key}", format_value(v.value, v.unit, "raw"), v, "raw")
             base.append(round(run if v.value >= 0 else run + v.value, 6))
+            spans.append((round(run, 6), round(run + v.value, 6), v.value))
             vals.append(abs(v.value))
             if v.value < 0:
                 neg.append(len(vals) - 1)
@@ -805,12 +807,27 @@ class Builder:
             self._log_value(tpath, format_value(tv, tf.unit, "raw"), tf, "raw")
             base.append(0.0)
             vals.append(tv)
+            spans.append((0.0, tv, tv))
+        below = min(min(a, b) for a, b, _v in spans) < 0    # 누계가 0 아래로 내려가면 막대를 0선 위·아래로 나눠 그린다
+        parts = None
+        if below:
+            base, parts = [], ([], [])
+            for a, b, _v in spans:
+                lo, hi = min(a, b), max(a, b)
+                base.append(lo if lo > 0 else hi if hi < 0 else 0.0)
+                parts[0].append(round(hi - max(lo, 0.0), 6) if hi > 0 else 0.0)
+                parts[1].append(round(lo - min(hi, 0.0), 6) if lo < 0 else 0.0)
+            for z in (*parts[0], *parts[1]):
+                self._log_static(repr(z))
         for b in base:
             self._log_static(repr(b))
+        fmt_ = ch.get("number_format", "#,##0.0")
         cd = CategoryChartData()
         cd.categories = cats
         cd.add_series("_base", base, number_format=ch.get("number_format", "#,##0.0"))
-        cd.add_series(self.tr("금액"), vals, number_format=ch.get("number_format", "#,##0.0"))
+        cd.add_series(self.tr("금액"), parts[0] if below else vals, number_format=fmt_)
+        if below:
+            cd.add_series("_below", parts[1], number_format=fmt_)
         gf = s.shapes.add_chart(XL_CHART_TYPE.COLUMN_STACKED, Emu(x), Emu(y), Emu(w), Emu(h), cd)
         c = gf.chart
         c.font.size = Pt(8)
@@ -823,17 +840,20 @@ class Builder:
         b0.format.line.fill.background()
         s1.format.fill.solid()
         s1.format.fill.fore_color.rgb = rgb(t.accent)
-        s1.data_labels.show_value = True
-        s1.data_labels.font.size = Pt(7)
-        s1.data_labels.number_format = ch.get("number_format", "#,##0.0")
-        s1.data_labels.number_format_is_linked = False
+        if below:
+            self._waterfall_below(c, spans, tv is not None, neg, fmt_)
+        else:
+            s1.data_labels.show_value = True
+            s1.data_labels.font.size = Pt(7)
+            s1.data_labels.number_format = fmt_
+            s1.data_labels.number_format_is_linked = False
         if neg_txt:                                         # 막대는 크기만 보이므로 감소 금액(부호 포함)을 글로 덧붙임
             self._text(s, x, y, w, 182880, "▼ 감소(회색): " + " · ".join(neg_txt), 7, False, t.note, PP_ALIGN.RIGHT)
-        for k in neg:                                       # 감소 항목은 회색으로 구분
+        for k in [] if below else neg:                      # 감소 항목은 회색으로 구분
             pt = s1.points[k]
             pt.format.fill.solid()
             pt.format.fill.fore_color.rgb = rgb(t.grey4)
-        if tv is not None:
+        if tv is not None and not below:
             pt = s1.points[len(vals) - 1]
             pt.format.fill.solid()
             pt.format.fill.fore_color.rgb = rgb(t.primary)
@@ -845,6 +865,31 @@ class Builder:
         c.value_axis.major_gridlines.format.line.color.rgb = rgb(t.rule)
         c.value_axis.tick_labels.font.size = Pt(7)
         c.category_axis.tick_labels.font.size = Pt(7)
+
+    def _waterfall_below(self, c, spans: list, has_total: bool, neg: list, fmt_: str):
+        """누계가 0 아래로 내려가는 폭포 차트의 색과 값 글자. 한 항목이 0선 위·아래 두 조각일 수 있어
+        값 글자(부호 포함)는 더 큰 조각에 한 번만 적는다."""
+        t = self.t
+        up, down = c.plots[0].series[1], c.plots[0].series[2]
+        n_dec = len(fmt_.split(".")[1]) if "." in fmt_ else 0
+        for k, (a, b, v) in enumerate(spans):
+            total = has_total and k == len(spans) - 1
+            color = t.primary if total else t.grey4 if k in neg else t.accent
+            for ser in (up, down):
+                f = ser.points[k].format.fill
+                f.solid()
+                f.fore_color.rgb = rgb(color)
+            big = up if max(a, b, 0.0) >= -min(a, b, 0.0) else down
+            txt = f"{v:,.{n_dec}f}".replace("-", "−")
+            self._log_static(txt)
+            tf_ = big.points[k].data_label.text_frame
+            tf_.text = txt
+            font = tf_.paragraphs[0].runs[0].font
+            font.size = Pt(8 if total else 7)
+            font.bold = total
+            font.color.rgb = rgb(t.white if total else t.text)
+        from pptx.enum.chart import XL_TICK_LABEL_POSITION
+        c.category_axis.tick_label_position = XL_TICK_LABEL_POSITION.LOW
 
     def _chart(self, s, x, y, w, h, ch: dict):
         t = self.t

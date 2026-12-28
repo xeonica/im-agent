@@ -311,6 +311,13 @@ def run(folder: Path, address: str | None, name: str | None, sector: str | None,
         extra += [f"- {e['at']} 기록 · {e['title']}: {e['before'] or '—'} → {e['after']}" for e in pend[:30]] + [""]
     memo = review_memo(deal, rep, status) + ("\n".join(extra) + "\n" if extra else "")
     (out / "review.md").write_text(memo, encoding="utf-8")
+    # PPT 를 만들 때 정해진 색(색 지정 결과)·글자색 보정은 deal.json 저장 뒤에 생기므로 따로 남긴다
+    # (서버 make_im 결과의 design.colors 가 이 값을 읽음)
+    rendered = {k: deal.meta[k] for k in ("palette_result", "contrast_fixed") if k in deal.meta}
+    if rendered:
+        saved = Deal.load(dpath)
+        saved.meta.update(rendered)
+        saved.save(dpath)
     log(f"  대조 {'통과' if rep['pass'] else '실패'}: 값 {rep['values_checked']}개, 사라짐 {len(rep['lost'])}, "
         f"불일치 {len(rep['mismatch'])}, 출처 없는 숫자 {len(rep['unexplained'])}")
     log(f"  결과: {pptx}, {xlsx}, {out / 'review.md'}")

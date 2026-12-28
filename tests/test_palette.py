@@ -74,6 +74,10 @@ def test_office_dev_color_and_revenue_split(tmp_path):
     flat = " ".join(rev[0])
     assert "매각수입" in flat and "운영 NOI" in flat and "주거 분양수입" not in flat
     assert "색 지정" in (d / "out" / "review.md").read_text(encoding="utf-8")
+    # 서버 make_im 결과(design.colors)가 읽는 색 지정 결과가 deal.json 에 남아야 함
+    from imagent.deal import Deal
+    pr = Deal.load(d / "deal.json").meta.get("palette_result")
+    assert pr and pr["primary"] == palette.PRESETS["navy"][0] and pr["accent"] == palette.PRESETS["navy"][1]
 
 
 def test_datacenter_revenue_has_no_blank_residential_cards(tmp_path):

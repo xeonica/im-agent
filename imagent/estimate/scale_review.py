@@ -57,8 +57,9 @@ def _merge(spans, gap):
     return out
 
 
-def strips(rings, open_rings=(), n: int = COLUMNS):
-    """[(폭, 남쪽 끝, 북쪽 끝, 일조 기준선)] — 단위 m. 북쪽에 도로·하천·공원 필지가 붙어 있으면 그 건너편 경계가 기준선(시행령 제86조 제6항)."""
+def strips(rings, open_rings=(), n: int = COLUMNS, housing: bool = False):
+    """[(폭, 남쪽 끝, 북쪽 끝, 일조 기준선)] — 단위 m. 북쪽에 도로·하천·공원 필지가 붙어 있으면 그 건너편 경계가 기준선,
+    공동주택(housing)은 그 중심선이 기준선(시행령 제86조 제6항)."""
     pts = [p for r in rings for p in r]
     lon0, lat0 = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
     kx, ky = 111320 * math.cos(math.radians(lat0)), 110540
@@ -72,7 +73,7 @@ def strips(rings, open_rings=(), n: int = COLUMNS):
         pub = _merge([s for r in ops for s in _spans(r, x)], 0.5)
         for a, b in _merge([s for r in rs for s in _spans(r, x)], 0.5):
             far = next((e for s, e in pub if s <= b + 0.5 and e > b), b)
-            out.append((w, a, b, far))
+            out.append((w, a, b, (b + far) / 2 if housing else far))
     return out
 
 
@@ -181,7 +182,7 @@ def envelope(est):
     daylight = bool(zones) and resi >= sum(a for _, a in zones) / 2
     shape = d.meta.get("site_shape")
     real = bool(shape) and abs(shape["area_m2"] / site - 1) <= 0.1
-    st = strips(shape["rings"], [o["ring"] for o in shape["open"]]) if real else square_strips(site)
+    st = strips(shape["rings"], [o["ring"] for o in shape["open"]], housing=kind == "housing") if real else square_strips(site)
     opts = [dict(stack(st, site, bcr * r, far, fh, height, daylight, c["boundary_margin_m"], c["min_plate_m2"]),
                  name=n, bcr=bcr * r) for n, r in COVERAGE]
     best = max(opts, key=lambda o: round(o["gfa"], 1))        # 같으면 건폐율을 많이 쓰는 앞쪽 안

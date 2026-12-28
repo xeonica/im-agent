@@ -31,3 +31,55 @@ def collect(deal, c, pnus: list[str], lon: float, lat: float, status: dict):
         "open": [{"jimok": q["jimok"], "ring": q["ring"]} for q in parcels
                  if q["jimok"] in PUBLIC_JIMOK and q["pnu"] not in set(pnus)]}
     status["site_shape"] = f"ok(필지 {len(mine)}개)"
+
+
+# ---------------------------------------------------------------- 3차원 규모검토 화면(web/massing.html)용 좌표
+def _simplify(pts, tol):
+    """더글라스-포이커: 지적도의 잔 꼭짓점을 줄인다(tol m 이내)."""
+    def dist(p, a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        n = math.hypot(dx, dy)
+        return abs(dx * (p[1] - a[1]) - dy * (p[0] - a[0])) / n if n else math.hypot(p[0] - a[0], p[1] - a[1])
+
+    def go(s):
+        if len(s) < 3:
+            return s
+        i, d = max(((i, dist(s[i], s[0], s[-1])) for i in range(1, len(s) - 1)), key=lambda t: t[1])
+        return go(s[:i + 1])[:-1] + go(s[i:]) if d > tol else [s[0], s[-1]]
+    far = max(range(len(pts)), key=lambda i: math.dist(pts[0], pts[i]))
+    return go(pts[:far + 1])[:-1] + go(pts[far:] + [pts[0]])[:-1]
+
+
+def _road_width(mid, n, roads, reach=60.0, step=0.5):
+    """변의 가운데에서 바깥(n)으로 공공용지가 이어지는 폭. 0.5m 안에서 시작하지 않으면 0."""
+    def inside(p):
+        return any(sum((a[1] > p[1]) != (b[1] > p[1]) and p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+                       for a, b in zip(r, r[1:] + r[:1])) % 2 for r in roads)
+    t = step
+    while t < reach and inside((mid[0] + n[0] * t, mid[1] + n[1] * t)):
+        t += step
+    return round(t - step, 1)
+
+
+def local_outline(shape, tol: float = 0.3) -> dict:
+    """meta["site_shape"] → {"poly": [[x, y]…](m, x=동·y=북, 반시계), "edges": [{"road": 폭, "open": 지목}…]}. 필지가 여럿이면 ValueError."""
+    if len(shape["rings"]) != 1:
+        raise ValueError("필지가 여러 개라 윤곽을 하나로 합치지 못합니다. 대지 경계 DXF 를 올려 주세요")
+    ring = [tuple(p[:2]) for p in shape["rings"][0]]
+    if ring[0] == ring[-1]:
+        ring = ring[:-1]
+    lon0, lat0 = sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)
+    kx, ky = 111320 * math.cos(math.radians(lat0)), 110540
+    loc = lambda r: [((p[0] - lon0) * kx, (p[1] - lat0) * ky) for p in r]  # noqa: E731
+    pts = _simplify(loc(ring), tol)
+    if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1])) < 0:
+        pts.reverse()
+    opens = [(o["jimok"], loc(o["ring"])) for o in shape["open"]]
+    edges = []
+    for a, b in zip(pts, pts[1:] + pts[:1]):
+        ln = math.dist(a, b)
+        n, mid = ((b[1] - a[1]) / ln, -(b[0] - a[0]) / ln), ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        w = _road_width(mid, n, [r for _, r in opens])
+        kind = next((j for j, r in opens if w and _road_width(mid, n, [r])), None)
+        edges.append({"road": w, "open": kind})
+    return {"poly": [[round(x, 2), round(y, 2)] for x, y in pts], "edges": edges, "lat": round(lat0, 4)}

@@ -462,7 +462,58 @@ async def studio_make(request):
     return JSONResponse(res)
 
 
-OPEN_PATHS = ("/files", "/health", "/", "/studio", "/studio/options")
+MASSING_HTML, MASSING_ENGINE = STUDIO_HTML.with_name("massing.html"), STUDIO_HTML.with_name("massing_engine.js")
+
+
+@server.custom_route("/massing", methods=["GET"])
+async def massing(request):
+    """3차원 규모검토 화면. 계산은 모두 브라우저에서 한다."""
+    from starlette.responses import HTMLResponse
+    page = MASSING_HTML.read_text(encoding="utf-8").replace("/*ENGINE*/", MASSING_ENGINE.read_text(encoding="utf-8"))
+    return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+
+
+def massing_site(address: str) -> dict:
+    """주소 → 3차원 규모검토 화면의 대지 입력(필지 윤곽·접한 도로 폭·용도지역 한도·기존 건물)."""
+    from .collect.orchestrator import collect as collect_site
+    from .collect.site_shape import local_outline
+    d = Deal({"meta": {"deal_id": "massing", "sector": "dev_officetel", "address": address}})
+    st = collect_site(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None, shape=True)
+    estimator.run(d)
+    v = lambda x: x.value if isinstance(x, Fact) else x  # noqa: E731
+    rows = lambda t: [{k: v(x) for k, x in r.items()} for r in (d.table(t) or {}).get("rows") or []]  # noqa: E731
+    out = {"address": address, "area_m2": d.val("site.parcels_area_m2"), "zoning": sorted({r["zoning"] for r in rows("parcels") if r.get("zoning")}),
+           "bcr_pct": d.val("scale.bcr_limit_pct"), "far_pct": d.val("scale.far_limit_pct"),
+           "plans": sorted({r["name"] for r in rows("land_use_plan") if r.get("name")}),
+           "existing": rows("existing_buildings"), "poly": None, "note": None}
+    if d.meta.get("site_shape"):
+        try:
+            out.update(local_outline(d.meta["site_shape"]))
+        except ValueError as e:
+            out["note"] = str(e)
+    else:
+        out["note"] = "필지 윤곽을 받지 못했습니다(" + str(st.get("site_shape") or "지적도 조회 안 됨") + ")"
+    return out
+
+
+@server.custom_route("/massing/site", methods=["POST"])
+async def massing_site_route(request):
+    """주소로 대지 불러오기. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
+    from anyio import to_thread
+    from starlette.responses import JSONResponse, PlainTextResponse
+    try:
+        address = str((await request.json()).get("address") or "").strip()
+    except (ValueError, AttributeError):
+        return PlainTextResponse("JSON 본문이 필요합니다", status_code=400)
+    if not address:
+        return PlainTextResponse("주소를 넣어 주세요", status_code=400)
+    try:
+        return JSONResponse(await to_thread.run_sync(lambda: massing_site(address)))
+    except (SystemExit, ValueError, CollectError) as e:
+        return PlainTextResponse(str(e), status_code=422)
+
+
+OPEN_PATHS = ("/files", "/health", "/", "/studio", "/studio/options", "/massing")
 
 
 class BearerAuth:

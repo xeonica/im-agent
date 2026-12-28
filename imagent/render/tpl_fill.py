@@ -484,7 +484,7 @@ def _word_min(tbl, grid, n, total: int = 0) -> list[float]:
             break
     out = [0.0] * n
     lab = [0.0] * n
-    for row in grid:
+    for ri, row in enumerate(grid):
         for j, tc in enumerate(row[:n]):
             if tc.get("hMerge") == "1" or tc.get("vMerge") == "1" or int(tc.get("gridSpan", "1")) > 1:
                 continue
@@ -500,7 +500,7 @@ def _word_min(tbl, grid, n, total: int = 0) -> list[float]:
                 out[j] = max(out[j], len(w) * 0.72 * sz * 12700 + mar)
             # 짧은 이름 칸(예: 'Ⅰ 직접공사비')은 통째로 한 줄에 들어가게 — 한글은 글자 폭이 숫자보다 넓다
             t1 = txt.strip()
-            if t1 and "\n" not in t1:
+            if t1 and "\n" not in t1 and (ri > 0 or len(grid) == 1):   # 머리글은 두 줄로 접혀도 됨 — 본문 칸 우선
                 vis = sum(1.0 if ord(ch) > 0x2000 else 0.6 for ch in t1)
                 if vis <= 8.5:
                     lab[j] = max(lab[j], vis * 1.02 * sz * 12700 + mar)

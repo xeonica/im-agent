@@ -643,6 +643,7 @@ slides:
   title: 연도별 운용 현금흐름
   short: 현금흐름
   headline: 1년차 NOI {revenue.noi_y1}억원 · 평균 배당수익률 {returns.avg_coc_pct}%
+  footnote: 배당가능 = NOI − CapEx·보수 등(CapEx·AM·펀드 보수·임대 비용) − 원리금 + 기타 증감(보증금 증감·리파이낸싱 순수령·예치 보증금 이자·부가세 환급 − 약정 위반 유보)
   type: content
   heights:
   - 0.5

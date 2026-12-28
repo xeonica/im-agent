@@ -22,7 +22,7 @@ QA_DEV = [
      "분양률 시나리오와 미분양 시 PF 상환 순서를 제시"),
     ("PF 금리가 오르면 영향은?", "본PF 금리", "model_inputs.pf_rate_pct",
      "금리 민감도와 금리 상한·트렌치 분산 검토 내용을 제시"),
-    ("사업 중 추가 자금이 필요한가?", "최대 자금 부족", "returns.peak_shortfall",
+    ("사업 중 추가 자금이 필요한가?", "월 최대 자금 부족", "returns.peak_shortfall",
      "월별 자금 수지와 추가 출자·후순위 약정 계획을 제시"),
     ("토지비는 적정한가?", "토지비 평당가", "cost.land_ppy",
      "토지 매입 사례(같은 용도지역 중위)와 비교"),
@@ -86,7 +86,7 @@ RULES = {
                   "95% 이상 1점 · 85% 2점 · 75% 3점 · 60% 4점 · 그 밖 5점"),
     "dscr": ("금융", "최소 DSCR", "returns.min_dscr", [(1.6, 1), (1.4, 2), (1.2, 3), (1.0, 4)], True,
              "1.6배 이상 1점 · 1.4배 2점 · 1.2배 3점 · 1.0배 4점 · 그 밖 5점"),
-    "shortfall": ("금융", "최대 자금 부족 ÷ 자기자본", "finance.shortfall_ratio_pct", [(0, 1), (10, 2), (25, 3), (50, 4)], False,
+    "shortfall": ("금융", "월 최대 자금 부족 ÷ 자기자본", "finance.shortfall_ratio_pct", [(0, 1), (10, 2), (25, 3), (50, 4)], False,
                   "0% 1점 · 10% 2점 · 25% 3점 · 50% 4점 · 그 밖 5점"),
 }
 KEYS = {"operating": ["station", "tenant", "occupancy", "permit", "dscr"],
@@ -169,7 +169,7 @@ def lender_terms(deal, kind):
                 ("상환 재원 배수(총수입(매각+운영 NOI) ÷ 본PF, 배)" if has_op else "상환 재원 배수(총수입 ÷ 본PF, 배)",
                  "finance.repay_cover_x"),
                 ("본PF 금리(%)", "model_inputs.pf_rate_pct"), ("자기자본(억원)", "funding.equity"),
-                ("최대 자금 부족(억원)", "returns.peak_shortfall")]
+                ("월 최대 자금 부족(억원)", "returns.peak_shortfall")]
     else:
         rows = [("대출금(억원)", "finance.loan"), ("LTV(%)", "model_inputs.ltv_pct"), ("대출 금리(%)", "model_inputs.loan_rate_pct"),
                 ("최소 DSCR(배)", "returns.min_dscr"), ("평균 DSCR(배)", "returns.avg_dscr"),

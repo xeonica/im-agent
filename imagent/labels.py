@@ -59,7 +59,7 @@ LEAF = {
     "returns.irr_prob_loss_pct": "원금 손실 확률(%)", "returns.loan_bep_sale_pct": "대출 상환 손익분기 분양률(%)",
     "returns.lp_profit": "투자자 순이익", "returns.margin_on_cost_pct": "투자비 대비 이익률(%)", "returns.margin_pct": "매출 대비 이익률(%)",
     "returns.max_price_at_target": "목표 IRR 기준 최대 매입가", "returns.mc_runs": "확률 시뮬레이션 횟수", "returns.min_dscr": "최저 DSCR",
-    "returns.net_multiple": "보수 후 Multiple", "returns.peak_shortfall": "최대 자금 부족액", "returns.pref_irr_pct": "우선주 IRR(%)",
+    "returns.net_multiple": "보수 후 Multiple", "returns.peak_shortfall": "월 최대 자금 부족", "returns.pref_irr_pct": "우선주 IRR(%)",
     "returns.pref_multiple": "우선주 Multiple", "returns.pref_unpaid": "우선주 미지급액", "returns.price_cagr_pct": "매입가 대비 매각가 연평균 상승률(%)",
     "returns.profit": "사업이익", "returns.project_irr_pct": "프로젝트 IRR(%)", "returns.scen_base_dscr": "기준 시나리오 DSCR",
     "returns.scen_base_exit": "기준 시나리오 매각가", "returns.scen_base_irr_pct": "기준 시나리오 IRR(%)",

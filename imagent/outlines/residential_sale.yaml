@@ -82,7 +82,7 @@ slides:
       items:
       - 프로젝트 IRR {returns.project_irr_pct}%, 자기자본 배수 {returns.equity_multiple}배
       - 자기자본 {model_inputs.equity}억원 · 본PF {model_inputs.pf_loan}억원
-      - 추가 출자 필요(최대) {returns.peak_shortfall}억원
+      - 월 최대 자금 부족 {returns.peak_shortfall}억원
       title: 핵심 조건
 
 - id: site

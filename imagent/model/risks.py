@@ -53,7 +53,7 @@ DEVELOPMENT = [
      "본PF 금리", "model_inputs.pf_rate_pct"),
     ("자금 부족", "사업비가 수입보다 먼저 나가 중간에 자금이 모자랄 수 있음",
      "추가 출자·후순위 한도 사전 약정, 월별 자금 수지 관리",
-     "최대 자금 부족", "returns.peak_shortfall"),
+     "월 최대 자금 부족", "returns.peak_shortfall"),
     ("매출·출구", "분양률·임대료·매각가가 가정보다 낮으면 사업이익이 줄 수 있음",
      "보수적 매출 가정, 선매각·책임임차 검토, 분양 마케팅",
      "사업이익률", "returns.margin_pct"),

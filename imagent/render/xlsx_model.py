@@ -722,7 +722,7 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
     rsec("자금조달")
     out("자기자본", "eq_total", engine=E.get("equity"))
     out("추가 출자(부족분)", "shortfall", engine=E.get("shortfall_total"))
-    out("추가 출자 최대(월)", f"MAX({rng('extra_eq')})", engine=E.get("peak_shortfall"))
+    out("월 최대 자금 부족", f"MAX({rng('extra_eq')})", engine=E.get("peak_shortfall"))
     out("브릿지 선순위", "sb", engine=E.get("bridge_senior"))
     out("브릿지 후순위", "sub", engine=E.get("bridge_sub"))
     out("본PF Tr.A", "pf_a", engine=E.get("pf_a"))

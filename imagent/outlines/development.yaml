@@ -34,7 +34,7 @@ slides:
   - title: '자기자본 {funding.equity}억원 · 본PF Tr.A {funding.pf_a}억원 구조'
     bullets:
     - '브릿지 선순위 {funding.bridge_senior}억원 · 브릿지 후순위 {funding.bridge_sub}억원, 본PF 금리 {model_inputs.pf_rate_pct}%(가정)'
-    - '추가 출자 필요(최대) {returns.peak_shortfall}억원'
+    - '월 최대 자금 부족 {returns.peak_shortfall}억원'
   - title: '주변 시세 근거: 실거래 {market.comps_count}건, 전용평당 중위 {market.comps_ppy_median}만원'
     alt: ['주변 시세 근거: 공개 실거래 미확보 — 시장 분석 장 참고']
     bullets:
@@ -83,7 +83,7 @@ slides:
       - {label: 본PF Tr.B, value: '{funding.pf_b}억원'}
       - {label: 프로젝트 IRR, value: '{returns.project_irr_pct}%'}
       - {label: Multiple, value: '{returns.equity_multiple}배'}
-      - {label: 추가 출자(최대), value: '{returns.peak_shortfall}억원'}
+      - {label: 월 최대 자금 부족, value: '{returns.peak_shortfall}억원'}
 
 - id: summary_returns
   type: content
@@ -723,7 +723,7 @@ slides:
       title: 핵심 요약
       items:
       - 'LTC {finance.ltc_pct}% · 매각·분양수입 대비 PF {finance.ltv_value_pct}%'
-      - '상환 재원 배수 {finance.repay_cover_x}배 · 최대 자금 부족 {returns.peak_shortfall}억원'
+      - '상환 재원 배수 {finance.repay_cover_x}배 · 월 최대 자금 부족 {returns.peak_shortfall}억원'
   - - kind: cards
       items:
       - {label: 자기자본, value: '{funding.equity}억원'}
@@ -785,13 +785,13 @@ slides:
   - - kind: bullets
       title: 핵심 요약
       items:
-      - '최대 자금 부족 {returns.peak_shortfall}억원 · 추가 출자 {funding.extra_equity}억원'
+      - '월 최대 자금 부족 {returns.peak_shortfall}억원 · 누적 추가 출자 {funding.extra_equity}억원'
   - - kind: kpis
       items:
       - {label: 자기자본, value: '{funding.equity}억원'}
       - {label: 자기자본 IRR, value: '{returns.equity_irr_pct}%'}
       - {label: Equity Multiple, value: '{returns.equity_multiple}배'}
-      - {label: 추가 출자(최대), value: '{returns.peak_shortfall}억원'}
+      - {label: 월 최대 자금 부족, value: '{returns.peak_shortfall}억원'}
   - - {kind: table, name: equity_returns, title: 출자자별 배당, emph: [irr], w: 1.35}
     - {kind: chart, panel: 출자액·시행이익(억원)과 IRR(%), table: equity_returns, x: name, series: [equity, profit, irr], line: [irr], number_format: '#,##0', line_format: '0.0'}
 
@@ -891,7 +891,7 @@ slides:
       title: 리스크 점검 지표
       items:
       - {label: 손익분기 토지비, value: '{cost.land_breakeven}억원'}
-      - {label: 최대 자금 부족, value: '{returns.peak_shortfall}억원'}
+      - {label: 월 최대 자금 부족, value: '{returns.peak_shortfall}억원'}
       - {label: LTC, value: '{finance.ltc_pct}%'}
       - {label: 금리 1%p 상승 시 이자, value: '+{finance.rate_up1_interest_delta}억원'}
 

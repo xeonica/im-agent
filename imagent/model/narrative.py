@@ -268,7 +268,9 @@ def dev_risks(w: W):
                    lambda: f"매출 대비 사업이익률 {w.v('returns.margin_pct')} 수준으로 분양가 하락 영향은 민감도 표 참고", sep=". ")
     r3 = w.clauses(lambda: f"공사비 {w.v('cost.construction')}(연면적 평당 {w.v('model_inputs.construction_ppy', unit='만원')})"
                            + w.opt(lambda: f"·본PF 금리 {w.v('model_inputs.pf_rate_pct')}") + " 가정",
-                   lambda: (f"최대 추가 출자 {w.v('returns.peak_shortfall')} 필요" if w.num('returns.peak_shortfall') > 0
+                   lambda: (f"자금이 가장 모자란 달 {w.v('returns.peak_shortfall')}"
+                            + w.opt(lambda: f"·사업기간 누적 추가 출자 {w.v('funding.extra_equity')}") + " 필요"
+                            if w.num('returns.peak_shortfall') > 0
                             else "자기자본·브릿지·PF로 사업비 충당, 추가 출자 불필요"), sep=". ")
     r4 = w.clauses(lambda: f"청산 시 사업이익 {w.v('returns.profit')}"
                            + w.opt(lambda: f"·자기자본 IRR {w.v('returns.equity_irr_pct')}")

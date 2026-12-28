@@ -411,6 +411,14 @@ def _eq_cf(y: dict) -> float:
             + y.get("vat_in", 0.0) - y.get("trap_in", 0.0))
 
 
+def annual_cf_parts(y: dict) -> tuple[float, float]:
+    """연도별 현금흐름 표의 (CapEx·보수 등, 기타 증감). NOI − 앞의 것 − 원리금 + 뒤의 것 = 배당가능(_eq_cf)."""
+    cx = y["capex"] + y["am_fee"] + y["fund_fee"] + y.get("leasing_cost", 0.0)
+    oth = (y["dep_in"] + y.get("refi_net", 0.0) + y.get("dep_income", 0.0) + y.get("vat_in", 0.0)
+           - y.get("trap_in", 0.0))
+    return cx, oth
+
+
 COMPARE_HOLDS = (3, 5, 7)
 
 
@@ -493,6 +501,8 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
             sum(lev) - (sum(unlev) - fee - P["mezz_fee"] - sum(y["interest"] + y["mezz_interest"] + y["refi_fee"]
                                                             - y["dep_income"] for y in hold)
                         - (hold[-1]["bal_end"] + P["mezz"]) * P["prepay"]), 6),
+        "연도별 표: NOI − CapEx·보수 등 − 원리금 + 기타 증감 = 배당가능": round(sum(
+            y["noi"] - annual_cf_parts(y)[0] - y["debt_service"] + annual_cf_parts(y)[1] - y["equity_cf"] for y in hold), 9),
         "대출 원금 상환 + 매각 시 잔액 = 대출액": round(sum(y["principal"] for y in hold) + hold[-1]["bal_end"] - loan
                                                 - sum(y["refi_in"] for y in hold), 9),
     }
@@ -795,17 +805,22 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
     ann = []
     if res:
         for y in res["years"]:
+            cx, oth = annual_cf_parts(y)
             ann.append({"year": f"{y['year']}년차", "egi": _mf(y["egi"]), "opex": _mf(-y["opex"]), "noi": _mf(y["noi"]),
-                        "capex": _mf(-(y["capex"] + y["am_fee"] + y["fund_fee"])), "interest": _mf(-y["debt_service"]),
+                        "capex": _mf(-cx), "interest": _mf(-y["debt_service"]), "other": _mf(oth),
                         "eq": _mf(y["equity_cf"]), "coc": _mf(y["equity_cf"] / res["equity"] * 100 if res["equity"] > 0 else None, "%"),
                         "dscr": _mf(y["dscr"], "배")})
     deal.set_table("annual_cf", "연도별 운용 현금흐름(매각 제외)", [
         {"key": "year", "label": "연차"}, {"key": "egi", "label": "총수입", "fmt": ",.1f"},
         {"key": "opex", "label": "운영비", "fmt": ",.1f"}, {"key": "noi", "label": "NOI", "fmt": ",.1f"},
-        {"key": "capex", "label": "CapEx·보수", "fmt": ",.1f"}, {"key": "interest", "label": "원리금", "fmt": ",.1f"},
+        {"key": "capex", "label": "CapEx·보수 등", "fmt": ",.1f"}, {"key": "interest", "label": "원리금", "fmt": ",.1f"},
+        {"key": "other", "label": "기타 증감", "fmt": ",.1f"},
         {"key": "eq", "label": "배당가능", "fmt": ",.1f"}, {"key": "coc", "label": "배당수익률(%)", "fmt": ".1f"},
         {"key": "dscr", "label": "DSCR(배)", "fmt": ".2f"}],
-        ann, unit="억원")
+        ann, unit="억원",
+        note="배당가능 = NOI + CapEx·보수 등 + 원리금 + 기타 증감. CapEx·보수 등 = CapEx + AM·펀드 보수 + 임대 비용"
+             "(중개수수료·임차인 공사 지원 등). 기타 증감 = 보증금 증감 + 리파이낸싱 순수령 + 예치 보증금 이자 + 부가세 환급 "
+             "− 약정 위반 유보")
 
     _tax_tables(deal, p, res, name)
 

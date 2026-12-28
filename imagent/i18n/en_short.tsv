@@ -966,3 +966,11 @@ Cap 비교	Cap Rate Comparison
 트랜치 구조	Tranches
 가치 다리와 수익률 분해	Value Bridge & IRR Attribution
 수익 분해	Return Bridge
+월 최대 자금 부족	Peak Monthly Shortfall
+월 최대 자금 부족(억원)	Peak Monthly Shortfall (KRW 100m)
+월 최대 자금 부족 ÷ 자기자본(%)	Peak Monthly Shortfall ÷ Equity (%)
+월 최대 자금 부족 ÷ 자기자본	Peak Monthly Shortfall ÷ Equity
+월 최대 자금 부족 {returns.peak_shortfall}억원	Peak monthly shortfall {returns.peak_shortfall} (KRW 100m)
+누적 추가 출자 {funding.extra_equity}억원	Cumulative extra equity {funding.extra_equity} (KRW 100m)
+CapEx·보수 등	CapEx, Fees & Leasing
+기타 증감	Other Changes

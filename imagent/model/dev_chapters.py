@@ -45,13 +45,27 @@ def pf_tranches(deal, p, res, src):
               "착공 인출, Tr.A·B 다음 상환"),
              ("선순위", "준공 후 선순위", res["senior"], p.get("senior_rate_pct") or p.get("pf_rate_pct"),
               first(led["senior_in"]), X, "준공 때 본PF 차환, 청산 때 상환")]
+    # 준공 후 선순위는 준공 때 본PF를 갚고 새로 받는 대출 — 차환 뒤 본PF 잔액이 남으면(선순위보다 앞선 순위가 아니므로)
+    # 그 잔액만 더한다. 이 엔진은 준공 때 본PF를 모두 갚으므로 보통 0.
+    pf_left = 0.0
+    if res["senior"]:
+        t = min(comp + 1, len(led["pf_out"]) - 1)
+        pf_left = max(sum(led[k][m] for k in ("pf_a_in", "pf_b_in", "pf_c_in") for m in range(t + 1))
+                      - sum(led["pf_out"][m] for m in range(t + 1)), 0.0)
+        if pf_left < 1e-6:
+            pf_left = 0.0
     rows, cum = [], 0.0
     for rank, name, amt, rate, d, r, note in items:
         if not amt or amt < 1e-9:
             continue
-        cum_in = cum + amt if name.startswith("본PF") or name.startswith("준공") else amt
         if name.startswith("본PF"):
-            cum = cum_in
+            cum = cum_in = cum + amt
+        elif name.startswith("준공"):
+            cum_in = amt + pf_left
+            if pf_left:
+                note += f"(차환 뒤 남은 본PF {pf_left:,.1f}억원 포함)"
+        else:
+            cum_in = amt
         rows.append({"rank": rank, "name": name, "amount": _m(amt, "억원", src, 1), "rate": _m(rate, "%", src, 2),
                      "draw": _m(None if d is None else d + 1, "개월차", src, 0), "repay": _m(r + 1, "개월차", src, 0),
                      "ltc": _m(cum_in / tdc * 100 if tdc else None, "%", src, 1),
@@ -62,8 +76,9 @@ def pf_tranches(deal, p, res, src):
         {"key": "draw", "label": "인출(개월차)", "fmt": ",.0f"}, {"key": "repay", "label": "상환(개월차)", "fmt": ",.0f"},
         {"key": "ltc", "label": "누적 LTC(%)", "fmt": ".1f"}, {"key": "ltv", "label": "누적 LTV(%)", "fmt": ".1f"},
         {"key": "note", "label": "비고", "w": 1.8}], rows, unit="억원, %",
-        note="누적 LTC = 같은 단계(본PF) 안에서 상환 순위까지 더한 대출 ÷ 총사업비, 누적 LTV = 같은 값 ÷ 분양·매각수입(운영 NOI 제외). "
-             "브릿지론은 착공 때 본PF로 차환돼 본PF와 겹치지 않음")
+        note="누적 LTC = 같은 단계 안에서 상환 순위까지 더한 대출 ÷ 총사업비, 누적 LTV = 같은 값 ÷ 분양·매각수입(운영 NOI 제외). "
+             "단계는 브릿지론(착공 전) → 본PF(공사기간) → 준공 후 선순위(준공~청산)로 나뉘고, 앞 단계 대출은 다음 단계 대출로 "
+             "차환돼 겹치지 않음(준공 후 선순위는 자기 금액만, 차환 뒤 남은 본PF가 있으면 그 잔액만 더함)")
     deal.set("finance.refi_month", _m(S + 1, "개월차", src, 0, "브릿지론 → 본PF 차환(착공)"))
     deal.set("finance.pf_tranche_count", _m(sum(1 for r in rows if r["name"].startswith("본PF")), "개", src, 0))
 

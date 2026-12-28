@@ -61,7 +61,7 @@ def export(deal, out_path, model_result: dict | None = None) -> Path:
     for label, path in [("총수입", "revenue.total"), ("총사업비(TDC)", "cost.tdc"),
                         ("사업이익", "returns.profit"), ("이익률", "returns.margin_pct"),
                         ("프로젝트 IRR", "returns.project_irr_pct"), ("자기자본 IRR", "returns.equity_irr_pct"),
-                        ("자기자본 배수", "returns.equity_multiple"), ("추가 출자 필요(최대)", "returns.peak_shortfall"),
+                        ("자기자본 배수", "returns.equity_multiple"), ("월 최대 자금 부족", "returns.peak_shortfall"),
                         ("안정화 NOI", "revenue.noi_stabilized"), ("YoC(모델)", "returns.yoc_model_pct")]:
         f = deal.get(path)
         if f.is_blank and not deal.has(path):

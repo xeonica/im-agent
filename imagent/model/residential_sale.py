@@ -260,7 +260,7 @@ def run(deal) -> dict:
             ok = abs(v) < 1e-4
             chk.append({"item": k, "value": Fact.model(v, None, ["model.residential_sale"]),
                         "verdict": "PASS" if ok else "FAIL", "basis": "월별 원장 합산"})
-        chk.append({"item": "자금 부족(추가 출자 필요액)", "value": Fact.model(round(res["peak_shortfall"], 2), "억원", ["model.residential_sale"]),
+        chk.append({"item": "월 최대 자금 부족(추가 출자 필요)", "value": Fact.model(round(res["peak_shortfall"], 2), "억원", ["model.residential_sale"]),
                     "verdict": "PASS" if res["peak_shortfall"] < 1e-6 else "REVIEW", "basis": "자기자본+PF로 부족한 달의 최대액"})
     deal.set_table("model_checks", "모델 검산", [
         {"key": "item", "label": "항목"}, {"key": "value", "label": "검산값"},

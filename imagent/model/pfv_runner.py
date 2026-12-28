@@ -399,7 +399,7 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
         _, in_table = scurve.curve(p["construction_months"])
         chk.append({"item": "표준공정률 적용", "value": "표 적용" if in_table else "균등 대체",
                     "verdict": "PASS" if in_table else "REVIEW", "basis": "표준공정률 표 10~52개월"})
-        chk.append({"item": "추가 출자 필요액(최대 월)", "value": Fact.model(round(res["peak_shortfall"], 2), "억원", [src]),
+        chk.append({"item": "월 최대 자금 부족(추가 출자)", "value": Fact.model(round(res["peak_shortfall"], 2), "억원", [src]),
                     "verdict": "PASS" if res["peak_shortfall"] < 1e-6 else "REVIEW",
                     "basis": "자기자본·브릿지·PF로 부족한 달의 최대액"})
         fs = fin_statements.build(res, p.get("start_date"))

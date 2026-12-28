@@ -111,3 +111,9 @@ def test_other_name_rules():
     assert not news.other_name("D타워의 변화", "D타워")
     assert not news.other_name("'D타워' 매각", "D타워")
     assert "광화문" in news.local_words(_jongno_deal()) and "종로" in news.local_words(_jongno_deal())
+
+
+def test_building_term_drops_bracketed_english_name():
+    d = _jongno_deal()
+    d.set_table("existing_buildings", "건물", [{"key": "name"}], [{"name": "미래에셋 센터원(Mirae Asset CENTER1)"}], source_id="S")
+    assert ("미래에셋 센터원", "건물") in news.terms(d)

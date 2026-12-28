@@ -71,7 +71,8 @@ def terms(deal) -> list[tuple[str, str]]:
     if nm and len(nm) >= 3 and "가상" not in str(deal.meta.get("name")):
         out.append((nm, "사업"))
     for r in ((deal.table("existing_buildings") or {}).get("rows") or [])[:1]:
-        b = str(r.get("name") or "").replace("(본번 대장)", "").strip()
+        b = str(r.get("name") or "").replace("(본번 대장)", "")
+        b = re.sub(r"\s*\([^)]*\)\s*", " ", b).strip()     # '미래에셋 센터원(Mirae Asset CENTER1)' → 괄호 속 영문명 빼고 검색
         if len(b) >= 3 and b != "-":
             out.append((b, "건물"))
     for role, lab in (("contractor", "시공사"), ("developer", "시행사"), ("sponsor", "스폰서")):
@@ -226,7 +227,7 @@ def collect(deal, c, status):
         deal.meta["news_dropped"] = {"count": len(dropped), "examples": [
             {"date": r["date"], "outlet": r["outlet"], "title": r["title"][:80], "reason": r["reason"]} for r in dropped[:5]]}
     if not rows:
-        status["news"] = f"관련 기사 없음(다른 건물 기사 {len(dropped)}건 제외)"
+        status["news"] = "관련 기사 없음" + (f"(다른 건물 기사 {len(dropped)}건 제외)" if dropped else "")
         return
     rows.sort(key=lambda r: r["date"] or "", reverse=True)   # 최신순
     rows.sort(key=lambda r: not r["tags"])                   # 리스크 단어 있는 기사 먼저(안정 정렬)

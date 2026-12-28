@@ -46,8 +46,11 @@ def test_pnu_of():
 
 def test_collect_gross_and_excl():
     d, st = _deal(), {}
+    d.add_source(SRC)
+    d.set_table("comps", "c", [{"key": "area", "label": "a"}],          # 분양가와 같은 비교표(최근 거래)
+                [{"area": Fact(a, "㎡", "API_RTMS_OFFI_TRADE", "2026", "api")} for a in (20.0, 25.0, 30.0, 33.0, 60.0)])
     offi_units.collect(d, None, _comps(), st, lambda c, pn, s: (TITLES.get(pn, []), BSRC))
-    assert d.val("market.offi_excl_median_m2") == pytest.approx(30.0)       # 14건 전체 중앙값
+    assert d.val("market.offi_excl_median_m2") == pytest.approx(30.0)       # 비교표 5건 중앙값
     t = d.table("offi_unit_area")["rows"]
     assert [r["gross"].value for r in t] == [40.0, 50.0, 55.0]               # 호수 0인 동은 뺌, 다른 동 거래는 안 씀
     assert d.val("market.offi_gross_per_unit_m2") == pytest.approx(50.0) and st["offi_units"] == "ok"
@@ -81,3 +84,19 @@ def test_estimator_fills_units_and_area(tmp_path):
     far = deal.get("estimates.far_pct").value
     assert deal.get("estimates.units_large").value == int(1000 * far / 100 / 50.0)
     assert res["check"]["pass"]
+
+
+def test_dev_comps_slides_split_by_sector():
+    """개발 IM 실거래 장은 섹터에 맞는 장 하나만 — 오피스·오피스텔 딜에 '아파트 실거래가'가 나가지 않게."""
+    import yaml
+    from imagent.render.pptx_builder import Builder
+    outline = yaml.safe_load((Path(__file__).resolve().parents[1] / "imagent" / "outlines" / "development.yaml").read_text())
+    want = {"dev_residential": "comps", "dev_officetel": "comps_offi", "dev_office": "comps_bldg",
+            "dev_logistics": "comps_bldg", "dev_rental_housing": "comps_apt_ref", "": "comps"}
+    ids = {"comps", "comps_offi", "comps_bldg", "comps_apt_ref"}
+    for sec, exp in want.items():
+        d = Deal({"meta": {"deal_id": "t", "sector": sec}})
+        got = [s["id"] for s in outline["slides"] if s.get("id") in ids and Builder._wanted(d, s)]
+        assert got == [exp], (sec, got)
+        rev = [s["id"] for s in outline["slides"] if s.get("id") in ("revenue", "revenue_offi") and Builder._wanted(d, s)]
+        assert rev == (["revenue_offi"] if sec == "dev_officetel" else ["revenue"]), (sec, rev)

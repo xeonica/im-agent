@@ -48,7 +48,7 @@ PROFILES: dict[str, Profile] = {p.id: p for p in [
             ("nrg_trade",), {"use_keywords": ["업무"], "area_label": "연면적"}, DEV_NARR,
             "성수 오피스 엑셀 구조: 준공 후 NOI÷Cap 매각, 준공 시 선순위 차환"),
     Profile("dev_datacenter", "development", "데이터센터(개발 후 매각)", "datacenter_dev", "development", "ready",
-            ("nrg_trade",), {}, DEV_NARR, "데이터센터 엑셀 구조: 수전용량(MW)×MW당 매각가"),
+            ("nrg_trade",), {"area_label": "연면적"}, DEV_NARR, "데이터센터 엑셀 구조: 수전용량(MW)×MW당 매각가"),
     Profile("dev_logistics", "development", "물류센터(개발 후 임대·매각)", "logistics_dev", "development", "ready",
             ("nrg_trade",), {"use_keywords": ["창고", "물류"], "area_label": "연면적"}, DEV_NARR,
             "오피스 개발과 같은 월별 엔진(NOI÷Cap 매각). 공사비 추정은 템플릿 단가표 '창고', 저온 설비는 별도공사"),

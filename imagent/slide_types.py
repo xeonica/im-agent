@@ -47,7 +47,8 @@ SLIDE_TYPES: dict[str, dict] = {
     "review": {"fields": [], "velora": []},
 }
 
-COMMON_FIELDS = ["id", "type", "chapter", "title", "short", "headline", "footnote", "sources", "only_if", "skip_if"]
+COMMON_FIELDS = ["id", "type", "chapter", "title", "short", "headline", "footnote", "sources", "only_if", "skip_if",
+                 "sectors", "skip_sectors"]   # sectors: 이 섹터 id 딜에서만 넣는 장 · skip_sectors: 이 섹터에선 뺌
 
 
 def validate_outline(outline: dict) -> list[str]:

@@ -219,6 +219,12 @@ class Builder:
     @staticmethod
     def _wanted(deal, spec) -> bool:
         """only_if: 경로(또는 목록) 중 하나라도 값·행이 있으면 장을 넣는다. 없으면 장을 빼서 빈 장이 나가지 않게."""
+        secs = spec.get("sectors")              # sectors: 이 섹터 딜에서만(같은 장을 섹터별 문구로 나눠 둘 때)
+        sec = deal.meta.get("sector") or "dev_residential"   # 섹터 미지정 개발 딜은 예전처럼 공동주택으로 본다
+        if secs and sec not in secs:
+            return False
+        if sec in (spec.get("skip_sectors") or ()):
+            return False
         skip = spec.get("skip_if")              # skip_if: 경로 중 하나라도 값·행이 있으면 뺀다(다른 장이 같은 내용을 그릴 때)
         for path in ([skip] if isinstance(skip, str) else (skip or [])):
             t = deal.table(path[7:]) if path.startswith("tables.") else None

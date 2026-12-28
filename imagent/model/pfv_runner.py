@@ -437,13 +437,16 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
     I = lambda n: deal.get(f"model_inputs.{n}")
     rv = res["rv"] if res else {}
     if kind == "housing":
-        rev_rows = [("공동주택 분양수입(VAT 차감)", mf(rv.get("resi_rev")), "세대수×공급면적×평당 분양가×분양률"),
+        offi = bool(p.get("officetel"))
+        rev_rows = [(("오피스텔 분양수입(VAT 차감)" if offi else "공동주택 분양수입(VAT 차감)"), mf(rv.get("resi_rev")),
+                     ("호실수×공급면적×평당 분양가×분양률" if offi else "세대수×공급면적×평당 분양가×분양률")),
                     ("근생 분양수입(VAT 차감)", mf(rv.get("comm_rev")), "계약면적×평당 분양가"),
                     *([("비주거 분양수입(오피스텔·판매 등)", mf(rv.get("other_rev")),
                         "입력 합계 그대로(VAT 구분 없음), 근생과 같은 일정으로 회수")] if rv.get("other_rev") else []),
                     *([("임대주택 매각 수입", mf(rv.get("rental_rev")), "임대 후 분양·지자체 매각 가정, 청산월 일괄")]
                       if rv.get("rental_rev") else []),
-                    ("건물분 VAT 차감액", mf(rv.get("vat_collected")), "85㎡ 초과·근생 분양가×10%×건물 비율"),
+                    ("건물분 VAT 차감액", mf(rv.get("vat_collected")),
+                     "오피스텔·근생 분양가×10%×건물 비율" if offi else "85㎡ 초과·근생 분양가×10%×건물 비율"),
                     *([("미분양분 할인 매각(VAT 차감)", mf(rv.get("unsold_rev")),
                         f"분양률 밖 몫 × (1 − 할인율 {p.get('unsold_discount_pct')}%), 청산월 일괄")]
                       if rv.get("unsold_rev") else []),

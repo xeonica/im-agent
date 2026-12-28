@@ -53,10 +53,14 @@ def collect(deal, c, comps: list[dict], status: dict, titles_fn) -> None:
     offi = [it for it in comps if it["src"].id == "API_RTMS_OFFI_TRADE" and it.get("area_m2")]
     if not offi:
         return
-    areas = [it["area_m2"] for it in offi]
-    deal.set("market.offi_excl_median_m2",
-             Fact.model(round(statistics.median(areas), 1), "㎡", ["tables.comps"],
-                        f"주변 오피스텔 매매 실거래 {len(areas):,}건 전용면적 중앙값"))
+    # 분양가(비교표 최근 200건 전용평당 중앙값)와 같은 표본으로 면적을 잡는다
+    t = deal.table("comps")
+    rows_ = (t or {}).get("rows") or []
+    areas = [r["area"].value for r in rows_ if getattr(r.get("area"), "value", None)]
+    if areas:
+        deal.set("market.offi_excl_median_m2",
+                 Fact.model(round(statistics.median(areas), 1), "㎡", ["tables.comps[*].area"],
+                            f"주변 오피스텔 매매 실거래 {len(areas):,}건(분양가와 같은 비교표) 전용면적 중앙값"))
     dong = str(deal.val("site.dong") or "").strip()
     code = str(deal.val("site.legal_dong_code") or "")
     groups: dict[tuple, list] = {}

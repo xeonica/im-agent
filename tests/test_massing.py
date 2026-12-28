@@ -353,3 +353,11 @@ def test_incentive_far_and_reasons():
     const m = { inputs: [{ key: "site_area_m2", label_ko: "대지면적", unit: "㎡" }], items: [{ id: "a", kind: "incentive", assets: [], when: [{ input: "site_area_m2", op: "<=", value: 10000 }], auto: "yes" }] };
     console.log(JSON.stringify([F.incentiveSteps(up, z, 250).map(o => o.far), F.incentiveSteps({ effect: { far_add_pct: 20 } }, z, 250)[0].far, F.incentiveSteps({ effect: { far_max_pct: null } }, z, 250).length, F.judge(m, ["office"], { site_area_m2: 12000 })[0].failed[0]]))""")
     assert r == [[400], 300, 0, "대지면적 10,000㎡ 이하이어야 하는데 12,000㎡"]
+
+
+@needs_node
+def test_parking_rate_can_be_set_for_other_regions():
+    """서울 밖: 주 용도의 '㎡당 1대'를 넣으면 그 값으로 센다."""
+    r = node("""const run = p => { const s = spec(use); s.parkM2 = p; const g = M.search(s, 60); let q = g.next(); while (!q.done) q = g.next(); const o = q.value.options[0]; return [o.towerGfa, o.cars]; };
+console.log(JSON.stringify([run({}), run({ datacenter: 200 })]));""", "datacenter")
+    assert [math.ceil(r[0][0] / 400 - 1e-9), math.ceil(r[1][0] / 200 - 1e-9)] == [r[0][1], r[1][1]]

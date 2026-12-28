@@ -94,6 +94,8 @@ main>.steps{grid-row:1}#stats{grid-row:2}main>.bar{grid-row:3}#stage{grid-row:4}
   <label>용적률 (%)<input type="number" id="far" min="20" max="1500"></label>
   <label>지구단위계획 용적률 (%, 없으면 0)<input type="number" id="planFar" min="0" max="1500"></label>
   <label>지구단위계획 층수 (없으면 0)<input type="number" id="planFloors" min="0" max="120"></label>
+  <label>주차 기준 (㎡당 1대, 비우면 서울)<input type="number" id="parkM2" min="20" max="2000"></label>
+  <label>조경 (%, 비우면 면적별 기본값)<input type="number" id="green" min="0" max="60"></label>
   <label class="wide">용도지역 특례<select id="zone"><option value="">없음</option><option value="seoul-ind">서울 준공업지역(주거·오피스텔 250%)</option></select></label>
   <label class="wide">견줄 용적률 (%, 쉼표로 나눠)<input id="farSteps" placeholder="예: 250, 400" inputmode="numeric"></label>
   <label>최대높이 (m, 0은 제한 없음)<input type="number" id="height" min="0"></label>
@@ -182,11 +184,11 @@ for (const s of SCN) $("scn").add(new Option(s[1], s[0]));
 const scn = () => SCN.find(s => s[0] === $("scn").value);
 function useDefaults() {
   const s = scn(), u = M.USES[s[2]];
-  $("pFloors").value = s[3]; $("fh").value = u.fh; $("maxFloors").value = u.maxFloors || M.MAX_FLOORS; if (u.unit) $("unit").value = u.unit; $("gapK").value = u.gapK; $("maxCount").value = s[2] === "housing" ? 8 : st.maxCount; vis();
+  $("parkM2").value = ""; $("pFloors").value = s[3]; $("fh").value = u.fh; $("maxFloors").value = u.maxFloors || M.MAX_FLOORS; if (u.unit) $("unit").value = u.unit; $("gapK").value = u.gapK; $("maxCount").value = s[2] === "housing" ? 8 : st.maxCount; vis();
 }
 function vis() {
   const s = scn(), u = M.USES[s[2]], ext = st.mode === "extend", h = s[2] === "housing";
-  $("exist").hidden = !ext; $("podium").hidden = ext; $("unitRow").hidden = !u.unit; $("unitLbl").textContent = u.unitWord + "당 전용면적 (㎡)";
+  $("exist").hidden = !ext; $("parkM2").disabled = !!u.unitWord && !["senior", "hotel"].includes(s[2]); $("podium").hidden = ext; $("unitRow").hidden = !u.unit; $("unitLbl").textContent = u.unitWord + "당 전용면적 (㎡)";
   $("pFloorsLbl").textContent = `저층 ${M.USES[s[4] || "retail"].name} 층수`; $("comboRow").hidden = !h; $("winRow").hidden = !h; $("gapRow").hidden = !h; $("useLbl").textContent = ext ? "증축할 부분의 용도(상업시설은 기존 층)" : "자산유형";
 }
 function setSite(poly, edges, note) {
@@ -216,15 +218,15 @@ function topLimit() { const h = num("height"), sea = num("sea") ? Math.max(1, nu
 for (const id of ["sea", "ground"]) $(id).addEventListener("input", topLimit);
 function spec() {
   const s = scn(), forms = [...$("forms").querySelectorAll("input:checked")].map(x => x.value);
-  return { site: { poly: st.poly, edges: st.edges }, law: { bcr: num("bcr"), far: num("far"), height: topLimit(), planFar: num("planFar"), planFloors: num("planFloors"), zone: $("zone").value, daylight: $("daylight").checked, window: s[2] === "housing" ? +$("window").value : 0, lat: st.lat }, mode: st.mode,
+  return { site: { poly: st.poly, edges: st.edges }, law: { bcr: num("bcr"), far: num("far"), height: topLimit(), planFar: num("planFar"), planFloors: num("planFloors"), zone: $("zone").value, daylight: $("daylight").checked, window: s[2] === "housing" ? +$("window").value : 0, lat: st.lat }, mode: st.mode, parkM2: $("parkM2").value && num("parkM2") ? { [s[2]]: num("parkM2") } : {},
     podium: { use: s[4] || "retail", floors: Math.round(num("pFloors")), fh: num("pFh"), cover: num("pCover") },
     existing: { foot_m2: num("eFoot"), poly: st.ePoly, floors: num("eFloors"), fh: num("eFh"), far_m2: num("eFar"), use: $("eUse").value, how: $("eHow").value, side: $("eSide").value, maxAdd: num("eMax") },
     tower: { use: s[2], fh: num("fh"), unitArea: M.USES[s[2]].unit ? num("unit") : 0, forms: forms.length ? forms : ["bar"], combo: +$("combo").value, maxCount: num("maxCount"), maxFloors: Math.round(num("maxFloors")), gapK: s[2] === "housing" ? num("gapK") : 0 }, priority: $("priority").value };
 }
 function fill() {
   for (const k of ["bcr", "far", "height", "window", "pFh", "pCover", "combo", "maxCount", "priority", "eFoot", "eFloors", "eFh", "eFar", "eUse", "eHow", "eSide", "eMax", "scn"]) $(k).value = st[k];
-  $("planFar").value = st.planFar || 0; $("planFloors").value = st.planFloors || 0; $("zone").value = st.zone || ""; $("sea").value = st.sea || ""; $("ground").value = st.ground ?? ""; $("farSteps").value = st.farSteps || ""; $("seaBox").open = !!st.sea; topLimit();
-  $("daylight").checked = st.daylight; setSite(st.poly, st.edges, st.note); useDefaults(); for (const k of ["pFloors", "unit", "fh", "gapK"]) if (P[k] != null) $(k).value = P[k];
+  $("planFar").value = st.planFar || 0; $("green").value = st.green ?? ""; $("planFloors").value = st.planFloors || 0; $("zone").value = st.zone || ""; $("sea").value = st.sea || ""; $("ground").value = st.ground ?? ""; $("farSteps").value = st.farSteps || ""; $("seaBox").open = !!st.sea; topLimit();
+  $("daylight").checked = st.daylight; setSite(st.poly, st.edges, st.note); useDefaults(); for (const k of ["pFloors", "unit", "fh", "gapK", "parkM2"]) if (P[k] != null) $(k).value = P[k];
   for (const b of $("mode").children) b.setAttribute("aria-pressed", b.dataset.v === st.mode); vis();
 }
 function toast(t) { $("toast").textContent = t; $("toast").style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").style.display = "none", 4000); }
@@ -516,7 +518,7 @@ function drawBiz() {
 }
 
 // ── 시나리오 ─────────────────────────────────────────────
-const SNAP = ["sw", "sh", "bcr", "far", "height", "planFar", "planFloors", "zone", "sea", "ground", "window", "eFoot", "eSide", "eFloors", "eFh", "eFar", "eUse", "eHow", "eMax", "scn", "pFloors", "pFh", "pCover", "unit", "combo", "fh", "gapK", "maxFloors", "maxCount", "priority"];
+const SNAP = ["sw", "sh", "bcr", "far", "height", "planFar", "planFloors", "zone", "sea", "ground", "window", "eFoot", "eSide", "eFloors", "eFh", "eFar", "eUse", "eHow", "eMax", "scn", "pFloors", "pFh", "pCover", "unit", "combo", "fh", "gapK", "maxFloors", "maxCount", "priority", "parkM2", "green"];
 const snap = () => ({ v: SNAP.map(k => $(k).value), day: $("daylight").checked, forms: [...$("forms").querySelectorAll("input")].map(x => x.checked), mode: st.mode, poly: st.poly, edges: st.edges.map(e => Object.assign({}, e)), note: st.note });
 function restore(q) { setSite(q.poly, q.edges.map(e => Object.assign({}, e)), q.note); SNAP.forEach((k, i) => { $(k).value = q.v[i]; }); $("daylight").checked = q.day; [...$("forms").querySelectorAll("input")].forEach((x, i) => { x.checked = q.forms[i]; }); setMode(q.mode); }
 function setMode(m) { st.mode = m; for (const b of $("mode").children) b.setAttribute("aria-pressed", b.dataset.v === m); vis(); }
@@ -612,7 +614,7 @@ function regionBox() {
   return `<h3>지역 기준: ${esc(r.key)}</h3><div class="wrap"><table class="t"><tr><th>상태</th><th>기준</th><th>내용</th></tr>
   ${row(r.ready ? "있음" : "없음", "용도지역별 건폐율 · 용적률", r.ready ? `${a(p)}에서 읽음, ${esc(r.checked)} 조사. ${r.confirmed ? `${esc(r.confirmed)}에 원문과 대조함` : `<b class="ask">원문 대조 전</b>`}` : `지금은 시행령 상한만 있음. 실제 한도는 더 낮을 수 있음${why("plan") ? "<br>" + why("plan") : p ? `<br>${a(p)}에서 이 용도지역의 값을 읽지 못함. 원문에서 확인해 왼쪽 칸에 넣어 주세요` : ""}`)}
   ${row("없음", "조경 · 공개공지 · 건축위원회 심의 대상", link("building") ? `${a(link("building"))}에서 직접 확인` : why("building") || "건축 조례를 찾아야 함")}
-  ${row("없음", "주차 대수", `지금은 서울 기준으로 계산함(전국 최소 기준은 업무·판매 150㎡당 1대로 더 느슨함). ${link("parking") ? `${a(link("parking"))}의 별표에서 직접 확인` : why("parking") || "주차장 조례를 찾아야 함"}`)}
+  ${row("없음", "주차 대수", `${$("parkM2").value && num("parkM2") ? `주 용도는 넣은 값 ${nf(num("parkM2"))}㎡당 1대로 계산함. ` : "지금은 서울 기준으로 계산함(전국 최소 기준은 업무·판매 150㎡당 1대로 더 느슨함). "}${link("parking") ? `${a(link("parking"))}의 별표에서 직접 확인` : why("parking") || "주차장 조례를 찾아야 함"}`)}
   ${row("없음", "지구단위계획과 지역별 완화 제도", "자동으로 찾지 못함. 그 시·군의 고시문을 확인해야 함")}</table></div>
   <div class="acts">${r.ready ? "" : `<button id="regGo" class="go2">빠진 기준 조사 진행</button><button id="regSkip">시행령 상한으로 먼저 계산</button>`}${r.ready && !r.confirmed ? `<button id="regOk" class="go2">원문과 대조했음</button>` : ""}${r.checked ? `${r.ready ? `<button id="regGo">다시 조사</button>` : ""}` : ""}</div>
   ${r.ready ? "" : `<p class="note">진행을 누르면 국가법령정보센터에서 ${esc(r.name)}의 도시계획·건축·주차장 조례를 찾습니다. 비용은 없고, 결과는 출처와 날짜를 붙여 저장해 다음에 다시 씁니다.</p>`}`;
@@ -725,7 +727,7 @@ function feed() { // 사업수지 입력 이름
 }
 function drawArea() {
   const S = res.S, o = cur, u = M.USES[S.tower.use], ext = S.mode === "extend", r = (a, b, c, d) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td><td>${d}</td></tr>`, m = v => nf(v, 1), pc = v => nf(v / o.far * 100, 1) + "%";
-  const land = S.siteArea >= 2000 ? 15 : S.siteArea >= 1000 ? 10 : 5, left = S.siteArea - o.foot;
+  const land = $("green").value !== "" ? num("green") : S.siteArea >= 2000 ? 15 : S.siteArea >= 1000 ? 10 : 5, left = S.siteArea - o.foot;
   const rows = [...(o.base ? [[o.base.existing ? `기존 건물(${M.USES[o.base.use].name})` : baseName(o), o.base.far]] : []), [(ext ? "증축 " : "") + u.name, o.towerGfa]];
   return `<div class="tbl"><h3>용도별 지상 면적</h3><table><tr><th>용도</th><th>㎡</th><th>평</th><th>비율</th></tr>${rows.map(([n, v]) => r(n, m(v), py(v), pc(v))).join("")}${r("<b>용적률 산정 연면적</b>", m(o.far), py(o.far), "100%")}${ext ? "" : r("지하(주차장 어림)", m(o.bArea), py(o.bArea), "")}</table>
   <h3>동별</h3><table><tr><th>동</th><th>${u.name} 층수</th><th>연면적 ㎡</th><th>${u.unitWord || "전용 ㎡"}</th></tr>${o.towers.map((t, i) => r(`${i + 1}동 ${FORM[t.form]}`, t.floors, m(t.gfa), u.unitWord ? nf(t.units) : m(t.excl))).join("")}</table><p class="note">전용률 ${nf(o.eff, 1)}%(${u.name} 부분, 평면을 어림해 센 값)</p>
@@ -769,7 +771,7 @@ if (SERVER) {
       if (d.bcr_pct) $("bcr").value = d.bcr_pct; if (d.far_pct) $("far").value = d.far_pct; $("daylight").checked = d.zoning.some(z => /전용주거|일반주거/.test(z)); if (d.lat) st.lat = d.lat; $("zone").value = d.zone_rule || ""; $("window").value = d.zoning.some(z => /일반상업|중심상업/.test(z)) ? "0" : d.zoning.some(z => /준주거|근린상업/.test(z)) ? "4" : "2";
       if (d.poly) setSite(d.poly, d.edges.map(e => ({ road: e.road, setback: 1 })), "지적도 윤곽."); else { if (d.area_m2) { const s = Math.sqrt(d.area_m2) / 2; setSite([[-s, -s], [s, -s], [s, s], [-s, s]], null, "정사각형으로 어림한 대지."); } toast(d.note); }
       const e = d.existing.slice().sort((a, b) => (b.tot_area || 0) - (a.tot_area || 0))[0]; if (e) { const [up] = String(e.floors || "1").split("/"), n = Math.max(1, parseInt(up, 10) || 1); $("eFloors").value = n; if (e.far_area) { $("eFar").value = e.far_area; $("eFoot").value = Math.round(e.far_area / n); } }
-      st.facts = d.facts || {}; st.region = d.region || null; st.address = $("addr").value.trim(); st.answers = {}; D1 = D2 = null; st.biz = {}; applyCaps(); setTab("matrix"); st.hasExisting = !!e; st.landPrice = d.land_price || null; landAuto = true; landText(); if (st.region && !st.region.ready) show(); else run();
+      st.facts = d.facts || {}; st.region = d.region || null; st.address = $("addr").value.trim(); st.answers = {}; D1 = D2 = null; st.biz = {}; $("parkM2").value = $("green").value = ""; applyCaps(); setTab("matrix"); st.hasExisting = !!e; st.landPrice = d.land_price || null; landAuto = true; landText(); if (st.region && !st.region.ready) show(); else run();
     } catch (e) { toast("불러오지 못했습니다: " + e.message.slice(0, 120)); } $("find").disabled = false; $("find").textContent = "자료 받아 1차 규모검토";
   };
 }

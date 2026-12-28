@@ -237,3 +237,111 @@ def test_seoul_industrial_zone_far_depends_on_use(sector, far):
                 [{"zoning": Fact(value="준공업지역", source_id="USER_INPUT", method="human"), "area": Fact(value=1000, unit="㎡", source_id="USER_INPUT", method="human")}])
     estimator.run(d)
     assert d.val("estimates.far_pct") == far
+
+
+# ── 업무 흐름: 매트릭스 → 1차안 → 사업수지 → 2차안·대조(web/massing_flow.js) ──
+FLOW = ENGINE.with_name("massing_flow.js")
+MATRIX = ENGINE.with_name("site_matrix.json")
+
+
+def flow(js, *args):
+    out = subprocess.run(["node", "-e", "const F = require(process.argv[1]), M = require(process.argv[2]), fs = require('fs'); const buf = p => { const b = fs.readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };\n(async () => {" + js + "})()",
+                          str(FLOW), str(ENGINE), *map(str, args)], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+@needs_node
+def test_matrix_is_three_state_and_incentives_never_cap():
+    m = {"items": [
+        {"id": "law", "kind": "law", "name_ko": "법", "when": [{"input": "zones", "op": "contains", "value": "준공업"}], "effect": {"far_max_pct": 250}, "auto": "yes"},
+        {"id": "inc", "kind": "incentive", "name_ko": "완화", "when": [{"input": "station_dist_m", "op": "<=", "value": 250}], "effect": {"far_max_pct": 100}, "auto": "yes"},
+        {"id": "blank", "kind": "law", "name_ko": "모름", "when": [{"input": "road_max_m", "op": ">=", "value": 20}], "effect": {"far_max_pct": 50}, "auto": "yes"},
+        {"id": "human", "kind": "law", "name_ko": "사람", "when": [], "effect": {"far_max_pct": 60}, "auto": "no"},
+        {"id": "either", "kind": "plan", "name_ko": "둘 중", "when": [], "any_of": [[{"input": "station_dist_m", "op": ">", "value": 900}], [{"input": "zones", "op": "contains", "value": "준공업"}]], "auto": "yes"},
+        {"id": "strange", "kind": "law", "name_ko": "모르는 연산", "when": [{"input": "zones", "op": "~", "value": "x"}], "effect": {"far_max_pct": 10}, "auto": "yes"},
+        {"id": "other", "kind": "law", "name_ko": "다른 자산", "assets": ["hotel"], "when": [], "auto": "yes"}]}
+    r = flow(f"""const f = {{ zones: ["준공업지역"], station_dist_m: 100 }}, m = {json.dumps(m)}, r = F.judge(m, ["office"], f);
+    console.log(JSON.stringify({{ st: Object.fromEntries(r.map(i => [i.id, i.status])), caps: F.caps(r), no: F.judge(m, ["office"], {{ ...f, "ok:human": true, zones: ["상업지역"] }}).map(i => [i.id, i.status]) }}))""")
+    assert r["st"] == {"law": "yes", "inc": "yes", "blank": "ask", "human": "ask", "either": "yes", "strange": "ask"}
+    assert r["caps"]["far"] == 250
+    held = flow("""const m = { inputs: [{ key: "give", auto: "no" }], items: [{ id: "a", kind: "law", when: [{ input: "give", op: "!=", value: true }], effect: { far_max_pct: 250 }, auto: "partial" }] };
+    console.log(JSON.stringify([{}, { give: true }, { give: false }].map(f => F.caps(F.judge(m, ["office"], f)).far || 0)))""")
+    assert held == [250, 0, 250]      # 답하기 전에는 낮은 쪽
+    assert dict(r["no"])["law"] == "no" and dict(r["no"])["human"] == "yes"
+
+
+def test_matrix_file_is_well_formed():
+    m = json.loads(MATRIX.read_text(encoding="utf-8"))
+    keys = {i["key"] for i in m["inputs"]}
+    ids = [i["id"] for i in m["items"]]
+    assert len(ids) == len(set(ids))
+    ops = {"==", "!=", "in", "not_in", ">=", ">", "<=", "<", "between", "contains", "not_contains"}
+    for i in m["items"]:
+        assert i["kind"] in {"law", "plan", "permit", "review", "incentive"} and i["name_ko"] and i["source"]["title"], i["id"]
+        assert set(i["assets"]) <= {"housing", "officetel", "office", "datacenter", "senior", "retail", "hotel", "extension"}, i["id"]
+        for c in i["when"] + [c for g in i.get("any_of") or [] for c in g]:
+            assert c["op"] in ops and c["input"] in keys, (i["id"], c)
+
+
+@needs_node
+def test_reads_feasibility_workbook(tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    wb = openpyxl.Workbook()
+    a = wb.active
+    a.title = "개요"
+    for row in (["구분", "㎡", "평"], ["1. 대지 면적", 6000, 1815], ["지상 연면적", 15000, 4537.5], ["용적률", 2.5], ["세대수", "", 200]):
+        a.append(row)
+    b = wb.create_sheet("수지")
+    for row in (["(단위: 백만원)"], ["토지비", 80000], ["평당 공사비", 900], ["공사비(만원/평)", 900], ["공사비", "도급", 90000], ["총사업비", 210000]):
+        b.append(row)
+    c = wb.create_sheet("메모")
+    c.append(["매출액", 5000])
+    wb.save(tmp_path / "a.xlsx")
+    r = flow("console.log(JSON.stringify(F.extract(await F.readXlsx(buf(process.argv[3])))))", tmp_path / "a.xlsx")
+    assert {k: r[k]["value"] for k in ("site", "gfaAbove", "far", "units", "land", "build", "cost")} == {
+        "site": 6000, "gfaAbove": 15000, "far": 250, "units": 200, "land": 800, "build": 900, "cost": 2100}
+    assert r["revenue"]["value"] is None and not r["revenue"]["sure"]       # 단위를 모르면 지어내지 않는다
+
+
+@needs_node
+def test_reads_program_workbook(tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    wb = openpyxl.Workbook()
+    a = wb.active
+    a.title = "Values"
+    for row in (["path", "value", "unit"], ["cost.land", 700, "억원"], ["cost.construction", 850, "억원"], ["revenue.total", 2100, "억원"]):
+        a.append(row)
+    i = wb.create_sheet("Assumptions")
+    for row in (["입력", "설명", "값"], ["site_area_m2", "", 5000], ["far_pct", "", 300], ["units_small", "", 120], ["comm_area_py", "", 100]):
+        i.append(row)
+    t = wb.create_sheet("Tables")
+    t.append(["공사비", 33, "억원"])
+    wb.save(tmp_path / "m.xlsx")
+    r = flow("console.log(JSON.stringify(F.extract(await F.readXlsx(buf(process.argv[3])))))", tmp_path / "m.xlsx")
+    assert (r["land"]["value"], r["build"]["value"], r["revenue"]["value"], r["far"]["value"], r["units"]["value"]) == (700, 850, 2100, 300, 120)
+    assert r["retail"]["value"] == pytest.approx(330.5785)
+
+
+@needs_node
+def test_compare_flags_what_the_site_cannot_hold():
+    r = flow("""const a = { site: 5000, gfaAbove: 12400, far: 248, units: 200, cars: 150, build: 400 }, b = { site: 5000, gfaAbove: 15000, far: 300, units: 201, cars: 120, build: 410 };
+    console.log(JSON.stringify({ r: Object.fromEntries(F.compare(a, b, { far: 250, bcr: 60 }).map(x => [x.key, x.level])), self: F.selfCheck({ site: 5000, far: 300, gfaAbove: 12000, revenue: 100, cost: 80, profit: 40 }).length }))""")
+    assert r["r"] == {"site": "ok", "gfaAbove": "bad", "far": "bad", "units": "ok", "cars": "bad", "build": "ok"}
+    assert r["self"] == 2
+
+
+@needs_node
+def test_second_draft_follows_feasibility_but_not_past_the_law():
+    r = flow("""const sp = { site: { poly: [[-45,-35],[45,-35],[45,35],[-45,35]], edges: [{road:12,setback:3},{setback:2},{setback:2},{setback:2}] }, law: { bcr: 60, far: 250, height: 0, daylight: false, window: 0, lat: 37.5 }, mode: "new",
+      podium: { use: "retail", floors: 2, fh: 4.5, cover: 60 }, existing: {}, tower: { use: "officetel", maxCount: 3 }, priority: "balance" };
+    const d = F.develop(sp, { gfaAbove: 20000, floors: 18, retail: 2500, units: 150 }, { site: 6300 }), o = M.searchAll(d.spec, 300).options;
+    console.log(JSON.stringify({ far: d.spec.law.far, held: d.held.length, pod: d.spec.podium.floors, src: sp.podium.floors, best: o[0] && { far: o[0].farPct, floors: o[0].floors, retail: o[0].base && o[0].base.far } }))""")
+    assert r["far"] == 250 and r["held"] == 1 and r["pod"] == 1 and r["src"] == 2
+    assert r["best"]["far"] <= 250.01 and r["best"]["floors"] <= 18 and r["best"]["retail"] == pytest.approx(2500, rel=0.03)
+
+
+def test_massing_page_inlines_flow_and_matrix():
+    from starlette.testclient import TestClient
+    page = TestClient(mcp_server.server.streamable_http_app()).get("/massing").text
+    assert "/*FLOW*/" not in page and "/*MATRIX*/" not in page and "root.MassingFlow = api" in page

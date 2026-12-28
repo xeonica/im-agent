@@ -1,0 +1,16 @@
+{"version": "0.1", "as_of": "2026-12-28", "region": "seoul",
+ "inputs": [
+  {"key": "sido", "label_ko": "시·도(예: 서울)", "type": "text", "auto": "yes"},
+  {"key": "zones", "label_ko": "용도지역", "type": "list", "auto": "yes"},
+  {"key": "plans", "label_ko": "토지이용계획의 지역·지구", "type": "list", "auto": "yes"},
+  {"key": "public_give", "label_ko": "지구단위계획으로 공공시설 등을 내놓는 계획이 있나요", "type": "bool", "auto": "no"}],
+ "items": [
+  {"id": "seoul-ind-home", "kind": "law", "name_ko": "서울 준공업지역의 주거 용적률 한도", "assets": ["housing", "officetel", "senior"], "scope": "seoul",
+   "when": [{"input": "sido", "op": "==", "value": "서울"}, {"input": "zones", "op": "contains", "value": "준공업"}, {"input": "public_give", "op": "!=", "value": true}],
+   "effect": {"far_max_pct": 250}, "gives_ko": "공동주택, 오피스텔, 노인복지주택은 상가와 섞어 지어도 250%까지", "asks_ko": "", "auto": "partial",
+   "ask_person_ko": "공공시설 등을 내놓는 지구단위계획이 있는지 확인해 주세요.", "conflicts": [],
+   "source": {"title": "서울특별시 도시계획 조례", "article": "제50조", "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501", "checked": "2026-12-28"}, "confidence": "law"},
+  {"id": "district-plan", "kind": "plan", "name_ko": "지구단위계획구역", "assets": [], "scope": "nation",
+   "when": [{"input": "plans", "op": "contains", "value": "지구단위계획구역"}], "effect": null,
+   "gives_ko": "용도, 용적률, 건폐율, 높이를 구역의 고시가 따로 정함", "asks_ko": "결정 고시문에서 이 필지의 값을 찾아 넣기", "auto": "yes", "ask_person_ko": "", "conflicts": [],
+   "source": {"title": "국토의 계획 및 이용에 관한 법률", "article": "제52조, 제54조", "url": "", "checked": ""}, "confidence": "unconfirmed"}]}

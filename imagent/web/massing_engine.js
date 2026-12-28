@@ -542,7 +542,7 @@
       if (best !== starts[q]) list.push(measure(best));
       yield { done: 0.9 + 0.1 * (q + 1) / starts.length, tried, found: list.length };
     }
-    return { S, tried, found: list.length, options: rank(list, spec.priority) };
+    return { S, tried, found: list.length, options: rank(list, spec.priority, spec.target) };
   }
   /** 높이 H 로 올릴 때 두 자리가 동간거리를 지키는가 */
   function clearOf(t, x, y, H) {
@@ -557,11 +557,12 @@
     return x.lim;
   }
   const WEIGHTS = { profit: { farPct: 6, excl: 3, sunAvg: 0.5, viewPct: 0.5 }, balance: { farPct: 6, excl: 3, sunAvg: 1.5, viewPct: 1 }, light: { farPct: 2, excl: 1, sunAvg: 4, viewPct: 3 } };
-  function rank(list, priority) {
+  /** target: { far(지상 연면적 ㎡), units, floors } 이 있으면 그 값에 가까운 안을 앞에 둔다(사업수지에 맞춘 2차안) */
+  function rank(list, priority, target) {
     const even = list.filter(o => Math.min(...o.towers.map(t => t.floors)) * 3 >= Math.max(...o.towers.map(t => t.floors))); if (even.length) list = even; // 한 동만 유난히 낮은 안은 뺀다
     const w = WEIGHTS[priority] || WEIGHTS.balance, rg = {};
     for (const k in w) { const v = list.map(o => o[k]); rg[k] = [Math.min(...v), Math.max(...v)]; }
-    for (const o of list) { let s = 0, W = 0; for (const k in w) { const [a, b] = rg[k]; s += w[k] * (b > a ? (o[k] - a) / (b - a) : 1); W += w[k]; } o.score = s / W * 100; }
+    for (const o of list) { let s = 0, W = 0; for (const k in w) { const [a, b] = rg[k]; s += w[k] * (b > a ? (o[k] - a) / (b - a) : 1); W += w[k]; } o.score = s / W * 100; if (target) { let e = 0, n = 0; for (const [k, q] of [["far", 4], ["units", 1], ["floors", 0.5]]) if (target[k]) { e += q * Math.min(1, Math.abs(o[k] - target[k]) / target[k]); n += q; } if (n) o.score = 97 * (1 - e / n) + o.score * 0.03; } }
     list.sort((a, b) => b.score - a.score); const seen = {}, out = [];
     // 비슷한 안은 종류마다 2개까지만 올리고, 자리가 남으면 5개까지 채운다
     for (const max of [2, 5]) for (const o of list) {

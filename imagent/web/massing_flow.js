@@ -1,0 +1,188 @@
+/* 규모검토 업무 흐름: 검토 매트릭스 판정, 사업수지 파일 읽기, 1차안과 사업수지 대조. 화면(massing.html)과 테스트(node)가 같이 쓴다.
+ * 배치와 법규 산식은 massing_engine.js 에 있다. */
+(function (root) {
+  "use strict";
+  const PY = 3.305785;
+
+  // ── 검토 매트릭스 ───────────────────────────────────────
+  /** 조건 하나: true / false / null(자료 없음) */
+  function test(c, facts) {
+    const v = facts[c.input], w = c.value, has = (x, t) => String(x).replace(/\s/g, "").includes(String(t).replace(/\s/g, ""));
+    if (v == null || v === "") return null;
+    switch (c.op) {
+      case "==": return Array.isArray(v) ? v.includes(w) : v === w;
+      case "!=": return Array.isArray(v) ? !v.includes(w) : v !== w;
+      case "in": return Array.isArray(v) ? v.some(x => w.includes(x)) : w.includes(v);
+      case "not_in": return Array.isArray(v) ? !v.some(x => w.includes(x)) : !w.includes(v);
+      case ">=": return +v >= +w; case ">": return +v > +w; case "<=": return +v <= +w; case "<": return +v < +w;
+      case "between": return +v >= +w[0] && +v <= +w[1];
+      case "contains": return [].concat(v).some(x => [].concat(w).some(t => has(x, t)));
+      case "not_contains": return ![].concat(v).some(x => [].concat(w).some(t => has(x, t)));
+      default: return null; // 모르는 연산은 맞다고 보지 않는다
+    }
+  }
+  const all = r => r.includes(false) ? false : r.includes(null) ? null : true;
+  const any = r => r.includes(true) ? true : r.includes(null) ? null : false;
+  /** 항목마다 상태를 붙인다. yes 해당 / ask 확인 필요 / no 해당 없음. assets: 이 안에 든 용도들(증축이면 extension 포함) */
+  function judge(matrix, assets, facts) {
+    return ((matrix || {}).items || []).filter(i => !(i.assets || []).length || i.assets.some(a => assets.includes(a))).map(i => {
+      const groups = (i.any_of || []).map(g => all([].concat(g).map(c => test(c, facts)))), r = all([...(i.when || []).map(c => test(c, facts)), ...(groups.length ? [any(groups)] : [])]);
+      const conds = [...(i.when || []), ...(i.any_of || []).flat()], blank = [...new Set(conds.filter(c => test(c, facts) == null).map(c => c.input))];
+      const said = facts["ok:" + i.id]; // 사람이 직접 답한 항목
+      const status = r === false || said === false ? "no" : r === true && (i.auto !== "no" || said === true) ? "yes" : "ask";
+      // 부지 조건은 모두 맞고 사람만 답할 수 있는 것이 남았으면, 답이 올 때까지 한도는 낮은 쪽으로 둔다
+      const hold = status === "ask" && blank.length > 0 && blank.every(k => ((matrix.inputs || []).find(q => q.key === k) || {}).auto === "no");
+      return Object.assign({}, i, { status, blank, hold });
+    });
+  }
+  /** 해당이 확실한(또는 사람 답만 남은) 법·계획 항목의 한도 가운데 가장 엄한 값. 인센티브는 넣지 않는다 */
+  function caps(rows) {
+    const out = { used: [] }, put = (k, v, i) => { if (typeof v === "number" && isFinite(v) && (out[k] == null || v < out[k])) { out[k] = v; out.used = out.used.filter(u => u.k !== k).concat({ k, v, id: i.id, name: i.name_ko, hold: !!i.hold }); } };
+    for (const i of rows) if ((i.status === "yes" || i.hold) && i.kind !== "incentive" && i.effect) { put("far", i.effect.far_max_pct, i); put("bcr", i.effect.bcr_max_pct, i); put("height", i.effect.height_max_m, i); }
+    return out;
+  }
+
+  // ── 파일 읽기: xlsx(압축 풀기는 브라우저·node 기본 기능), csv ─────────
+  async function inflate(bytes) { const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw")); return new Uint8Array(await new Response(s).arrayBuffer()); }
+  async function unzip(buf, want) {
+    const b = new Uint8Array(buf), d = new DataView(b.buffer, b.byteOffset, b.byteLength), out = {}, td = new TextDecoder(); let e = b.length - 22;
+    while (e >= 0 && d.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error("엑셀(.xlsx) 파일이 아닙니다");
+    let p = d.getUint32(e + 16, true), total = 0;
+    for (let i = d.getUint16(e + 10, true); i > 0; i--) {
+      const m = d.getUint16(p + 10, true), cs = d.getUint32(p + 20, true), us = d.getUint32(p + 24, true), nl = d.getUint16(p + 28, true), at = d.getUint32(p + 42, true), name = td.decode(b.subarray(p + 46, p + 46 + nl));
+      if (want(name)) { total += us; if (total > 80e6) throw new Error("엑셀 파일이 너무 큽니다"); const s = at + 30 + d.getUint16(at + 26, true) + d.getUint16(at + 28, true), raw = b.subarray(s, s + cs); out[name] = td.decode(m === 0 ? raw : await inflate(raw)); }
+      p += 46 + nl + d.getUint16(p + 30, true) + d.getUint16(p + 32, true);
+    }
+    return out;
+  }
+  const unesc = s => s.replace(/&(#x?[0-9a-f]+|lt|gt|quot|apos|amp);/gi, (_, k) => k[0] === "#" ? String.fromCodePoint(k[1] === "x" ? parseInt(k.slice(2), 16) : +k.slice(1)) : { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" }[k.toLowerCase()]);
+  const texts = s => [...s.replace(/<rPh[\s\S]*?<\/rPh>/g, "").matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g)].map(m => unesc(m[1])).join("");
+  /** 엑셀 → [{ name, rows: [[값, …], …] }]. 수식은 저장된 계산값을 읽고, 계산값이 없으면 빈칸 */
+  async function readXlsx(buf) {
+    const z = await unzip(buf, n => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/.test(n)), attr = (s, k) => (s.match(new RegExp("(?:^|\\s)" + k + '="([^"]*)"')) || [])[1];
+    const shared = [...(z["xl/sharedStrings.xml"] || "").matchAll(/<(?:\w+:)?si>([\s\S]*?)<\/(?:\w+:)?si>/g)].map(m => texts(m[1])), rel = {};
+    for (const m of (z["xl/_rels/workbook.xml.rels"] || "").matchAll(/<Relationship\s([^>]*)>/g)) rel[attr(m[1], "Id")] = attr(m[1], "Target").replace(/^\/?(xl\/)?/, "xl/");
+    return [...(z["xl/workbook.xml"] || "").matchAll(/<(?:\w+:)?sheet\s([^>]*)>/g)].filter(m => !/hidden/i.test(attr(m[1], "state") || "")).map(m => {
+      const rows = [], x = z[rel[attr(m[1], "r:id")]] || ""; let r = -1;
+      for (const q of x.matchAll(/<(?:\w+:)?row(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g)) {
+        r = attr(q[1] || "", "r") ? +attr(q[1], "r") - 1 : r + 1; if (r > 5000) break; const row = rows[r] = []; let k = -1;
+        for (const c of (q[2] || "").matchAll(/<(?:\w+:)?c(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
+          const a = c[1] || "", ref = attr(a, "r"), t = attr(a, "t"), body = c[2] || "", v = (body.match(/<(?:\w+:)?v>([\s\S]*?)<\/(?:\w+:)?v>/) || [])[1];
+          k = ref ? [...ref.replace(/\d+/g, "")].reduce((s, h) => s * 26 + h.charCodeAt(0) - 64, 0) - 1 : k + 1; if (k > 200) continue;
+          row[k] = t === "s" ? shared[+v] : t === "inlineStr" ? texts(body) : v == null ? undefined : t === "str" ? unesc(v) : t === "e" ? undefined : +v;
+        }
+      }
+      return { name: unesc(attr(m[1], "name")), rows: Array.from(rows, x => Array.from(x || [])) };
+    });
+  }
+  function readCsv(text) {
+    const rows = [[]]; let q = false, cell = ""; const t = text.replace(/^\ufeff/, ""), sep = (t.split("\n")[0].match(/\t/) || [","])[0], end = () => { const s = cell.trim(), n = s.replace(/,/g, ""); rows[rows.length - 1].push(s !== "" && /^-?[\d.]+$/.test(n) ? +n : s || undefined); cell = ""; };
+    for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"' && t[i + 1] === '"') { cell += c; i++; } else if (c === '"') q = false; else cell += c; } else if (c === '"') q = true; else if (c === sep) end(); else if (c === "\n") { end(); rows.push([]); } else if (c !== "\r") cell += c; }
+    end(); return [{ name: "CSV", rows }];
+  }
+
+  // ── 견줄 항목 ─────────────────────────────────────────
+  // kind: area ㎡ · pct · n(개수) · won 억원 · mw.  names: 엑셀에서 찾는 이름(빈칸·괄호를 뺀 글)
+  const FIELDS = [
+    { key: "site", label: "대지면적", kind: "area", tol: [0.5, 2], names: /^(대지|부지|사업부지|토지)면적$/ },
+    { key: "gfaAbove", label: "지상 연면적", kind: "area", tol: [1, 5], names: /^(지상(층)?연면적|용적률산정(용)?연면적|지상(층)?(면적)?(소계|합계)|용적률연면적)$/ },
+    { key: "gfaTotal", label: "전체 연면적", kind: "area", tol: [3, 10], names: /^(건축)?(총|전체)?연면적(합계)?$|^공사비산정연면적$/ },
+    { key: "far", label: "용적률", kind: "pct", tol: [1, 3], names: /^(계획)?용적률$/ },
+    { key: "bcr", label: "건폐율", kind: "pct", tol: [2, 5], names: /^(계획)?건폐율$/ },
+    { key: "floors", label: "지상 층수", kind: "n", tol: [0, 10], names: /^지상(층수|층)$/ },
+    { key: "below", label: "지하 층수", kind: "n", tol: [0, 0], names: /^지하(층수|층)$/ },
+    { key: "units", label: "세대·호실 수", kind: "n", tol: [1, 5], names: /^(총)?(분양)?(세대|호실|객실|실)수?(합계)?$|^(총)?(오피스텔|아파트|공동주택)(세대|호실|실)수$/ },
+    { key: "excl", label: "전용면적 합계", kind: "area", tol: [3, 8], names: /^(총전용면적|전용면적(합계|계|소계))$/ },
+    { key: "lease", label: "임대면적", kind: "area", tol: [3, 8], names: /^(총)?임대면적(합계)?$/ },
+    { key: "retail", label: "상업시설 면적", kind: "area", tol: [3, 10], names: /^(근린생활시설|근생|상업시설|상가|판매시설)(분양|계약|연)?면적$/ },
+    { key: "cars", label: "주차 대수", kind: "n", tol: [0, 5], names: /^(총|계획|법정)?주차(장)?대수$/ },
+    { key: "mw", label: "수전 용량", kind: "mw", tol: [3, 10], names: /^(수전|전력)용량$/ },
+    { key: "land", label: "토지비", kind: "won", tol: [1, 5], names: /^(토지비|토지매입비|토지대|용지비|토지매매대금)(합계|계)?$/ },
+    { key: "build", label: "공사비", kind: "won", tol: [5, 15], names: /^(총)?(직접)?(공사비|건축공사비|도급공사비)(합계|계)?$/ },
+    { key: "revenue", label: "매출", kind: "won", tol: [5, 15], names: /^(총)?(매출액?|수입|분양수입|분양매출|분양총액|매각수입)(합계|계)?$/ },
+    { key: "cost", label: "총사업비", kind: "won", tol: [5, 15], names: /^(총사업비|총투자비|사업비합계|총지출|총사업비tdc)(합계|계)?$/i },
+    { key: "profit", label: "사업이익", kind: "won", tol: [10, 30], names: /^(세전)?(사업이익|사업수지|세전이익|개발이익)$/ },
+  ];
+  /** 이 프로그램 엑셀·사업수지 입력 이름 → 견줄 항목 */
+  function fromInputs(a) {
+    const n = k => typeof a[k] === "number" && isFinite(a[k]) ? a[k] : null, py = k => n(k) == null ? null : n(k) * PY, o = {}, set = (k, v) => { if (v != null) o[k] = v; };
+    set("site", n("site_area_m2")); set("far", n("far_pct")); set("gfaAbove", n("gfa_above_m2")); set("gfaTotal", n("gfa_total_m2")); set("floors", n("floors_above")); set("below", n("floors_below")); set("land", n("land_cost")); set("mw", n("capacity_mw"));
+    const u = [n("units_large"), n("units_small"), n("senior_units")].filter(v => v != null); if (u.length) o.units = u.reduce((s, v) => s + v, 0);
+    set("retail", py("comm_area_py")); set("lease", py("nla_py")); if (n("construction_ppy") != null && n("gfa_total_m2") != null) o.build = n("construction_ppy") * n("gfa_total_m2") / PY / 1e4; return o;
+  }
+  const AREA_U = [[/평/, PY], [/㎡|m2|m²|제곱미터/i, 1]], WON_U = [[/억/, 1], [/백만/, 0.01], [/천원/, 1e-5], [/만원/, 1e-4], [/^\W*원|단위\W*원|\(원\)/, 1e-8]];
+  const unitOf = (t, L) => { for (const [re, k] of L) if (re.test(t)) return k; return null; };
+  // 이 프로그램 엑셀 결과 시트(Values)의 경로 → 견줄 항목
+  const PATHS = { "cost.land": "land", "cost.construction": "build", "cost.tdc": "cost", "revenue.total": "revenue", "returns.profit": "profit" };
+  /** 시트에서 항목을 찾는다 → { 항목: { value, raw, where, sure, alts } }. 단위를 모르는 금액은 sure=false 이고 value=null */
+  function extract(sheets) {
+    const out = {}, named = {}, results = {}, inputs = new Set(["Inputs", "Assumptions"]), col = c => { let s = ""; for (c++; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + (c - 1) % 26) + s; return s; };
+    const own = sheets.some(s => s.name === "Values" && (s.rows[0] || [])[0] === "path"); // 이 프로그램이 만든 엑셀이면 입력·결과 시트만 읽는다
+    for (const sh of sheets) {
+      if (inputs.has(sh.name)) for (const r of sh.rows) if (typeof r[0] === "string" && /^[a-z][a-z0-9_]+$/.test(r[0].trim()) && typeof r[2] === "number") named[r[0].trim()] = r[2];
+      if (sh.name === "Values" && sh.rows[0] && sh.rows[0][0] === "path") { for (const r of sh.rows) if (PATHS[r[0]] && typeof r[1] === "number") results[PATHS[r[0]]] = r[1]; continue; }
+      if (own || inputs.has(sh.name)) continue;
+      const sheetUnit = sh.rows.slice(0, 12).flat().filter(x => typeof x === "string" && /단위/.test(x)).join(" ");
+      sh.rows.forEach((row, y) => row.forEach((cell, x) => {
+        if (typeof cell !== "string" || cell.length > 40) return; const name = cell.replace(/\([^)]*\)|\[[^\]]*\]|[\s·:：*.\-_]/g, "").replace(/^\d+/, ""), f = FIELDS.find(q => q.names.test(name)); if (!f) return;
+        let vx = -1, vy = y; for (let k = x + 1; k <= x + 6 && k < row.length; k++) if (typeof row[k] === "number") { vx = k; break; } else if (typeof row[k] === "string" && FIELDS.some(q => q.names.test(row[k].replace(/\([^)]*\)|\s/g, "")))) break;
+        if (vx < 0) for (let k = y + 1; k <= y + 2 && k < sh.rows.length; k++) if (typeof sh.rows[k][x] === "number") { vx = x; vy = k; break; }
+        if (vx < 0) return; let v = sh.rows[vy][vx], k = 1, sure = true; const raw = v, near = [cell, ...[vx - 1, vx + 1, vx + 2].filter(i => i !== x).map(i => sh.rows[vy][i])].filter(q => typeof q === "string").join(" "), head = []; for (let i = vy - 1; i >= Math.max(0, vy - 15); i--) if (typeof sh.rows[i][vx] === "string") { head.push(sh.rows[i][vx]); break; }
+        if (f.kind === "won" && /[/당](평|㎡|m2|m²|세대|호|실)|평당|세대당|%/.test(near + head.join(" "))) return; // 단가·비율은 금액이 아니다
+        if (f.kind === "area" || f.kind === "won") { const L = f.kind === "area" ? AREA_U : WON_U, u = [near, head.join(" "), sheetUnit].map(t => unitOf(t, L)).find(q => q != null); if (u == null) { sure = false; k = f.kind === "area" ? 1 : null; } else k = u; }
+        if (f.kind === "pct" && v > 0 && v <= 20 && f.key === "far") v *= 100; if (f.kind === "pct" && f.key === "bcr" && v > 0 && v <= 1) v *= 100;
+        if (f.kind === "n" && (v < 0 || v > 20000)) return;
+        const hit = { value: k == null ? null : v * k, raw, where: `${sh.name}!${col(vx)}${vy + 1}`, sure, alts: 0 }, old = out[f.key];
+        if (!old) out[f.key] = hit; else { if (old.value != null && hit.value != null && Math.abs(old.value - hit.value) > Math.abs(old.value) * 0.005) old.alts++; if (!old.sure && sure) out[f.key] = Object.assign(hit, { alts: old.alts }); }
+      }));
+    }
+    const a = Object.assign(fromInputs(named), results); for (const k in a) out[k] = { value: a[k], raw: a[k], where: k in results ? "Values 시트" : "입력 시트", sure: true, alts: 0 }; return out;
+  }
+
+  /** 배치안 하나를 견줄 값으로. f: Massing.feas 결과, gross: 본 용도 몫 연면적 */
+  function valuesOf(S, o, f, gross) {
+    const u = S.tower.use, ext = S.mode === "extend", v = { site: S.siteArea, gfaAbove: o.far, gfaTotal: ext ? null : o.far + (o.bArea || 0), far: o.farPct, bcr: o.bcrPct, floors: o.floors, below: ext ? null : o.bFloors, units: o.units || null, excl: o.excl, cars: o.cars, retail: o.base && o.base.use === "retail" ? o.base.far : null, land: f.land, build: f.build, revenue: f.total, cost: f.cost, profit: f.profit };
+    if (u === "office" || u === "hotel") v.lease = gross; if (u === "datacenter") v.mw = (f.rev[0] || {}).qty; return v;
+  }
+  /** 규모검토 안(a)과 사업수지(b)를 견준다. lim: { far, bcr, floors } 법규 한도 */
+  function compare(a, b, lim) {
+    lim = lim || {}; return FIELDS.map(f => {
+      const x = a[f.key], y = b[f.key], r = { key: f.key, label: f.label, kind: f.kind, a: x == null ? null : x, b: y == null ? null : y, diff: null, pct: null, level: "none", why: "" };
+      if (y == null) { r.level = x == null ? "skip" : "none"; r.why = x == null ? "" : "사업수지에 없는 항목"; return r; }
+      if (x == null) { r.why = ["revenue", "profit"].includes(f.key) ? "규모검토 쪽 매출 단가가 비어 있음" : ["land", "cost"].includes(f.key) ? "규모검토 쪽 토지비가 비어 있음" : "이 안에는 없는 항목"; return r; }
+      r.diff = y - x; r.pct = x ? r.diff / Math.abs(x) * 100 : null; const p = f.kind === "pct" ? Math.abs(r.diff) : Math.abs(r.pct == null ? (r.diff ? 100 : 0) : r.pct), more = r.diff > 0;
+      r.level = p <= f.tol[0] + 1e-9 || (f.kind === "n" && !Math.round(r.diff)) ? "ok" : p <= f.tol[1] ? "warn" : "bad";
+      if (f.key === "far" && lim.far && y > lim.far * 1.001) { r.level = "bad"; r.why = `사업수지 용적률이 한도 ${lim.far}%를 넘음. 계획 변경이나 완화 제도가 있어야 함`; }
+      else if (f.key === "bcr" && lim.bcr && y > lim.bcr * 1.001) { r.level = "bad"; r.why = `사업수지 건폐율이 한도 ${lim.bcr}%를 넘음`; }
+      else if (f.key === "gfaAbove" && lim.far && a.site && y > a.site * lim.far / 100 * 1.005) { r.level = "bad"; r.why = `이 대지에서 용적률 ${lim.far}%로 지을 수 있는 최대 ${Math.round(a.site * lim.far / 100).toLocaleString("ko-KR")}㎡보다 큼`; }
+      else if (f.key === "cars") { r.level = y < x ? "bad" : "ok"; r.why = y < x ? "사업수지 주차 대수가 법정 대수보다 적음" : more ? "법정 대수보다 여유 있게 잡음" : ""; }
+      else if (r.level !== "ok") r.why = { site: "대지면적이 다르면 나머지 면적이 모두 어긋남. 토지대장 면적으로 맞출 것", gfaAbove: more ? "사업수지가 실제 들어가는 면적보다 크게 잡음" : "사업수지가 면적을 덜 씀. 더 지을 여지가 있음", gfaTotal: "지하 면적 차이일 수 있음. 지하 층수와 주차 대수를 함께 볼 것", far: more ? "사업수지 용적률이 배치안보다 높음" : "배치안보다 용적률을 덜 씀", bcr: "저층부 크기나 동 형식이 다름", floors: "층고나 한 층 면적을 다르게 잡음", below: more ? "사업수지가 지하를 더 깊게 잡아 공사비가 커짐" : "법정 주차를 넣기에 지하가 모자랄 수 있음", units: more ? "세대·호실이 평면에 들어가는 수보다 많음. 매출이 부풀 수 있음" : "평면에는 더 많이 들어감. 유닛 크기나 전용률을 확인할 것", excl: "전용률을 다르게 잡음", lease: "임대면적에 지하·공용을 넣었는지 확인할 것", retail: "저층부 층수나 면적이 다름", mw: "연면적당 전력 가정이 다름", land: "토지비 가정이 다름", build: "평당 공사비나 연면적 가정이 다름", revenue: "분양·임대 단가나 면적이 다름", cost: "토지비·공사비·금융비용 가운데 다른 항목이 있음", profit: "위의 매출과 사업비 차이가 쌓인 결과" }[f.key] || "";
+      return r;
+    }).filter(r => r.level !== "skip");
+  }
+  /** 사업수지 안에서 서로 안 맞는 값 */
+  function selfCheck(b) {
+    const out = [], near = (x, y, t) => Math.abs(x - y) <= Math.abs(y) * t, n = v => Math.round(v).toLocaleString("ko-KR");
+    if (b.site && b.far && b.gfaAbove && !near(b.site * b.far / 100, b.gfaAbove, 0.02)) out.push(`대지면적 × 용적률은 ${n(b.site * b.far / 100)}㎡인데 지상 연면적은 ${n(b.gfaAbove)}㎡임`);
+    if (b.gfaAbove && b.gfaTotal && b.gfaTotal < b.gfaAbove * 0.999) out.push("전체 연면적이 지상 연면적보다 작음");
+    if (b.revenue != null && b.cost != null && b.profit != null && Math.abs(b.revenue - b.cost - b.profit) > Math.max(1, Math.abs(b.revenue) * 0.01)) out.push(`매출 - 총사업비는 ${n(b.revenue - b.cost)}억원인데 사업이익은 ${n(b.profit)}억원임(세금이나 빠진 비용 확인)`);
+    if (b.cost && b.land != null && b.build != null && b.land + b.build > b.cost * 1.001) out.push("토지비와 공사비의 합이 총사업비보다 큼");
+    if (b.excl && b.gfaTotal && b.excl > b.gfaTotal) out.push("전용면적이 연면적보다 큼");
+    return out;
+  }
+  /** 사업수지에 맞춘 2차안의 배치 입력. 법규 한도는 넘기지 않고, 넘긴 요구는 held 로 알린다 */
+  function develop(spec, b, base) {
+    const s = JSON.parse(JSON.stringify(spec)), held = [], area = base.site, want = {}; const wantFar = b.gfaAbove ? b.gfaAbove / area * 100 : b.far;
+    if (wantFar) { if (wantFar > spec.law.far * 1.001) held.push(`용적률 ${wantFar.toFixed(0)}% 요구는 한도 ${spec.law.far}%까지만 반영`); s.law.far = Math.min(spec.law.far, wantFar); want.far = area * s.law.far / 100; }
+    if (b.floors && s.mode !== "extend") s.tower.maxFloors = want.floors = Math.max(1, Math.round(b.floors));
+    if (b.retail != null && s.mode !== "extend" && s.podium.use === "retail") { // 상업 면적에 맞춰 저층부 층수와 바닥을 다시 정한다
+      if (b.retail < 1) s.podium.floors = 0; else { const cap = area * spec.law.bcr / 100, n = Math.max(1, Math.ceil(b.retail / cap - 0.02)); s.podium.floors = n; s.podium.cover = Math.min(spec.law.bcr, b.retail / n / area * 100); }
+    }
+    if (b.units) { want.units = b.units; const ex = b.excl ? b.excl / b.units : null; if (ex && ex >= 14 && ex <= 200) s.tower.unitArea = +ex.toFixed(1); }
+    if (b.bcr) { if (b.bcr > spec.law.bcr * 1.001) held.push(`건폐율 ${b.bcr.toFixed(0)}% 요구는 한도 ${spec.law.bcr}%까지만 반영`); }
+    s.target = want; return { spec: s, held };
+  }
+
+  const api = { test, judge, caps, readXlsx, readCsv, extract, fromInputs, FIELDS, valuesOf, compare, selfCheck, develop };
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MassingFlow = api;
+})(typeof self !== "undefined" ? self : this);

@@ -471,6 +471,8 @@ async def massing(request):
     """3차원 규모검토 화면. 계산은 모두 브라우저에서 한다."""
     from starlette.responses import HTMLResponse
     page = MASSING_HTML.read_text(encoding="utf-8").replace("/*ENGINE*/", MASSING_ENGINE.read_text(encoding="utf-8"))
+    page = page.replace("/*FLOW*/", STUDIO_HTML.with_name("massing_flow.js").read_text(encoding="utf-8"))
+    page = page.replace("/*MATRIX*/null", STUDIO_HTML.with_name("site_matrix.json").read_text(encoding="utf-8").replace("<", "\\u003c"))
     return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
 
@@ -490,6 +492,14 @@ def massing_site(address: str) -> dict:
            "existing": rows("existing_buildings"), "poly": None, "note": None}
     pa = [(r["price"], r["area"]) for r in rows("parcels") if r.get("price") and r.get("area")]
     out["land_price"] = round(sum(p * a for p, a in pa) / sum(a for _, a in pa)) if pa else None   # 개별공시지가(원/㎡) 면적 가중 평균
+    ex = max(out["existing"], key=lambda r: r.get("tot_area") or 0, default=None)
+    up = re.match(r"\d+", str((ex or {}).get("floors") or ""))
+    year = re.match(r"(19|20)\d\d", str((ex or {}).get("approved") or ""))
+    # 검토 매트릭스(site_matrix.json)가 쓰는 부지 사실. 못 받은 값은 None 으로 두어 '확인 필요'가 되게 한다
+    out["facts"] = {"sido": "서울" if "서울" in address else address.split()[0], "zones": out["zoning"] or None, "plans": out["plans"] or None,
+                    "site_area_m2": out["area_m2"], "station_name": d.val("location.nearest_station"), "station_dist_m": d.val("location.nearest_station_m"),
+                    "existing_gfa_m2": ex.get("tot_area") if ex else None, "existing_floors": int(up.group()) if up else None,
+                    "existing_year": int(year.group()) if year else None, "land_price_won_m2": out["land_price"]}
     if d.meta.get("site_shape"):
         try:
             out.update(local_outline(d.meta["site_shape"]))
@@ -542,7 +552,7 @@ def massing_feasibility(use: str, address: str, assumptions: dict) -> dict:
     run_model(d)
     missing = (d.meta.get("model") or {}).get("missing_inputs") or []
     out = {k: d.val(p) for k, p in (("profit", "returns.profit"), ("margin_pct", "returns.margin_pct"), ("equity_irr_pct", "returns.equity_irr_pct"),
-                                    ("project_irr_pct", "returns.project_irr_pct"), ("tdc", "cost.tdc"), ("land_breakeven", "cost.land_breakeven"))}
+                                    ("project_irr_pct", "returns.project_irr_pct"), ("tdc", "cost.tdc"), ("land", "cost.land"), ("construction", "cost.construction"), ("revenue", "revenue.total"), ("land_breakeven", "cost.land_breakeven"))}
     return {**out, "missing": [spec[n][2] if n in spec else n for n in missing], "inputs": vals}
 
 

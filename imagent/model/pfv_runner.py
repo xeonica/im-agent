@@ -359,7 +359,7 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
         {"key": "note", "label": "비고", "w": 2}],
         [{"item": a, "amount": mf(b), "note": {"브릿지론 선순위": "토지 취득 시 인출, 착공 시 본PF로 상환",
                                                "브릿지론 후순위": "토지비·착공 전 비용 부족분(이자 선취 포함)",
-                                               "본PF Tr.A": "착공 시 일시 인출, 청산 시 상환",
+                                               "본PF Tr.A": "착공 시 일시 인출, " + ("분양대금으로 중도 상환" if res and res.get("pf_early_repaid") else "청산 시 상환"),
                                                "본PF Tr.B(부족분 인출)": "착공~청산 사이 월별 부족분",
                                                "본PF Tr.C(후순위)": "착공 시 인출, 청산 때 Tr.A·B 다음 상환",
                                                "시공사 분양불": "공사비 중 분양대금으로 지급하는 몫"}.get(a, "")}

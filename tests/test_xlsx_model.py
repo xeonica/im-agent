@@ -59,7 +59,10 @@ def test_builds_without_soffice():
     # 사업비 선택 항목·미분양 할인매각·Tr.C
     {"cost_escalation_pct": 3, "demolition_cost": 15, "compensation_cost": 30, "eviction_cost": 12,
      "public_contribution_cost": 25, "mgmt_trust_fee_pct": 0.5, "notice_adj_cost": -40, "unsold_discount_pct": 20,
-     "pf_a": 1200, "pf_c": 300, "pf_c_rate_pct": 11, "pf_c_fee_pct": 3}])
+     "pf_a": 1200, "pf_c": 300, "pf_c_rate_pct": 11, "pf_c_fee_pct": 3},
+    # 분양대금 중도 상환: 트랜치 순서대로, 한도는 되살아나지 않음, 부족하면 Tr.B·추가 출자
+    {"pf_sweep_pct": 60}, {"pf_sweep_pct": 100, "pf_a": 1200, "pf_b_limit": 400, "pf_b_undrawn_fee_pct": 0.5, "pf_c": 300,
+                           "pf_c_rate_pct": 11, "contractor_deferred_pct": 0}])
 def test_formulas_match_engine(tmp_path, over):
     p = _params(**over)
     res = pfv_dev.compute(p, "housing")

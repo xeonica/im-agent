@@ -171,3 +171,21 @@ def test_building_acquisition_tax_base_includes_escalation():
     rate = krtax.RATES["bldg_acq_nonhousing_overcrowded" if p.get("overcrowded_zone") else "bldg_acq_nonhousing"]
     tax = lambda r: sum(r["rows"]["제세공과금|보존등기 취득세"])   # noqa: E731
     assert esc > 0 and tax(b) - tax(a) == pytest.approx(esc * rate)
+
+
+def test_pf_sweep_is_optional_and_repays_from_sales():
+    """분양대금 중도 상환: 비우거나 0이면 기존과 같고, 넣으면 이자만 줄고 원금·자금 검산이 맞는다."""
+    p = demo("demo_housing")
+    base, off, on = (pfv_dev.compute({**p, "pf_sweep_pct": v}, "housing") for v in (None, 0, 60))
+    assert off["led"] == base["led"] and base["pf_early_repaid"] == 0
+    X = on["X"]
+    assert sum(base["led"]["pf_out"][:X]) == 0 and on["pf_early_repaid"] > 0
+    assert on["finance"] < base["finance"] and on["tic_ex_finance"] == pytest.approx(base["tic_ex_finance"])
+    assert on["profit"] - base["profit"] == pytest.approx(base["finance"] - on["finance"])
+    for m in range(X):                                   # 매월 상환 ≤ 분양불을 뺀 입금액 × 60%
+        assert on["led"]["pf_out"][m] <= 0.6 * (on["led"]["inflow"][m] - on["led"]["deferred_pay"][m]) + 1e-9
+    assert sum(on["led"]["pf_out"]) == pytest.approx(on["pf_a"] + on["pf_b_total"])
+    tight = pfv_dev.compute({**p, "pf_sweep_pct": 100, "pf_a": 1200, "pf_b_limit": 400}, "housing")
+    assert tight["pf_b_total"] <= 400 + 1e-9             # 갚은 한도를 다시 쓰지 않음
+    for r in (on, tight):
+        assert all(abs(v) < 1e-4 for v in r["checks"].values() if v is not None)

@@ -110,6 +110,7 @@ INPUTS = [
         ("bridge_rate_pct", "브릿지 금리(연)", "%", False), ("bridge_fee_pct", "브릿지 수수료(기간 전체)", "%", False),
         ("pf_a", "본PF Tr.A(착공 시 인출)", "억원", True), ("pf_rate_pct", "본PF 금리(연)", "%", True),
         ("pf_fee_pct", "본PF 취급수수료 ÷ Tr.A", "%", False),
+        ("pf_sweep_pct", "분양대금 중 본PF 중도 상환 비율(분양불 제외 입금액 대비, 비우면 청산 때 일시 상환)", "%", False),
         ("pf_b_limit", "Tr.B 한도(비우면 한도 없음)", "억원", False),
         ("pf_b_rate_pct", "Tr.B 금리(비우면 Tr.A 금리)", "%", False),
         ("pf_b_undrawn_fee_pct", "Tr.B 미인출수수료(연, 한도 − 잔액)", "%", False),
@@ -389,6 +390,7 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
     calc("rate_a", "Tr.A 월 금리", "pf_rate_pct/100/12", "", "0.000000")
     calc("rate_b", "Tr.B 월 금리", "IF(ISBLANK(pf_b_rate_pct),pf_rate_pct,pf_b_rate_pct)/100/12", "", "0.000000")
     calc("rate_c", "Tr.C 월 금리", "N(pf_c_rate_pct)/100/12", "", "0.000000")
+    calc("sweep", "본PF 중도 상환 비율", "MIN(MAX(N(pf_sweep_pct)/100,0),1)", "", "0.00%")
     calc("deferred", "시공사 분양불 총액", "constr*N(contractor_deferred_pct)/100", "억원")
     calc("cit", "법인세 등(미공제분)",
          f"IF(eq_total*100*k_cit_base<=0,0,{BR('eq_total*100*k_cit_base', 't_cit')}*(1+k_local_cit))/100", "억원",
@@ -610,8 +612,9 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
     cost_bot = row[0] - 1
     line("cost", "총투자비(금융비 제외) 합계", lambda m, c: f"SUM({c}{cost_top}:{c}{cost_bot})", bold=True)
 
-    msec("자금 원장", ["relief", "pay_contr", "paid_contr", "bal_a_open", "int_a", "bal_b_open", "int_b", "int_c", "undrawn", "fixed",
-                     "repay", "cash_pre", "need", "draw_b", "extra_eq", "bal_a_end", "bal_b_end", "cash_end"])
+    msec("자금 원장", ["relief", "pay_contr", "paid_contr", "bal_a_open", "int_a", "bal_b_open", "int_b", "bal_c_open", "int_c", "undrawn", "fixed",
+                     "cash_bs", "repay", "rep_a", "rep_b", "cash_pre", "need", "draw_b", "cum_b", "extra_eq", "bal_a_end", "bal_b_end",
+                     "bal_c_end", "cash_end"])
     line("relief", "시공사 분양불(PFV 미지급 공사비)",
          lambda m, c: f"IF(deferred>0,{ref('c_con', m)}*N(contractor_deferred_pct)/100,0)")
     line("pay_contr", "분양대금 → 시공사 지급",
@@ -625,28 +628,40 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
     line("bal_b_open", "Tr.B 기초 잔액", lambda m, c: f"IF({MM(c)}>m_exit,0,{prev('bal_b_end', m) if m else '0'})",
          total=False)
     line("int_b", "Tr.B 이자", lambda m, c: f"{ref('bal_b_open', m)}*rate_b")
-    line("int_c", "Tr.C 이자", lambda m, c: f"IF(AND({MM(c)}>=m_start,{MM(c)}<=m_exit),N(pf_c)*rate_c,0)")
+    line("bal_c_open", "Tr.C 기초 잔액(착공월 인출 포함)",
+         lambda m, c: f"IF({MM(c)}>m_exit,0,{prev('bal_c_end', m) if m else '0'}+IF({MM(c)}=m_start,N(pf_c),0))", total=False)
+    line("int_c", "Tr.C 이자", lambda m, c: f"{ref('bal_c_open', m)}*rate_c")
     line("undrawn", "Tr.B 미인출수수료",
          lambda m, c: (f"IF(AND({MM(c)}>=m_start,{MM(c)}<=m_comp,NOT(ISBLANK(pf_b_limit))),"
-                       f"MAX(pf_b_limit-{ref('bal_b_open', m)},0)*N(pf_b_undrawn_fee_pct)/100/12,0)"))
+                       f"MAX(pf_b_limit-{prev('cum_b', m)},0)*N(pf_b_undrawn_fee_pct)/100/12,0)"))
     line("fixed", "출자·브릿지·PF 인출 등(고정)",
          lambda m, c: (f"IF({MM(c)}=0,eq_total+sb+sub-bridge_int-trust,0)"
                        f"+IF({MM(c)}=m_start,pf_a+N(pf_c)-pf_fee-(sb+sub),0)"))
-    line("repay", "대출 상환(청산)",
-         lambda m, c: f"IF({MM(c)}=m_exit,{ref('bal_a_open', m)}+{ref('bal_b_open', m)}+N(pf_c),0)")
-    line("cash_pre", "인출 전 현금",
+    line("cash_bs", "대출 상환 전 현금",
          lambda m, c: (f"IF({MM(c)}>m_exit,0,{prev('cash_end', m)}+{ref('fixed', m)}+{ref('inflow', m)}"
                        f"-{ref('pay_contr', m)}-({ref('cost', m)}-{ref('relief', m)})-{ref('int_a', m)}"
-                       f"-{ref('int_b', m)}-{ref('int_c', m)}-{ref('undrawn', m)}-{ref('repay', m)})"), total=False)
+                       f"-{ref('int_b', m)}-{ref('int_c', m)}-{ref('undrawn', m)})"), total=False)
+    line("repay", "대출 상환(분양대금 중도 상환 + 청산)",
+         lambda m, c: (f"IF({MM(c)}=m_exit,{ref('bal_a_open', m)}+{ref('bal_b_open', m)}+{ref('bal_c_open', m)},"
+                       f"IF(AND(sweep>0,{MM(c)}>=m_start,{MM(c)}<m_exit),MAX(0,MIN({ref('cash_bs', m)},"
+                       f"sweep*({ref('inflow', m)}-{ref('pay_contr', m)}),"
+                       f"{ref('bal_a_open', m)}+{ref('bal_b_open', m)}+{ref('bal_c_open', m)})),0))"))
+    line("rep_a", "└ Tr.A 상환", lambda m, c: f"MIN({ref('repay', m)},{ref('bal_a_open', m)})")
+    line("rep_b", "└ Tr.B 상환", lambda m, c: f"MIN({ref('repay', m)}-{ref('rep_a', m)},{ref('bal_b_open', m)})")
+    line("cash_pre", "인출 전 현금",
+         lambda m, c: f"IF({MM(c)}>m_exit,0,{ref('cash_bs', m)}-{ref('repay', m)})", total=False)
     line("need", "부족액", lambda m, c: f"IF({ref('cash_pre', m)}<-1E-12,-{ref('cash_pre', m)},0)")
     line("draw_b", "Tr.B 인출",
          lambda m, c: (f"IF(AND({MM(c)}>=m_start,OR({MM(c)}<m_exit,{MM(c)}<=m_comp)),IF(ISBLANK(pf_b_limit),{ref('need', m)},"
-                       f"MIN({ref('need', m)},MAX(pf_b_limit-IF({MM(c)}=m_exit,0,{ref('bal_b_open', m)}),0))),0)"))
+                       f"MIN({ref('need', m)},MAX(pf_b_limit-{prev('cum_b', m)},0))),0)"))
+    line("cum_b", "Tr.B 인출 누계", lambda m, c: f"{prev('cum_b', m)}+{ref('draw_b', m)}", total=False)
     line("extra_eq", "추가 출자(Tr.B로 못 메운 부족)",
          lambda m, c: f"IF({ref('need', m)}-{ref('draw_b', m)}>1E-12,{ref('need', m)}-{ref('draw_b', m)},0)")
-    line("bal_a_end", "Tr.A 기말 잔액", lambda m, c: f"IF({MM(c)}>=m_exit,0,{ref('bal_a_open', m)})", total=False)
+    line("bal_a_end", "Tr.A 기말 잔액", lambda m, c: f"IF({MM(c)}>=m_exit,0,{ref('bal_a_open', m)}-{ref('rep_a', m)})", total=False)
     line("bal_b_end", "Tr.B 기말 잔액",
-         lambda m, c: f"IF({MM(c)}>=m_exit,0,{ref('bal_b_open', m)}+{ref('draw_b', m)})", total=False)
+         lambda m, c: f"IF({MM(c)}>=m_exit,0,{ref('bal_b_open', m)}-{ref('rep_b', m)}+{ref('draw_b', m)})", total=False)
+    line("bal_c_end", "Tr.C 기말 잔액",
+         lambda m, c: (f"IF({MM(c)}>=m_exit,0,{ref('bal_c_open', m)}-({ref('repay', m)}-{ref('rep_a', m)}-{ref('rep_b', m)}))"), total=False)
     line("cash_end", "기말 현금(청산월은 배분 전)",
          lambda m, c: f"IF({MM(c)}>m_exit,0,{ref('cash_pre', m)}+{ref('draw_b', m)}+{ref('extra_eq', m)})",
          total=False, bold=True)

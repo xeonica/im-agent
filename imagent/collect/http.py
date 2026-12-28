@@ -14,6 +14,7 @@ import json
 import os
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 import requests
 
@@ -86,11 +87,17 @@ def key(env: str) -> str:
     return v
 
 
+RETRY_HTTP = (408, 429, 500, 502, 503, 504)     # 일시 장애로 보고 다시 부르는 HTTP 상태
+
+
 class Client:
-    def __init__(self, cache_dir: str | Path | None = None, offline: bool = False, timeout: int = 20):
+    def __init__(self, cache_dir: str | Path | None = None, offline: bool = False, timeout: int = 20,
+                 sleep=None):
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self.offline = offline
         self.timeout = timeout
+        self.sleep = sleep or time.sleep
+        self.down_hosts: set[str] = set()   # 다시 불러도 계속 일시 장애였던 곳 — 이번 실행에서는 한 번만 부름(시간 한도 보호)
         self.session = requests.Session()
         self.session.headers["User-Agent"] = "imagent/0.1 (public-data IM drafting)"
 
@@ -118,10 +125,17 @@ class Client:
         if self.offline:
             raise NetworkError(f"오프라인 모드이고 캐시가 없습니다: {shown}")
         last = None
-        for attempt in range(retries + 1):
+        host = urlparse(url).netloc
+        tries = 1 if host in self.down_hosts else retries + 1
+        for attempt in range(tries):
             try:
                 r = self.session.get(url, params=params, timeout=self.timeout, headers=headers or None)
+                if r.status_code in RETRY_HTTP and attempt < tries - 1:
+                    self.sleep(1.5 * (attempt + 1))
+                    continue
                 if r.status_code >= 400:
+                    if r.status_code in RETRY_HTTP and tries > 1:
+                        self.down_hosts.add(host)
                     raise ApiError(f"HTTP {r.status_code}: {_mask(r.text[:200], secrets)}")
                 if kind == "json":
                     data = r.json()
@@ -132,8 +146,11 @@ class Client:
                 break
             except requests.RequestException as e:
                 last = _mask(str(e), secrets)
-                time.sleep(1.5 * (attempt + 1))
+                if attempt < tries - 1:
+                    self.sleep(1.5 * (attempt + 1))
         else:
+            if tries > 1:
+                self.down_hosts.add(host)
             raise NetworkError(f"{shown} 연결 실패: {last}")
         ts = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         failed = kind == "json" and isinstance(data, dict) and bool(

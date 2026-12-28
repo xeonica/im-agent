@@ -11,6 +11,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from ..facts import Fact, Source
+from . import apis
 
 RSS_URL = "https://news.google.com/rss/search"
 PER_QUERY = 5
@@ -208,7 +209,7 @@ def collect(deal, c, status):
     rows, seen, src, errs = [], set(), None, []
     for term, what in ts_:
         try:
-            items, src = search(c, term)
+            items, src = apis.with_retry(search, c, term)   # 일시 장애(HTTP 5xx·429·연결 실패)는 다시 부름
         except Exception as e:  # noqa: BLE001 — 뉴스는 부가 자료
             errs.append(f"{term}: {type(e).__name__}")
             continue
@@ -222,6 +223,10 @@ def collect(deal, c, status):
         status["news"] = "뉴스 검색 실패(" + ", ".join(errs[:3]) + ")"
         return
     deal.add_source(src)
+    if errs:                              # 일부 검색어만 실패 — 기사가 덜 모였을 수 있음
+        deal.review.append({"path": "collect.news", "kind": "수집",
+                            "reason": f"최근 뉴스: 검색어 {len(errs)}개 검색 실패({', '.join(errs[:3])}), "
+                                      "다시 불러도 안 돼 기사가 덜 모였을 수 있음 — 다시 실행해 확인 필요"})
     rows, dropped = building_filter(deal, rows)
     if dropped:
         deal.meta["news_dropped"] = {"count": len(dropped), "examples": [

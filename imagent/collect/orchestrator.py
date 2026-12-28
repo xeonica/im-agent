@@ -470,11 +470,49 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
         news.collect(deal, c, status)
     except Exception as e:  # noqa: BLE001 — 부가 자료
         status["news"] = str(e)
+    flag_failures(deal, status)
     if log:
         for k, v in status.items():
             ok = str(v).startswith("ok")
             log(f"  [{'OK' if ok else '빈칸'}] {k}: {v if not ok else ''}")
     return status
+
+
+FAIL_RE = re.compile(r"실패|Error|오류|HTTP \d{3}|연결|시간 초과|[Tt]imeout|Exception")
+FALLBACK_RE = re.compile(r"^보관본|대체\(")   # 불러오기는 실패했지만 대체 자료를 씀
+NOT_FAIL_RE = re.compile(r"^환경변수 \S+ 가 없습니다|^\S+_KEY 없음|키 없음")   # 키 미설정은 설정 문제 — collect_status 에만
+STEP_NAMES = {
+    "juso": "도로명주소", "kakao_addr": "카카오 주소", "geocode": "좌표", "map": "위치도", "map_panel": "판넬 지도",
+    "parcel_at": "지적도 필지", "land": "토지특성·공시지가", "landuse": "토지이용계획", "building": "건축물대장",
+    "permits": "인허가", "pipeline": "주변 공급 예정", "rtms": "실거래", "presale": "분양 정보", "resale": "전매 정보",
+    "land_trade": "토지 실거래", "notice": "정비계획 고시", "cost_index": "건설공사비지수", "comps_map": "사례 지도",
+    "photos": "사례 사진", "nearby_plans": "주변 정비계획", "nearby_plans_map": "주변 정비계획 지도",
+    "land_appraisal": "토지 감정평가 방식 추정", "news": "최근 뉴스", "stations": "역세권", "area_stats": "지역 통계",
+    "rates": "금리", "dart_tenants": "임차인 재무", "zone_parcels": "정비구역 필지", "zone_flag_walk": "정비구역 필지",
+}
+
+
+def failed(v) -> bool:
+    """수집 결과 문구가 '자료 없음'이 아니라 '불러오기 실패'인지."""
+    v = str(v)
+    return not v.startswith("ok") and not NOT_FAIL_RE.search(v) and bool(FAIL_RE.search(v) or FALLBACK_RE.search(v))
+
+
+def flag_failures(deal, status: dict):
+    """끝내 실패한 수집 항목을 검토 메모(deal.review)에 남긴다. 같은 항목 메모가 이미 있으면 건너뜀."""
+    have = {r.get("path") for r in deal.review}
+    texts = " ".join(str(r.get("reason", "")) for r in deal.review)
+    for k, v in status.items():
+        path = f"collect.{k}"
+        if not failed(v) or path in have or str(v) in texts:
+            continue
+        name = STEP_NAMES.get(k) or (f"DART {k[5:]}" if k.startswith("dart_") else k)
+        if FALLBACK_RE.search(str(v)):
+            why = f"{name} 원래 자료를 불러오지 못해 대체 자료를 씀({str(v)[:120]}) — 최신이 아니거나 모양이 다를 수 있음"
+        else:
+            why = (f"{name} 자료를 불러오지 못함({str(v)[:120]}) — 관련 장이 빈칸이거나 빠졌을 수 있음, "
+                   "다시 실행하면 채워질 수 있음")
+        deal.review.append({"path": path, "kind": "수집", "reason": why})
 
 
 def _missing(e) -> bool:

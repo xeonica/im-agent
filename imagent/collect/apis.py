@@ -182,7 +182,7 @@ def transient(e: Exception) -> bool:
     if isinstance(e, NetworkError):
         return True
     m = str(e)
-    return bool(re.search(r"HTTP 5\d\d", m)) or any(re.search(rf"(:|=)\s*{c}\b", m) for c in TRANSIENT_CODES)
+    return bool(re.search(r"HTTP (5\d\d|429|408)", m)) or any(re.search(rf"(:|=)\s*{c}\b", m) for c in TRANSIENT_CODES)
 
 
 def with_retry(fn, *args, tries: int = 3, wait: float = 2.0, sleep=None):

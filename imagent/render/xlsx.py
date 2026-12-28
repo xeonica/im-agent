@@ -133,14 +133,14 @@ def export(deal, out_path, model_result: dict | None = None) -> Path:
     if res and "led" in res and not formula_model:      # 개발 PFV 월별 원장(pfv_dev) — 값 붙여넣기
         L = res["led"]
         hdr = ["월", "수입", "운영 NOI", "사업비", "자기자본 투입", "브릿지 인출", "브릿지 상환", "브릿지 이자", "본PF A 인출",
-               "본PF B 인출", "본PF·선순위 상환", "대출 이자·수수료", "시공사 분양불", "법인세", "원금 반환", "이익 배분",
+               "본PF B·C·선순위 인출", "본PF·선순위 상환", "대출 이자·수수료", "시공사 분양불", "법인세", "원금 반환", "이익 배분",
                "기말 현금", "사업 FCFF"]
         ws = _sheet(wb, "Cashflow", hdr, [6] + [12] * (len(hdr) - 1))
         for m in range(res["months"]):
             ws.append([m, L["inflow"][m], L["op_income"][m], -(L["cost"][m] - L["own_constr_relief"][m]), L["equity_in"][m],
                        L["bridge_in"][m], -L["bridge_out"][m], -(L["bridge_int"][m] + L["trust"][m]), L["pf_a_in"][m],
-                       L["pf_b_in"][m] + L["senior_in"][m], -(L["pf_out"][m] + L["senior_out"][m]),
-                       -(L["int_a"][m] + L["int_b"][m] + L["int_s"][m] + L["pf_fee"][m]), -L["deferred_pay"][m],
+                       L["pf_b_in"][m] + L["pf_c_in"][m] + L["senior_in"][m], -(L["pf_out"][m] + L["senior_out"][m]),
+                       -(L["int_a"][m] + L["int_b"][m] + L["int_s"][m] + L["int_c"][m] + L["undrawn"][m] + L["pf_fee"][m]), -L["deferred_pay"][m],
                        -L["tax"][m], -L["eq_principal"][m], -L["eq_profit"][m], L["cash_end"][m], res["fcff"][m]])
         n = res["months"] + 1
         ws.append(["합계"] + [f"=SUM({get_column_letter(c)}2:{get_column_letter(c)}{n})" for c in range(2, len(hdr) + 1)])

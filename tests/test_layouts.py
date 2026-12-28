@@ -158,4 +158,4 @@ def test_round4_section_labels_arrows_barh(tmp_path):
             return False
     assert len([sh for sh in sr.shapes if _is_up(sh)]) == 6
     t = " ".join(_shapes_text(sr))
-    assert "자기자본 IRR" in t and "5,722.0억원" in t
+    assert "자기자본 IRR" in t and "5,731.7억원" in t

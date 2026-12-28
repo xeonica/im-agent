@@ -24,6 +24,7 @@ COMMON = dict([
     A("acq_tax_relief_pct", "%", "취득세 감면율(예: 적격 현물출자·공원부지)"),
     A("land_price_krw_m2", "원/㎡", "토지 공시지가(보유세·부가세 안분용)"),
     A("land_price_growth_pct", "%", "공시지가 연 상승률"),
+    A("bldg_std_price_krw_m2", "원/㎡", "건물 기준시가(㎡당, 분양가 부가세 안분용 — 비우면 기준 엑셀 값 2,419,990원)"),
     A("start_date", None, "토지 취득(사업 시작) 월 YYYY-MM — 보유세 납부월 계산용"),
     A("months_to_start", "개월", "토지 취득 → 착공 개월 수"),
     A("permit_done_month", "개월", "토지 취득 → 인허가 완료 개월 수(없으면 착공월)"),
@@ -89,7 +90,7 @@ COMMON = dict([
     A("target_margin_pct", "%", "목표 사업이익률(매출 대비, 최대 토지비 계산용)"),
 ])
 COMMON_OPTIONAL = {"floors_above", "floors_below", "permit_cost", "far_pct", "below_ratio_pct", "gfa_total_m2", "gfa_above_m2", "acq_tax_relief_pct", "land_price_krw_m2",
-                   "land_price_growth_pct", "start_date", "permit_done_month", "contingency_pct", "advisory_cost",
+                   "land_price_growth_pct", "bldg_std_price_krw_m2", "start_date", "permit_done_month", "contingency_pct", "advisory_cost",
                    "amc_fee_pct", "levies", "art_cost", "admin_monthly", "overcrowded_zone", "equity_b", "equity_c",
                    "profit_share_a", "profit_share_b", "profit_share_c", "trust_fee_pct", "bridge_senior",
                    "bridge_rate_pct", "bridge_fee_pct", "pf_b_limit", "pf_b_rate_pct", "pf_c", "pf_c_rate_pct",

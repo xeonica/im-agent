@@ -79,15 +79,14 @@ def _date_of(start: str | None, m: int) -> dt.date | None:
 # ───────────────────────── 수익 방식별 매출 일정
 def _housing_revenue(p, T, S, comp, X, area):
     """주택: 분양률 일정 × 계약금·중도금·잔금 일정 (엑셀 '분양매출' 시트 산식)."""
-    vat = krtax.RATES["vat"]
     sale_rate = p["sale_rate_pct"] / 100
     # 공동주택 분양가(VAT 포함) — 85㎡ 이하 면세, 초과분은 건물분 VAT 차감
     small = (p.get("units_small") or 0) * (p.get("area_small_m2") or 0) / M2_PER_PY * (p.get("price_small_ppy") or 0) / 1e4
     large_gross = (p.get("units_large") or 0) * (p.get("area_large_m2") or 0) / M2_PER_PY * (p.get("price_large_ppy") or 0) / 1e4
     comm_gross = (p.get("comm_area_py") or 0) * (p.get("comm_price_ppy") or 0) / 1e4
     bldg_ratio = area["bldg_ratio"]
-    large_vat = large_gross * vat * bldg_ratio
-    comm_vat = comm_gross * vat * bldg_ratio
+    large_vat = krtax.vat_in_price(large_gross, bldg_ratio)
+    comm_vat = krtax.vat_in_price(comm_gross, bldg_ratio)
     resi_base = small + large_gross - large_vat
     if p.get("resi_sale_rev"):
         # 공동주택 분양수입 합계(억원)를 직접 아는 경우(예: 정비계획 고시 사업수입표) — 단가×면적 대신 그 합계를 쓴다(VAT 구분 없음)
@@ -385,12 +384,14 @@ def compute(p: dict, kind: str) -> dict:
             a = line("제세공과금", lab_); a[comp if when_ == "comp" else m_lb] += p[nm_]
     if kind == "housing":
         school = (rv["resi_rev"] * krtax.RATES["school_levy"]
-                  if (p.get("units_small") or 0) + (p.get("units_large") or 0) >= 100 and not p.get("officetel") else 0.0)
+                  if krtax.school_levy_applies((p.get("units_small") or 0) + (p.get("units_large") or 0),
+                                               bool(p.get("officetel")), p.get("area_large_m2")) else 0.0)
         a = line("제세공과금", "학교용지부담금")
         tot_in = sum(rv["resi_inflow"]) or 1
         for m in range(T):
             a[m] = school * rv["resi_inflow"][m] / tot_in
-    # 토지 보유세: 6/1 기준, 재산세 9월 · 종부세 12월 납부. 착공 전 별도합산(종부세 포함), 인허가 후 분리과세
+    # 토지 보유세: 6/1 기준, 재산세 9월 · 종부세 12월 납부. 인허가 전 별도합산(종부세 포함).
+    # 인허가 후 분리과세(종부세 없음)는 주택건설사업 토지만(지방세법 시행령 제102조) — 오피스·데이터센터·오피스텔 등은 계속 별도합산
     a_prop = line("제세공과금", "토지 재산세")
     a_crt = line("제세공과금", "토지 종부세")
     if land_price and p.get("start_date"):
@@ -401,14 +402,14 @@ def compute(p: dict, kind: str) -> dict:
                 continue
             yrs = m / 12
             val_mil = p["site_area_m2"] * land_price * (1 + growth) ** yrs / 1e6
-            separate = m >= P
+            separate = m >= P and kind == "housing" and not p.get("officetel")
             a_prop[min(m + 3, T - 1)] += krtax.land_property_tax(val_mil, separate) / MIL
             if not separate:
                 a_crt[min(m + 6, T - 1)] += krtax.land_comprehensive_tax(val_mil) / MIL
     else:
         notes.append("토지 보유세는 공시지가·사업 시작월(start_date)이 있어야 계산 — 빈칸이라 0으로 둠")
-    # 보존등기(건물 취득세): 준공 시 공사비+설계비 기준
-    bldg_base = constr + cont + design
+    # 보존등기(건물 취득세): 준공 시 공사비(예비비·물가상승분 포함)+설계비 기준
+    bldg_base = constr + cont + sum(rows["공사비|공사비 물가상승분"]) + design
     if kind == "housing":
         resi_area = ((p.get("units_small") or 0) * (p.get("area_small_m2") or 0)
                      + (p.get("units_large") or 0) * (p.get("area_large_m2") or 0))

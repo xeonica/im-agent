@@ -127,3 +127,47 @@ def test_datacenter_impact_and_power_charge():
     from imagent.model import datacenter_dev, pfv_runner
     assert {"impact_cost", "power_charge"} <= datacenter_dev.OPTIONAL
     assert {"impact_cost", "power_charge"} <= set(pfv_runner.ZERO_COST_ITEMS)
+
+
+def test_statutory_values_match_current_law():
+    """2026-12-28 법령 대조: 학교용지부담금 0.4%·300세대, 종부세 토지분 공정시장가액비율 100%, 법인세 10/20/22/25%."""
+    assert krtax.school_levy_applies(300) and not krtax.school_levy_applies(299)
+    # 오피스텔: 전용 40㎡ 초과 120㎡ 이하만
+    assert [krtax.school_levy_applies(300, True, a) for a in (40, 59, 120, 121)] == [False, True, True, False]
+    p = demo("demo_housing")
+    r = pfv_dev.compute(p, "housing")
+    assert sum(r["rows"]["제세공과금|학교용지부담금"]) == pytest.approx(r["rv"]["resi_rev"] * 0.004)
+    small = pfv_dev.compute({**p, "units_small": 240}, "housing")          # 290세대
+    assert sum(small["rows"]["제세공과금|학교용지부담금"]) == 0
+    # 공시가격 100억(10,000백만원): 과세표준 (100억 − 80억) × 100% = 20억 → 세액 10 − 재산세 공제 4.4 → ×1.2(농특세)
+    base = 2000.0
+    prop = 2.8 + (base * 0.7 - 1000) * 0.004
+    assert krtax.land_comprehensive_tax(10000) == pytest.approx((base * 0.005 - prop) * 1.2)
+
+
+def test_vat_is_taken_out_of_vat_inclusive_price():
+    """포함가 = 공급가액 + 건물분 VAT. 건물 비율 100%면 포함가 ÷ 11, 비율이 있어도 되돌리면 맞아야 한다."""
+    assert krtax.vat_in_price(110, 1.0) == pytest.approx(10)
+    v = krtax.vat_in_price(1000, 0.4)
+    assert v == pytest.approx((1000 - v) * 0.4 * 0.10)
+    assert krtax.vat_in_price(1000, 0.0) == 0
+
+
+def test_only_housing_land_gets_separate_property_tax_after_permit():
+    """분리과세(종부세 없음)는 주택건설사업 토지만. 오피스·오피스텔은 인허가 뒤에도 별도합산 + 종부세."""
+    def crt_months(deal, kind, **over):
+        p = {**demo(deal), "permit_done_month": 6, **over}
+        r = pfv_dev.compute(p, kind)
+        return sum(1 for x in r["rows"]["제세공과금|토지 종부세"] if x > 0)
+    assert crt_months("demo_housing", "housing") == 1
+    assert crt_months("demo_office_dev", "office") > 1
+    assert crt_months("demo_housing", "housing", officetel=True) > 1
+
+
+def test_building_acquisition_tax_base_includes_escalation():
+    p = demo("demo_office_dev")
+    a, b = (pfv_dev.compute({**p, "cost_escalation_pct": e}, "office") for e in (0, 3))
+    esc = sum(b["rows"]["공사비|공사비 물가상승분"])
+    rate = krtax.RATES["bldg_acq_nonhousing_overcrowded" if p.get("overcrowded_zone") else "bldg_acq_nonhousing"]
+    tax = lambda r: sum(r["rows"]["제세공과금|보존등기 취득세"])   # noqa: E731
+    assert esc > 0 and tax(b) - tax(a) == pytest.approx(esc * rate)

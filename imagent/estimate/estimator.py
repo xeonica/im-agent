@@ -208,6 +208,8 @@ class Estimator:
             self.residential_rent()
         self.far_legal()
         self.design_defaults()
+        if self.kind == "housing" and self.deal.meta.get("sector") == "dev_officetel":
+            self.officetel_units()
         self.nonres_sale()
         self.rental_sale()
         self.floors()
@@ -295,6 +297,24 @@ class Estimator:
         self.const("deposit_pct", "deposit_pct")
         self.const("middle_pct", "middle_pct")
 
+    def officetel_units(self):
+        """오피스텔 호실 수 = (지상 연면적 − 근생) ÷ 같은 법정동 오피스텔 표제부 호당 연면적 중앙값.
+        용적률·지하비율 추정 뒤에 돈다(지상 연면적이 그때 정해짐)."""
+        d = self.deal
+        g = d.get("market.offi_gross_per_unit_m2")
+        tot, above = self._gfa()
+        if not g.is_blank and g.value and above and not self.known("units_large"):
+            comm = (self.value("comm_area_py") or 0) * costcalc.M2_PER_PY
+            n = int((above - comm) / g.value)
+            if n > 0:
+                self.put("units_large", n, "실", "MODEL",
+                         f"(지상 연면적 {above:,.0f}㎡ − 근생 {comm:,.0f}㎡) ÷ 호당 연면적 {g.value:,.1f}㎡({g.note}) — "
+                         "표제부 연면적·호수에 근생이 섞일 수 있음(설계 면적표로 바꿀 것)",
+                         ["market.offi_gross_per_unit_m2", self._path("far_pct"), self._path("site_area_m2")])
+        else:
+            why = g.note if g.is_blank and g.note else "주변 오피스텔 건축물대장 호당 연면적이 없어 추정 안 함"
+            self.blank_reason("units_large", f"오피스텔 호실 수: {why}(설계안 필요)")
+
     def officetel_market(self):
         """오피스텔 분양: 분양가 = 주변 오피스텔 매매 실거래 전용평당 중앙값(호실 면적도 전용이라 전용률 환산 없음).
         분양률은 HUG 초기분양률이 민간아파트 통계라 쓰지 않고 빈칸."""
@@ -308,8 +328,13 @@ class Estimator:
             self.blank_reason("price_large_ppy", f"오피스텔 분양가: 주변 오피스텔 매매 실거래가 {self.COMPS_MIN_N}건 미만이라 추정 안 함"
                                                  "(인근 분양 사례 필요)")
         self.blank_reason("sale_rate_pct", "오피스텔 분양률: HUG 초기분양률은 민간아파트 통계라 쓰지 않음 — 인근 오피스텔 분양 실적 필요")
-        self.blank_reason("units_large", "오피스텔 호실 수: 설계안·건축 계획 필요(전용률 공개 기준 없음)")
-        self.blank_reason("area_large_m2", "호실당 전용면적: 설계안 필요")
+        ex = d.get("market.offi_excl_median_m2")
+        if not ex.is_blank and ex.value:
+            self.put("area_large_m2", ex.value, "㎡", "MODEL",
+                     f"{ex.note} — 기존 오피스텔 평형이라 신축 평면과 다를 수 있음(설계 면적표로 바꿀 것)",
+                     ["market.offi_excl_median_m2"])
+        else:
+            self.blank_reason("area_large_m2", "호실당 전용면적: 주변 오피스텔 매매 실거래가 없어 추정 안 함(설계안 필요)")
         self.const("sale_months", "sale_months")
         self.const("deposit_pct", "deposit_pct")
         self.const("middle_pct", "middle_pct")

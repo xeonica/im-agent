@@ -43,7 +43,7 @@ PROFILES: dict[str, Profile] = {p.id: p for p in [
     Profile("dev_officetel", "development", "오피스텔(분양형 개발)", "officetel_pfv", "development", "ready",
             ("offi_trade",), {"area_label": "전용", "kinds": ["offi_trade"]}, DEV_NARR,
             "오피스텔 개발수지 샘플 구조: 주택개발 엔진에 오피스텔 규칙(건물분 VAT 과세·학교용지 없음·비주택 보존등기). "
-            "분양가는 주변 오피스텔 매매 실거래 전용평당 중앙값(기존 거래라 신축 분양가와 다를 수 있음), 호실 수·면적은 입력 필요"),
+            "분양가는 주변 오피스텔 매매 실거래 전용평당 중앙값(기존 거래라 신축 분양가와 다를 수 있음), 호실 면적은 실거래 전용 중앙값, 호실 수는 같은 동 오피스텔 건축물대장 호당 연면적으로 추정(설계안이 있으면 입력)"),
     Profile("dev_office", "development", "오피스(개발 후 임대·매각)", "office_dev", "development", "ready",
             ("nrg_trade",), {"use_keywords": ["업무"], "area_label": "연면적"}, DEV_NARR,
             "성수 오피스 엑셀 구조: 준공 후 NOI÷Cap 매각, 준공 시 선순위 차환"),

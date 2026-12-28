@@ -246,6 +246,7 @@ def _building_titles(c: Client, pnu: str, url: str) -> tuple[list[dict], Source]
             "bcr": to_num(i.get("bcRat")), "far": to_num(i.get("vlRat")),
             "floors_above": to_num(i.get("grndFlrCnt")), "floors_below": to_num(i.get("ugrndFlrCnt")),
             "height": to_num(i.get("heit")), "approved": i.get("useAprDay"),
+            "units": to_num(i.get("hoCnt")), "etc_use": (i.get("etcPurps") or "").strip(),   # 호수·기타용도(오피스텔 호당 면적)
             # 에너지·녹색건축 인증(표제부 기재값, 없으면 None)
             "energy_grade": _grade(i.get("engrGrade")), "energy_saving_pct": _pos(i.get("engrRat")),
             "epi": _pos(i.get("engrEpi")), "green_grade": _grade(i.get("gnBldGrade")),

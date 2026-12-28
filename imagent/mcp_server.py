@@ -487,6 +487,14 @@ async def massing(request):
     return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
 
+def _plan_names(rows: list[dict]) -> list[str]:
+    """토지이용계획의 지역·지구 이름. 닿기만 한 것(접함)은 빼고, 학교 주변 절대·상대보호구역은 매트릭스가 쓰는 '교육환경보호구역'으로도 넣는다."""
+    names = {r["name"] for r in rows if r.get("name") and r.get("relation") != "접함"}
+    if names & {"절대보호구역", "상대보호구역"}:
+        names.add("교육환경보호구역")
+    return sorted(names)
+
+
 def massing_site(address: str) -> dict:
     """주소 → 3차원 규모검토 화면의 대지 입력(필지 윤곽·접한 도로 폭·용도지역 한도·기존 건물)."""
     from .collect.orchestrator import collect as collect_site
@@ -499,7 +507,7 @@ def massing_site(address: str) -> dict:
     out = {"address": address, "area_m2": d.val("site.parcels_area_m2"), "zoning": sorted({r["zoning"] for r in rows("parcels") if r.get("zoning")}),
            "bcr_pct": d.val("scale.bcr_limit_pct"), "far_pct": d.val("scale.far_limit_pct"),
            "zone_rule": "seoul-ind" if "서울" in address and any("준공업" in str(r.get("zoning") or "") for r in rows("parcels")) else "",
-           "plans": sorted({r["name"] for r in rows("land_use_plan") if r.get("name")}),
+           "plans": _plan_names(rows("land_use_plan")),
            "existing": rows("existing_buildings"), "poly": None, "note": None}
     pa = [(r["price"], r["area"]) for r in rows("parcels") if r.get("price") and r.get("area")]
     out["region"] = region_rules.status(address, out["zoning"], WORK)

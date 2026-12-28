@@ -361,3 +361,8 @@ def test_parking_rate_can_be_set_for_other_regions():
     r = node("""const run = p => { const s = spec(use); s.parkM2 = p; const g = M.search(s, 60); let q = g.next(); while (!q.done) q = g.next(); const o = q.value.options[0]; return [o.towerGfa, o.cars]; };
 console.log(JSON.stringify([run({}), run({ datacenter: 200 })]));""", "datacenter")
     assert [math.ceil(r[0][0] / 400 - 1e-9), math.ceil(r[1][0] / 200 - 1e-9)] == [r[0][1], r[1][1]]
+
+
+def test_plan_names_skip_touching_and_map_school_zone():
+    rows = [{"name": "일반산업단지", "relation": "포함"}, {"name": "학교", "relation": "접함"}, {"name": "상대보호구역", "relation": "저촉"}, {"name": None}]
+    assert mcp_server._plan_names(rows) == ["교육환경보호구역", "상대보호구역", "일반산업단지"]

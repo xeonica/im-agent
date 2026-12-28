@@ -1,5 +1,5 @@
 {
- "version": "1.3",
+ "version": "1.4",
  "as_of": "2026-12-28",
  "region": "서울 상세, 전국 공통 항목 포함",
  "scope_note": "scope가 nation이면 전국 공통, local이면 서울 밖 특정 시·도, seoul이면 서울에서만 씁니다.",
@@ -2678,18 +2678,24 @@
    "any_of": [],
    "effect": null,
    "gives_ko": null,
-   "asks_ko": "사용전력 10MW 이상이면 전력계통영향평가를 받습니다. 수도권 데이터센터는 100점 중 75점 이상이어야 합니다.",
+   "asks_ko": "사용전력 10MW 이상이면 전력계통영향평가를 통과해야 합니다. 통과 점수는 70점이고 수도권 데이터센터는 75점입니다. 비수도권은 5점을 더해 줍니다. 기술 평가에서 떨어지면 점수와 상관없이 통과하지 못합니다.",
    "auto": "partial",
    "ask_person_ko": "필요한 수전 용량은 몇 MW인가요?",
    "conflicts": [],
    "source": {
-    "title": "경향신문, 2026-11-15",
-    "article": null,
-    "url": "https://www.khan.co.kr/article/202611151521001",
-    "effective": "2026-11-15",
-    "checked": "2026-12-28"
+    "title": "분산에너지 활성화 특별법 시행령",
+    "article": "제25조",
+    "url": "https://www.law.go.kr/법령/분산에너지활성화특별법시행령",
+    "effective": "2026-12-16",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "점수와 절차: 법무법인 세종 뉴스레터(2026-11-20, 고시 제2026-284호 해설)",
+      "url": "https://www.shinkim.com/kor/media/newsletter/3607"
+     }
+    ]
    },
-   "confidence": "press"
+   "confidence": "law"
   },
   {
    "id": "site-school-zone",
@@ -4530,6 +4536,484 @@
     "article": "제85조제3항제1호",
     "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률시행령",
     "effective": "2026-12-03",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "site-industrial-plan-limits",
+   "kind": "plan",
+   "name_ko": "산업단지계획·지구단위계획의 한도",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "일반산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "국가산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "도시첨단산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "농공단지"
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "용적률, 건폐율, 조경, 건축선을 단지의 계획 고시에서 따로 정합니다. 조례보다 건폐율이 높거나 조경 비율이 더 큰 경우가 있어 조례 값만으로 확정하지 않습니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 산업단지의 가장 최근 계획 고시에서 이 획지의 용적률, 건폐율, 허용용도를 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "토지이음 고시정보",
+    "article": null,
+    "url": "http://www.eum.go.kr/web/gs/gv/gvGosiList.jsp",
+    "effective": "2026-12-28 조회",
+    "checked": "2026-12-28"
+   },
+   "confidence": "official_guide"
+  },
+  {
+   "id": "site-industrial-tenant",
+   "kind": "law",
+   "name_ko": "산업단지 입주 업종과 건물 용도",
+   "assets": [
+    "office",
+    "datacenter",
+    "retail",
+    "hotel",
+    "senior",
+    "housing",
+    "officetel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "일반산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "국가산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "도시첨단산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "농공단지"
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "단지의 관리기본계획과 계획 고시에 적힌 업종만 입주할 수 있고, 산업시설용지·지원시설용지 구분에 따라 지을 수 있는 건물이 다릅니다. 업종이 되더라도 건물 용도가 허용되는지 따로 확인합니다.",
+   "auto": "no",
+   "ask_person_ko": "관리기관에서 이 업종과 건물 용도가 가능하다고 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "산업집적활성화 및 공장설립에 관한 법률",
+    "article": "제33조, 제38조",
+    "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률",
+    "effective": "2026-09-18",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "site-industrial-datacenter",
+   "kind": "law",
+   "name_ko": "산업단지 데이터센터 입주 업종",
+   "assets": [
+    "datacenter"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "일반산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "국가산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "도시첨단산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "농공단지"
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "자료처리·호스팅업은 산업단지에 들어갈 수 있는 정보통신산업에 포함됩니다. 다만 단지마다 입주 업종을 따로 정하고, 방송통신시설 건물을 허용하는지도 확인해야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 단지의 입주 업종에 정보통신업이 있고, 허용 용도에 방송통신시설이 들어가나요?",
+   "conflicts": [],
+   "source": {
+    "title": "산업집적활성화 및 공장설립에 관한 법률 시행령",
+    "article": "제6조제3항",
+    "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률시행령",
+    "effective": "2026-12-03",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-industrial-contract",
+   "kind": "permit",
+   "name_ko": "산업단지 입주계약",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "일반산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "국가산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "도시첨단산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "농공단지"
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "사업을 시작하기 전에 관리기관과 입주계약을 맺습니다. 제조업이 아니어도 맺어야 합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "산업집적활성화 및 공장설립에 관한 법률",
+    "article": "제38조",
+    "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률",
+    "effective": "2026-09-18",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-industrial-lease",
+   "kind": "permit",
+   "name_ko": "산업단지 임대 제한",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "일반산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "국가산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "도시첨단산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "농공단지"
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "임대사업을 하려면 공장설립 완료신고나 사업개시 신고를 마친 뒤 임대사업용 입주계약을 5년 이상으로 맺습니다. 임차인도 각자 입주계약을 맺습니다.",
+   "auto": "partial",
+   "ask_person_ko": "지은 뒤 임대할 계획인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "산업집적활성화 및 공장설립에 관한 법률",
+    "article": "제38조의2",
+    "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률",
+    "effective": "2026-09-18",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "시행령 제48조의3, 제48조의4",
+      "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률시행령"
+     }
+    ]
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-industrial-resale",
+   "kind": "permit",
+   "name_ko": "산업단지 매각 제한",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "일반산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "국가산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "도시첨단산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "농공단지"
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "분양받은 산업용지와 공장은 완료신고나 사업개시 신고 전, 또는 신고 후 5년 안에는 자유롭게 팔 수 없고 관리기관을 거쳐 넘깁니다. 상속, 합병, 입주계약을 맺은 신탁업자에 대한 신탁 등은 예외입니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 토지가 관리기관에서 분양받은 산업용지인가요? 준공 뒤 5년 안에 팔 계획인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "산업집적활성화 및 공장설립에 관한 법률",
+    "article": "제39조제1항, 제2항",
+    "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률",
+    "effective": "2026-09-18",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "시행령 제49조제1항, 제7항(5년)",
+      "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률시행령"
+     }
+    ]
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "site-industrial-renewal",
+   "kind": "plan",
+   "name_ko": "산업단지 재생사업지구",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "plans",
+     "op": "contains",
+     "value": "재생사업지구"
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "재생사업계획 고시가 땅 용도, 획지, 용적률, 기반시설을 정합니다. 변경 고시가 자주 나오므로 가장 최근 것을 씁니다.",
+   "auto": "partial",
+   "ask_person_ko": "가장 최근 재생사업 변경 고시를 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "산업입지 및 개발에 관한 법률",
+    "article": "제39조의2, 제39조의7",
+    "url": "https://www.law.go.kr/법령/산업입지및개발에관한법률",
+    "effective": "2026-12-28 조회",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "site-landscape-control",
+   "kind": "review",
+   "name_ko": "중점경관관리구역",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "plans",
+     "op": "contains",
+     "value": "중점경관관리구역"
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "그 지역 경관 조례가 정한 규모를 넘으면 건축허가 전에 경관 심의를 받습니다. 규모는 지역마다 다릅니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 지역 경관 조례에서 심의 대상 규모를 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "경관법",
+    "article": "제28조",
+    "url": "https://www.law.go.kr/법령/경관법",
+    "effective": "2026-12-28 조회",
+    "checked": "2026-12-28"
+   },
+   "confidence": "unconfirmed"
+  },
+  {
+   "id": "permit-power-supply-notice",
+   "kind": "permit",
+   "name_ko": "대용량 전기 사용 예정 통지",
+   "assets": [
+    "datacenter"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "mw",
+     "op": ">=",
+     "value": 5
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "전기를 쓰기 시작하기 전에 미리 알려야 합니다. 5~10MW는 1년, 10~100MW는 2년, 100~300MW는 3년, 300MW 이상은 4년 전입니다. 전기 품질이나 공급 신뢰도를 지킬 수 없으면 공급을 거절당할 수 있습니다.",
+   "auto": "partial",
+   "ask_person_ko": "한국전력에서 이 부지 근처 변전소의 여유 용량을 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "전기사업법 시행령",
+    "article": "제5조의5",
+    "url": "https://www.law.go.kr/법령/전기사업법시행령",
+    "effective": "2026-12-16",
     "checked": "2026-12-28"
    },
    "confidence": "law"

@@ -96,7 +96,7 @@ def parse(text: str) -> dict:
         items = re.split(r"\s(?=\d{1,2}\.\s?(?:제\s?\d\s?종|[가-힣]))", first[0])
         zones = {}
         for it in items:
-            m = re.match(r"\d{1,2}\.\s?((?:제\s?\d\s?종\s?)?[가-힣]+지역)\s?[:：]", it)
+            m = re.match(r"\d{1,2}\.\s?((?:제\s?\d\s?종\s?)?[가-힣]+\s?지역)\s?[:：]", it)
             name = m.group(1).replace(" ", "") if m else ""
             vals = _percents(it[m.end():]) if m else []
             if name not in NATIONAL or not vals or name in zones:

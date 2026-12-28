@@ -610,7 +610,7 @@ function regionBox() {
   if (!r) return `<h3>지역 기준</h3><p class="ask">주소에서 시·군을 읽지 못해 지역 조례를 찾을 수 없습니다. '경기도 ○○시 …'처럼 시·도부터 넣어 주세요.</p>`;
   const link = k => (r.links || []).find(x => x.kind === k), prob = k => (r.problems || []).filter(x => x.kind === k), row = (st, name, text) => `<tr><td class="st ${st === "있음" ? "ok" : "ask"}">${st}</td><td><b>${name}</b></td><td>${text}</td></tr>`, a = l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>${l.effective ? `(${l.pending ? `<b class="ask">아직 시행 전, ${esc(l.effective)} 시행</b>` : `시행 ${esc(l.effective)}`})` : ""}`, why = k => prob(k).map(x => esc(`${x.name}: ${x.why}`)).join("<br>"), p = link("plan");
   return `<h3>지역 기준: ${esc(r.key)}</h3><div class="wrap"><table class="t"><tr><th>상태</th><th>기준</th><th>내용</th></tr>
-  ${row(r.ready ? "있음" : "없음", "용도지역별 건폐율 · 용적률", r.ready ? `${a(p)}에서 읽음, ${esc(r.checked)} 조사. ${r.confirmed ? `${esc(r.confirmed)}에 원문과 대조함` : `<b class="ask">원문 대조 전</b>`}` : `지금은 시행령 상한만 있음. 실제 한도는 더 낮을 수 있음${why("plan") ? "<br>" + why("plan") : ""}`)}
+  ${row(r.ready ? "있음" : "없음", "용도지역별 건폐율 · 용적률", r.ready ? `${a(p)}에서 읽음, ${esc(r.checked)} 조사. ${r.confirmed ? `${esc(r.confirmed)}에 원문과 대조함` : `<b class="ask">원문 대조 전</b>`}` : `지금은 시행령 상한만 있음. 실제 한도는 더 낮을 수 있음${why("plan") ? "<br>" + why("plan") : p ? `<br>${a(p)}에서 이 용도지역의 값을 읽지 못함. 원문에서 확인해 왼쪽 칸에 넣어 주세요` : ""}`)}
   ${row("없음", "조경 · 공개공지 · 건축위원회 심의 대상", link("building") ? `${a(link("building"))}에서 직접 확인` : why("building") || "건축 조례를 찾아야 함")}
   ${row("없음", "주차 대수", `지금은 서울 기준으로 계산함(전국 최소 기준은 업무·판매 150㎡당 1대로 더 느슨함). ${link("parking") ? `${a(link("parking"))}의 별표에서 직접 확인` : why("parking") || "주차장 조례를 찾아야 함"}`)}
   ${row("없음", "지구단위계획과 지역별 완화 제도", "자동으로 찾지 못함. 그 시·군의 고시문을 확인해야 함")}</table></div>

@@ -366,3 +366,9 @@ console.log(JSON.stringify([run({}), run({ datacenter: 200 })]));""", "datacente
 def test_plan_names_skip_touching_and_map_school_zone():
     rows = [{"name": "일반산업단지", "relation": "포함"}, {"name": "학교", "relation": "접함"}, {"name": "상대보호구역", "relation": "저촉"}, {"name": None}]
     assert mcp_server._plan_names(rows) == ["교육환경보호구역", "상대보호구역", "일반산업단지"]
+
+
+def test_page_supports_site_preset_and_history():
+    """부지 전용 화면: 제목·확인된 기준·검토 이력을 미리 넣을 수 있고, 새 주소를 찾으면 비운다."""
+    html = (ENGINE.parent / "massing.html").read_text(encoding="utf-8")
+    assert "logBox()" in html and 'known("plan"' in html and "st.found = st.log = null" in html

@@ -70,7 +70,7 @@ main>.steps{grid-row:1}#stats{grid-row:2}main>.bar{grid-row:3}#stage{grid-row:4}
 </head>
 <body>
 <aside>
-  <h1>3D 규모검토</h1>
+  <h1 id="ttl">3D 규모검토</h1>
   <p class="dim" id="lead">대지와 법규를 넣으면 배치안을 자동으로 만들고 상위 15개를 견줍니다.</p>
 
   <h2>1. 부지와 자산유형</h2>
@@ -579,7 +579,7 @@ $("sheet").addEventListener("click", scenClick);
 const F = self.MassingFlow, FLOW_TABS = ["matrix", "feed", "gap"], KIND = { law: "법규", plan: "도시계획", permit: "인허가 절차", review: "심의·검토", incentive: "용적률 완화 제도" };
 st.facts = st.facts || {}; st.answers = st.answers || {}; st.biz = st.biz || {}; // biz: { 항목: { value, where, sure, alts } }
 let D1 = null, D2 = null, held = [], bizFile = "";
-const cite = s => s && s.title ? `${esc([s.title, s.article].filter(Boolean).join(" "))}${/^https:\/\//.test(s.url || "") ? ` <a href="${esc(s.url)}" target="_blank" rel="noopener">원문</a>` : ""}` : "";
+const cite = s => s && s.title ? `${esc([s.title, s.article].filter(Boolean).join(" "))}${/^https?:\/\//.test(s.url || "") ? ` <a href="${esc(s.url)}" target="_blank" rel="noopener">원문</a>` : ""}` : "";
 /** 매트릭스에 넣는 사실: 부지 자료 + 지금 안의 수치 + 사람이 답한 값 */
 function facts() {
   const S = D1 && D1.res.S, o = D1 && D1.o, f = Object.assign({ site_area_m2: Math.abs(M.area(st.poly)), road_max_m: Math.max(...st.edges.map(e => +e.road || 0)) || null, land_price_won_m2: st.landPrice || null, asset: scn()[2], mode: st.mode }, st.facts);
@@ -606,18 +606,21 @@ function steps() {
 }
 $("steps").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setTab(b.dataset.v); });
 $("first").onclick = () => { if (!cur) return; D1 = { res, o: cur, snap: used }; D2 = null; toast("이 안을 1차안으로 정했습니다"); show(); };
+/** 부지 전용 화면의 검토 이력: 조건이 바뀔 때마다 남긴 안. 누르면 그때의 조건으로 다시 계산한다 */
+const logBox = () => (st.log || []).length ? `<h3>검토 이력</h3><div class="wrap"><table class="t"><tr><th>안</th><th>무엇이 바뀌었나</th><th>결과</th><th></th></tr>${st.log.map((l, i) => `<tr><td style="white-space:nowrap"><b>${esc(l.name)}</b><br><span class="note">${esc(l.date)}</span></td><td>${esc(l.why)}</td><td>${esc(l.result)}</td><td><button data-log="${i}">이 조건으로 보기</button></td></tr>`).join("")}</table></div>` : "";
+$("sheet").addEventListener("click", e => { const b = e.target.closest("[data-log]"); if (!b || busy) return; for (const [k, v] of Object.entries(st.log[+b.dataset.log].set)) $(k).value = v; D1 = D2 = null; setTab("3d"); run(); });
 /** 1단계의 지역 기준: 있는 것과 없는 것을 보여 주고, 사람이 진행을 누른 뒤에만 조사한다 */
 function regionBox() {
   const f = st.facts, r = st.region; if (!f.sido) return ""; if (f.sido === "서울") return `<h3>지역 기준: 서울</h3><p class="note">서울 조례와 완화 제도는 매트릭스에 들어 있습니다(${esc((self.MATRIX || {}).as_of || "")} 확인).</p>`;
   if (!r) return `<h3>지역 기준</h3><p class="ask">주소에서 시·군을 읽지 못해 지역 조례를 찾을 수 없습니다. '경기도 ○○시 …'처럼 시·도부터 넣어 주세요.</p>`;
-  const link = k => (r.links || []).find(x => x.kind === k), prob = k => (r.problems || []).filter(x => x.kind === k), row = (st, name, text) => `<tr><td class="st ${st === "있음" ? "ok" : "ask"}">${st}</td><td><b>${name}</b></td><td>${text}</td></tr>`, a = l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>${l.effective ? `(${l.pending ? `<b class="ask">아직 시행 전, ${esc(l.effective)} 시행</b>` : `시행 ${esc(l.effective)}`})` : ""}`, why = k => prob(k).map(x => esc(`${x.name}: ${x.why}`)).join("<br>"), p = link("plan");
+  const link = k => (r.links || []).find(x => x.kind === k), prob = k => (r.problems || []).filter(x => x.kind === k), row = (st, name, text) => `<tr><td class="st ${st === "있음" ? "ok" : "ask"}">${st}</td><td><b>${name}</b></td><td>${text}</td></tr>`, a = l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>${l.effective ? `(${l.pending ? `<b class="ask">아직 시행 전, ${esc(l.effective)} 시행</b>` : `시행 ${esc(l.effective)}`})` : ""}`, why = k => prob(k).map(x => esc(`${x.name}: ${x.why}`)).join("<br>"), p = link("plan"), known = (k, name, other) => { const q = (st.found || {})[k]; return q ? row("있음", name, `${esc(q.text)}<br><span class="note">${cite(q)}${q.date ? `, ${esc(q.date)}` : ""}</span>`) : row("없음", name, other); };
   return `<h3>지역 기준: ${esc(r.key)}</h3><div class="wrap"><table class="t"><tr><th>상태</th><th>기준</th><th>내용</th></tr>
   ${row(r.ready ? "있음" : "없음", "용도지역별 건폐율 · 용적률", r.ready ? `${a(p)}에서 읽음, ${esc(r.checked)} 조사. ${r.confirmed ? `${esc(r.confirmed)}에 원문과 대조함` : `<b class="ask">원문 대조 전</b>`}` : `지금은 시행령 상한만 있음. 실제 한도는 더 낮을 수 있음${why("plan") ? "<br>" + why("plan") : p ? `<br>${a(p)}에서 이 용도지역의 값을 읽지 못함. 원문에서 확인해 왼쪽 칸에 넣어 주세요` : ""}`)}
-  ${row("없음", "조경 · 공개공지 · 건축위원회 심의 대상", link("building") ? `${a(link("building"))}에서 직접 확인` : why("building") || "건축 조례를 찾아야 함")}
-  ${row("없음", "주차 대수", `${$("parkM2").value && num("parkM2") ? `주 용도는 넣은 값 ${nf(num("parkM2"))}㎡당 1대로 계산함. ` : scn()[2] === "datacenter" ? "데이터센터는 400㎡당 1대로 계산함(주차장법 시행령 별표 1. 조례 별표에 데이터센터 항목이 따로 있으면 그 값을 왼쪽 칸에 넣기). " : "지금은 서울 기준으로 계산함(전국 최소 기준은 업무·판매 150㎡당 1대로 더 느슨함). "}${link("parking") ? `${a(link("parking"))}의 별표에서 직접 확인` : why("parking") || "주차장 조례를 찾아야 함"}`)}
-  ${row("없음", "지구단위계획과 지역별 완화 제도", "자동으로 찾지 못함. 그 시·군의 고시문을 확인해야 함")}</table></div>
-  <div class="acts">${r.ready ? "" : `<button id="regGo" class="go2">빠진 기준 조사 진행</button><button id="regSkip">시행령 상한으로 먼저 계산</button>`}${r.ready && !r.confirmed ? `<button id="regOk" class="go2">원문과 대조했음</button>` : ""}${r.checked ? `${r.ready ? `<button id="regGo">다시 조사</button>` : ""}` : ""}</div>
-  ${r.ready ? "" : `<p class="note">진행을 누르면 국가법령정보센터에서 ${esc(r.name)}의 도시계획·건축·주차장 조례를 찾습니다. 비용은 없고, 결과는 출처와 날짜를 붙여 저장해 다음에 다시 씁니다.</p>`}`;
+  ${known("building", "조경 · 공개공지 · 건축위원회 심의 대상", link("building") ? `${a(link("building"))}에서 직접 확인` : why("building") || "건축 조례를 찾아야 함")}
+  ${known("parking", "주차 대수", `${$("parkM2").value && num("parkM2") ? `주 용도는 넣은 값 ${nf(num("parkM2"))}㎡당 1대로 계산함. ` : scn()[2] === "datacenter" ? "데이터센터는 400㎡당 1대로 계산함(주차장법 시행령 별표 1. 조례 별표에 데이터센터 항목이 따로 있으면 그 값을 왼쪽 칸에 넣기). " : "지금은 서울 기준으로 계산함(전국 최소 기준은 업무·판매 150㎡당 1대로 더 느슨함). "}${link("parking") ? `${a(link("parking"))}의 별표에서 직접 확인` : why("parking") || "주차장 조례를 찾아야 함"}`)}
+  ${known("plan", "지구단위계획과 지역별 완화 제도", "자동으로 찾지 못함. 그 시·군의 고시문을 확인해야 함")}</table></div>
+  <div class="acts"${SERVER ? "" : " hidden"}>${r.ready ? "" : `<button id="regGo" class="go2">빠진 기준 조사 진행</button><button id="regSkip">시행령 상한으로 먼저 계산</button>`}${r.ready && !r.confirmed ? `<button id="regOk" class="go2">원문과 대조했음</button>` : ""}${r.checked ? `${r.ready ? `<button id="regGo">다시 조사</button>` : ""}` : ""}</div>
+  ${r.ready || !SERVER ? "" : `<p class="note">진행을 누르면 국가법령정보센터에서 ${esc(r.name)}의 도시계획·건축·주차장 조례를 찾습니다. 비용은 없고, 결과는 출처와 날짜를 붙여 저장해 다음에 다시 씁니다.</p>`}`;
 }
 async function region(action, b) {
   const label = b.textContent; b.disabled = true; b.textContent = action === "research" ? "조례를 찾아 읽는 중" : "저장 중";
@@ -633,7 +636,7 @@ function drawMatrix() {
   const no = rows.filter(i => i.status === "no");
   return `<div class="flow"><h3>부지 자료</h3><table class="t">${shown.filter(k => f[k] != null && String(f[k]) !== "").map(k => `<tr><td style="white-space:nowrap;width:1%">${LB[k]}</td><td>${esc(val(f[k], k))}${UN[k] ? UN[k] === "년" ? "년" : UN[k] : ""}</td></tr>`).join("")}</table>
   ${SERVER ? "" : `<p class="note">이 화면에는 부지 하나의 자료가 미리 들어 있습니다. 새 주소는 운영 프로그램에서만 조회할 수 있습니다.</p>`}
-  ${regionBox()}
+  ${logBox()}${regionBox()}
   ${(st.capped || []).length ? `<p>1차안에 자동으로 반영한 한도: ${st.capped.map(c => `${{ far: "용적률", bcr: "건폐율", height: "높이" }[c.k]} ${nf(c.v)}${c.k === "height" ? "m" : "%"}(${esc(c.name)}${c.hold ? ", 답을 받기 전이라 낮은 쪽으로 둠" : ""})`).join(", ")}</p>` : ""}
   ${rows.length ? Object.keys(KIND).map(k => { const r = rows.filter(i => i.kind === k && i.status !== "no").sort((a, b) => (a.status === "yes" ? 0 : 1) - (b.status === "yes" ? 0 : 1)); return r.length ? `<h3>${KIND[k]}</h3>${k === "incentive" ? `<p class="note">완화 제도는 1차안에 넣지 않습니다. 조건을 갖추고 심의를 통과해야 하므로 따로 견주기만 합니다.</p>` : ""}<div class="wrap"><table class="t"><tr><th>판정</th><th>항목</th><th>내용</th><th>할 일</th></tr>${r.map(line).join("")}</table></div>` : ""; }).join("") : "<p>검토 매트릭스 자료가 없습니다.</p>"}
   ${no.some(i => i.kind === "incentive") ? `<h3>해당 없는 완화 제도와 이유</h3><div class="wrap"><table class="t">${no.filter(i => i.kind === "incentive").map(i => `<tr><td><b>${esc(i.name_ko)}</b></td><td>${(i.failed || []).map(esc).join("<br>") || "직접 해당 없음으로 답함"}</td><td class="note">${cite(i.source)}${st.answers["ok:" + i.id] != null ? ` <button data-ans="${esc(i.id)}">답 지우기</button>` : ""}</td></tr>`).join("")}</table></div>` : ""}
@@ -771,7 +774,7 @@ if (SERVER) {
       if (d.bcr_pct) $("bcr").value = d.bcr_pct; if (d.far_pct) $("far").value = d.far_pct; $("daylight").checked = d.zoning.some(z => /전용주거|일반주거/.test(z)); if (d.lat) st.lat = d.lat; $("zone").value = d.zone_rule || ""; $("window").value = d.zoning.some(z => /일반상업|중심상업/.test(z)) ? "0" : d.zoning.some(z => /준주거|근린상업/.test(z)) ? "4" : "2";
       if (d.poly) setSite(d.poly, d.edges.map(e => ({ road: e.road, setback: 1 })), "지적도 윤곽."); else { if (d.area_m2) { const s = Math.sqrt(d.area_m2) / 2; setSite([[-s, -s], [s, -s], [s, s], [-s, s]], null, "정사각형으로 어림한 대지."); } toast(d.note); }
       const e = d.existing.slice().sort((a, b) => (b.tot_area || 0) - (a.tot_area || 0))[0]; if (e) { const [up] = String(e.floors || "1").split("/"), n = Math.max(1, parseInt(up, 10) || 1); $("eFloors").value = n; if (e.far_area) { $("eFar").value = e.far_area; $("eFoot").value = Math.round(e.far_area / n); } }
-      st.facts = d.facts || {}; st.region = d.region || null; st.address = $("addr").value.trim(); st.answers = {}; D1 = D2 = null; st.biz = {}; $("parkM2").value = $("green").value = ""; applyCaps(); setTab("matrix"); st.hasExisting = !!e; st.landPrice = d.land_price || null; landAuto = true; landText(); if (st.region && !st.region.ready) show(); else run();
+      st.facts = d.facts || {}; st.region = d.region || null; st.address = $("addr").value.trim(); st.answers = {}; st.found = st.log = null; D1 = D2 = null; st.biz = {}; $("parkM2").value = $("green").value = ""; applyCaps(); setTab("matrix"); st.hasExisting = !!e; st.landPrice = d.land_price || null; landAuto = true; landText(); if (st.region && !st.region.ready) show(); else run();
     } catch (e) { toast("불러오지 못했습니다: " + e.message.slice(0, 120)); } $("find").disabled = false; $("find").textContent = "자료 받아 1차 규모검토";
   };
 }
@@ -792,6 +795,7 @@ async function runModel(b) {
   for (const s of SC) await askModel(s);
   show();
 }
+if (P.title) { $("ttl").textContent = P.title; if (P.address) $("addr").value = P.address; }
 econUi(); initGl(); fill(); landText(); applyCaps(); run();
 </script>
 </body>

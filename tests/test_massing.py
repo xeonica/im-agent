@@ -72,8 +72,8 @@ def test_options_obey_limits(use, opt):
 
 @needs_node
 def test_floor_plan_rooms_do_not_overlap():
-    bad = node("""const out = []; for (const use of ["officetel","housing","office","datacenter","hotel"]) { const u = M.USES[use], t = { use, unitArea: u.unit, combo: 4, forms: ["bar","ell","tower"] };
-      for (const s of M.shapes(t)) for (const w0 of s.wings) for (const a of [0, 2, 3.5]) { const w = Object.assign({ x: 0, y: 0, a }, w0), p = M.floorPlan(w, t), rs = [...p.units, ...p.cores, ...p.halls]; let A = 0;
+    bad = node("""const out = []; for (const use of ["officetel","housing","office","datacenter","hotel"]) { const u = M.USES[use], t = { use, unitArea: u.unit, combo: 4, forms: ["bar","ell","tower","box","u"] };
+      for (const s of M.shapes(t, { siteArea: 16000, maxFoot: 11200 })) for (const w0 of s.wings) for (const a of [0, 2, 3.5]) { const w = Object.assign({ x: 0, y: 0, a }, w0), p = M.floorPlan(w, t), rs = [...p.units, ...p.cores, ...p.halls]; let A = 0;
         rs.forEach((r, i) => { A += (r.u1 - r.u0) * (r.v1 - r.v0); if (r.u0 < -w.L/2 - .01 || r.u1 > w.L/2 + .01 || r.v0 < -w.D/2 - .01 || r.v1 > w.D/2 + .01) out.push([use, s.form, "밖"]);
           rs.slice(i + 1).forEach(q => { if (Math.min(r.u1, q.u1) - Math.max(r.u0, q.u0) > .01 && Math.min(r.v1, q.v1) - Math.max(r.v0, q.v0) > .01) out.push([use, s.form, "겹침"]); }); });
         if (A > w.L * w.D * 1.001 || A < w.L * w.D * 0.85 || p.excl > A) out.push([use, s.form, a, "면적", A / w.L / w.D]); } } console.log(JSON.stringify(out));""")
@@ -371,4 +371,29 @@ def test_plan_names_skip_touching_and_map_school_zone():
 def test_page_supports_site_preset_and_history():
     """부지 전용 화면: 제목·확인된 기준·검토 이력을 미리 넣을 수 있고, 새 주소를 찾으면 비운다."""
     html = (ENGINE.parent / "massing.html").read_text(encoding="utf-8")
-    assert "logBox()" in html and 'known("plan"' in html and "st.found = st.log = null" in html
+    assert "logBox()" in html and 'known("plan"' in html and "st.found = st.log = st.est = null" in html
+
+
+@needs_node
+def test_datacenter_power_cap_and_case_cost():
+    """전력 한도가 있으면 매출은 그 MW 까지만. MW당 사업비를 넣으면 공사비를 따로 세지 않는다."""
+    r = node("""const s = spec(use), g = M.search(s, 60); let q = g.next(); while (!q.done) q = g.next(); const o = q.value.options[0], S = q.value.S;
+const run = by => M.feas(S, o, { land: 100, by: { datacenter: by } }), a = run({ price: 100 }), b = run({ price: 100, capMw: 10 }), c = run({ price: 100, capMw: 10, costMw: 80, months: 36 }), z = M.feas(S, o, { land: c.landMax, by: { datacenter: { price: 100, capMw: 10, costMw: 80, months: 36 } } });
+console.log(JSON.stringify([a.rev[0].qty, M.grossOf(o) * M.ECON.datacenter.kw / 1000, b.rev[0].qty, c.build, c.design, z.profit]));""", "datacenter")
+    assert r[0] == pytest.approx(r[1]) and r[2] == 10 and r[3] == 800 and r[4] == 0 and r[5] == pytest.approx(0, abs=1e-6)
+
+
+@needs_node
+def test_large_single_building_and_variety():
+    """대지에 맞춘 큰 한 동이 나오고, 동수와 형식이 섞이며, 계단까지 거리가 한도 안이다."""
+    r = node("""const s = spec(use, { poly: [[-65,-60],[65,-60],[65,60],[-65,60]] }); s.law.bcr = 70; s.law.far = 350; s.tower.maxFloors = 12; const q = M.searchAll(s, 300);
+console.log(JSON.stringify(q.options.map(o => [o.count, o.form, Math.max(...o.towers.map(t => t.gfa / t.floors)), o.farPct, o.bcrPct, M.checks(q.S, o, {}).some(c => c.name === "계단까지 보행거리" && c.level === "bad")])));""", "datacenter")
+    assert {x[0] for x in r} >= {1, 2, 3} and len({x[1] for x in r}) >= 4
+    big = [x for x in r if x[0] == 1 and x[1] == "box"]
+    assert big and max(x[2] for x in big) > 5000 and max(x[3] for x in big) > 330
+    assert all(x[3] <= 350.1 and x[4] <= 70.1 for x in r) and not any(x[5] for x in big)
+
+
+@needs_node
+def test_small_office_site_has_options():
+    assert node("""const s = spec(use, { poly: [[-15,-12],[15,-12],[15,12],[-15,12]] }); console.log(M.searchAll(s, 200).options.length);""", "office") > 0

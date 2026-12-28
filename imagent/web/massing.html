@@ -130,7 +130,7 @@ main>.steps{grid-row:1}#stats{grid-row:2}main>.bar{grid-row:3}#stage{grid-row:4}
   <label id="gapRow">창 있는 벽 동간거리 (높이의 배수)<input type="number" id="gapK" min="0" max="1.5" step="0.05"></label>
   <label>최고 층수 상한<input type="number" id="maxFloors" min="1" max="120"></label>
   <label>최대 동수<input type="number" id="maxCount" min="1" max="12"></label>
-  <div class="checks" id="forms"><label><input type="checkbox" value="bar" checked>일자형</label><label><input type="checkbox" value="ell" checked>ㄱ자형</label><label><input type="checkbox" value="tower" checked>타워형</label></div>
+  <div class="checks" id="forms"><label><input type="checkbox" value="bar" checked>일자형</label><label><input type="checkbox" value="ell" checked>ㄱ자형</label><label><input type="checkbox" value="tower" checked>타워형</label><label><input type="checkbox" value="box" checked>큰 한 덩어리</label><label><input type="checkbox" value="u" checked>ㄷ자형</label></div>
   <label>순위 기준<select id="priority"><option value="profit">면적 우선</option><option value="balance">균형</option><option value="light">일조·조망 우선</option></select></label>
   <h2>4. 사업성(간이)</h2>
   <label>토지비 (억원)<input type="number" id="land" min="0" step="10"></label>
@@ -248,7 +248,7 @@ async function run() {
 }
 function empty(t) { cur = null; $("sheet").innerHTML = ""; if (gl) { gl.g.clear(); } $("msg").textContent = t; $("msg").style.display = "grid"; $("stats").innerHTML = ""; $("pc").innerHTML = ""; $("picks").innerHTML = ""; $("gnote").textContent = ""; }
 $("run").addEventListener("click", run);
-const FORM = { bar: "일자형", ell: "ㄱ자형", tower: "타워형", mix: "혼합형" }, WHERE = { on: "위로 증축", off: "옆 별동 증축" };
+const FORM = { bar: "일자형", ell: "ㄱ자형", tower: "타워형", box: "큰 한 덩어리", u: "ㄷ자형", mix: "혼합형" }, WHERE = { on: "위로 증축", off: "옆 별동 증축" };
 function pick(i, fit) {
   cur = res.options[i]; sel = -1; $("turn").hidden = true; hint(moving ? MOVE_HINT : ""); if (!cur.sunFaces) cur.sunFaces = M.exposure(cur, res.S.law.lat, 4, res.S.tower.fh, 0.5).faces;
   stats(); graph(); floors(); draw3d(fit); show();
@@ -267,7 +267,7 @@ function graph() {
   const ax = [["순위", o => -o.rank, o => o.rank], u.unitWord ? [u.unitWord, o => o.units, o => nf(o.units)] : ["임대면적", o => o.excl, o => nf(o.excl)], ["용적률", o => o.farPct, o => nf(o.farPct) + "%"], ["건폐율", o => o.bcrPct, o => nf(o.bcrPct) + "%"], ["동수", o => o.count, o => o.count], ["최고층", o => o.floors, o => o.floors + "층"], ["트인 창", o => o.viewPct, o => nf(o.viewPct) + "%"], ["2시간 일조창", o => o.sunPct, o => nf(o.sunPct) + "%"], ["평균 일조", o => o.sunAvg, o => nf(o.sunAvg, 1) + "h"]];
   plot(ax, os, cur, (i, o) => o.edited && !i);
   $("gnote").textContent = `맞는 ${nf(res.found)}개 가운데 상위 ${os.length}개입니다. 선이나 번호를 누르면 그 안을 보여 줍니다.${cur.edited ? " 굵은 선은 직접 옮긴 안입니다." : ""}`;
-  $("picks").innerHTML = os.map((o, i) => `<button data-i="${i}" aria-pressed="${o === cur}" aria-label="${o.rank}순위 안">${o.rank}</button>`).join("");
+  const btn = (o, i) => `<button data-i="${i}" aria-pressed="${o === cur}" aria-label="${o.rank}순위 안, ${o.count}개 동">${o.rank}</button>`; $("picks").innerHTML = [...new Set(os.map(o => o.count))].sort().map(n => `<span class="dim">${n}개 동</span>` + os.map((o, i) => o.count === n ? btn(o, i) : "").join("")).join("");
 }
 /** 평행좌표 그래프. ax: [이름, 값, 글] 값이 null 이면 그 축을 건너뛴다 */
 function plot(ax, os, on, top) {
@@ -279,12 +279,12 @@ function plot(ax, os, on, top) {
   $("pc").innerHTML = h;
 }
 $("pc").addEventListener("click", e => { const r = +(e.target.closest("[data-r]") || { dataset: { r: -1 } }).dataset.r; if (r >= 0) gmode === "scen" ? openScen(r) : pick(r); });
-$("picks").addEventListener("click", e => { const i = e.target.dataset.i; if (i != null) { gmode === "scen" ? openScen(+i) : pick(+i); $("picks").children[i].focus(); } });
+$("picks").addEventListener("click", e => { const i = e.target.dataset.i; if (i != null) { gmode === "scen" ? openScen(+i) : pick(+i); $("picks").querySelector(`[data-i="${i}"]`).focus(); } });
 seg("gmode", v => { gmode = v; graph(); });
 
 // ── 3D ──────────────────────────────────────────────
 let gl = null;
-const COL = { unit: 0x25c3da, core: 0x8a55d6, slab: 0xe9edf0, podium: 0xf0a93b, exist: 0x8d969f, site: 0xff5a4c, set: 0xf3d34a, env: 0x7fd08a, ground: 0x2d343b, road: 0x3c454e };
+const COL = { unit: 0x25c3da, core: 0x8a55d6, sup: 0x8fa3ae, slab: 0xe9edf0, podium: 0xf0a93b, exist: 0x8d969f, site: 0xff5a4c, set: 0xf3d34a, env: 0x7fd08a, ground: 0x2d343b, road: 0x3c454e };
 function initGl() {
   try {
     const r = new THREE.WebGLRenderer({ canvas: $("gl"), antialias: true, preserveDrawingBuffer: true }), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, 1, 1, 8000);
@@ -339,21 +339,22 @@ function draw3d(fit) {
     }
   }
   if (sel >= 0 && o.wings[sel]) for (const w of o.wings[sel]) line(M.corners(w), (o.region === "on" ? o.base.top : 0) + 0.4, 0xffffff);
-  const U = [], C = [], F = [], E = []; const sun = paint === "sun";
+  const U = [], W = [], C = [], F = [], E = []; const sun = paint === "sun";
   const full = w => ({ u0: -w.L / 2, u1: w.L / 2, v0: -w.D / 2, v1: w.D / 2 });
   for (const t of o.towers) for (const g of t.groups) {
     for (let i = 0; i < g.n; i++) {
       const z = g.z0 + i * S.tower.fh; F.push([g.w, full(g.w), z, z + 0.25]);
       if (!sun) for (const r of g.plan.units) { const q = { u0: r.u0 + 0.12, u1: r.u1 - 0.12, v0: r.v0 + 0.12, v1: r.v1 - 0.12 }, k = M.localRect(g.w, q), z1 = z + S.tower.fh - 0.05; U.push([g.w, q, z + 0.25, z1]); for (let j = 0; j < 4; j++) { const a = k[j], b = k[(j + 1) % 4]; E.push(a[0], z1, -a[1], b[0], z1, -b[1], a[0], z + 0.25, -a[1], a[0], z1, -a[1]); } }
     }
+    if (!sun && M.USES[S.tower.use].plan === "hall") for (const q of g.plan.halls) W.push([g.w, q, g.z0 + 0.25, g.z1 - 0.05]);
     F.push([g.w, full(g.w), g.z1, g.z1 + 0.25]); for (const r of g.plan.cores) C.push([g.w, r, g.z0, g.z1 + (g === t.groups[t.groups.length - 1] || g.z1 >= t.z ? 3 : 0)]);
   }
   boxes(F, COL.slab); boxes(C, COL.core);
-  if (!sun) { boxes(U, COL.unit); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(E, 3)); G.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x0b5f6d }))); }
+  if (!sun) { boxes(U, COL.unit); if (W.length) boxes(W, COL.sup); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(E, 3)); G.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x0b5f6d }))); }
   else { const pos = [], col = [], k = new THREE.Color(); for (const f of o.sunFaces) { const a = [f.p[0] + f.dir[0] * f.w / 2, f.p[1] + f.dir[1] * f.w / 2], b = [f.p[0] - f.dir[0] * f.w / 2, f.p[1] - f.dir[1] * f.w / 2], z0 = f.p[2] - f.h / 2 + 0.25, z1 = f.p[2] + f.h / 2; k.set(sunColor(f.sun)); for (const [p, z] of [[a, z0], [b, z0], [b, z1], [a, z0], [b, z1], [a, z1]]) { pos.push(p[0] + f.n[0] * 0.1, z, -p[1] - f.n[1] * 0.1); col.push(k.r, k.g, k.b); } } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); G.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }))); }
   if (fit) { gl.t.set(c[0], o.height * 0.38, -c[1]); gl.d = Math.max(span * 1.75, o.height * 2.6); } paint3d();
   const sw = (c, t) => `<span><i style="background:${typeof c === "string" ? c : "#" + c.toString(16).padStart(6, "0")}"></i>${t}</span>`, u = M.USES[S.tower.use];
-  $("legend").innerHTML = (sun ? sw(sunColor(0), "0시간") + sw(sunColor(1.5), "1.5") + sw(sunColor(3), "3") + sw(sunColor(4.5), "4.5") + sw(sunColor(6), "6시간") : sw(COL.unit, u.name + (u.unitWord ? " " + u.unitWord : "")) + sw(COL.core, "코어")) + (o.base ? sw(o.base.existing ? COL.exist : COL.podium, o.base.existing ? "기존 건물" : baseName(o)) : "") + sw(COL.site, "대지경계선") + sw(COL.set, "건축 가능선") + ($("env").checked ? sw(COL.env, "지을 수 있는 덩어리") : "");
+  $("legend").innerHTML = (sun ? sw(sunColor(0), "0시간") + sw(sunColor(1.5), "1.5") + sw(sunColor(3), "3") + sw(sunColor(4.5), "4.5") + sw(sunColor(6), "6시간") : sw(COL.unit, u.name + (u.unitWord ? " " + u.unitWord : "")) + (u.plan === "hall" ? sw(COL.sup, "설비·지원 공간") : "") + sw(COL.core, "코어")) + (o.base ? sw(o.base.existing ? COL.exist : COL.podium, o.base.existing ? "기존 건물" : baseName(o)) : "") + sw(COL.site, "대지경계선") + sw(COL.set, "건축 가능선") + ($("env").checked ? sw(COL.env, "지을 수 있는 덩어리") : "");
 }
 const sunColor = h => { const st = [[0, 38, 56, 104], [1.5, 60, 118, 170], [3, 244, 214, 92], [4.5, 243, 148, 50], [6, 214, 55, 40]]; for (let i = 1; i < st.length; i++) if (h <= st[i][0] + 1e-9) { const a = st[i - 1], b = st[i], k = (h - a[0]) / (b[0] - a[0]); return `rgb(${[1, 2, 3].map(j => Math.round(a[j] + (b[j] - a[j]) * k)).join(",")})`; } return "rgb(214,55,40)"; };
 
@@ -502,19 +503,27 @@ function iso(S, o) {
 // ── 사업성(간이) ─────────────────────────────────────────
 const WON = v => v == null ? "입력 필요" : nf(v) + "억원", ECO = ["officetel", "housing", "office", "datacenter", "hotel", "senior", "retail"];
 function econUi() {
-  const by = st.by || (st.by = {}); $("econ").innerHTML = "<tr><th>자산</th><th>매출 단가</th><th>공사비 만원/평</th></tr>" + ECO.map(u => { const e = Object.assign({}, M.ECON[u], by[u]), f = (k, l, ph) => `<input type="number" min="0" step="any" data-u="${u}" data-k="${k}" aria-label="${M.USES[u].name} ${l}" value="${e[k] ?? ""}" placeholder="${ph || ""}">`; return `<tr><td>${M.USES[u].name}<small>${e.unit}</small></td><td>${f("price", "매출 단가", "모름")}</td><td>${f("build", "공사비")}</td></tr>` + (e.cap ? `<tr><td><small>환원율 % / 임대율 %</small></td><td>${f("cap", "환원율")}</td><td>${f("occ", "임대율")}</td></tr>` : "") + (e.kw ? `<tr><td><small>전력 kW/연면적㎡</small></td><td>${f("kw", "연면적당 전력")}</td><td></td></tr>` : ""); }).join("");
+  const by = st.by || (st.by = {}); $("econ").innerHTML = "<tr><th>자산</th><th>매출 단가</th><th>공사비 만원/평</th></tr>" + ECO.map(u => { const e = Object.assign({}, M.ECON[u], by[u]), f = (k, l, ph) => `<input type="number" min="0" step="any" data-u="${u}" data-k="${k}" aria-label="${M.USES[u].name} ${l}" value="${e[k] ?? ""}" placeholder="${ph || ""}">`; return `<tr><td>${M.USES[u].name}<small>${e.unit}</small></td><td>${f("price", "매출 단가", "모름")}</td><td>${f("build", "공사비")}</td></tr>` + (e.cap ? `<tr><td><small>환원율 % / 임대율 %</small></td><td>${f("cap", "환원율")}</td><td>${f("occ", "임대율")}</td></tr>` : "") + (e.kw ? `<tr><td><small>수전 kW/연면적㎡ · 전력 한도 MW</small></td><td>${f("kw", "연면적당 수전용량")}</td><td>${f("capMw", "전력 한도 MW", "없음")}</td></tr><tr><td><small>사업비 사례 억원/MW<br>(넣으면 공사비 대신 씀)</small></td><td>${f("costMw", "MW당 사업비", "안 씀")}</td><td></td></tr>` : ""); }).join("");
 }
 $("econ").addEventListener("input", e => { const { u, k } = e.target.dataset; if (!u) return; (st.by[u] = st.by[u] || {})[k] = e.target.value === "" ? (k === "price" ? null : undefined) : +e.target.value; if (st.by[u][k] === undefined) delete st.by[u][k]; reBiz(); });
 for (const id of ["land", "other"]) $(id).addEventListener("input", () => { if (id === "land") { landAuto = false; landText(); } reBiz(); });
-function landText() { if (landAuto) $("land").value = st.landPrice ? Math.round(st.landPrice * Math.abs(M.area(st.poly)) / 1e8) : ""; $("landNote").textContent = landAuto && st.landPrice ? `개별공시지가 ${nf(st.landPrice)}원/㎡ × 대지면적입니다. 실제 매입가는 보통 더 높으니 바꿔 넣으세요.` : ""; }
+const landEst = () => ((st.est || {}).land || {}).total;
+function landText() { if (landAuto && landEst()) { const t = landEst(); $("land").value = Math.round(t.base); $("landNote").textContent = `추정 시세 ${nf(t.low)}~${nf(t.high)}억원의 가운데 값입니다. 감정평가가 아니며, 근거는 사업성 화면에 있습니다.`; return; } if (landAuto) $("land").value = st.landPrice ? Math.round(st.landPrice * Math.abs(M.area(st.poly)) / 1e8) : ""; $("landNote").textContent = landAuto && st.landPrice ? `개별공시지가 ${nf(st.landPrice)}원/㎡ × 대지면적입니다. 실제 매입가는 보통 더 높으니 바꿔 넣으세요.` : ""; }
 function reBiz() { for (const s of SC) s.model = null; if (cur) stats(); graph(); if (tab === "biz" || tab === "scen") show(); }
 const biz = (S, o) => M.feas(S, o, { land: $("land").value, other: $("other").value, by: st.by });
+/** 근거 있는 추정(st.est): 낮은 값·가운데 값·높은 값과 방법, 근거, 부족한 자료 */
+const CONFID = { high: "높음", medium: "보통", low: "낮음", none: "없음" };
+function estBox() {
+  const E = (st.est || {}).rows || []; if (!E.length) return "";
+  const v = (x, u) => x == null ? "모름" : nf(x, Math.abs(x) < 100 && x % 1 ? 1 : 0) + (u || "");
+  return `<h3>근거 있는 추정</h3><table><tr><th>항목</th><th>가운데 값</th><th>범위</th><th>신뢰도</th></tr>${E.map(e => `<tr><td>${esc(e.name)}<br><span class="note">${esc(e.method)}</span></td><td><b>${v(e.base, e.unit)}</b></td><td>${v(e.low)} ~ ${v(e.high)}</td><td>${CONFID[e.confidence] || ""}</td></tr>`).join("")}</table>${E.map(e => `<details><summary>${esc(e.name)}: 근거와 부족한 자료</summary><ul class="note">${(e.steps || []).map(s => `<li>${esc(s)}</li>`).join("")}${(e.basis || []).map(b => `<li>${/^https?:\/\//.test(b.url || "") ? `<a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.text)}</a>` : esc(b.text)}${b.date ? ` (${esc(b.date)})` : ""}</li>`).join("")}${(e.missing || []).map(m => `<li class="ask">필요한 자료: ${esc(m)}</li>`).join("")}</ul></details>`).join("")}${(st.est.notes || []).map(n => `<p class="note">${esc(n)}</p>`).join("")}`;
+}
 function drawBiz() {
   const S = res.S, o = cur, f = biz(S, o), r = (a, b, c = "") => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`, C = M.COST;
-  return `<div class="tbl"><h3>매출</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${f.rev.map(x => r(M.USES[x.use].name, WON(x.amount), `${nf(x.qty, x.unit === "MW" ? 1 : 0)}${x.unit} × ${x.price == null ? "단가 모름" : nf(x.price, x.price % 1 ? 1 : 0)} (${x.priceUnit})`)).join("")}${r("<b>매출 합계</b>", WON(f.total))}</table>
-  <h3>총사업비</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${r("토지비", WON(f.land))}${r("취득세", WON(f.land == null ? null : f.acq), `토지비의 ${C.acq}%`)}${r("공사비", WON(f.build), S.mode === "extend" ? "증축 부분만. 기존 건물 보강·리모델링비는 '그 밖의 사업비'에" : "지상 + 지하")}${r("설계·감리비", WON(f.design), `공사비의 ${C.design}%`)}${r("예비비", WON(f.spare), `공사비의 ${C.contingency}%`)}${r("그 밖의 사업비", WON(f.other), "분양·판매비, 부담금, 신탁·관리비 등 직접 입력")}${r("금융비용", WON(f.land == null ? null : f.fin), `연 ${C.rate}%, 공기 ${f.months}개월, 수수료 ${C.fee}%, 전액 차입 가정`)}${r("<b>총사업비</b>", WON(f.cost))}</table>
+  return `<div class="tbl">${estBox()}<h3>매출</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${f.rev.map(x => r(M.USES[x.use].name, WON(x.amount), `${nf(x.qty, x.unit === "MW" ? 1 : 0)}${x.unit} × ${x.price == null ? "단가 모름" : nf(x.price, x.price % 1 ? 1 : 0)} (${x.priceUnit})`)).join("")}${r("<b>매출 합계</b>", WON(f.total))}</table>
+  <h3>총사업비</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${r("토지비", WON(f.land))}${r("취득세", WON(f.land == null ? null : f.acq), `토지비의 ${C.acq}%`)}${r(f.byCase ? "사업비(공개 사례)" : "공사비", WON(f.build), f.byCase ? "MW당 사업비 × 수전용량. 그 사업들의 토지비와 금융비가 섞여 있어 조금 크게 잡힘" : S.mode === "extend" ? "증축 부분만. 기존 건물 보강·리모델링비는 '그 밖의 사업비'에" : "지상 + 지하")}${r("설계·감리비", WON(f.design), `공사비의 ${C.design}%`)}${r("예비비", WON(f.spare), `공사비의 ${C.contingency}%`)}${r("그 밖의 사업비", WON(f.other), "분양·판매비, 부담금, 신탁·관리비 등 직접 입력")}${r("금융비용", WON(f.land == null ? null : f.fin), `연 ${C.rate}%, 공기 ${f.months}개월, 수수료 ${C.fee}%, 전액 차입 가정`)}${r("<b>총사업비</b>", WON(f.cost))}</table>
   <h3>결과</h3><table>${r("이익", WON(f.profit), f.margin == null ? "" : `매출의 ${nf(f.margin, 1)}%`)}${r("감당할 수 있는 토지비", WON(f.landMax), "이익이 0이 되는 값")}${r(`${M.USES[S.tower.use].name} 손익분기 단가`, f.be == null ? "입력 필요" : nf(f.be, f.be < 100 ? 1 : 0), f.rev[0].priceUnit)}${r("손익분기 매출", f.bePy == null ? "입력 필요" : nf(f.bePy) + "만원", "지상 연면적 평당")}</table>${f.miss.length ? `<p class="note">아직 모르는 값: ${f.miss.join(", ")}</p>` : ""}
-  <h3>읽을 때 주의할 점</h3><ul class="note"><li>배치안끼리 견주기 위한 간이 계산입니다. 월별 현금흐름, 세금, 분양률은 넣지 않았습니다.</li><li>공동주택 분양가는 HUG 서울 평균(2026년 11월), 오피스 임대료는 JLL 서울 A급 실질임대료(2026년 2분기)이며 이 부지의 시세가 아닙니다. 오피스와 호텔의 임대면적은 지하까지 든 연면적으로 셌고, 관리비 수입으로 운영비를 치른다고 봅니다.</li>${S.tower.use === "datacenter" ? "<li>전력은 공개 사례 7곳의 가운데 값(연면적 ㎡당 0.8kW, 범위 0.3~1.9)입니다. 공사비에는 수변전·무정전·냉각 설비가 빠져 있고, 전력을 실제로 받을 수 있는지는 따로 확인해야 합니다.</li>" : ""}${S.tower.use === "senior" ? "<li>보증금은 돌려줄 돈입니다. 매출로 잡은 값은 준공 때 들어오는 현금을 뜻하고, 월 운영수지는 넣지 않았습니다.</li>" : ""}</ul></div>`;
+  <h3>읽을 때 주의할 점</h3><ul class="note"><li>배치안끼리 견주기 위한 간이 계산입니다. 월별 현금흐름, 세금, 분양률은 넣지 않았습니다.</li><li>공동주택 분양가는 HUG 서울 평균(2026년 11월), 오피스 임대료는 JLL 서울 A급 실질임대료(2026년 2분기)이며 이 부지의 시세가 아닙니다. 오피스와 호텔의 임대면적은 지하까지 든 연면적으로 셌고, 관리비 수입으로 운영비를 치른다고 봅니다.</li>${S.tower.use === "datacenter" ? "<li>전력은 수전용량 기준이며, 공개 사례 6곳의 가운데 값(연면적 ㎡당 1.04kW)입니다. 실제 전산장비가 쓰는 용량(IT 용량)은 이보다 작습니다. MW당 사업비를 넣지 않으면 공사비에 수변전·무정전·냉각 설비가 빠지고, 전력을 실제로 받을 수 있는지는 따로 확인해야 합니다.</li>" : ""}${S.tower.use === "senior" ? "<li>보증금은 돌려줄 돈입니다. 매출로 잡은 값은 준공 때 들어오는 현금을 뜻하고, 월 운영수지는 넣지 않았습니다.</li>" : ""}</ul></div>`;
 }
 
 // ── 시나리오 ─────────────────────────────────────────────
@@ -608,7 +617,7 @@ $("steps").addEventListener("click", e => { const b = e.target.closest("button")
 $("first").onclick = () => { if (!cur) return; D1 = { res, o: cur, snap: used }; D2 = null; toast("이 안을 1차안으로 정했습니다"); show(); };
 /** 부지 전용 화면의 검토 이력: 조건이 바뀔 때마다 남긴 안. 누르면 그때의 조건으로 다시 계산한다 */
 const logBox = () => (st.log || []).length ? `<h3>검토 이력</h3><div class="wrap"><table class="t"><tr><th>안</th><th>무엇이 바뀌었나</th><th>결과</th><th></th></tr>${st.log.map((l, i) => `<tr><td style="white-space:nowrap"><b>${esc(l.name)}</b><br><span class="note">${esc(l.date)}</span></td><td>${esc(l.why)}</td><td>${esc(l.result)}</td><td><button data-log="${i}">이 조건으로 보기</button></td></tr>`).join("")}</table></div>` : "";
-$("sheet").addEventListener("click", e => { const b = e.target.closest("[data-log]"); if (!b || busy) return; for (const [k, v] of Object.entries(st.log[+b.dataset.log].set)) $(k).value = v; D1 = D2 = null; setTab("3d"); run(); });
+$("sheet").addEventListener("click", e => { const b = e.target.closest("[data-log]"); if (!b || busy) return; for (const [k, v] of Object.entries(st.log[+b.dataset.log].set)) $(k).value = v; const l = st.log[+b.dataset.log]; if (l.by) { st.by = JSON.parse(JSON.stringify(l.by)); econUi(); } if (l.set.land != null) { landAuto = false; landText(); } D1 = D2 = null; setTab("3d"); run(); });
 /** 1단계의 지역 기준: 있는 것과 없는 것을 보여 주고, 사람이 진행을 누른 뒤에만 조사한다 */
 function regionBox() {
   const f = st.facts, r = st.region; if (!f.sido) return ""; if (f.sido === "서울") return `<h3>지역 기준: 서울</h3><p class="note">서울 조례와 완화 제도는 매트릭스에 들어 있습니다(${esc((self.MATRIX || {}).as_of || "")} 확인).</p>`;
@@ -726,7 +735,7 @@ $("book").onclick = () => cur && save("massing-drawings.html", book([{ name: nam
 function feed() { // 사업수지 입력 이름
   const S = res.S, o = cur, u = S.tower.use, d = { site_area_m2: +S.siteArea.toFixed(1), far_pct: +o.farPct.toFixed(1), bcr_pct: +o.bcrPct.toFixed(1), gfa_above_m2: Math.round(o.far), gfa_total_m2: Math.round(o.far + o.bArea), floors_above: o.floors, floors_below: o.bFloors };
   if (u === "officetel" || u === "housing") { d.units_large = o.units; if (u === "officetel") d.area_large_m2 = S.tower.unitArea; } if (o.base && o.base.use === "retail") d.comm_area_py = Math.round(o.base.far / 3.305785); if (u === "office") d.nla_py = Math.round(M.grossOf(o) / 3.305785);
-  if (u === "senior") { d.senior_units = o.units; d.unit_excl_py = +(S.tower.unitArea / 3.305785).toFixed(1); } if (u === "hotel") d.nla_py = Math.round(M.grossOf(o) / 3.305785); if (u === "datacenter") d.capacity_mw = +(M.grossOf(o) * Object.assign({}, M.ECON.datacenter, (st.by || {}).datacenter).kw / 1000).toFixed(1); return d;
+  if (u === "senior") { d.senior_units = o.units; d.unit_excl_py = +(S.tower.unitArea / 3.305785).toFixed(1); } if (u === "hotel") d.nla_py = Math.round(M.grossOf(o) / 3.305785); if (u === "datacenter") d.capacity_mw = +M.powerOf(M.grossOf(o), Object.assign({}, M.ECON.datacenter, (st.by || {}).datacenter)).mw.toFixed(1); return d;
 }
 function drawArea() {
   const S = res.S, o = cur, u = M.USES[S.tower.use], ext = S.mode === "extend", r = (a, b, c, d) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td><td>${d}</td></tr>`, m = v => nf(v, 1), pc = v => nf(v / o.far * 100, 1) + "%";
@@ -774,7 +783,7 @@ if (SERVER) {
       if (d.bcr_pct) $("bcr").value = d.bcr_pct; if (d.far_pct) $("far").value = d.far_pct; $("daylight").checked = d.zoning.some(z => /전용주거|일반주거/.test(z)); if (d.lat) st.lat = d.lat; $("zone").value = d.zone_rule || ""; $("window").value = d.zoning.some(z => /일반상업|중심상업/.test(z)) ? "0" : d.zoning.some(z => /준주거|근린상업/.test(z)) ? "4" : "2";
       if (d.poly) setSite(d.poly, d.edges.map(e => ({ road: e.road, setback: 1 })), "지적도 윤곽."); else { if (d.area_m2) { const s = Math.sqrt(d.area_m2) / 2; setSite([[-s, -s], [s, -s], [s, s], [-s, s]], null, "정사각형으로 어림한 대지."); } toast(d.note); }
       const e = d.existing.slice().sort((a, b) => (b.tot_area || 0) - (a.tot_area || 0))[0]; if (e) { const [up] = String(e.floors || "1").split("/"), n = Math.max(1, parseInt(up, 10) || 1); $("eFloors").value = n; if (e.far_area) { $("eFar").value = e.far_area; $("eFoot").value = Math.round(e.far_area / n); } }
-      st.facts = d.facts || {}; st.region = d.region || null; st.address = $("addr").value.trim(); st.answers = {}; st.found = st.log = null; D1 = D2 = null; st.biz = {}; $("parkM2").value = $("green").value = ""; applyCaps(); setTab("matrix"); st.hasExisting = !!e; st.landPrice = d.land_price || null; landAuto = true; landText(); if (st.region && !st.region.ready) show(); else run();
+      st.facts = d.facts || {}; st.region = d.region || null; st.address = $("addr").value.trim(); st.answers = {}; st.found = st.log = st.est = null; D1 = D2 = null; st.biz = {}; $("parkM2").value = $("green").value = ""; applyCaps(); setTab("matrix"); st.hasExisting = !!e; st.landPrice = d.land_price || null; landAuto = true; landText(); if (st.region && !st.region.ready) show(); else run();
     } catch (e) { toast("불러오지 못했습니다: " + e.message.slice(0, 120)); } $("find").disabled = false; $("find").textContent = "자료 받아 1차 규모검토";
   };
 }

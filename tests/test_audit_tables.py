@@ -68,3 +68,16 @@ def test_annual_cf_columns_add_up(name, sector):
     ck = res["result"]["checks"]
     chk = [k for k in ck if k.startswith("연도별 표")]
     assert chk and all(abs(ck[k]) < 1e-6 for k in chk)
+
+
+def test_avg_coc_excludes_refi_proceeds():
+    """사용자 결정(2026-12-28): 평균 배당수익률은 리파이낸싱 순수령을 뺀다."""
+    from imagent.model.operating_hold import coc_cf
+    d, res = _deal("demo_op_office", "op_office")
+    r = res["result"]
+    hold = r["years"][: int(res["params"]["hold_years"])]
+    eq = r["equity"]
+    assert any(y.get("refi_net", 0) for y in hold)          # 데모는 3년차 리파이낸싱
+    want = sum(coc_cf(y) for y in hold) / len(hold) / eq * 100
+    assert r["avg_coc_pct"] == pytest.approx(want)
+    assert r["avg_coc_pct"] < sum(y["equity_cf"] for y in hold) / len(hold) / eq * 100

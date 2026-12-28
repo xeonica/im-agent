@@ -411,6 +411,11 @@ def _eq_cf(y: dict) -> float:
             + y.get("vat_in", 0.0) - y.get("trap_in", 0.0))
 
 
+def coc_cf(y: dict) -> float:
+    """배당수익률 계산용 현금흐름 = 배당가능 − 리파이낸싱 순수령."""
+    return y["equity_cf"] - y.get("refi_net", 0.0)
+
+
 def annual_cf_parts(y: dict) -> tuple[float, float]:
     """연도별 현금흐름 표의 (CapEx·보수 등, 기타 증감). NOI − 앞의 것 − 원리금 + 뒤의 것 = 배당가능(_eq_cf)."""
     cx = y["capex"] + y["am_fee"] + y["fund_fee"] + y.get("leasing_cost", 0.0)
@@ -490,7 +495,8 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
     inc = unlev[:]
     inc[-1] += -exit_net - unlev[0]
     i_irr = irr(inc)
-    coc = [y["equity_cf"] / equity * 100 for y in hold] if equity > 0 else []
+    # 배당수익률은 운용에서 번 현금만 — 리파이낸싱 순수령(새 대출로 돌려주는 돈)은 뺌(사용자 결정 2026-12-28)
+    coc = [coc_cf(y) / equity * 100 for y in hold] if equity > 0 else []
     y1 = hold[0]
     going_in = y1["noi"] / price * 100
     checks = {
@@ -808,7 +814,7 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
             cx, oth = annual_cf_parts(y)
             ann.append({"year": f"{y['year']}년차", "egi": _mf(y["egi"]), "opex": _mf(-y["opex"]), "noi": _mf(y["noi"]),
                         "capex": _mf(-cx), "interest": _mf(-y["debt_service"]), "other": _mf(oth),
-                        "eq": _mf(y["equity_cf"]), "coc": _mf(y["equity_cf"] / res["equity"] * 100 if res["equity"] > 0 else None, "%"),
+                        "eq": _mf(y["equity_cf"]), "coc": _mf(coc_cf(y) / res["equity"] * 100 if res["equity"] > 0 else None, "%"),
                         "dscr": _mf(y["dscr"], "배")})
     deal.set_table("annual_cf", "연도별 운용 현금흐름(매각 제외)", [
         {"key": "year", "label": "연차"}, {"key": "egi", "label": "총수입", "fmt": ",.1f"},
@@ -820,7 +826,7 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
         ann, unit="억원",
         note="배당가능 = NOI + CapEx·보수 등 + 원리금 + 기타 증감. CapEx·보수 등 = CapEx + AM·펀드 보수 + 임대 비용"
              "(중개수수료·임차인 공사 지원 등). 기타 증감 = 보증금 증감 + 리파이낸싱 순수령 + 예치 보증금 이자 + 부가세 환급 "
-             "− 약정 위반 유보")
+             "− 약정 위반 유보. 배당수익률은 리파이낸싱 순수령을 뺀 운용 현금 ÷ 자기자본")
 
     _tax_tables(deal, p, res, name)
 

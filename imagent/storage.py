@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import time
 import uuid
@@ -93,3 +94,27 @@ async def fetch(pathname: str) -> tuple[bytes, str]:
     if inspect.isawaitable(res):
         res = await res
     return res.body, CONTENT_TYPES.get(Path(pathname).suffix, "application/octet-stream")
+
+
+def put_json(name: str, data: dict, folder: Path) -> None:
+    """서버가 다시 쓸 작은 자료(지역 기준 등). Blob 이 있으면 비공개로, 없으면 로컬 폴더에. 내려받기 링크(im/)로는 열리지 않는다."""
+    body = json.dumps(data, ensure_ascii=False).encode()
+    if blob_enabled():
+        from vercel.blob.sync import put_blob
+        put_blob(name, body, access="private", content_type="application/json", allow_overwrite=True, cache_control_max_age=60)
+        return
+    p = Path(folder) / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(body)
+
+
+def get_json(name: str, folder: Path) -> dict | None:
+    if blob_enabled():
+        from vercel.blob import BlobNotFoundError
+        from vercel.blob.sync import get_blob
+        try:
+            return json.loads(get_blob(name, access="private").body)
+        except BlobNotFoundError:
+            return None
+    p = Path(folder) / name
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None

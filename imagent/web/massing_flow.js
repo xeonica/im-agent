@@ -23,16 +23,29 @@
   }
   const all = r => r.includes(false) ? false : r.includes(null) ? null : true;
   const any = r => r.includes(true) ? true : r.includes(null) ? null : false;
-  /** 항목마다 상태를 붙인다. yes 해당 / ask 확인 필요 / no 해당 없음. assets: 이 안에 든 용도들(증축이면 extension 포함) */
-  function judge(matrix, assets, facts) {
+  /** 조건을 우리말로. bare 면 조건만, 아니면 지금 값도 붙인다 */
+  function say(matrix, c, facts, bare) {
+    const d = (matrix.inputs || []).find(q => q.key === c.input) || {}, un = d.unit || "", num = v => typeof v === "number" ? v.toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + un : v === true ? "예" : v === false ? "아니오" : v === "new" ? "신축" : v === "extend" ? "증축" : [].concat(v).join(", "), v = num(c.value);
+    const t = { "==": v, "!=": `${v} 아님`, ">=": `${v} 이상`, ">": `${v} 초과`, "<=": `${v} 이하`, "<": `${v} 미만`, contains: v, in: v }[c.op] || `${c.op} ${v}`;
+    return `${d.label_ko || c.input} ${t}` + (bare ? "" : `이어야 하는데 ${num(facts[c.input])}`);
+  }
+  const person = (matrix, k) => (((matrix.inputs || []).find(q => q.key === k)) || {}).auto === "no";
+  /** 항목마다 상태를 붙인다. yes 해당 / ask 확인 필요 / no 해당 없음. facts.$retail: 저층 상업시설만의 수치(상업에만 걸리는 항목은 이것으로 본다). assets: 이 안에 든 용도들(증축이면 extension 포함) */
+  function judge(matrix, assets, all0) {
     return ((matrix || {}).items || []).filter(i => !(i.assets || []).length || i.assets.some(a => assets.includes(a))).map(i => {
+      const facts = all0.$retail && !i.assets.includes(assets[0]) && i.assets.includes("retail") ? Object.assign({}, all0, all0.$retail) : all0;
       const groups = (i.any_of || []).map(g => all([].concat(g).map(c => test(c, facts)))), r = all([...(i.when || []).map(c => test(c, facts)), ...(groups.length ? [any(groups)] : [])]);
       const conds = [...(i.when || []), ...(i.any_of || []).flat()], blank = [...new Set(conds.filter(c => test(c, facts) == null).map(c => c.input))];
       const said = facts["ok:" + i.id]; // 사람이 직접 답한 항목
-      const status = r === false || said === false ? "no" : r === true && (i.auto !== "no" || said === true) ? "yes" : "ask";
+      const status = r === false || said === false ? "no" : r === true && (i.auto !== "no" || said === true || conds.some(c => person(matrix, c.input))) ? "yes" : "ask";
       // 부지 조건은 모두 맞고 사람만 답할 수 있는 것이 남았으면, 답이 올 때까지 한도는 낮은 쪽으로 둔다
-      const hold = status === "ask" && blank.length > 0 && blank.every(k => ((matrix.inputs || []).find(q => q.key === k) || {}).auto === "no");
-      return Object.assign({}, i, { status, blank, hold });
+      const hold = status === "ask" && blank.length > 0 && blank.every(k => person(matrix, k));
+      const failed = status !== "no" ? [] : (i.when || []).filter(c => test(c, facts) === false).map(c => say(matrix, c, facts));
+      if (status === "no" && groups.length && any(groups) === false) {
+        const cs = [].concat(...i.any_of), one = cs.every(c => c.input === cs[0].input && c.op === "contains"); // 같은 자료의 이름만 늘어놓은 조건은 한 줄로
+        failed.push(one ? say(matrix, { input: cs[0].input, op: "in", value: cs.map(c => c.value) }, facts).replace("이어야 하는데", " 중 하나여야 하는데") : cs.map(c => say(matrix, c, facts, true)).filter((t, k, a) => a.indexOf(t) === k).join(" 또는 ") + " 조건에 맞지 않음");
+      }
+      return Object.assign({}, i, { status, blank, hold, failed });
     });
   }
   /** 해당이 확실한(또는 사람 답만 남은) 법·계획 항목의 한도 가운데 가장 엄한 값. 인센티브는 넣지 않는다 */
@@ -40,6 +53,19 @@
     const out = { used: [] }, put = (k, v, i) => { if (typeof v === "number" && isFinite(v) && (out[k] == null || v < out[k])) { out[k] = v; out.used = out.used.filter(u => u.k !== k).concat({ k, v, id: i.id, name: i.name_ko, hold: !!i.hold }); } };
     for (const i of rows) if ((i.status === "yes" || i.hold) && i.kind !== "incentive" && i.effect) { put("far", i.effect.far_max_pct, i); put("bcr", i.effect.bcr_max_pct, i); put("height", i.effect.height_max_m, i); }
     return out;
+  }
+
+  /** 완화 제도를 쓸 때의 용적률 상한(%). far_add_pct 는 조례 용적률에 대한 비율(10 이면 1.1배). 상한을 모르면 null */
+  function incentiveFar(i, base) {
+    const e = i.effect || {}; if (typeof e.far_max_pct === "number") return e.far_max_pct;
+    return e.far_max_pct === undefined && typeof e.far_add_pct === "number" && base ? base * (1 + e.far_add_pct / 100) : null;
+  }
+
+  /** 용도지역을 올리는 제도의 선택지 가운데 이 부지에 맞는 것. [{ far, label }] */
+  function incentiveSteps(i, zones, base) {
+    const o = ((i.effect || {}).far_options || []).filter(x => [].concat(zones || []).some(z => String(z).replace(/\s/g, "").includes(x.from)));
+    if (o.length) return o.map(x => ({ far: x.far_max_pct, label: (x.from === x.to ? "" : x.to + "으로 올려 ") + `용적률 ${x.far_max_pct}%` + (x.give_pct_of_site ? `, 땅의 ${x.give_pct_of_site}% 제공` : "") }));
+    const f = incentiveFar(i, base); return f ? [{ far: f, label: `용적률 ${Math.round(f)}%` }] : [];
   }
 
   // ── 파일 읽기: xlsx(압축 풀기는 브라우저·node 기본 기능), csv ─────────
@@ -183,6 +209,6 @@
     s.target = want; return { spec: s, held };
   }
 
-  const api = { test, judge, caps, readXlsx, readCsv, extract, fromInputs, FIELDS, valuesOf, compare, selfCheck, develop };
+  const api = { test, judge, caps, incentiveFar, incentiveSteps, readXlsx, readCsv, extract, fromInputs, FIELDS, valuesOf, compare, selfCheck, develop };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MassingFlow = api;
 })(typeof self !== "undefined" ? self : this);

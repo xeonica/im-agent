@@ -26,7 +26,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
 from . import sectors, storage
-from .collect import apis_ext, leasing
+from .collect import apis_ext, leasing, region_rules
 from .collect.http import KEYS, NOT_SECRET, Client, CollectError, load_dotenv
 from .deal import Deal
 from .facts import Fact
@@ -231,6 +231,17 @@ def _palette_result(folder):
         return Deal.load(folder / "deal.json").meta.get("palette_result")
     except Exception:
         return None
+
+
+@server.tool()
+def region_rules_lookup(address: str, zones: list[str] | None = None, research: bool = False) -> dict:
+    """서울 밖 주소의 지역 기준(시·군 도시계획 조례의 건폐율·용적률, 건축·주차 조례 링크).
+
+    zones: 용도지역 이름(예: ["준주거지역"]). research=False 면 저장된 값과 빠진 것만 돌려준다.
+    research=True 는 국가법령정보센터에서 조례를 찾아 읽고 저장한다. 사용자가 진행하겠다고 한 뒤에만 쓸 것.
+    confirmed 가 비어 있으면 사람이 원문과 대조하지 않은 값이므로 그렇게 알려 줄 것.
+    """
+    return massing_region(address, zones or list(region_rules.NATIONAL), "research" if research else "status")
 
 
 @server.tool()
@@ -491,12 +502,13 @@ def massing_site(address: str) -> dict:
            "plans": sorted({r["name"] for r in rows("land_use_plan") if r.get("name")}),
            "existing": rows("existing_buildings"), "poly": None, "note": None}
     pa = [(r["price"], r["area"]) for r in rows("parcels") if r.get("price") and r.get("area")]
+    out["region"] = region_rules.status(address, out["zoning"], WORK)
     out["land_price"] = round(sum(p * a for p, a in pa) / sum(a for _, a in pa)) if pa else None   # 개별공시지가(원/㎡) 면적 가중 평균
     ex = max(out["existing"], key=lambda r: r.get("tot_area") or 0, default=None)
     up = re.match(r"\d+", str((ex or {}).get("floors") or ""))
     year = re.match(r"(19|20)\d\d", str((ex or {}).get("approved") or ""))
     # 검토 매트릭스(site_matrix.json)가 쓰는 부지 사실. 못 받은 값은 None 으로 두어 '확인 필요'가 되게 한다
-    out["facts"] = {"sido": "서울" if "서울" in address else address.split()[0], "zones": out["zoning"] or None, "plans": out["plans"] or None,
+    out["facts"] = {"sido": (region_rules.region_of(address) or {}).get("sido") or address.split()[0], "zones": out["zoning"] or None, "plans": out["plans"] or None,
                     "site_area_m2": out["area_m2"], "station_name": d.val("location.nearest_station"), "station_dist_m": d.val("location.nearest_station_m"),
                     "existing_gfa_m2": ex.get("tot_area") if ex else None, "existing_floors": int(up.group()) if up else None,
                     "existing_year": int(year.group()) if year else None, "land_price_won_m2": out["land_price"]}
@@ -524,6 +536,45 @@ async def massing_site_route(request):
     try:
         return JSONResponse(await to_thread.run_sync(lambda: massing_site(address)))
     except (SystemExit, ValueError, CollectError) as e:
+        return PlainTextResponse(str(e), status_code=422)
+
+
+def massing_region(address: str, zones: list[str], action: str) -> dict:
+    """지역 기준: research 는 조례를 찾아 읽고 저장한다(사람이 '진행'을 누른 뒤에만). confirm 은 원문과 대조했다는 표시."""
+    r = region_rules.region_of(address)
+    if not r:
+        raise ValueError("주소에서 시·도와 시·군을 읽지 못했습니다")
+    if r["sido"] == "서울":
+        raise ValueError("서울 기준은 이미 들어 있습니다")
+    today = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=9)).date().isoformat()
+    rule = None
+    if action == "research":
+        rule = region_rules.research(address, Client(timeout=40), today)
+        old = region_rules.load(r["key"], WORK)
+        if rule["plan"] or not old:                 # 연결이 끊긴 조사로 앞서 찾은 값을 지우지 않는다
+            region_rules.save(rule, WORK)
+        else:
+            rule = {**old, "problems": rule["problems"]}
+    elif action == "confirm":
+        rule = region_rules.confirm(r["key"], WORK, today)
+    elif action != "status":
+        raise ValueError(f"모르는 동작입니다: {action}")
+    return region_rules.status(address, zones, WORK, rule)
+
+
+@server.custom_route("/massing/region", methods=["POST"])
+async def massing_region_route(request):
+    """지역 기준 조사·대조. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
+    from anyio import to_thread
+    from starlette.responses import JSONResponse, PlainTextResponse
+    try:
+        b = await request.json()
+        address, zones, action = str(b.get("address") or "").strip(), [str(z) for z in b.get("zones") or []][:10], str(b.get("action") or "status")
+    except (ValueError, AttributeError, TypeError):
+        return PlainTextResponse("JSON 본문이 필요합니다", status_code=400)
+    try:
+        return JSONResponse(await to_thread.run_sync(lambda: massing_region(address, zones, action)))
+    except (ValueError, CollectError) as e:
         return PlainTextResponse(str(e), status_code=422)
 
 

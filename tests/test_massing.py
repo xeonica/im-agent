@@ -345,3 +345,11 @@ def test_massing_page_inlines_flow_and_matrix():
     from starlette.testclient import TestClient
     page = TestClient(mcp_server.server.streamable_http_app()).get("/massing").text
     assert "/*FLOW*/" not in page and "/*MATRIX*/" not in page and "root.MassingFlow = api" in page
+
+
+@needs_node
+def test_incentive_far_and_reasons():
+    r = flow("""const z = ["제3종일반주거지역"], up = { effect: { far_max_pct: null, far_options: [{ from: "제3종일반주거지역", to: "준주거지역", far_max_pct: 400, give_pct_of_site: 19 }, { from: "준주거지역", to: "근린상업지역", far_max_pct: 600 }] } };
+    const m = { inputs: [{ key: "site_area_m2", label_ko: "대지면적", unit: "㎡" }], items: [{ id: "a", kind: "incentive", assets: [], when: [{ input: "site_area_m2", op: "<=", value: 10000 }], auto: "yes" }] };
+    console.log(JSON.stringify([F.incentiveSteps(up, z, 250).map(o => o.far), F.incentiveSteps({ effect: { far_add_pct: 20 } }, z, 250)[0].far, F.incentiveSteps({ effect: { far_max_pct: null } }, z, 250).length, F.judge(m, ["office"], { site_area_m2: 12000 })[0].failed[0]]))""")
+    assert r == [[400], 300, 0, "대지면적 10,000㎡ 이하이어야 하는데 12,000㎡"]

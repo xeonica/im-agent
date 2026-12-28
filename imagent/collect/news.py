@@ -126,6 +126,79 @@ def _place_terms(deal) -> list[tuple[str, str]]:
     return out[:2]
 
 
+# 건물 이름 기사 거르기: 'D타워'로 찾으면 'D타워 효제'(다른 건물) 기사도 걸린다.
+# (1) 이름 바로 뒤에 조사가 아닌 글자가 붙거나(센터원2), 따옴표 안 이름이 더 길면('D타워 효제') 다른 건물.
+# (2) 짧은 건물 이름(6자 미만)은 제목에 대상지 위치 단서(동·구·도로명·가까운 역 이름)가 있어야 남긴다.
+PARTICLES = ("으로", "에서", "까지", "처럼", "보다", "은", "는", "이", "가", "의", "을", "를", "에", "와", "과", "도", "로", "만")
+QUOTED = re.compile(r"[\'‘’\"“”]([^\'‘’\"“”]{2,40})[\'‘’\"“”]")
+SHORT_NAME = 6
+
+
+def _name_pat(term: str):
+    return re.compile(r"\s*".join(re.escape(ch) for ch in term.replace(" ", "")))
+
+
+def other_name(title: str, term: str) -> bool:
+    """제목 속 이름이 검색어보다 긴 다른 이름(검색어 + 다른 말)으로 쓰였으면 True."""
+    key = term.replace(" ", "")
+    for m in QUOTED.finditer(title):
+        seg = m.group(1).replace(" ", "")
+        if key in seg and seg != key and not any(seg == key + p for p in PARTICLES):
+            return True
+    hits = list(_name_pat(term).finditer(title))
+    if not hits:
+        return False
+    for m in hits:
+        rest = title[m.end():]
+        if not rest or not re.match(r"[가-힣A-Za-z0-9]", rest[0]):
+            return False                       # 이름이 따로 쓰인 곳이 하나라도 있으면 대상 건물로 봄
+        if any(rest.startswith(p) and (len(rest) == len(p) or not re.match(r"[가-힣A-Za-z0-9]", rest[len(p)]))
+               for p in PARTICLES):
+            return False
+    return True
+
+
+def local_words(deal) -> set[str]:
+    """제목에서 대상지를 가리키는 말: 법정동·구·도로명·가까운 역 이름."""
+    def v(x):
+        return x.value if isinstance(x, Fact) else x
+    out = set()
+    dong = str(deal.val("site.dong") or "").strip()
+    if dong:
+        out.add(dong)
+        out.add(re.sub(r"동?\d*가?$", "", dong))
+    for a in (deal.val("site.jibun_address"), deal.val("site.road_address"), deal.val("site.address_input")):
+        for tok in str(a or "").split():
+            if re.fullmatch(r"[가-힣]+(구|군)", tok):
+                out.update({tok, tok[:-1]})
+            m = re.fullmatch(r"([가-힣]+?)\d*(?:대로|로|길)(?:\d+길)?", tok)
+            if m:
+                out.update({tok, m.group(1)})
+    for tb in ("nearby_stations", "osm_stations"):
+        for r in ((deal.table(tb) or {}).get("rows") or [])[:3]:
+            nm = re.sub(r"(역)?\s*\S*호선$|역$", "", str(v(r.get("name")) or "")).strip()
+            if nm:
+                out.add(nm)
+    return {w for w in out if len(w) >= 2}
+
+
+def building_filter(deal, rows: list[dict]) -> tuple[list[dict], list[dict]]:
+    """건물 이름으로 찾은 기사 중 다른 건물 기사를 뺀다 → (남긴 것, 뺀 것)."""
+    words = local_words(deal)
+    keep, drop = [], []
+    for r in rows:
+        if r.get("what") != "건물":
+            keep.append(r)
+            continue
+        if other_name(r["title"], r["term"]):
+            drop.append({**r, "reason": "다른 건물 이름(검색어 + 다른 말)"})
+        elif len(r["term"].replace(" ", "")) < SHORT_NAME and not any(w in r["title"] for w in words):
+            drop.append({**r, "reason": "흔한 건물 이름인데 제목에 대상지 위치 단서 없음"})
+        else:
+            keep.append(r)
+    return keep, drop
+
+
 def collect(deal, c, status):
     ts_ = terms(deal)
     if not ts_:
@@ -148,6 +221,13 @@ def collect(deal, c, status):
         status["news"] = "뉴스 검색 실패(" + ", ".join(errs[:3]) + ")"
         return
     deal.add_source(src)
+    rows, dropped = building_filter(deal, rows)
+    if dropped:
+        deal.meta["news_dropped"] = {"count": len(dropped), "examples": [
+            {"date": r["date"], "outlet": r["outlet"], "title": r["title"][:80], "reason": r["reason"]} for r in dropped[:5]]}
+    if not rows:
+        status["news"] = f"관련 기사 없음(다른 건물 기사 {len(dropped)}건 제외)"
+        return
     rows.sort(key=lambda r: r["date"] or "", reverse=True)   # 최신순
     rows.sort(key=lambda r: not r["tags"])                   # 리스크 단어 있는 기사 먼저(안정 정렬)
     rows = rows[:MAX_ROWS]
@@ -166,4 +246,5 @@ def collect(deal, c, status):
             deal.review.append({"kind": "확인", "path": "tables.news",
                                 "reason": f"최근 기사({r['date'] or '날짜 없음'}, {r['outlet'] or '언론사 미상'}): "
                                           f"'{r['title'][:60]}' — {', '.join(r['tags'])} 관련, 사실 확인 필요"})
-    status["news"] = f"ok({len(rows)}건, 리스크 {n_risk}건)" + (f", 실패 {len(errs)}" if errs else "")
+    status["news"] = (f"ok({len(rows)}건, 리스크 {n_risk}건)" + (f", 다른 건물 {len(dropped)}건 제외" if dropped else "")
+                      + (f", 실패 {len(errs)}" if errs else ""))

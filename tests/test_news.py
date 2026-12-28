@@ -72,3 +72,42 @@ def test_terms_fall_back_to_plan_and_road():
     d.set_table("nearby_plans", "t", [{"key": "name", "label": "n"}],
                 [{"name": "국제교류복합지구 지구단위계획구역", "kind": "지구단위계획", "where": "대상지 포함"}], source_id="S")
     assert _n.terms(d) == [("국제교류복합지구", "구역"), ("영동대로 511", "주소")]
+
+
+def _jongno_deal():
+    from imagent.facts import Source as _S
+    d = Deal({"meta": {"deal_id": "t", "name": "종로 오피스"}})
+    d.add_source(_S(id="S", title="t", method="api"))
+    d.set("site.dong", Fact("청진동", None, "S", "2026", "api"))
+    d.set("site.jibun_address", Fact("서울 종로구 청진동 246", None, "S", "2026", "api"))
+    d.set("site.road_address", Fact("서울 종로구 종로3길 17", None, "S", "2026", "api"))
+    d.set_table("nearby_stations", "역", [{"key": "name"}], [{"name": "광화문역 5호선"}, {"name": "종각역 1호선"}], source_id="S")
+    d.set_table("existing_buildings", "건물", [{"key": "name"}], [{"name": "D타워"}], source_id="S")
+    return d
+
+
+def test_building_news_drops_other_building_with_same_name_part():
+    """'D타워'로 찾은 기사 중 'D타워 효제'(다른 건물) 기사는 빼고, 광화문 D타워 기사만 남긴다."""
+    items = [("‘체비지냐 아니냐’…광화문 D타워 취득세 소송, 종로구청 최종 승소", "Wed, 22 Jul 2026 09:00:00 GMT", "가"),
+             ("새 매각 전략 짠 홈플…D타워 효제는 매물로 등장 [M&amp;A복덕방]", "Sun, 04 Oct 2026 09:00:00 GMT", "나"),
+             ("'D타워 효제' 매각 본궤도…DL그룹, 자문사에 CBRE코리아 선정", "Mon, 28 Sep 2026 09:00:00 GMT", "다"),
+             ("DL그룹, 'D타워 효제' 매각 착수 \"사업계획 연장선\"", "Mon, 21 Sep 2026 09:00:00 GMT", "라"),
+             ("D타워의 작지만 큰 변화, ‘올리브베러’의 상륙 [광화문 오피스 리테일의 변화 ①]", "Fri, 06 Feb 2026 09:00:00 GMT", "마")]
+    xml = '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>' + "".join(
+        f'<item><title>{t} - {o}</title><pubDate>{p}</pubDate><source url="https://x.example">{o}</source></item>'
+        for t, p, o in items) + "</channel></rss>"
+    d = _jongno_deal()
+    st = {}
+    news.collect(d, FakeClient(xml), st)
+    titles = [r["title"].value for r in d.table("news")["rows"]]
+    assert len(titles) == 2 and all("효제" not in t for t in titles)
+    assert d.meta["news_dropped"]["count"] == 3 and "다른 건물 2건" not in st["news"] and "다른 건물 3건 제외" in st["news"]
+
+
+def test_other_name_rules():
+    assert news.other_name("'D타워 효제' 매각", "D타워")
+    assert news.other_name("센터원2 공실 해소", "센터원")
+    assert not news.other_name("광화문 D타워 매각", "D타워")
+    assert not news.other_name("D타워의 변화", "D타워")
+    assert not news.other_name("'D타워' 매각", "D타워")
+    assert "광화문" in news.local_words(_jongno_deal()) and "종로" in news.local_words(_jongno_deal())

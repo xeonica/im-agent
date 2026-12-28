@@ -105,6 +105,8 @@ def _data_filters(deal) -> dict:
         out["photo_results_dropped"] = m["photo_docs_dropped"]
     if m.get("geocode_check"):
         out["geocode_check"] = m["geocode_check"]
+    if m.get("news_dropped"):
+        out["news_other_buildings_dropped"] = m["news_dropped"]
     return out
 
 

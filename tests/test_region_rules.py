@@ -35,8 +35,8 @@ PAGES = {"가상시도시계획조례": page("가상시 도시계획 조례", 11
 ADDR = "경기도 가상시 가상동 1"
 
 
-@pytest.mark.parametrize("addr,key", [("경기 성남시 분당구 1", "경기도 성남시"), ("부산광역시 기장군 1", "부산광역시"), ("강원도 강릉시 1", "강원특별자치도 강릉시"),
-                                      ("세종특별자치시 1", "세종특별자치시"), ("서울 중구 1", "서울특별시"), ("충남 태안군 1", "충청남도 태안군"), ("어딘가", None), ("경기도 분당구 1", None)])
+@pytest.mark.parametrize("addr,key", [("경기 성남시 분당구 1", "경기도 성남시"), ("부산광역시 기장군 가상리 1", "부산광역시 기장군"), ("강원도 강릉시 1", "강원특별자치도 강릉시"),
+                                      ("세종특별자치시 1", "세종특별자치시"), ("서울 중구 1", "서울특별시 중구"), ("충남 태안군 1", "충청남도 태안군"), ("어딘가", None), ("경기도 분당구 1", None)])
 def test_region_of(addr, key):
     assert (rr.region_of(addr) or {}).get("key") == key
 
@@ -86,3 +86,12 @@ def test_failed_research_does_not_erase_saved_rule(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         mcp_server.massing_region("서울 중구 1", [], "research")
     assert "/massing/region" not in mcp_server.OPEN_PATHS
+
+
+def test_gu_ordinance_merged_name_and_pending_version():
+    pages = {"전남광주통합특별시도시계획조례": page("전남광주통합특별시 도시계획 조례", 111), "ordinSeq=111": PAGES["ordinSeq=111"],
+             "광주광역시가상구주차장조례": page("광주광역시 가상구 주차장 조례", 5)}
+    r = rr.research("광주광역시 가상구 가상동 1", Fake(pages), "2026-01-01")
+    assert r["plan"]["title"].startswith("전남광주") and r["plan"]["pending"]          # 2026-01-02 시행이라 아직 시행 전
+    assert [x["title"] for x in r["links"] if x["kind"] == "parking"] == ["광주광역시 가상구 주차장 조례"]
+    assert "시행되는 개정본" in rr.items(r, r, ["준주거지역"])[0]["effect"]["note"]

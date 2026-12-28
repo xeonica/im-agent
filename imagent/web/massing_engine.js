@@ -110,22 +110,55 @@
   const daylightSetback = z => z <= 10 ? 1.5 : z <= 17 ? 5 : z / 2;
   const isHousing = use => use === "housing";
   const bonusOf = (site, half) => site.edges.map(e => (e.road || 0) * (half ? 0.5 : 1));
-  function northOk(w, z, site, half) {
-    const need = daylightSetback(z), cs = corners(w), bonus = bonusOf(site, half);
-    const xs = cs.map(c => c[0]), x0 = Math.min(...xs), x1 = Math.max(...xs), probes = cs.slice();
+  /** 건물 윤곽에서 정북 경계(도로 등이 있으면 건너편, 공동주택은 그 중심선)까지 가장 가까운 거리 */
+  function northDist(w, site, half) {
+    const cs = corners(w), bonus = bonusOf(site, half), xs = cs.map(c => c[0]), x0 = Math.min(...xs), x1 = Math.max(...xs), probes = cs.slice();
     for (const v of site.poly) if (v[0] > x0 && v[0] < x1) { // 대지 꼭짓점 바로 아래의 건물 윗변
       let y = -Infinity;
       for (let i = 0; i < 4; i++) { const a = cs[i], b = cs[(i + 1) % 4]; if ((a[0] - v[0]) * (b[0] - v[0]) < 0) y = Math.max(y, a[1] + (b[1] - a[1]) * (v[0] - a[0]) / (b[0] - a[0])); }
       if (y > -Infinity) probes.push([v[0], y]);
     }
-    return probes.every(p => rayOut(p, [0, 1], site.poly, bonus) >= need - 1e-3);
+    return Math.min(...probes.map(p => rayOut(p, [0, 1], site.poly, bonus)));
   }
-  /** 공동주택 채광(시행령 86조 3항): 창 있는 벽에서 경계까지 거리의 k 배 이하 높이 */
+  const northOk = (w, z, site, half) => northDist(w, site, half) >= daylightSetback(z) - 1e-3;
+  /** daylightSetback 의 역: 정북 거리 d 에서 지을 수 있는 높이 */
+  const daylightMaxH = d => d < 1.5 - 1e-3 ? 0 : d < 5 - 1e-3 ? 10 : Math.max(17, 2 * d);
+  /** 채광창이 있는 벽: 긴 두 면, 네 귀퉁이형(quad)은 네 면. [바깥 방향, 벽 방향, 벽까지 거리, 벽 반길이] */
+  function litWalls(w) {
+    const [U, V] = axes(w), neg = q => [-q[0], -q[1]], out = [[V, U, w.D / 2, w.L / 2], [neg(V), U, w.D / 2, w.L / 2]];
+    if (w.kind === "quad") out.push([U, V, w.L / 2, w.D / 2], [neg(U), V, w.L / 2, w.D / 2]);
+    return out;
+  }
+  /** 공동주택 채광(시행령 86조 3항 1호): 창 있는 벽에서 경계까지 거리의 k 배 이하 높이 */
   function windowMaxH(w, site, k) {
-    const bonus = bonusOf(site, true), [, V] = axes(w); let m = Infinity;
-    for (const s of [-1, 1]) for (let i = 0; i <= 4; i++)
-      m = Math.min(m, rayOut(at(w, (i / 4 - 0.5) * w.L, s * w.D / 2), [V[0] * s, V[1] * s], site.poly, bonus));
+    const bonus = bonusOf(site, true); let m = Infinity;
+    for (const [n, t, off, half] of litWalls(w)) for (let i = 0; i <= 4; i++) {
+      const u = (i / 4 - 0.5) * 2 * half;
+      m = Math.min(m, rayOut([w.x + n[0] * off + t[0] * u, w.y + n[1] * off + t[1] * u], n, site.poly, bonus));
+    }
     return m * k;
+  }
+  /** 창 있는 벽에서 직각으로 나간 띠에 다각형 q 가 걸리는 가장 가까운 거리(안 걸리면 Infinity) */
+  function facing(w, q) {
+    let m = Infinity;
+    for (const [n, t, off, half] of litWalls(w)) {
+      const L = q.map(p => [(p[0] - w.x) * t[0] + (p[1] - w.y) * t[1], (p[0] - w.x) * n[0] + (p[1] - w.y) * n[1] - off]);
+      for (let i = 0; i < L.length; i++) {
+        const a = L[i], b = L[(i + 1) % L.length], add = v => { if (v > -0.01) m = Math.min(m, Math.max(0, v)); };
+        if (Math.abs(a[0]) < half - 0.01) add(a[1]);
+        for (const e of [-half + 0.01, half - 0.01]) if ((a[0] - e) * (b[0] - e) < 0) add(a[1] + (b[1] - a[1]) * (e - a[0]) / (b[0] - a[0]));
+      }
+    }
+    return m;
+  }
+  const FACE_MIN = 10, SIDE_MIN = 4; // 공동주택: 창 있는 벽이 마주보면 10m 이상, 측벽끼리는 4m(시행령 86조 3항 2호)
+  /** 두 동(날개 묶음) 사이: near=가장 가까운 거리, a·b=각 동의 창 있는 벽에서 상대 동까지 직각 거리 */
+  function pairGap(A, pa, B, pb) {
+    let near = Infinity, a = Infinity, b = Infinity;
+    for (const p of pa) for (const q of pb) near = Math.min(near, polyDist(p, q));
+    for (const w of A) for (const q of pb) a = Math.min(a, facing(w, q));
+    for (const w of B) for (const p of pa) b = Math.min(b, facing(w, p));
+    return { near, a, b };
   }
 
   // ── 용도별 기본값(추정 — 확인 필요) ────────────────────
@@ -342,19 +375,22 @@
     return S;
   }
 
-  function evaluate(S, wingsList, form, region) {
+  function evaluate(S, wingsList, form, region, why) {
+    const fail = t => { if (why) why.push(t); return null; };
     const { site, law, tower: t } = S, half = isHousing(t.use), on = region === "on", z0 = on && S.base ? S.base.top : 0;
     let foot = S.base ? S.base.area : 0, far = S.baseFar;
     if (!on) for (const ws of wingsList) for (const w of ws) foot += wingArea(w);
-    if (foot > S.maxFoot * 1.001 && !(S.base && S.base.existing && on)) return null;
+    if (foot > S.maxFoot * 1.001 && !(S.base && S.base.existing && on)) return fail("건폐율을 넘습니다");
     const polys = wingsList.map(ws => ws.map(corners)), cap = wingsList.map(ws => Math.min(law.height || 1e9, z0 + SLENDER * Math.min(ws[0].L, ws[0].D)));
     for (let i = 0; i < polys.length; i++) for (let j = i + 1; j < polys.length; j++) {
-      let g = Infinity; for (const a of polys[i]) for (const b of polys[j]) g = Math.min(g, polyDist(a, b));
-      if (g < t.minGap - EPS) return null;
-      if (t.gapK > 0) { cap[i] = Math.min(cap[i], z0 + g / t.gapK); cap[j] = Math.min(cap[j], z0 + g / t.gapK); }
+      const g = pairGap(wingsList[i], polys[i], wingsList[j], polys[j]);
+      if (t.gapK > 0) { // 공동주택: 창 있는 벽에서 직각 거리로 높이가 정해진다
+        if (g.near < SIDE_MIN - EPS || Math.min(g.a, g.b) < FACE_MIN - EPS) return fail("동간거리가 모자랍니다");
+        cap[i] = Math.min(cap[i], z0 + g.a / t.gapK); cap[j] = Math.min(cap[j], z0 + g.b / t.gapK);
+      } else if (g.near < t.minGap - EPS) return fail("동간거리가 모자랍니다");
     }
     if (half && law.window) wingsList.forEach((ws, i) => ws.forEach(w => { cap[i] = Math.min(cap[i], z0 + windowMaxH(w, site, law.window)); }));
-    const tw = wingsList.map((ws, i) => ({ form, cur: ws, cut: 0, floors: 0, z: z0, z0, groups: [], plan: null, cap: cap[i], stop: false, units: 0, excl: 0, gfa: 0 }));
+    const tw = wingsList.map((ws, i) => ({ form: Array.isArray(form) ? form[i] : form, cur: ws, cut: 0, floors: 0, z: z0, z0, groups: [], plan: null, cap: cap[i], stop: false, units: 0, excl: 0, gfa: 0 }));
     const below = on && S.base ? S.base.floors : 0, maxFloors = Math.min(t.maxFloors - below, S.mode === "extend" && on ? (S.existing.maxAdd || 99) : 99), minD = USES[t.use].minD;
     for (let guard = 0; guard < 400 && tw.some(x => !x.stop); guard++) {
       const x = tw.filter(q => !q.stop).sort((p, q) => p.floors - q.floors)[0], z1 = x.z + t.fh;
@@ -378,13 +414,44 @@
       x.plan.forEach(p => { x.units += p.units.length; x.excl += p.excl; });
     }
     const ok = tw.filter(x => x.floors > 0);
-    if (!ok.length || ok.length < tw.length) return null;
-    const o = { form, region, towers: ok, base: S.base, foot, far };
+    if (!ok.length || ok.length < tw.length) return fail("한 층도 올릴 수 없는 자리입니다(일조·채광·높이)");
+    const forms = [...new Set(ok.map(x => x.form))], o = { form: forms.length > 1 ? "mix" : forms[0], region, wings: wingsList, towers: ok, base: S.base, foot, far };
     o.towerGfa = ok.reduce((s, x) => s + x.gfa, 0); o.units = USES[t.use].unitWord ? ok.reduce((s, x) => s + x.units, 0) : 0;
     o.excl = ok.reduce((s, x) => s + x.excl, 0); o.eff = o.excl / o.towerGfa * 100;
     o.bcrPct = foot / S.siteArea * 100; o.farPct = far / S.siteArea * 100; o.height = Math.max(S.base ? S.base.top : 0, ...ok.map(x => x.z));
     o.floors = Math.max(S.base && !on ? S.base.floors : 0, ...ok.map(x => x.floors + (on && S.base ? S.base.floors : 0)));
     o.count = ok.length; parking(S, o); return o;
+  }
+
+  /** 손으로 옮긴 배치를 다시 계산한다. { opt } 또는 { why: 안 되는 이유 } */
+  function replan(S, wingsList, forms, region) {
+    const why = [], host = region === "on" ? S.base.poly : S.site.poly, clear = region === "on" ? null : S.clear;
+    for (const ws of wingsList) for (const w of ws) {
+      const c = corners(w);
+      if (!fits(c, host, clear)) why.push(region === "on" ? "아래층 건물 밖으로 나갑니다" : "건축 가능선을 벗어납니다");
+      else if (region === "off" && polyDist(c, S.base.poly) < 6) why.push("기존 건물과 6m 안으로 붙습니다");
+    }
+    if (why.length) return { why: why[0] };
+    const o = evaluate(S, wingsList, forms, region, why);
+    if (!o) return { why: why[0] || "조건에 맞지 않습니다" };
+    const e = exposure(o, S.law.lat || 37.5, 12, 18, 1); o.sunAvg = e.sunAvg; o.sunPct = e.sunPct; o.viewPct = e.viewPct; o.edited = true; return { opt: o };
+  }
+  /** 점 p 에서 법규상 지을 수 있는 높이. 공동주택 채광은 벽 방향(dirs) 가운데 유리한 쪽으로 본다 */
+  function heightAt(S, p, dirs) {
+    const { law, site } = S, half = isHousing(S.tower.use); let h = law.height || S.tower.maxFloors * S.tower.fh + (S.base ? S.base.top : 0);
+    if (law.daylight) h = Math.min(h, daylightMaxH(rayOut(p, [0, 1], site.poly, bonusOf(site, half))));
+    if (half && law.window) { const b = bonusOf(site, true), low = S.base ? S.base.top : 0; h = Math.min(h, low + law.window * Math.max(...dirs.map(a => { const n = [Math.cos(a), Math.sin(a)]; return Math.min(rayOut(p, n, site.poly, b), rayOut(p, [-n[0], -n[1]], site.poly, b)); }))); }
+    return h;
+  }
+  /** 지을 수 있는 최대 덩어리: 윗면 격자(quads)와 옆면(walls) */
+  function envelope(S) {
+    const p = inset(S.site.poly, S.clear); if (!p) return null;
+    const a = longest(p), c = centroid(p), f = { x: c[0], y: c[1], a, L: 1, D: 1 }, dirs = [a, a + Math.PI / 2], R = Math.sqrt(area(p)) * 1.8, st = Math.max(2, R / 45), cell = {}, quads = [], walls = [];
+    const H = q => heightAt(S, q, dirs), node = (i, j) => { const k = i + "," + j; if (!cell[k]) { const q = at(f, i * st, j * st); cell[k] = inside(q, p) ? [...q, H(q)] : [q[0], q[1], -1]; } return cell[k]; };
+    const n = Math.ceil(R / st);
+    for (let i = -n; i < n; i++) for (let j = -n; j < n; j++) { const q = [node(i, j), node(i + 1, j), node(i + 1, j + 1), node(i, j + 1)]; if (q.every(v => v[2] >= 0)) quads.push(q); }
+    p.forEach((u, i) => { const v = p[(i + 1) % p.length], m = Math.max(1, Math.round(Math.hypot(v[0] - u[0], v[1] - u[1]) / st)); for (let k = 0; k < m; k++) { const e = [k / m, (k + 1) / m].map(t => { const q = [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t], z = [q[0] + (c[0] - q[0]) * 1e-3, q[1] + (c[1] - q[1]) * 1e-3]; return [...q, H(z)]; }); walls.push(e); } });
+    return { quads, walls, top: Math.max(0, ...quads.flat().map(v => v[2])) };
   }
 
   function parking(S, o) {
@@ -408,7 +475,7 @@
     const angs = []; S.site.poly.map((a, i) => { const b = S.site.poly[(i + 1) % S.site.poly.length]; return [Math.hypot(b[0] - a[0], b[1] - a[1]), Math.atan2(b[1] - a[1], b[0] - a[0])]; })
       .sort((p, q) => q[0] - p[0]).forEach(([, a]) => { const m = ((a / DEG) % 90 + 90) % 90; if (angs.length < 3 && !angs.some(x => { const d = Math.abs(x - m); return Math.min(d, 90 - d) < 6; })) angs.push(m); });
     const shp = shapes(t), step = Math.max(3, Math.sqrt(S.siteArea) / 26), jobs = [];
-    for (const rg of regions) for (const a of angs) for (const s of shp) for (let m = 1; m <= t.maxCount; m++) jobs.push([rg, a, s, m]);
+    for (const rg of regions) for (const a of angs) for (const s of shp) for (let m = 1; m <= Math.min(t.maxCount, 4); m++) jobs.push([rg, a, s, m]);
     const seeds = Math.max(2, Math.min(10, Math.round((budget || 500) / Math.max(1, jobs.length)))), cache = new Map();
     for (let q = 0; q < jobs.length; q++) {
       const [rg, a, s, m] = jobs[q], key = rg + a + "/" + shp.indexOf(s);
@@ -420,16 +487,15 @@
           if (!ps.every(k => fits(k, host, clear))) continue;
           if (rg === "off" && ps.some(k => polyDist(k, S.base.poly) < 6)) continue;
           if (S.law.daylight && !ws.every(w => northOk(w, Math.min(10, t.fh * 2), S.site, isHousing(t.use)))) continue;
-          spots.push({ ws, ps });
+          spots.push({ ws, ps, form: s.form, plate: ws.reduce((x, w) => x + wingArea(w), 0) });
         }
         cache.set(key, spots);
       }
       const spots = cache.get(key), plate = s.wings.reduce((x, w) => x + w.L * w.D, 0), estH = Math.min((S.law.height || 1e9), t.maxFloors * t.fh, Math.max(0, S.maxFar - S.baseFar) / (m * plate) * t.fh);
-      const gap = Math.max(t.minGap, t.gapK * estH);
       for (let k = 0; k < seeds && spots.length; k++) {
         let pick = [spots[Math.floor(rand() * spots.length)]], pool = spots;
         for (let j = 1; j < m; j++) {
-          const last = pick[j - 1]; pool = pool.filter(x => { let g = Infinity; for (const A of x.ps) for (const B of last.ps) g = Math.min(g, polyDist(A, B)); return g >= gap - EPS || (k % 2 && g >= Math.max(t.minGap, gap * 0.6)); });
+          const last = pick[j - 1]; pool = pool.filter(x => clearOf(t, x, last, k % 2 ? estH * 0.6 : estH));
           if (!pool.length) break; pick.push(pool[Math.floor(rand() * pool.length)]);
         }
         tried++; if (pick.length < m) continue;
@@ -437,11 +503,35 @@
         if (o) { o.src = { key, pick }; const e = exposure(o, S.law.lat || 37.5, 12, 18, 1); o.sunAvg = e.sunAvg; o.sunPct = e.sunPct; o.viewPct = e.viewPct; list.push(o); }
         if (m === 1 && spots.length <= k) break;
       }
-      if (q % 6 === 5) yield { done: 0.9 * (q + 1) / jobs.length, tried, found: list.length };
+      if (q % 6 === 5) yield { done: 0.6 * (q + 1) / jobs.length, tried, found: list.length };
+    }
+    // 한 동씩 놓기: 한쪽 끝부터 놓고, 놓을 때마다 동간거리에 걸리는 자리를 지운다
+    const ORDER = { N: p => -p[1], S: p => p[1], W: p => p[0], E: p => -p[0] }, top0 = t.maxFloors * t.fh, room = S.maxFar - S.baseFar;
+    if (t.maxCount > 1) for (const rg of regions) for (let ai = 0; ai < angs.length; ai++) {
+      const keys = shp.map((s, i) => ({ key: rg + angs[ai] + "/" + i, s, plate: s.wings.reduce((x, w) => x + w.L * w.D, 0) })), z0 = rg === "on" ? S.base.top : 0;
+      for (const mix of [...keys.map(k => [k]), keys.slice().sort((p, q) => q.plate - p.plate)]) for (const hk of [0.35, 0.5, 0.65, 0.8, 1]) {
+        const H = Math.max(t.fh * 3, Math.min(top0 * hk, (S.law.height || 1e9) - z0)), dir = "NSWE"[(ai + Math.round(hk * 20) + list.length) % 4];
+        for (const o of new Set(["N", dir])) {
+          const got = []; let foot = 0;
+          for (const { key, s } of mix) {
+            if (got.length >= t.maxCount) break;
+            let pool = cache.get(key).filter(x => limitH(S, x, z0) >= H - 1e-6 && got.every(g => clearOf(t, x, g, H))).sort((p, q) => ORDER[o](centerOf(p)) - ORDER[o](centerOf(q)));
+            while (pool.length && got.length < t.maxCount && foot * H / t.fh < room) {
+              const x = pool[0]; if (rg !== "on" && (S.base ? S.base.area : 0) + foot + x.plate > S.maxFoot) break;
+              got.push(x); foot += x.plate; pool = pool.filter(y => clearOf(t, y, x, H));
+            }
+            tried++;
+          }
+          if (!got.length) continue;
+          const opt = evaluate(S, got.map(x => x.ws), got.map(x => x.form), rg);
+          if (opt) { opt.src = { key: mix[0].key, pick: got, mix: mix.length > 1 }; const e = exposure(opt, S.law.lat || 37.5, 12, 18, 1); opt.sunAvg = e.sunAvg; opt.sunPct = e.sunPct; opt.viewPct = e.viewPct; list.push(opt); }
+        }
+      }
+      yield { done: 0.6 + 0.3 * (ai + 1) / angs.length, tried, found: list.length };
     }
     // 좋은 안 몇 개를 골라 동 하나씩 옮겨 보며 다듬는다
     const measure = o => { const e = exposure(o, S.law.lat || 37.5, 12, 18, 1); o.sunAvg = e.sunAvg; o.sunPct = e.sunPct; o.viewPct = e.viewPct; return o; };
-    const tops = {}; list.forEach(o => { const k = o.src.key + "/" + o.count; if (!tops[k] || o.far > tops[k].far) tops[k] = o; });
+    const tops = {}; list.filter(o => !o.src.mix).forEach(o => { const k = o.src.key + "/" + o.count; if (!tops[k] || o.far > tops[k].far) tops[k] = o; });
     const starts = Object.values(tops).sort((a, b) => b.far - a.far).slice(0, 24), rounds = Math.round((budget || 500) / 12);
     for (let q = 0; q < starts.length; q++) {
       let best = starts[q]; if (best.far > S.maxFar * 0.985) continue;
@@ -456,8 +546,21 @@
     }
     return { S, tried, found: list.length, options: rank(list, spec.priority) };
   }
-  const WEIGHTS = { profit: { farPct: 6, excl: 3, sunAvg: 0.5, viewPct: 0.5 }, balance: { farPct: 4, excl: 2, sunAvg: 2, viewPct: 2 }, light: { farPct: 2, excl: 1, sunAvg: 4, viewPct: 3 } };
+  /** 높이 H 로 올릴 때 두 자리가 동간거리를 지키는가 */
+  function clearOf(t, x, y, H) {
+    const c = centerOf(x), d = centerOf(y); if (Math.hypot(c[0] - d[0], c[1] - d[1]) < 8) return false;
+    const g = pairGap(x.ws, x.ps, y.ws, y.ps); if (!(t.gapK > 0)) return g.near >= t.minGap - EPS;
+    return g.near >= SIDE_MIN - EPS && Math.min(g.a, g.b) >= Math.max(FACE_MIN, t.gapK * H) - EPS;
+  }
+  const centerOf = x => [x.ws[0].x, x.ws[0].y];
+  /** 이 자리에서 대지 경계 때문에 정해지는 높이(z0 위) */
+  function limitH(S, x, z0) {
+    if (x.lim == null) { const half = isHousing(S.tower.use); let h = 1e9; for (const w of x.ws) { if (S.law.daylight) h = Math.min(h, daylightMaxH(northDist(w, S.site, half)) - z0); if (half && S.law.window) h = Math.min(h, windowMaxH(w, S.site, S.law.window)); } x.lim = h; }
+    return x.lim;
+  }
+  const WEIGHTS = { profit: { farPct: 6, excl: 3, sunAvg: 0.5, viewPct: 0.5 }, balance: { farPct: 6, excl: 3, sunAvg: 1.5, viewPct: 1 }, light: { farPct: 2, excl: 1, sunAvg: 4, viewPct: 3 } };
   function rank(list, priority) {
+    const even = list.filter(o => Math.min(...o.towers.map(t => t.floors)) * 3 >= Math.max(...o.towers.map(t => t.floors))); if (even.length) list = even; // 한 동만 유난히 낮은 안은 뺀다
     const w = WEIGHTS[priority] || WEIGHTS.balance, rg = {};
     for (const k in w) { const v = list.map(o => o[k]); rg[k] = [Math.min(...v), Math.max(...v)]; }
     for (const o of list) { let s = 0, W = 0; for (const k in w) { const [a, b] = rg[k]; s += w[k] * (b > a ? (o[k] - a) / (b - a) : 1); W += w[k]; } o.score = s / W * 100; }
@@ -519,6 +622,6 @@
     return ccw(best.map(p => [(p[0] - cx) * k, (p[1] - cy) * k]));
   }
 
-  const api = { USES, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, windowMaxH, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, readDxf, longest };
+  const api = { USES, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, readDxf, longest };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Massing = api;
 })(typeof self !== "undefined" ? self : this);

@@ -22,12 +22,16 @@ const spec = (use, o = {}) => ({ site: { poly: o.poly || [[-45,-35],[45,-35],[45
   law: { bcr: 60, far: 400, height: o.height || 0, daylight: !!o.daylight, window: use === "housing" ? 2 : 0, lat: 37.5 }, mode: o.mode || "new",
   podium: { use: "retail", floors: o.podium || 0, fh: 4.5 }, existing: { foot_m2: 2500, floors: 4, fh: 4.5, far_m2: 10000, how: "both", side: "N", maxAdd: 3 },
   tower: { use, maxCount: 3 }, priority: "balance" });
+const use = process.argv[2];
+// 창 있는 벽의 점마다 직각으로 0.25m 씩 나아가며 다른 동에 닿는 거리(엔진의 facing 과 따로 잰다)
+const rays = (w, b) => { const out = [], [U, V] = M.axes(w), ps = b.groups.map(g => M.corners(g.w)), walls = [[V, U, w.D / 2, w.L / 2], [[-V[0], -V[1]], U, w.D / 2, w.L / 2]]; if (w.kind === "quad") walls.push([U, V, w.L / 2, w.D / 2], [[-U[0], -U[1]], V, w.L / 2, w.D / 2]);
+  for (const [n, t, off, half] of walls) for (const k of [-0.98, -0.5, 0, 0.5, 0.98]) for (let d = 0.1; d < 60; d += 0.25) { const p = [w.x + n[0] * (off + d) + t[0] * half * k, w.y + n[1] * (off + d) + t[1] * half * k]; if (ps.some(q => M.inside(p, q))) { out.push(d + 0.1); break; } } return out; };
 const wings = o => o.towers.flatMap(t => t.groups.map(g => [t, g]));
 """
 
 
-def node(js):
-    out = subprocess.run(["node", "-e", SETUP + js, str(ENGINE)], capture_output=True, text=True, timeout=60)
+def node(js, use=""):
+    out = subprocess.run(["node", "-e", SETUP + js, str(ENGINE), use], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout)
 
@@ -46,14 +50,15 @@ def test_options_obey_limits(use, opt):
     console.log(JSON.stringify(r.options.map(o => ({{ far: o.far, foot: o.foot, h: o.height, floors: o.floors, units: o.units, cars: o.cars, stalls: o.stalls, b: o.bFloors, region: o.region,
       gfa: (o.base ? o.base.far : 0) + wings(o).reduce((s, [, g]) => s + g.w.L * g.w.D * g.n, 0), counted: wings(o).reduce((s, [, g]) => s + g.plan.units.length * g.n, 0),
       inside: wings(o).every(([, g]) => M.fits(M.corners(g.w), o.region === "on" ? S.base.poly : S.site.poly, o.region === "on" ? null : S.clear)),
-      gap: Math.min(1e9, ...o.towers.flatMap((a, i) => o.towers.slice(i + 1).map(b => Math.min(...a.groups.flatMap(p => b.groups.map(q => M.polyDist(M.corners(p.w), M.corners(q.w))))) - Math.max(10, S.tower.gapK * Math.max(a.z - a.z0, b.z - b.z0))))),
+      gap: Math.min(1e9, ...o.towers.flatMap((a, i) => o.towers.slice(i + 1).map(b => Math.min(...a.groups.flatMap(p => b.groups.map(q => M.polyDist(M.corners(p.w), M.corners(q.w))))) - (use === "housing" ? 4 : S.tower.minGap)))),
+      face: use !== "housing" ? 0 : Math.min(1e9, ...o.towers.flatMap((a, i) => o.towers.flatMap((b, j) => i === j ? [] : a.groups.flatMap(g => rays(g.w, b)).map(d => d - Math.max(10, 0.5 * (a.z - a.z0)))))),
       sunOk: !S.law.daylight || wings(o).every(([, g]) => M.northOk(g.w, g.z1, S.site, true)),
-      winOk: !S.law.window || o.towers.every(t => t.groups.filter(g => g.f0 === 0).every(g => t.z - t.z0 <= M.windowMaxH(g.w, S.site, 2) + 1e-6)) }}))))""")
+      winOk: !S.law.window || o.towers.every(t => t.groups.filter(g => g.f0 === 0).every(g => t.z - t.z0 <= M.windowMaxH(g.w, S.site, 2) + 1e-6)) }}))))""", use)
     assert r
     for o in r:
         assert o["far"] <= 6300 * 4 * 1.001 and o["foot"] <= 6300 * 0.6 * 1.001
         assert o["gfa"] == pytest.approx(o["far"], rel=1e-6)                       # 층별 바닥 합 = 용적률 산정 연면적
-        assert o["inside"] and o["sunOk"] and o["winOk"] and o["gap"] >= -1e-6
+        assert o["inside"] and o["sunOk"] and o["winOk"] and o["gap"] >= -1e-6 and o["face"] >= -0.2
         assert o["floors"] <= (12 if use == "datacenter" else 49)
         if opt.get("height"):
             assert o["h"] <= opt["height"] + 1e-6
@@ -116,3 +121,19 @@ def test_page_has_engine_inlined():
     from starlette.testclient import TestClient
     page = TestClient(mcp_server.server.streamable_http_app()).get("/massing").text
     assert "function searchAll" in page and "/*ENGINE*/" not in page and "/massing" in mcp_server.OPEN_PATHS and "/massing/site" not in mcp_server.OPEN_PATHS
+
+
+@needs_node
+def test_one_by_one_placement_beats_few_towers():
+    r = node("""const s = spec("housing", { poly: [[-70,-60],[70,-60],[70,60],[-70,60]] }), best = m => { s.tower.maxCount = m; return Math.max(...M.searchAll(s, 200).options.map(o => o.farPct)); };
+      console.log(JSON.stringify([best(2), best(8)]))""")
+    assert r[1] > r[0] * 1.1
+
+
+@needs_node
+def test_replan_and_envelope():
+    r = node("""const s = spec("housing", { daylight: true }), r = M.searchAll(s, 200), o = r.options.find(o => o.count === 1), S = r.S, f = o.towers.map(t => t.form), mv = d => o.wings.map(q => q.map(w => Object.assign({}, w, { y: w.y + d })));
+      const dirs = [0, Math.PI / 2], over = r.options.filter(o => o.towers.some(t => t.groups.some(g => [[0, 0], [.49, .49], [-.49, .49], [.49, -.49], [-.49, -.49]].some(([u, v]) => M.heightAt(S, M.at(g.w, u * g.w.L, v * g.w.D), dirs) < g.z1 - 0.01))));
+      console.log(JSON.stringify({ same: M.replan(S, o.wings, f, o.region).opt.far === o.far, out: M.replan(S, mv(60), f, o.region).why, near: M.replan(S, [o.wings[0], o.wings[0].map(w => Object.assign({}, w, { x: w.x + 1 }))], [f[0], f[0]], o.region).why, over: over.length, top: M.envelope(S).top }))""")
+    assert r["same"] and r["out"] == "건축 가능선을 벗어납니다" and r["near"] in ("동간거리가 모자랍니다", "건축 가능선을 벗어납니다")
+    assert r["over"] == 0 and r["top"] > 30                                          # 만든 안은 모두 '지을 수 있는 덩어리' 안에 있다

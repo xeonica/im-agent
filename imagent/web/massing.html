@@ -39,7 +39,8 @@ main{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;min-width:0;mi
 #stats div{min-width:64px}#stats b{display:block;font-size:19px;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}#stats small{color:var(--dim)}
 #stats .over b{color:var(--bad)}
 .bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 18px;border-bottom:1px solid var(--line)}
-.tabs{display:flex;flex-wrap:wrap;gap:4px}.sp{flex:1}
+.tabs{display:flex;flex-wrap:wrap;gap:4px}.sp{flex:1}.bar label.chk{display:flex;gap:6px;margin:0;color:var(--ink)}#move[aria-pressed=true]{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+#hint{position:absolute;left:14px;top:12px;max-width:min(520px,90%);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 10px;font-size:13px;pointer-events:none}#hint.bad{color:var(--bad);border-color:var(--bad)}
 #stage{position:relative;min-height:0;background:var(--view);overflow:hidden}
 #gl{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
 #sheet{position:absolute;inset:0;overflow:auto;background:#fff;color:#111;display:none}
@@ -110,9 +111,9 @@ main{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;min-width:0;mi
   <label id="unitRow"><span id="unitLbl"></span><input type="number" id="unit" min="14" max="200"></label>
   <label id="comboRow">호 조합<select id="combo"><option value="2">2호 조합</option><option value="3">3호 조합</option><option value="4">4호 조합</option></select></label>
   <label>층고 (m)<input type="number" id="fh" min="2.6" step="0.1"></label>
-  <label id="gapRow">동간거리 (높이의 배수)<input type="number" id="gapK" min="0" max="1.5" step="0.05"></label>
+  <label id="gapRow">창 있는 벽 동간거리 (높이의 배수)<input type="number" id="gapK" min="0" max="1.5" step="0.05"></label>
   <label>최고 층수 상한<input type="number" id="maxFloors" min="1" max="120"></label>
-  <label>최대 동수<input type="number" id="maxCount" min="1" max="6"></label>
+  <label>최대 동수<input type="number" id="maxCount" min="1" max="12"></label>
   <div class="checks" id="forms"><label><input type="checkbox" value="bar" checked>일자형</label><label><input type="checkbox" value="ell" checked>ㄱ자형</label><label><input type="checkbox" value="tower" checked>타워형</label></div>
   <label>순위 기준<select id="priority"><option value="profit">면적 우선</option><option value="balance">균형</option><option value="light">일조·조망 우선</option></select></label>
   <div class="go"><button id="run">배치 계산</button><p class="dim" id="prog" role="status" style="margin:6px 0 0"></p></div>
@@ -122,12 +123,14 @@ main{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;min-width:0;mi
   <div class="bar">
     <div class="tabs" role="tablist" id="tabs"><button role="tab" data-v="3d" aria-selected="true">3D</button><button role="tab" data-v="site" aria-selected="false">배치도</button><button role="tab" data-v="plan" aria-selected="false">층별 평면</button><button role="tab" data-v="section" aria-selected="false">단면도</button><button role="tab" data-v="area" aria-selected="false">면적표</button></div>
     <div class="seg" id="paint"><button data-v="unit" aria-pressed="true">유닛</button><button data-v="sun" aria-pressed="false">동지 일조</button></div>
+    <label id="envBox" class="chk"><input type="checkbox" id="env">지을 수 있는 덩어리</label>
+    <button id="move" aria-pressed="false">동 옮기기</button><button id="turn" hidden>고른 동 15° 돌리기</button>
     <label id="floorPick" style="display:flex;margin:0" hidden>층 <select id="floor" style="width:92px"></select></label>
     <div class="seg" id="cutdir" hidden><button data-v="long" aria-pressed="true">긴 방향</button><button data-v="short" aria-pressed="false">짧은 방향</button></div>
     <span class="sp"></span>
     <button id="svgout" hidden>도면 SVG 받기</button><button id="dxfout">CAD 파일(DXF) 받기</button>
   </div>
-  <div id="stage"><canvas id="gl" aria-label="배치안 3차원 보기"></canvas><div id="legend"></div><div id="sheet" tabindex="0"></div><div id="msg"></div></div>
+  <div id="stage"><canvas id="gl" aria-label="배치안 3차원 보기"></canvas><div id="hint" role="status" hidden></div><div id="legend"></div><div id="sheet" tabindex="0"></div><div id="msg"></div></div>
   <div id="graph"><div class="hd"><b>순위 그래프</b><span class="dim" id="gnote"></span><span class="sp"></span><div id="picks"></div></div><div id="pcwrap"><svg id="pc" viewBox="0 0 1000 158" preserveAspectRatio="none"></svg></div></div>
 </main>
 <div id="toast" role="status"></div>
@@ -146,14 +149,14 @@ const SCN = [["officetel+retail", "오피스텔 + 상업시설", "officetel", 2]
 const D = { poly: [[-42, -30], [40, -33], [44, 27], [-38, 31]], edges: [{ road: 20, setback: 3 }, { road: 8, setback: 2 }, { road: 0, setback: 1 }, { road: 0, setback: 1 }],
   bcr: 60, far: 800, height: 0, daylight: false, window: 2, mode: "new", scn: "officetel+retail", pFh: 4.5, pCover: 60, combo: 4, maxCount: 3, priority: "balance", lat: 37.5,
   eFoot: 2400, eFloors: 5, eFh: 4.2, eFar: 12000, eUse: "retail", eHow: "both", eSide: "N", eMax: 3, note: "예시 대지입니다. 값을 바꿔 쓰세요." };
-const st = Object.assign({}, D, P); let res = null, cur = null, tab = "3d", paint = "unit", cutdir = "long", busy = false;
+const st = Object.assign({}, D, P); let res = null, cur = null, tab = "3d", paint = "unit", cutdir = "long", busy = false, moving = false, sel = -1, drag = null;
 
 // ── 입력 ─────────────────────────────────────────────
 for (const s of SCN) $("scn").add(new Option(s[1], s[0]));
 const scn = () => SCN.find(s => s[0] === $("scn").value);
 function useDefaults() {
   const s = scn(), u = M.USES[s[2]];
-  $("pFloors").value = s[3]; $("fh").value = u.fh; $("maxFloors").value = u.maxFloors || M.MAX_FLOORS; if (u.unit) $("unit").value = u.unit; $("gapK").value = u.gapK; vis();
+  $("pFloors").value = s[3]; $("fh").value = u.fh; $("maxFloors").value = u.maxFloors || M.MAX_FLOORS; if (u.unit) $("unit").value = u.unit; $("gapK").value = u.gapK; $("maxCount").value = s[2] === "housing" ? 8 : st.maxCount; vis();
 }
 function vis() {
   const s = scn(), u = M.USES[s[2]], ext = st.mode === "extend", h = s[2] === "housing";
@@ -208,14 +211,14 @@ async function run() {
 }
 function empty(t) { cur = null; $("sheet").innerHTML = ""; if (gl) { gl.g.clear(); } $("msg").textContent = t; $("msg").style.display = "grid"; $("stats").innerHTML = ""; $("pc").innerHTML = ""; $("picks").innerHTML = ""; $("gnote").textContent = ""; }
 $("run").addEventListener("click", run);
-const FORM = { bar: "일자형", ell: "ㄱ자형", tower: "타워형" }, WHERE = { on: "위로 증축", off: "옆 별동 증축" };
+const FORM = { bar: "일자형", ell: "ㄱ자형", tower: "타워형", mix: "혼합형" }, WHERE = { on: "위로 증축", off: "옆 별동 증축" };
 function pick(i, fit) {
-  cur = res.options[i]; if (!cur.sunFaces) cur.sunFaces = M.exposure(cur, res.S.law.lat, 4, res.S.tower.fh, 0.5).faces;
+  cur = res.options[i]; sel = -1; $("turn").hidden = true; hint(moving ? MOVE_HINT : ""); if (!cur.sunFaces) cur.sunFaces = M.exposure(cur, res.S.law.lat, 4, res.S.tower.fh, 0.5).faces;
   stats(); graph(); floors(); draw3d(fit); show();
 }
 function stats() {
   const o = cur, S = res.S, u = M.USES[S.tower.use], a = [];
-  a.push([`${o.count}개 동 ${FORM[o.form]}`, S.mode === "extend" ? WHERE[o.region] : `${o.rank}순위`]);
+  a.push([`${o.count}개 동 ${FORM[o.form]}`, o.edited ? "직접 옮긴 안" : S.mode === "extend" ? WHERE[o.region] : `${o.rank}순위`]);
   if (u.unitWord) a.push([nf(o.units), S.mode === "extend" ? "늘어나는 " + u.unitWord : u.unitWord]); else a.push([nf(o.excl) + "㎡", S.tower.use === "datacenter" ? "데이터홀" : "임대면적"]);
   a.push([nf(o.farPct, 1) + "%", `용적률 / ${nf(S.law.far)}%`, o.farPct > S.law.far * 1.001], [nf(o.bcrPct, 1) + "%", `건폐율 / ${nf(S.law.bcr)}%`, o.bcrPct > S.law.bcr * 1.001], [`${o.floors}층`, `높이 ${nf(o.height, 1)}m`], [nf(o.far) + "㎡", "지상 연면적(용적률 산정)"], [nf(o.cars) + "대", S.mode === "extend" ? "법정 주차(기존 포함)" : `법정 주차 · 지하 ${o.bFloors}층`], [nf(o.sunAvg, 1) + "시간", "동지 평균 일조"]);
   $("stats").innerHTML = a.map(([b, s, bad]) => `<div class="${bad ? "over" : ""}"><b>${esc(b)}</b><small>${esc(s)}</small></div>`).join("");
@@ -225,10 +228,10 @@ function graph() {
   const ax = [["순위", o => -o.rank, o => o.rank], u.unitWord ? [u.unitWord, o => o.units, o => nf(o.units)] : ["임대면적", o => o.excl, o => nf(o.excl)], ["용적률", o => o.farPct, o => nf(o.farPct) + "%"], ["건폐율", o => o.bcrPct, o => nf(o.bcrPct) + "%"], ["동수", o => o.count, o => o.count], ["최고층", o => o.floors, o => o.floors + "층"], ["트인 창", o => o.viewPct, o => nf(o.viewPct) + "%"], ["2시간 일조창", o => o.sunPct, o => nf(o.sunPct) + "%"], ["평균 일조", o => o.sunAvg, o => nf(o.sunAvg, 1) + "h"]];
   const W = $("pcwrap").clientWidth || 1000, w = Math.max(680, W), X = i => 34 + i * (w - 76) / (ax.length - 1), T = 38, B = 142;
   $("pc").setAttribute("viewBox", `0 0 ${w} 158`);
-  const R = ax.map(a => { const v = os.map(a[1]); return [Math.min(...v), Math.max(...v)]; }), Y = (i, o) => { const [a, b] = R[i]; return b - a < 1e-6 ? (T + B) / 2 : B - (ax[i][1](o) - a) / (b - a) * (B - T); };
+  const R = ax.map(a => { const v = os.map(a[1]); return [Math.min(...v), Math.max(...v)]; }), Y = (i, o) => { const [a, b] = R[i]; if (o.edited && !i) return T; return b - a < 1e-6 ? (T + B) / 2 : Math.max(T, Math.min(B, B - (ax[i][1](o) - a) / (b - a) * (B - T))); };
   let h = ax.map((a, i) => { const lo = os.find(o => a[1](o) === R[i][0]), hi = os.find(o => a[1](o) === R[i][1]), same = R[i][1] - R[i][0] < 1e-6; return `<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${B}" stroke="var(--line)"/><text x="${X(i)}" y="12" text-anchor="middle">${a[0]}</text><text x="${X(i)}" y="30" text-anchor="middle">${same ? "" : a[2](hi)}</text><text x="${X(i)}" y="155" text-anchor="middle">${same ? "모두 " : ""}${a[2](lo)}</text>`; }).join("");
   for (const o of [...os.filter(o => o !== cur), cur]) { const p = ax.map((_, i) => `${X(i).toFixed(1)},${Y(i, o).toFixed(1)}`).join(" "); h += `<polyline class="hit" data-r="${o.rank}" points="${p}"/><polyline class="l${o === cur ? " on" : ""}" points="${p}"/>`; }
-  $("pc").innerHTML = h; $("gnote").textContent = `맞는 ${nf(res.found)}개 가운데 상위 ${os.length}개입니다. 선이나 번호를 누르면 그 안을 보여 줍니다.`;
+  $("pc").innerHTML = h; $("gnote").textContent = `맞는 ${nf(res.found)}개 가운데 상위 ${os.length}개입니다. 선이나 번호를 누르면 그 안을 보여 줍니다.${cur.edited ? " 굵은 선은 직접 옮긴 안입니다." : ""}`;
   $("picks").innerHTML = os.map((o, i) => `<button data-i="${i}" aria-pressed="${o === cur}" aria-label="${o.rank}순위 안">${o.rank}</button>`).join("");
 }
 $("pc").addEventListener("click", e => { const r = e.target.dataset.r; if (r) pick(r - 1); });
@@ -236,7 +239,7 @@ $("picks").addEventListener("click", e => { const i = e.target.dataset.i; if (i 
 
 // ── 3D ──────────────────────────────────────────────
 let gl = null;
-const COL = { unit: 0x25c3da, core: 0x8a55d6, slab: 0xe9edf0, podium: 0xf0a93b, exist: 0x8d969f, site: 0xff5a4c, set: 0xf3d34a, ground: 0x2d343b, road: 0x3c454e };
+const COL = { unit: 0x25c3da, core: 0x8a55d6, slab: 0xe9edf0, podium: 0xf0a93b, exist: 0x8d969f, site: 0xff5a4c, set: 0xf3d34a, env: 0x7fd08a, ground: 0x2d343b, road: 0x3c454e };
 function initGl() {
   try {
     const r = new THREE.WebGLRenderer({ canvas: $("gl"), antialias: true, preserveDrawingBuffer: true }), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, 1, 1, 8000);
@@ -244,13 +247,14 @@ function initGl() {
     gl = { r, sc, cam, g: new THREE.Group(), th: -0.7, ph: 1.05, d: 300, t: new THREE.Vector3(), q: false }; sc.add(gl.g);
   } catch (e) { gl = null; return; }
   const c = $("gl"), pts = new Map(); let pinch = 0;
-  c.addEventListener("pointerdown", e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
+  c.addEventListener("pointerdown", e => { c.setPointerCapture(e.pointerId); if (moving && !pts.size && e.button === 0 && dragStart(e)) return; pts.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
   c.addEventListener("pointermove", e => {
+    if (drag && drag.id === e.pointerId) return dragTo(e);
     const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 2) { const [a, b] = [...pts.values()], k = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) gl.d *= pinch / k; pinch = k; pan(dx / 2, dy / 2); }
     else if (e.buttons & 6 || e.shiftKey) pan(dx, dy); else { gl.th -= dx * 0.006; gl.ph = Math.max(0.05, Math.min(1.54, gl.ph - dy * 0.006)); } paint3d();
   });
-  const up = e => { pts.delete(e.pointerId); pinch = 0; }; c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
+  const up = e => { if (drag && drag.id === e.pointerId) return dragEnd(); pts.delete(e.pointerId); pinch = 0; }; c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
   c.addEventListener("contextmenu", e => e.preventDefault());
   c.addEventListener("wheel", e => { e.preventDefault(); gl.d *= Math.exp(e.deltaY * 0.001); paint3d(); }, { passive: false });
   const pan = (dx, dy) => { const k = gl.d * 0.0012; gl.t.x -= (Math.cos(gl.th) * dx + Math.sin(gl.th) * dy) * k; gl.t.z -= (-Math.sin(gl.th) * dx + Math.cos(gl.th) * dy) * k; };
@@ -280,6 +284,16 @@ function draw3d(fit) {
   S.site.edges.forEach((e, i) => { if (!e.road) return; const a = S.site.poly[i], b = S.site.poly[(i + 1) % S.site.poly.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [(b[1] - a[1]) / l * e.road, -(b[0] - a[0]) / l * e.road]; prism([a, [a[0] + n[0], a[1] + n[1]], [b[0] + n[0], b[1] + n[1]], b], -0.25, -0.15, COL.road, 1); });
   prism(S.site.poly, -0.2, 0, COL.ground, 1); line(S.site.poly, 0.1, COL.site); const sb = M.inset(S.site.poly, S.clear); if (sb) line(sb, 0.1, COL.set);
   if (o.base) { const b = o.base, col = b.existing ? COL.exist : COL.podium; prism(b.poly, 0, b.top, col, b.existing ? 1 : 0.92); for (let i = 0; i <= b.floors; i++) line(b.poly, i * b.fh + 0.05, 0x1b1f24); }
+  if ($("env").checked) {
+    const v = S.env || (S.env = M.envelope(S)); if (v) {
+      const pos = [], ln = [], pt = q => [q[0], q[2], -q[1]], tri = (...q) => q.forEach(k => pos.push(...pt(k)));
+      for (const [a, b, d, e] of v.quads) { tri(a, b, d, a, d, e); ln.push(...pt(a), ...pt(b), ...pt(a), ...pt(e)); }
+      for (const [a, b] of v.walls) { const a0 = [a[0], a[1], 0], b0 = [b[0], b[1], 0]; tri(a0, b0, b, a0, b, a); ln.push(...pt(a), ...pt(b)); }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); G.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: COL.env, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })));
+      const l = new THREE.BufferGeometry(); l.setAttribute("position", new THREE.Float32BufferAttribute(ln, 3)); G.add(new THREE.LineSegments(l, new THREE.LineBasicMaterial({ color: COL.env, transparent: true, opacity: 0.45 })));
+    }
+  }
+  if (sel >= 0 && o.wings[sel]) for (const w of o.wings[sel]) line(M.corners(w), (o.region === "on" ? o.base.top : 0) + 0.4, 0xffffff);
   const U = [], C = [], F = [], E = []; const sun = paint === "sun";
   const full = w => ({ u0: -w.L / 2, u1: w.L / 2, v0: -w.D / 2, v1: w.D / 2 });
   for (const t of o.towers) for (const g of t.groups) {
@@ -294,9 +308,44 @@ function draw3d(fit) {
   else { const pos = [], col = [], k = new THREE.Color(); for (const f of o.sunFaces) { const a = [f.p[0] + f.dir[0] * f.w / 2, f.p[1] + f.dir[1] * f.w / 2], b = [f.p[0] - f.dir[0] * f.w / 2, f.p[1] - f.dir[1] * f.w / 2], z0 = f.p[2] - f.h / 2 + 0.25, z1 = f.p[2] + f.h / 2; k.set(sunColor(f.sun)); for (const [p, z] of [[a, z0], [b, z0], [b, z1], [a, z0], [b, z1], [a, z1]]) { pos.push(p[0] + f.n[0] * 0.1, z, -p[1] - f.n[1] * 0.1); col.push(k.r, k.g, k.b); } } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); G.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }))); }
   if (fit) { gl.t.set(c[0], o.height * 0.38, -c[1]); gl.d = Math.max(span * 1.75, o.height * 2.6); } paint3d();
   const sw = (c, t) => `<span><i style="background:${typeof c === "string" ? c : "#" + c.toString(16).padStart(6, "0")}"></i>${t}</span>`, u = M.USES[S.tower.use];
-  $("legend").innerHTML = (sun ? sw(sunColor(0), "0시간") + sw(sunColor(1.5), "1.5") + sw(sunColor(3), "3") + sw(sunColor(4.5), "4.5") + sw(sunColor(6), "6시간") : sw(COL.unit, u.name + (u.unitWord ? " " + u.unitWord : "")) + sw(COL.core, "코어")) + (o.base ? sw(o.base.existing ? COL.exist : COL.podium, o.base.existing ? "기존 건물" : "상업시설") : "") + sw(COL.site, "대지경계선") + sw(COL.set, "건축 가능선");
+  $("legend").innerHTML = (sun ? sw(sunColor(0), "0시간") + sw(sunColor(1.5), "1.5") + sw(sunColor(3), "3") + sw(sunColor(4.5), "4.5") + sw(sunColor(6), "6시간") : sw(COL.unit, u.name + (u.unitWord ? " " + u.unitWord : "")) + sw(COL.core, "코어")) + (o.base ? sw(o.base.existing ? COL.exist : COL.podium, o.base.existing ? "기존 건물" : "상업시설") : "") + sw(COL.site, "대지경계선") + sw(COL.set, "건축 가능선") + ($("env").checked ? sw(COL.env, "지을 수 있는 덩어리") : "");
 }
 const sunColor = h => { const st = [[0, 38, 56, 104], [1.5, 60, 118, 170], [3, 244, 214, 92], [4.5, 243, 148, 50], [6, 214, 55, 40]]; for (let i = 1; i < st.length; i++) if (h <= st[i][0] + 1e-9) { const a = st[i - 1], b = st[i], k = (h - a[0]) / (b[0] - a[0]); return `rgb(${[1, 2, 3].map(j => Math.round(a[j] + (b[j] - a[j]) * k)).join(",")})`; } return "rgb(214,55,40)"; };
+
+// ── 동 끌어 옮기기 ──────────────────────────────────────
+const MOVE_HINT = "건물을 끌면 그 자리에서 다시 계산합니다. 빈 곳을 끌면 화면이 돌아갑니다.";
+function hint(t, bad) { $("hint").textContent = t; $("hint").className = bad ? "bad" : ""; $("hint").hidden = !t; }
+function ray(e) { const b = $("gl").getBoundingClientRect(), v = new THREE.Vector3((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2, 0.5).unproject(gl.cam).sub(gl.cam.position).normalize(), c = gl.cam.position; return { p: [c.x, -c.z, c.y], d: [v.x, -v.z, v.y] }; }
+function dragStart(e) {
+  if (!cur || busy) return false; const r = ray(e); let best = Infinity, k = -1;
+  cur.towers.forEach((t, i) => t.groups.forEach(g => { const h = M.hitBox(r.p, r.d, g); if (h < best) { best = h; k = i; } }));
+  if (k < 0) { if (sel >= 0) { sel = -1; $("turn").hidden = true; draw3d(); } return false; }
+  sel = k; $("turn").hidden = false; drag = { id: e.pointerId, z: r.p[2] + r.d[2] * best, from: [r.p[0] + r.d[0] * best, r.p[1] + r.d[1] * best], wings: cur.wings }; draw3d(); return true;
+}
+function tryWings(ws, last) {
+  const f = cur.towers.map(t => t.form), r = M.replan(res.S, ws, f, cur.region);
+  if (r.opt) { r.opt.sunFaces = null; cur = r.opt; if (paint === "sun" || last) cur.sunFaces = M.exposure(cur, res.S.law.lat, 4, res.S.tower.fh, 0.5).faces; stats(); draw3d(); hint(MOVE_HINT); return true; }
+  hint(r.why, true); return false;
+}
+function ghost(ws) { // 안 되는 자리는 빨간 윤곽으로만 보여 준다
+  const z0 = cur.region === "on" ? cur.base.top : 0; if (gl.ghost) { gl.sc.remove(gl.ghost); gl.ghost.traverse(x => { if (x.geometry) { x.geometry.dispose(); x.material.dispose(); } }); gl.ghost = null; }
+  if (ws) { gl.ghost = new THREE.Group(); const h = cur.towers[sel].z - z0; for (const w of ws) { const g = new THREE.EdgesGeometry(new THREE.BoxGeometry(w.L, h, w.D)), m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xff5a4c })); m.position.set(w.x, z0 + h / 2, -w.y); m.rotation.y = w.a; gl.ghost.add(m); } gl.sc.add(gl.ghost); } paint3d();
+}
+function dragTo(e) {
+  drag.e = e; if (drag.q) return; drag.q = true;
+  requestAnimationFrame(() => {
+    if (!drag) return; drag.q = false; const r = ray(drag.e); if (Math.abs(r.d[2]) < 0.02) return; const t = (drag.z - r.p[2]) / r.d[2]; if (t < 0) return;
+    const dx = r.p[0] + r.d[0] * t - drag.from[0], dy = r.p[1] + r.d[1] * t - drag.from[1], ws = drag.wings.map((q, i) => i === sel ? q.map(w => Object.assign({}, w, { x: w.x + dx, y: w.y + dy })) : q);
+    ghost(tryWings(ws) ? null : ws[sel]);
+  });
+}
+function dragEnd() { drag = null; ghost(null); if (cur && !cur.sunFaces) cur.sunFaces = M.exposure(cur, res.S.law.lat, 4, res.S.tower.fh, 0.5).faces; hint(MOVE_HINT); floors(); graph(); }
+$("move").onclick = () => { moving = !moving; $("move").setAttribute("aria-pressed", moving); if (!moving && sel >= 0) { sel = -1; $("turn").hidden = true; if (cur) draw3d(); } hint(moving ? MOVE_HINT : ""); };
+$("turn").onclick = () => {
+  if (!cur || sel < 0) return; const ws = cur.wings[sel], c = [ws[0].x, ws[0].y], a = Math.PI / 12, C = Math.cos(a), S = Math.sin(a);
+  if (tryWings(cur.wings.map((q, i) => i === sel ? q.map(w => { const x = w.x - c[0], y = w.y - c[1]; return Object.assign({}, w, { x: c[0] + x * C - y * S, y: c[1] + x * S + y * C, a: w.a + a }); }) : q), true)) { floors(); graph(); }
+};
+$("env").addEventListener("change", () => { if (!cur) return; draw3d(); if (gl && res.S.env) { gl.d = Math.max(gl.d, res.S.env.top * 2.7); paint3d(); } });
 
 // ── 도면 ─────────────────────────────────────────────
 function sheet(x0, y0, x1, y1, body, title, sub) {
@@ -386,10 +435,10 @@ function drawArea() {
   <h3>법정 주차</h3><table><tr><th>용도</th><th>수량</th><th>기준</th><th>대수</th></tr>${o.parkRows.map(p => r(M.USES[p.use].name, nf(p.qty) + p.unit, p.unit === "㎡" ? `${p.rate}㎡당 1대` : `${p.unit}당 ${p.rate}대`, nf(p.cars, 1))).join("")}${r("<b>합계</b>", "", "", nf(o.cars))}</table><p class="note">${ext ? "기존 주차장 대수를 넣지 않았으므로 지금 대수와 견주어 모자라는지 확인해야 합니다." : `지하 한 층에 ${nf(o.stalls)}대가 들어가 ${o.bFloors}개 층이 필요합니다.`}</p>
   <h3>외부 공간</h3><p class="note">건물이 덮지 않는 땅은 ${nf(left)}㎡입니다. 조경 ${land}%(${nf(S.siteArea * land / 100)}㎡)와, 연면적 5,000㎡ 이상 업무·판매·숙박시설의 공개공지 10% 이내(최대 ${nf(S.siteArea * 0.1)}㎡)를 여기에 넣어야 합니다.</p>
   <h3>사업수지에 넣을 값</h3><table>${Object.entries(feed()).map(([k, v]) => `<tr><td>${k}</td><td>${nf(v, Number.isInteger(v) ? 0 : 1)}</td></tr>`).join("")}</table><p style="margin-top:10px"><button id="copy">값 복사</button></p>
-  <h3>확인할 것</h3><ul class="note"><li>건축사 검토 전에 보는 개략 규모입니다. 층고, 전용률, 코어 크기, 주차 기준은 어림값이므로 확인이 필요합니다.</li><li>지구단위계획 지침, 가로구역별 최고높이, 건축한계선, 교통영향평가, 용적률 완화는 자동으로 읽지 않습니다. 확인한 값을 왼쪽 법규에 넣으세요.</li>${S.tower.use === "housing" ? "<li>공동주택 동간거리는 가장 가까운 거리 기준으로 넉넉히 봤고, 주민공동시설은 넣지 않았습니다.</li>" : ""}${ext ? "<li>위로 올리는 증축은 구조안전진단과 보강 가능 여부가 먼저입니다. 이 계산은 구조를 보지 않습니다.</li>" : ""}</ul></div>`;
+  <h3>확인할 것</h3><ul class="note"><li>건축사 검토 전에 보는 개략 규모입니다. 층고, 전용률, 코어 크기, 주차 기준은 어림값이므로 확인이 필요합니다.</li><li>지구단위계획 지침, 가로구역별 최고높이, 건축한계선, 교통영향평가, 용적률 완화는 자동으로 읽지 않습니다. 확인한 값을 왼쪽 법규에 넣으세요.</li>${S.tower.use === "housing" ? "<li>공동주택 동간거리는 창 있는 벽에서 직각으로 자기 높이의 배수(최소 10m), 측벽끼리는 4m로 봤습니다. 조례에 따라 다를 수 있고, 주민공동시설은 넣지 않았습니다.</li>" : ""}${ext ? "<li>위로 올리는 증축은 구조안전진단과 보강 가능 여부가 먼저입니다. 이 계산은 구조를 보지 않습니다.</li>" : ""}</ul></div>`;
 }
 function show() {
-  const d3 = tab === "3d"; $("sheet").style.display = d3 ? "none" : "block"; $("paint").hidden = !d3; $("floorPick").hidden = tab !== "plan"; $("floorPick").style.display = tab === "plan" ? "flex" : "none"; $("cutdir").hidden = tab !== "section"; $("svgout").hidden = d3 || tab === "area" || !canSave;
+  const d3 = tab === "3d"; $("sheet").style.display = d3 ? "none" : "block"; $("paint").hidden = $("envBox").hidden = $("move").hidden = !d3; $("turn").hidden = !d3 || sel < 0; $("hint").hidden = !d3 || !$("hint").textContent; $("floorPick").hidden = tab !== "plan"; $("floorPick").style.display = tab === "plan" ? "flex" : "none"; $("cutdir").hidden = tab !== "section"; $("svgout").hidden = d3 || tab === "area" || !canSave;
   if (!cur) return; if (d3) { if (!gl) { $("msg").textContent = "이 브라우저에서는 3차원 화면을 띄울 수 없습니다. 배치도, 평면, 단면은 볼 수 있습니다."; $("msg").style.display = "grid"; } paint3d(); return; }
   $("msg").style.display = "none"; $("sheet").innerHTML = { site: drawSite, plan: drawPlan, section: drawSection, area: drawArea }[tab]();
   const c = $("copy"); if (c) c.onclick = () => navigator.clipboard.writeText(JSON.stringify(feed(), null, 1)).then(() => toast("복사했습니다"), () => toast("복사가 막혀 있습니다. 표에서 직접 옮겨 주세요"));
@@ -404,7 +453,7 @@ async function save(name, data, type) {
   try { if (dl) await dl.save({ filename: name, data: new Blob([data], { type }) }); else { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } } catch (e) { toast("파일을 저장하지 않았습니다"); }
 }
 $("dxfout").hidden = !canSave; if (self.claude) claude.use("downloads").then(d => { dl = d; canSave = !!d; $("dxfout").hidden = !d; show(); });
-$("dxfout").onclick = () => cur && save(`massing-${cur.rank}.dxf`, M.dxf(res.S, cur), "application/dxf");
+$("dxfout").onclick = () => cur && save(`massing-${cur.rank || "edited"}.dxf`, M.dxf(res.S, cur), "application/dxf");
 $("svgout").onclick = () => cur && save(`massing-${tab}.svg`, $("sheet").innerHTML, "image/svg+xml");
 
 // ── 서버에서 열었을 때만: 주소 조회 ─────────────────────

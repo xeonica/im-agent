@@ -77,6 +77,15 @@ def publish(paths: list[Path], prefix: str | None = None) -> dict:
     return out
 
 
+def publish_safe(paths: list[Path], prefix: str | None = None) -> tuple[dict, str | None]:
+    """publish 와 같되 저장소 오류(권한 403 등)로 결과 전체가 사라지지 않게 로컬 경로와 오류 문구를 돌려준다."""
+    try:
+        return publish(paths, prefix), None
+    except Exception as e:      # noqa: BLE001 — 저장 실패여도 계산·검사 결과는 돌려준다
+        msg = f"파일 저장 실패({type(e).__name__}: {str(e)[:120]}) — 서버 로컬 경로만 남음, Blob 저장소 권한·용량 확인 필요"
+        return {Path(x).name: str(x) for x in paths if x and Path(x).exists()}, msg
+
+
 async def fetch(pathname: str) -> tuple[bytes, str]:
     import inspect
     from vercel.blob import get_blob

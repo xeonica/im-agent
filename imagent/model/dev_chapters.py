@@ -239,7 +239,7 @@ def pref_waterfall(deal, res, src):
     ins = [src] + [v[1] for v in vals.values() if v[1]]
     for n, (v, path, dflt) in vals.items():
         deal.set(f"structure.{n}", Fact.model(v, "%", [src] if dflt else [path],
-                 note=(f"가정 — 확인 필요({PREF_LABEL[n]} 기본값, 입력 assumptions.{n})" if dflt else PREF_LABEL[n])))
+                 note=(f"가정 — 확인 필요({PREF_LABEL[n]} 기본값, 가정 입력으로 바꿀 수 있음)" if dflt else PREF_LABEL[n])))
     t = waterfall_split(e_in, dist, vals["pref_equity_pct"][0] / 100, vals["pref_return_pct"][0] / 100,
                         vals["pref_upside_pct"][0] / 100)
     ins = ins + ["structure.pref_equity_pct", "structure.pref_return_pct", "structure.pref_upside_pct"]

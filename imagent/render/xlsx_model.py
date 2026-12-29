@@ -69,7 +69,11 @@ INPUTS = [
         ("comm_sale_months", "근생 분양 기간(비우면 4개월)", "개월", False),
         ("deposit_pct", "계약금", "%", True), ("middle_pct", "중도금 합계", "%", True),
         ("middle_count", f"중도금 회차 수(최대 {MAXMID})", "회", False),
-        ("balcony_rev", "발코니 확장 매출(VAT 차감 후, 잔금 월)", "억원", False)]
+        ("balcony_rev", "발코니 확장 매출(VAT 차감 후, 잔금 월)", "억원", False),
+        ("resi_sale_rev", "공동주택 분양수입 합계 직접 입력(넣으면 세대·면적·단가 대신, VAT 구분 없음, 고시 사업수입표)",
+         "억원", False),
+        ("other_sale_rev", "비주거(오피스텔·판매 등) 분양수입 합계(근생과 같은 일정, VAT 구분 없음)", "억원", False),
+        ("rental_sale_rev", "임대주택 매각 수입(청산월 일괄)", "억원", False)]
         + [(f"mid_mo{i}", f"중도금 {i}회 납부월(분양 시작 후, 회차 수만큼 모두 넣을 때만 적용)", "개월", False)
            for i in range(1, MAXMID + 1)]),
     ("사업비", [
@@ -85,7 +89,9 @@ INPUTS = [
         ("move_in_cost", "입주관리비(준공 월)", "억원", False)]
         + [(nm_, lab_ + " 용역", "억원", False) for nm_, lab_ in pfv_dev.IMPACTS]
         + [("impact_deposit_pct", "영향평가 착수금 비율(비우면 인허가 전 균등)", "%", False),
-           ("cm_cost", "CM·사업관리 용역(착공~준공 균등)", "억원", False)]
+           ("cm_cost", "CM·사업관리 용역(착공~준공 균등)", "억원", False),
+           ("other_dev_cost", "기타 사업비(항목 미상, 착공~준공 균등 — 고시 총지출과의 차액)", "억원", False),
+           ("notice_adj_cost", "고시 총지출 맞춤 감액(음수, 착공~준공 균등)", "억원", False)]
         + [(nm_, lab_ + ("(준공 월)" if w_ == "comp" else "(토지 잔금월)"), "억원", False)
            for nm_, lab_, w_ in pfv_dev.LEVIES]),
     ("자금", [
@@ -292,8 +298,9 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
     calc("m_permit", "인허가 완료월", "IF(ISBLANK(permit_done_month),m_start,INT(permit_done_month))", "월", MO)
     calc("sc_in", "표준공정률 표 사용", "AND(m_C>=10,m_C<=52)", "", "General", "표에 없으면 균등 기성")
     csec("면적")
-    calc("gfa_abv", "지상 연면적", "IF(N(gfa_total_m2)>0,IF(N(gfa_above_m2)>0,gfa_above_m2,gfa_total_m2),"
-         "site_area_m2*far_pct/100)", "㎡")
+    calc("gfa_abv", "지상 연면적", "IF(N(gfa_total_m2)>0,IF(N(gfa_above_m2)>0,gfa_above_m2,"
+         "IF(AND(N(site_area_m2)>0,N(far_pct)>0),MIN(site_area_m2*far_pct/100,gfa_total_m2),gfa_total_m2)),"
+         "site_area_m2*far_pct/100)", "㎡", note="연면적만 넣으면 지상은 대지×용적률(연면적 이내)")
     calc("gfa_tot", "연면적(지상+지하)", "IF(N(gfa_total_m2)>0,gfa_total_m2,gfa_abv*(1+below_ratio_pct/100))", "㎡")
     calc("gfa_abv_py", "지상 연면적(평)", "gfa_abv/k_m2py", "평")
     calc("gfa_tot_py", "연면적(평)", "gfa_tot/k_m2py", "평")
@@ -306,10 +313,13 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
     calc("rev_comm_g", "근생 분양가 총액(VAT 포함)", "N(comm_area_py)*N(comm_price_ppy)/1E4", "억원")
     calc("vat_large", "85㎡ 초과 건물분 VAT", "rev_large_g*k_vat*bldg_ratio", "억원")
     calc("vat_comm", "근생 건물분 VAT", "rev_comm_g*k_vat*bldg_ratio", "억원")
-    calc("resi_rev", "공동주택 분양수입(VAT 차감)", "(rev_small+rev_large_g-vat_large)*sale_rate_pct/100", "억원")
+    calc("resi_rev", "공동주택 분양수입(VAT 차감)",
+         "IF(N(resi_sale_rev)>0,resi_sale_rev,rev_small+rev_large_g-vat_large)*sale_rate_pct/100", "억원",
+         note="분양수입 합계를 직접 넣으면 그 값 × 분양률")
     calc("comm_rev", "근생 분양수입(VAT 차감)", "rev_comm_g-vat_comm", "억원", note="근생 분양률 100%")
-    calc("revenue", "총 분양수입", "resi_rev+comm_rev+N(balcony_rev)", "억원", note="발코니 확장 매출 포함")
-    calc("vat_ded", "건물분 VAT 차감액", "vat_large*sale_rate_pct/100+vat_comm", "억원")
+    calc("revenue", "총 분양수입", "resi_rev+comm_rev+N(other_sale_rev)+N(rental_sale_rev)+N(balcony_rev)", "억원",
+         note="비주거 분양·임대주택 매각·발코니 확장 매출 포함")
+    calc("vat_ded", "건물분 VAT 차감액", "IF(N(resi_sale_rev)>0,0,vat_large*sale_rate_pct/100)+vat_comm", "억원")
     csec("분양 대금 일정")
     calc("p_dep", "계약금 비율", "deposit_pct/100", "", "0.00%")
     calc("p_mid", "중도금 비율", "middle_pct/100", "", "0.00%")
@@ -466,8 +476,16 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
     line("bal_c", "잔금", lambda m, c: (f"IF({MM(c)}=due_bal,comm_rev*{ref('cum_c', m)}*bal_pct,"
                                        f"IF({MM(c)}>due_bal,comm_rev*{ref('rate_c', m)}*bal_pct,0))"))
     line("coll_c", "근생 수금 합계", lambda m, c: f"SUM({c}{R['dep_c']}:{c}{R['bal_c']})", bold=True)
+    msec("비주거(오피스텔·판매 등) 분양 대금 — 근생과 같은 일정")
+    line("dep_o", "계약금", lambda m, c: f"N(other_sale_rev)*{ref('rate_c', m)}*p_dep")
+    line("mid_o", "중도금", lambda m, c: (f"IF(p_mid=0,0,IF({MM(c)}=due_c,N(other_sale_rev)*{ref('cum_c', m)}*p_mid,"
+                                        f"IF({MM(c)}>due_c,N(other_sale_rev)*{ref('rate_c', m)}*p_mid,0)))"))
+    line("bal_o", "잔금", lambda m, c: (f"IF({MM(c)}=due_bal,N(other_sale_rev)*{ref('cum_c', m)}*bal_pct,"
+                                       f"IF({MM(c)}>due_bal,N(other_sale_rev)*{ref('rate_c', m)}*bal_pct,0))"))
+    line("coll_o", "비주거 수금 합계", lambda m, c: f"SUM({c}{R['dep_o']}:{c}{R['bal_o']})", bold=True)
     line("inflow", "분양 수입 합계",
-         lambda m, c: f"{ref('coll_r', m)}+{ref('coll_c', m)}+IF({MM(c)}=due_bal,N(balcony_rev),0)", bold=True)
+         lambda m, c: (f"{ref('coll_r', m)}+{ref('coll_c', m)}+{ref('coll_o', m)}+IF({MM(c)}=due_bal,N(balcony_rev),0)"
+                       f"+IF({MM(c)}=m_exit,N(rental_sale_rev),0)"), bold=True)
     line("mid_cum", "중도금 누적(대출 잔액)",
          lambda m, c: (f"{prev('mid_cum', m)}+" + "+".join(ref(k, m) for k in mid_keys) + f"+{ref('mid_c', m)}"),
          total=False)
@@ -531,6 +549,10 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
                                     f"+IF({MM(c)}=MIN(m_permit,m_exit),N({nm_})*(1-impact_deposit_pct/100),0))"), C3)
     line("c_cm", "CM·사업관리 용역",
          lambda m, c: f"IF(AND({MM(c)}>=m_start,{MM(c)}<=m_comp),N(cm_cost)/(m_comp-m_start+1),0)", C3)
+    line("c_other", "기타 사업비(항목 미상)",
+         lambda m, c: f"IF(AND({MM(c)}>=m_start,{MM(c)}<=m_comp),N(other_dev_cost)/(m_comp-m_start+1),0)", C3)
+    line("c_notice", "고시 총지출 맞춤 감액(모델 추정 초과분)",
+         lambda m, c: f"IF(AND({MM(c)}>=m_start,{MM(c)}<=m_comp),N(notice_adj_cost)/(m_comp-m_start+1),0)", C3)
     line("c_adv", "사업타당성·법률 자문",
          lambda m, c: f"IF({MM(c)}=0,N(advisory_cost)/2,0)+IF({MM(c)}=m_start,N(advisory_cost)/2,0)", C3)
     line("c_appr", "감정평가", at0(f"{BR('land_cost*100', 't_appr')}/100"), C3)
@@ -700,6 +722,9 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
     out("지상 연면적", "gfa_abv", "㎡", E.get("gfa_above_m2"))
     out("공동주택 분양수입(VAT 차감)", "resi_rev", engine=(E.get("rv") or {}).get("resi_rev"))
     out("근생 분양수입(VAT 차감)", "comm_rev", engine=(E.get("rv") or {}).get("comm_rev"))
+    if (E.get("rv") or {}).get("other_rev") or (E.get("rv") or {}).get("rental_rev"):
+        out("비주거 분양수입(입력 합계)", "N(other_sale_rev)", engine=(E.get("rv") or {}).get("other_rev"))
+        out("임대주택 매각 수입", "N(rental_sale_rev)", engine=(E.get("rv") or {}).get("rental_rev"))
     out("총 분양수입", "revenue", engine=E.get("revenue"), bold=True)
     rsec("총투자비")
     cat_rng = f"Monthly!$B${cost_top}:$B${cost_bot}"

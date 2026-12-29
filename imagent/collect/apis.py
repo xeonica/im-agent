@@ -17,6 +17,7 @@ VW_DATA = "https://api.vworld.kr/ned/data/"
 VW_IMAGE_URL = "https://api.vworld.kr/req/image"
 BLD_TITLE_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo"
 BLD_RECAP_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrRecapTitleInfo"   # 총괄표제부(여러 동 단지)
+BLD_FLOOR_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrFlrOulnInfo"      # 층별개요(층마다 용도·면적)
 ARCH_PMS_URL = "https://apis.data.go.kr/1613000/ArchPmsHubService/getApBasisOulnInfo"     # 건축인허가 기본개요
 # 공공데이터포털 일시 장애 코드(서비스 지연·접속 초과·시스템 오류) — 잠깐 뒤 다시 부르면 되는 경우
 TRANSIENT_CODES = ("01", "02", "04", "05", "22", "99")
@@ -26,6 +27,7 @@ RTMS = {
     "offi_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade", "오피스텔 매매"),
     "nrg_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcNrgTrade/getRTMSDataSvcNrgTrade", "상업업무용 매매"),
     "land_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcLandTrade/getRTMSDataSvcLandTrade", "토지 매매"),
+    "sh_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcSHTrade/getRTMSDataSvcSHTrade", "단독/다가구 매매"),
     "silv_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcSilvTrade/getRTMSDataSvcSilvTrade", "아파트 분양권전매"),
 }
 REB_URL = "https://www.reb.or.kr/r-one/openapi/SttsApiTblData.do"
@@ -246,6 +248,7 @@ def _building_titles(c: Client, pnu: str, url: str) -> tuple[list[dict], Source]
             "bcr": to_num(i.get("bcRat")), "far": to_num(i.get("vlRat")),
             "floors_above": to_num(i.get("grndFlrCnt")), "floors_below": to_num(i.get("ugrndFlrCnt")),
             "height": to_num(i.get("heit")), "approved": i.get("useAprDay"),
+            "units": to_num(i.get("hoCnt")), "etc_use": (i.get("etcPurps") or "").strip(),   # 호수·기타용도(오피스텔 호당 면적)
             # 에너지·녹색건축 인증(표제부 기재값, 없으면 None)
             "energy_grade": _grade(i.get("engrGrade")), "energy_saving_pct": _pos(i.get("engrRat")),
             "epi": _pos(i.get("engrEpi")), "green_grade": _grade(i.get("gnBldGrade")),
@@ -253,6 +256,52 @@ def _building_titles(c: Client, pnu: str, url: str) -> tuple[list[dict], Source]
             "smart_score": _pos(i.get("itgBldCert"))} for i in items]
     src = Source(id="API_BLD_TITLE", title="건축HUB 건축물대장 표제부", publisher="국토교통부",
                  url=url, retrieved_at=ts, as_of=ts[:10], method="api")
+    return out, src
+
+
+def _building_floors_page(c: Client, pnu: str, page: int):
+    sigungu, bjdong = pnu[:5], pnu[5:10]
+    plat = "1" if pnu[10] == "2" else "0"
+    data, ts = c.get(BLD_FLOOR_URL, {"serviceKey": key("DATA_GO_KR_KEY"), "sigunguCd": sigungu, "bjdongCd": bjdong,
+                                     "platGbCd": plat, "bun": pnu[11:15], "ji": pnu[15:19], "numOfRows": 100,
+                                     "pageNo": page, "_type": "json"})
+    header = (data.get("response") or {}).get("header") or {}
+    if header.get("resultCode") not in (None, "00"):
+        raise ApiError(f"건축물대장 층별개요: {header.get('resultCode')} {header.get('resultMsg')}")
+    body = (data.get("response") or {}).get("body") or {}
+    items = body.get("items") or {}
+    items = items.get("item") if isinstance(items, dict) else items
+    items = items or []
+    if isinstance(items, dict):
+        items = [items]
+    return items, int(to_num(body.get("totalCount")) or len(items)), ts
+
+
+def building_floors(c: Client, pnu: str, max_pages: int = 10) -> tuple[list[dict], Source]:
+    """건축물대장 층별개요: 동·층마다 주용도·기타용도·면적. 면적제외(areaExctYn=1) 행은 뺀다."""
+    items, total, ts = with_retry(_building_floors_page, c, pnu, 1)
+    page = 1
+    while len(items) < total and page < max_pages:
+        page += 1
+        more, _, _ = with_retry(_building_floors_page, c, pnu, page)
+        if not more:
+            break
+        items += more
+    out, seen = [], set()
+    for i in items:
+        if str(i.get("areaExctYn") or "0").strip() in ("1", "Y"):
+            continue
+        k = (i.get("mgmBldrgstPk"), i.get("flrGbCd"), i.get("flrNo"), i.get("mainPurpsCd"), i.get("etcPurps"), i.get("area"))
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append({"pnu": pnu, "bld_pk": i.get("mgmBldrgstPk") or "", "dong": (i.get("dongNm") or "").strip(),
+                    "kind": (i.get("flrGbCdNm") or "").strip(), "kind_cd": str(i.get("flrGbCd") or "").strip(),
+                    "floor_no": to_num(i.get("flrNo")), "floor_name": (i.get("flrNoNm") or "").strip(),
+                    "use": (i.get("mainPurpsCdNm") or "").strip(), "etc_use": (i.get("etcPurps") or "").strip(),
+                    "main_attached": (i.get("mainAtchGbCdNm") or "").strip(), "area": to_num(i.get("area"))})
+    src = Source(id="API_BLD_FLOOR", title="건축HUB 건축물대장 층별개요", publisher="국토교통부",
+                 url=BLD_FLOOR_URL, retrieved_at=ts, as_of=ts[:10], method="api")
     return out, src
 
 
@@ -383,9 +432,9 @@ def rtms(c: Client, kind: str, lawd_cd: str, ymd: str) -> tuple[list[dict], Sour
     for i in items:
         if (i.get("cdealType") or "").strip() == "O":       # 해제된 거래 제외
             continue
-        area = to_num(i.get("excluUseAr") or i.get("buildingAr") or i.get("dealArea"))
+        area = to_num(i.get("excluUseAr") or i.get("buildingAr") or i.get("dealArea") or i.get("totalFloorAr"))
         amount = to_num(i.get("dealAmount") or i.get("deposit"))   # 만원(전월세는 보증금)
-        out.append({"name": i.get("aptNm") or i.get("offiNm") or i.get("buildingUse") or "",
+        out.append({"name": i.get("aptNm") or i.get("offiNm") or i.get("buildingUse") or i.get("houseType") or "",
                     "dong": i.get("umdNm"), "jibun": i.get("jibun"),
                     "area_m2": area, "amount_10k": amount,
                     "date": f"{i.get('dealYear')}-{int(to_num(i.get('dealMonth')) or 0):02d}-{int(to_num(i.get('dealDay')) or 0):02d}",
@@ -393,6 +442,7 @@ def rtms(c: Client, kind: str, lawd_cd: str, ymd: str) -> tuple[list[dict], Sour
                     "use": (i.get("buildingUse") or "").strip(),
                     "plottage_m2": to_num(i.get("plottageAr")), "land_use": (i.get("landUse") or "").strip(),
                     "btype": (i.get("buildingType") or "").strip(), "jimok": (i.get("jimok") or "").strip(),
+                    "house_type": (i.get("houseType") or "").strip(),                 # 단독/다가구 매매: 단독·다가구
                     "share": (i.get("shareDealingType") or "").strip(),
                     "own": (i.get("ownershipGbn") or "").strip(),          # 분양권전매: 분(분양권)·입(입주권)
                     "monthly_10k": to_num(i.get("monthlyRent")) if kind.endswith("_rent") else None})

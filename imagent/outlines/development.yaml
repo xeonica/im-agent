@@ -385,6 +385,7 @@ slides:
   chapter: 시장 분석
   title: 주변 아파트 실거래가
   short: 실거래 비교
+  sectors: [dev_residential]
   headline: '최근 거래 {market.comps_count}건 · 전용평당 중위 {market.comps_ppy_median}만원 · 상위 25% {market.comps_ppy_p75}만원'
   heights: [0.5, 0.8, 2.2]
   rows:
@@ -400,6 +401,76 @@ slides:
       - {label: 분양가 가정(소형), value: '{model_inputs.price_small_ppy}만원/평'}
   - - {kind: chart, panel: 단지별 전용평당 가격, table: comps_by_complex, x: name, series: [ppy], kind_: barh, number_format: '#,##0', w: 1.2}
     - {kind: table, name: comps_by_complex, title: 단지별 요약}
+
+- id: comps_apt_ref
+  type: content
+  chapter: 시장 분석
+  title: 주변 아파트 실거래가
+  short: 실거래 비교
+  sectors: [dev_rental_housing, dev_senior_housing]
+  headline: '최근 거래 {market.comps_count}건 · 전용평당 중위 {market.comps_ppy_median}만원 · 상위 25% {market.comps_ppy_p75}만원'
+  footnote: 주변 아파트 매매 실거래(국토부). 임대·입주 보증금 사업이라 분양가로 쓰지 않고 지역 가격 수준 참고용
+  heights: [0.8, 2.2]
+  rows:
+  - - kind: kpis
+      items:
+      - {label: 거래 건수, value: '{market.comps_count}건'}
+      - {label: 전용평당 중위, value: '{market.comps_ppy_median}만원'}
+      - {label: 전용평당 상위 25%, value: '{market.comps_ppy_p75}만원'}
+  - - {kind: chart, panel: 단지별 전용평당 가격, table: comps_by_complex, x: name, series: [ppy], kind_: barh, number_format: '#,##0', w: 1.2}
+    - {kind: table, name: comps_by_complex, title: 단지별 요약}
+
+- id: comps_offi
+  type: content
+  chapter: 시장 분석
+  title: 주변 오피스텔 매매 실거래가
+  short: 실거래 비교
+  sectors: [dev_officetel]
+  headline: '최근 거래 {market.comps_count}건 · 전용평당 중위 {market.comps_ppy_median}만원 · 상위 25% {market.comps_ppy_p75}만원'
+  footnote: 주변 오피스텔 매매 실거래(국토부). 기존 오피스텔 거래라 신축 분양가와 다를 수 있음
+  heights: [0.5, 0.8, 2.2]
+  rows:
+  - - kind: bullets
+      title: 핵심 요약
+      items:
+      - '분양가 가정 전용평당 {model_inputs.price_large_ppy}만원 · 주변 중위 {market.comps_ppy_median}만원'
+  - - kind: kpis
+      items:
+      - {label: 거래 건수, value: '{market.comps_count}건'}
+      - {label: 전용평당 중위, value: '{market.comps_ppy_median}만원'}
+      - {label: 전용평당 상위 25%, value: '{market.comps_ppy_p75}만원'}
+      - {label: 분양가 가정, value: '{model_inputs.price_large_ppy}만원/평'}
+  - - {kind: chart, panel: 건물별 전용평당 가격, table: comps_by_complex, x: name, series: [ppy], kind_: barh, number_format: '#,##0', w: 1.2}
+    - {kind: table, name: comps_by_complex, title: 건물별 요약}
+
+- id: offi_units
+  type: content
+  chapter: 시장 분석
+  title: 오피스텔 호실 면적·호실 수 근거
+  short: 호실 면적 근거
+  sectors: [dev_officetel]
+  only_if: [tables.offi_unit_area]
+  headline: '호당 연면적 중위 {market.offi_gross_per_unit_m2:,.1f}㎡ · 거래 전용 중위 {market.offi_excl_median_m2:,.1f}㎡ · 호실 {model_inputs.units_large:,.0f}실'
+  footnote: 같은 법정동 오피스텔 건축물대장 표제부의 용적률 산정 연면적 ÷ 호수. 표제부에 근생 면적·호실이 섞일 수 있어 설계 면적표로 바꿀 것
+  tables: [offi_unit_area]
+
+- id: comps_bldg
+  type: content
+  chapter: 시장 분석
+  title: 주변 건물 매매 실거래가(동 전체)
+  short: 실거래 비교
+  sectors: [dev_office, dev_logistics, dev_hotel, dev_retail, dev_datacenter]
+  headline: '건물 한 동 전체 거래 {market.comps_count}건 · 연면적 평당 중위 {market.comps_ppy_median}만원 · 상위 25% {market.comps_ppy_p75}만원'
+  footnote: 국토부 상업업무용 실거래 중 거래유형 일반(동 전체). 층·호(집합)·지분 거래는 뺌. 기존 건물 거래라 신축 매각가와 다를 수 있음
+  heights: [0.8, 2.2]
+  rows:
+  - - kind: kpis
+      items:
+      - {label: 거래 건수, value: '{market.comps_count}건'}
+      - {label: 연면적 평당 중위, value: '{market.comps_ppy_median}만원'}
+      - {label: 연면적 평당 상위 25%, value: '{market.comps_ppy_p75}만원'}
+  - - {kind: chart, panel: 건물별 연면적 평당 가격, table: comps_by_complex, x: name, series: [ppy], kind_: barh, number_format: '#,##0', w: 1.2}
+    - {kind: table, name: comps_by_complex, title: 건물별 요약}
 
 - id: comps_list
   type: content
@@ -495,6 +566,7 @@ slides:
   title: 수익 구조
   short: 수익 구조
   skip_if: [revenue.sale_value, revenue.deposit_rev]   # 매각·운영형 개발과 시니어는 아래 장을 씀
+  skip_sectors: [dev_officetel]                         # 오피스텔은 revenue_offi
   headline: '총수입 {revenue.total}억원 (주거 {revenue.resi}억원 · 비주거·임대 {revenue.nonres_all}억원)'
   heights: [0.9, 2]
   rows:
@@ -509,6 +581,27 @@ slides:
       title: 근거
       items:
       - '{revenue.nonres_warning}'
+      - '{narrative.pricing}'
+
+- id: revenue_offi
+  type: content
+  chapter: 사업수지
+  title: 수익 구조
+  short: 수익 구조
+  sectors: [dev_officetel]
+  headline: '총수입 {revenue.total}억원 (오피스텔 분양 {revenue.resi}억원 · 근생 분양 {revenue.comm}억원)'
+  footnote: 오피스텔은 주택이 아니라 분양가 중 건물분에 부가세가 붙음(85㎡ 면세 없음) — 총수입은 부가세 차감 후
+  heights: [0.9, 2]
+  rows:
+  - - kind: cards
+      items:
+      - {label: 오피스텔 분양수입, value: '{revenue.resi}억원', sub: '{model_inputs.units_large}실 × 전용 {model_inputs.area_large_m2:,.1f}㎡'}
+      - {label: 근생 분양수입, value: '{revenue.comm}억원'}
+      - {label: 총수입, value: '{revenue.total}억원', sub: '부가세 차감 {revenue.vat_deducted}억원'}
+  - - {kind: table, name: revenue_summary, title: 수입 산정, w: 1.6}
+    - kind: bullets
+      title: 근거
+      items:
       - '{narrative.pricing}'
 
 - id: revenue_sale

@@ -322,7 +322,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
                              "far_area": (Fact(b["far_area"], "㎡", src.id, src.as_of, "api") if b.get("far_area")
                                           else Fact.blank("㎡", "대장에 기재 없음")),
                              "floors": Fact(f"{b['floors_above'] or '-'}/B{b['floors_below'] or 0}", None, src.id, src.as_of, "api"),
-                             "approved": b["approved"] or ""})
+                             "approved": b["approved"] or "", "etc_use": b.get("etc_use") or ""})
                 certs = {k: b.get(k) for k in GREEN_KEYS}
                 if any(v is not None for v in certs.values()):
                     green.append({"name": b["name"] or "-", **{k: (Fact(v, GREEN_UNITS.get(k), src.id, src.as_of, "api") if v is not None
@@ -373,6 +373,15 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
         {"key": "tot_area", "label": "연면적(㎡)", "fmt": ",.1f"},
         {"key": "far_area", "label": "용적률산정 연면적(㎡)", "fmt": ",.1f"}, {"key": "floors", "label": "층수"},
         {"key": "approved", "label": "사용승인"}], blds)
+    if deal.meta.get("sector") == "op_mixed":          # 복합건물: 층별 용도로 용도별 면적
+        from . import floors
+        floors.collect(deal, c, pnus, status)
+        if "retail" in ((deal.meta.get("floor_uses") or {}).get("segments") or []):
+            from . import reb_retail      # 근생·판매 부분: 한국부동산원 상업용부동산 임대동향(리서치사 공개 자료 없음)
+            try:
+                reb_retail.collect(deal, c, status)
+            except Exception as e:      # noqa: BLE001 — 통계 수집 실패는 빈칸 사유로 남기고 계속
+                status["reb_retail"] = f"실패: {type(e).__name__}: {str(e)[:160]}"
 
     # 4) 실거래 비교사례 ---------------------------------------------------------
     lawd = (deal.val("site.legal_dong_code") or (pnus[0] if pnus else "") or "")[:5]
@@ -397,6 +406,18 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     comps = [c for c in comps if not c["src"].id.endswith("_RENT")]
     _comps_to_deal(deal, comps, comps_filter or {})
     _sale_comps_to_deal(deal, comps)
+    try:                                              # 소형 근생·상가주택: 비슷한 규모 동 전체 거래로 매입가 근거
+        from . import small_bldg
+        small_bldg.collect(deal, c, lawd, rtms_months, comps, status)
+    except Exception as e:  # noqa: BLE001 — 부가 자료
+        status["small_bldg"] = f"{type(e).__name__}: {e}"[:160]
+    if "offi_trade" in rtms_kinds and comps:          # 오피스텔 개발: 호실 면적·호당 연면적(호실 수 추정 근거)
+        try:
+            from . import offi_units
+            offi_units.collect(deal, c, comps, status, _building_titles)
+        except Exception as e:  # noqa: BLE001 — 부가 자료
+            status["offi_units"] = str(e)
+            _note(deal, "market.offi_gross_per_unit_m2", str(e), "오피스텔 호당 연면적")
     if any(k.endswith("_rent") for k in rtms_kinds):
         _rent_comps_to_deal(deal, rents)
     if "apt_trade" in rtms_kinds and lawd:          # 청약홈 실제 분양가(참고값, 분양가 추정에는 아직 안 씀)

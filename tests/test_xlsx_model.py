@@ -48,6 +48,10 @@ def test_builds_without_soffice():
      "pf_a": 1000, "pf_b_limit": 900, "pf_b_undrawn_fee_pct": 0.5, "pref_rate_a": 8},
     {"impact_disaster_cost": 1, "impact_edu_cost": 0.8, "impact_deposit_pct": 30, "land_balance_month": 3,
      "land_deposit_pct": 10, "dev_charge": 7, "water_levy": 2, "housing_bond_cost": 1.2, "cm_cost": 6},
+    # 고시 준용 딜(세운 등): 분양수입 합계 직접 입력·비주거 분양·임대주택 매각·고시 총지출 차액/감액, 연면적만 입력
+    {"resi_sale_rev": 3000, "other_sale_rev": 800, "rental_sale_rev": 150, "other_dev_cost": 120,
+     "gfa_total_m2": 40000, "gfa_above_m2": None, "far_pct": 600},
+    {"resi_sale_rev": 3000, "notice_adj_cost": -90, "comm_area_py": 0, "gfa_total_m2": 40000, "gfa_above_m2": None},
     # 오피스텔: 85㎡ 이하 칸 0, 과세 칸에 호실
     {"officetel": True, "units_small": 0, "area_small_m2": 0, "price_small_ppy": 0, "units_large": 300,
      "area_large_m2": 30, "price_large_ppy": 9000}])

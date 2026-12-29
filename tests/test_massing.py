@@ -157,7 +157,7 @@ def test_extension_counts_only_added_parking():
 def test_quick_feasibility_adds_up():
     r = node("""const r = M.searchAll(spec("officetel", { podium: 2 }), 60), S = r.S, o = r.options[0], by = { officetel: { price: 4000 }, retail: { price: 3000 } }, f = M.feas(S, o, { land: 500, other: 20, by });
       const at = p => M.feas(S, o, { land: 500, other: 20, by: { officetel: { price: p }, retail: { price: 3000 } } });
-      console.log(JSON.stringify({ f, sale: o.excl / 3.305785 * 4000 / 1e4 + o.base.far / 3.305785 * 3000 / 1e4, be: at(f.be).profit, land0: M.feas(S, o, { land: f.landMax, other: 20, by }).profit, blank: M.feas(S, o, { land: 500 }), noLand: M.feas(S, o, { by }).cost }))""")
+      console.log(JSON.stringify({ f, sale: (o.excl / 3.305785 * 4000 / 1e4 + o.base.far / 3.305785 * 3000 / 1e4) / 1.05, be: at(f.be).profit, land0: M.feas(S, o, { land: f.landMax, other: 20, by }).profit, blank: M.feas(S, o, { land: 500 }), noLand: M.feas(S, o, { by }).cost }))""")
     f = r["f"]
     assert f["total"] == pytest.approx(r["sale"]) and f["profit"] == pytest.approx(f["total"] - f["cost"])
     assert f["cost"] == pytest.approx(f["land"] + f["acq"] + f["build"] + f["design"] + f["spare"] + f["other"] + f["fin"])
@@ -543,3 +543,29 @@ def test_small_lot_gives_many_layouts():
         for o in q["o"]:
             assert o["far"] <= 800.1 and o["b"] * o["stalls"] >= o["cars"] and o["area"] == pytest.approx(o["b"] * q["S"]) and o["one"]
             assert o["mech"] or o["b"] <= 6
+
+
+@needs_node
+def test_small_or_blocked_site_says_why():
+    """배치가 하나도 없으면 무엇이 막는지 말한다."""
+    r = node("""const sq = a => { const s = Math.sqrt(a) / 2; return [[-s,-s],[s,-s],[s,s],[-s,s]]; }, none = p => [M.searchAll(p, 40).options.length, M.whyNone(p, 40).key];
+const a = spec("datacenter", { poly: sq(1200) }), b = spec("officetel", { poly: sq(3000) }); b.law.height = 2;
+console.log(JSON.stringify([none(a), none(b)]));""")
+    assert r[0] == [0, "대지"] and r[1] == [0, "높이 한도"]
+
+
+@needs_node
+def test_sun_line_never_leaves_slivers_or_needles():
+    """일조로 깎인 층의 방은 2.7m 보다 좁지 않고, 동 높이는 짧은 변의 7배를 넘지 않는다."""
+    r = node("""const p = spec("hotel", { poly: [[-32,-32],[32,-32],[32,32],[-32,32]] }); p.law.far = 250; p.law.daylight = true; p.tower.mix = [{ use: "office", floors: 4 }];
+const o = M.searchAll(p, 150).options; console.log(JSON.stringify([o.length, Math.min(...o.flatMap(x => x.towers.flatMap(t => t.groups.filter(g => g.use === "hotel").flatMap(g => g.plan.units.flatMap(u => [u.u1 - u.u0, u.v1 - u.v0]))))), Math.max(...o.flatMap(x => x.towers.map(t => (t.z - t.z0) / Math.min(t.groups[0].w.L, t.groups[0].w.D))))]));""")
+    assert r[0] > 0 and r[1] >= 2.7 and r[2] <= 7.01
+
+
+@needs_node
+def test_dxf_picks_the_line_that_matches_the_register():
+    """도면틀이 더 커도 토지대장 면적과 맞는 선을 고르고, mm 도면을 m 로 읽는다."""
+    r = node("""const lw = p => "0\\nLWPOLYLINE\\n70\\n1\\n" + p.map(q => `10\\n${q[0]}\\n20\\n${q[1]}\\n`).join(""), box = (x, w, h) => [[x,x],[x+w,x],[x+w,x+h],[x,x+h]];
+const d = "0\\nSECTION\\n2\\nENTITIES\\n" + lw(box(-90000, 290000, 200000)) + lw(box(5000, 20000, 15000)) + lw(box(0, 50000, 30000)) + "0\\nENDSEC\\n0\\nEOF\\n";
+console.log(JSON.stringify([M.area(M.readDxf(d, 1500)), M.area(M.readDxf(d))]));""")
+    assert r[0] == pytest.approx(1500) and r[1] == pytest.approx(58000)

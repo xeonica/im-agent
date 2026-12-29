@@ -37,7 +37,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 main{display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;min-width:0;min-height:0}
 #stats{display:flex;flex-wrap:wrap;gap:4px 26px;padding:12px 18px;border-bottom:1px solid var(--line)}
 #stats div{min-width:64px}#stats b{display:block;font-size:19px;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}#stats small{color:var(--dim)}
-#stats .over b{color:var(--bad)}
+#stats .over b{color:var(--bad)}#stats .doubt{flex-basis:100%;color:#ffcf66}#stats .doubt summary{cursor:pointer}#stats .doubt ul{margin:6px 0;padding-left:20px}
 .bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 18px;border-bottom:1px solid var(--line)}
 .tabs{display:flex;flex-wrap:wrap;gap:4px}.sp{flex:1}.bar label.chk{display:flex;gap:6px;margin:0;color:var(--ink)}#move[aria-pressed=true]{background:var(--acc);color:var(--accink);border-color:var(--acc)}
 #hint{position:absolute;left:14px;top:12px;max-width:min(520px,90%);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 10px;font-size:13px;pointer-events:none}#hint.bad{color:var(--bad);border-color:var(--bad)}
@@ -240,7 +240,9 @@ $("verts").addEventListener("change", () => {
   const p = $("verts").value.split("\n").map(l => (l.match(/-?\d+(\.\d+)?/g) || []).slice(0, 2).map(Number)).filter(a => a.length === 2);
   if (p.length < 3 || Math.abs(M.area(p)) < 30) return toast("꼭짓점을 3개 이상, 30㎡ 넘게 넣어 주세요"); setSite(p, p.length === st.edges.length ? st.edges : null, "직접 넣은 윤곽.");
 });
-$("dxfin").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const p = M.readDxf(await f.text()); p ? setSite(p, null, "DXF에서 읽은 윤곽.") : toast("닫힌 폴리라인을 찾지 못했습니다"); });
+$("dxfin").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const A = (st.facts || {}).site_area_m2, p = M.readDxf(await f.text(), A); e.target.value = ""; if (!p) return toast("닫힌 폴리라인을 찾지 못했습니다. 대지 경계를 한 줄로 이어 닫은 뒤 다시 저장해 주세요");
+  const B = Math.abs(M.area(p)), off = A ? Math.abs(B / A - 1) * 100 : 0; if (off > 20) return toast(`도면에 대지면적 ${nf(A, 1)}㎡와 맞는 선이 없습니다(가장 가까운 선 ${nf(B, 1)}㎡)`);
+  setSite(p, null, `DXF에서 읽은 윤곽.${off > 2 ? ` 토지대장 면적과 ${nf(off, 1)}% 차이가 납니다.` : ""}`); D1 = D2 = null; run("DXF 경계"); });
 const seg = (id, fn) => $(id).addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; for (const x of $(id).children) x.setAttribute("aria-pressed", x === b); fn(b.dataset.v); });
 seg("mode", v => { st.mode = v; vis(); });
 const num = id => Math.max(+$(id).min || 0, Math.min(+$(id).max || 1e9, +$(id).value || 0));
@@ -274,7 +276,7 @@ async function run(why) {
   if (busy) return; busy = true; gmode = "rank"; if (tab === "scen" || tab === "gap") setTab("3d"); $("run").disabled = true; $("run").textContent = "계산 중";
   try {
     const q = snap(); res = await find(spec(), 500, ""); used = q; if (res.options.length && !D2) D1 = { res, o: res.options[0], snap: q }; $("prog").textContent = `배치 ${nf(res.tried)}개를 시험해 ${nf(res.found)}개가 법규에 맞음`;
-    if (!res.options.length) { cur = null; const w = res.S.warn[0]; empty((w ? w + " " : "") + "조건에 맞는 배치가 없습니다. 이격, 동수, 용적률이나 건물 형식을 바꿔 보세요."); }
+    if (!res.options.length) { cur = null; const w = res.S.warn[0]; empty((w ? w + " " : "") + "조건에 맞는 배치가 없습니다. " + M.whyNone(spec()).text); }
     else { $("msg").style.display = "none"; pick(0, true); }
   } catch (e) { console.error(e); empty("계산하지 못했습니다. 입력값을 확인해 주세요."); }
   busy = false; $("run").disabled = false; $("run").textContent = "배치 계산"; logRun(typeof why === "string" ? why : ""); show(); keepSite();
@@ -289,11 +291,23 @@ function pick(i, fit) {
 function stats() {
   const o = cur, S = res.S, u = M.USES[S.tower.use], a = [];
   a.push([`${o.count}개 동 ${FORM[o.form]}`, o.edited ? "직접 옮긴 안" : S.mode === "extend" ? WHERE[o.region] : `${o.rank}순위`]);
-  const two = o.mix.length > 1 ? u.name + " " : ""; if (u.unitWord) a.push([nf(o.units), S.mode === "extend" ? "늘어나는 " + u.unitWord : two + u.unitWord]); else a.push([nf(o.excl) + "㎡", S.tower.use === "datacenter" ? "데이터홀" : two + "임대면적"]); for (const q of o.mix.slice(1)) a.push(q.units ? [nf(q.units), `${M.USES[q.use].name} ${M.USES[q.use].unitWord}`] : [nf(q.gfa) + "㎡", M.USES[q.use].name]);
+  const two = o.mix.length > 1 ? u.name + " " : ""; if (u.unitWord) a.push([nf(o.units), S.mode === "extend" ? "늘어나는 " + u.unitWord : two + u.unitWord]); else a.push([nf(o.excl) + "㎡", S.tower.use === "datacenter" ? "데이터홀" : two + "임대면적"]); const all = o.mix.reduce((s, q) => s + q.gfa, 0), pc = q => ` · ${nf(q.gfa / all * 100)}%`; if (o.mix.length > 1) a[a.length - 1][1] += pc(o.mix[0]); for (const q of o.mix.slice(1)) a.push(q.units ? [nf(q.units), `${M.USES[q.use].name} ${M.USES[q.use].unitWord}${pc(q)}`] : [nf(q.gfa) + "㎡", M.USES[q.use].name + pc(q)]);
   if (S.tower.use === "datacenter" && S.mode !== "extend") { M.checks(S, o, { by: st.by }); a.push([nf(o.mw) + "MW", "수전 용량(면적으로 추정)"]); }
   a.push([nf(o.farPct, 1) + "%", `용적률 / ${nf(S.law.far)}%`, o.farPct > S.law.far * 1.001], [nf(o.bcrPct, 1) + "%", `건폐율 / ${nf(S.law.bcr)}%`, o.bcrPct > S.law.bcr * 1.001], [`${o.floors}층`, `높이 ${nf(o.height, 1)}m${S.law.height ? ` / ${nf(S.law.height)}m` : ""}`], [nf(o.far) + "㎡", "지상 연면적(용적률 산정)"], [nf(o.cars) + "대", S.mode === "extend" ? "늘어나는 법정 주차" : `법정 주차 · 지하 ${o.bFloors}층${o.mech ? "(기계식)" : ""}`], [nf(o.sunAvg, 1) + "시간", "동지 평균 일조"]); const f = biz(S, o); if (f.margin != null) a.push([nf(f.margin, 1) + "%", "이익률(간이)", f.margin < 0]); else if (f.bePy != null) a.push([nf(f.bePy) + "만원", "손익분기 매출/지상평"]);
-  $("stats").innerHTML = a.map(([b, s, bad]) => `<div class="${bad ? "over" : ""}"><b>${esc(b)}</b><small>${esc(s)}</small></div>`).join("");
+  const d = doubts(S); $("stats").innerHTML = a.map(([b, s, bad]) => `<div class="${bad ? "over" : ""}"><b>${esc(b)}</b><small>${esc(s)}</small></div>`).join("") + (d.length ? `<details class="doubt"><summary>이 숫자가 달라질 수 있는 이유 ${d.length}가지</summary><ul>${d.map(x => `<li>${esc(x)}</li>`).join("")}</ul><button data-doubt>1단계에서 채우기</button></details>` : "");
 }
+/** 결과를 믿기 전에 채워야 할 것. 숫자 바로 아래에 늘 보인다 */
+function doubts(S) {
+  const out = [], f = st.facts || {}, plans = f.plans || [], split = (st.parcels || []).filter(p => (p.others || []).length && p.share == null);
+  if (split.length) out.push(`필지 ${split.length}개가 두 용도지역에 걸쳐 있는데 비율을 몰라 높은 쪽 한도로 계산함. 용적률이 실제보다 높게 나왔을 수 있음${!S.law.daylight && split.some(p => p.others.some(z => /전용주거|일반주거/.test(z))) ? ". 주거지역 쪽에는 정북 일조 사선도 걸릴 수 있음" : ""}`);
+  if (/정사각형/.test(st.note || "")) out.push("부지 모양을 몰라 면적만 맞춘 정사각형에 그림. 실제 모양을 넣으면 배치와 동수가 달라짐");
+  if (!S.law.height && plans.some(p => /최고높이|고도지구/.test(p))) out.push("건물 높이를 제한하는 지역인데 높이 값을 찾지 못해 제한 없이 계산함");
+  if (plans.some(p => /지구단위계획구역/.test(p)) && !(st.capped || []).length) out.push("지구단위계획구역인데 계획이 정한 한도를 찾지 못해 조례 한도로 계산함");
+  const rent = [S.tower.use, ...(S.tower.mix || []).map(q => q.use)].filter(u => (u === "office" || u === "hotel") && !((st.by || {})[u] || {}).cap);
+  if (f.sido && f.sido !== "서울" && rent.length) out.push(`${rent.map(u => M.USES[u].name).join(", ")} 환원율은 서울 값(${rent.map(u => M.ECON[u].cap + "%").join(", ")})임. 이 지역은 보통 더 높아 이익이 실제보다 크게 나올 수 있음`);
+  return out;
+}
+$("stats").addEventListener("click", e => { if (e.target.closest("[data-doubt]")) setTab("matrix"); });
 function graph() {
   for (const b of $("gmode").children) { b.setAttribute("aria-pressed", b.dataset.v === gmode); if (b.dataset.v === "scen") b.textContent = `시나리오 ${SC.length}`; }
   $("picks").className = gmode === "scen" ? "names" : ""; if (gmode === "scen") return scenGraph(); if (!cur) return;
@@ -553,9 +567,9 @@ function iso(S, o) {
 // ── 사업성(간이) ─────────────────────────────────────────
 const WON = v => v == null ? "입력 필요" : nf(v) + "억원", ECO = ["officetel", "housing", "office", "datacenter", "hotel", "senior", "retail"];
 function econUi() {
-  const by = st.by || (st.by = {}); $("econ").innerHTML = "<tr><th>자산</th><th>매출 단가</th><th>공사비 만원/평</th></tr>" + ECO.map(u => { const e = Object.assign({}, M.ECON[u], by[u]), f = (k, l, ph) => `<input type="number" min="0" step="any" data-u="${u}" data-k="${k}" aria-label="${M.USES[u].name} ${l}" value="${e[k] ?? ""}" placeholder="${ph || ""}">`; return `<tr><td>${M.USES[u].name}<small>${e.unit}</small></td><td>${f("price", "매출 단가", "모름")}</td><td>${f("build", "공사비")}</td></tr>` + (e.cap ? `<tr><td><small>환원율 % / 임대율 %</small></td><td>${f("cap", "환원율")}</td><td>${f("occ", "임대율")}</td></tr>` : "") + (e.kw ? `<tr><td><small>수전 kW/연면적㎡ · 전력 한도 MW</small></td><td>${f("kw", "연면적당 수전용량")}</td><td>${f("capMw", "전력 한도 MW", "없음")}</td></tr><tr><td><small>사업비 사례 억원/MW<br>(넣으면 공사비 대신 씀)</small></td><td>${f("costMw", "MW당 사업비", "안 씀")}</td><td></td></tr>` : ""); }).join("");
+  const by = st.by || (st.by = {}); $("econ").innerHTML = "<tr><th>자산</th><th>매출 단가</th><th>공사비 만원/평</th></tr>" + ECO.map(u => { const e = Object.assign({}, M.ECON[u], by[u]), f = (k, l, ph) => `<input type="number" min="0" step="any" data-u="${u}" data-k="${k}" aria-label="${M.USES[u].name} ${l}" value="${e[k] ?? ""}" placeholder="${ph || ""}">`; return `<tr><td>${M.USES[u].name}<small>${e.unit}</small></td><td>${f("price", "매출 단가", "모름")}</td><td>${f("build", "공사비")}</td></tr>` + (e.cap ? `<tr><td><small>환원율 % / 임대율 %</small></td><td>${f("cap", "환원율")}</td><td>${f("occ", "임대율")}</td></tr>` : "") + (e.kw ? `<tr><td><small>수전 kW/연면적㎡ · 전력 한도 MW</small></td><td>${f("kw", "연면적당 수전용량")}</td><td>${f("capMw", "전력 한도 MW", "없음")}</td></tr><tr><td><small>사업비 사례 억원/MW<br>(비우면 건물 공사비만)</small></td><td>${f("costMw", "MW당 사업비", "안 씀")}</td><td></td></tr>` : ""); }).join("");
 }
-$("econ").addEventListener("input", e => { const { u, k } = e.target.dataset; if (!u) return; if (k === "price" && st.by[u]) delete st.by[u].auto; (st.by[u] = st.by[u] || {})[k] = e.target.value === "" ? (k === "price" ? null : undefined) : +e.target.value; if (st.by[u][k] === undefined) delete st.by[u][k]; reBiz(); });
+$("econ").addEventListener("input", e => { const { u, k } = e.target.dataset; if (!u) return; if (k === "price" && st.by[u]) delete st.by[u].auto; (st.by[u] = st.by[u] || {})[k] = e.target.value === "" ? (k === "price" || k === "costMw" ? null : undefined) : +e.target.value; if (st.by[u][k] === undefined) delete st.by[u][k]; reBiz(); });
 for (const id of ["land", "other"]) $(id).addEventListener("input", () => { if (id === "land") { landAuto = false; landText(); } reBiz(); });
 const landEst = () => ((st.est || {}).land || {}).total;
 function landText() { if (landAuto && landEst()) { const t = landEst(); $("land").value = Math.round(t.base); $("landNote").textContent = `추정 시세 ${nf(t.low)}~${nf(t.high)}억원의 가운데 값입니다. 감정평가가 아니며, 근거는 사업성 화면에 있습니다.`; return; } if (landAuto) $("land").value = st.landPrice ? Math.round(st.landPrice * Math.abs(M.area(st.poly)) / 1e8) : ""; $("landNote").textContent = landAuto && st.landPrice ? `개별공시지가 ${nf(st.landPrice)}원/㎡ × 대지면적입니다. 실제 매입가는 보통 더 높으니 바꿔 넣으세요.` : ""; }
@@ -570,10 +584,10 @@ function estBox() {
 }
 function drawBiz() {
   const S = res.S, o = cur, f = biz(S, o), r = (a, b, c = "") => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`, C = M.COST;
-  return `<div class="tbl">${estBox()}<h3>매출</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${f.rev.map(x => r(M.USES[x.use].name, WON(x.amount), `${nf(x.qty, x.unit === "MW" ? 1 : 0)}${x.unit} × ${x.price == null ? "단가 모름" : nf(x.price, x.price % 1 ? 1 : 0)} (${x.priceUnit})`)).join("")}${r("<b>매출 합계</b>", WON(f.total))}</table>
-  <h3>총사업비</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${r("토지비", WON(f.land))}${r("취득세", WON(f.land == null ? null : f.acq), `토지비의 ${C.acq}%`)}${r(f.byCase ? "사업비(공개 사례)" : "공사비", WON(f.build), f.byCase ? "MW당 사업비 × 수전용량. 그 사업들의 토지비와 금융비가 섞여 있어 조금 크게 잡힘" : S.mode === "extend" ? "증축 부분만. 기존 건물 보강·리모델링비는 '그 밖의 사업비'에" : "지상 + 지하")}${r("설계·감리비", WON(f.design), `공사비의 ${C.design}%`)}${r("예비비", WON(f.spare), `공사비의 ${C.contingency}%`)}${r("그 밖의 사업비", WON(f.other), "분양·판매비, 부담금, 신탁·관리비 등 직접 입력")}${r("금융비용", WON(f.land == null ? null : f.fin), `연 ${C.rate}%, 공기 ${f.months}개월, 수수료 ${C.fee}%, 전액 차입 가정`)}${r("<b>총사업비</b>", WON(f.cost))}</table>
+  return `<div class="tbl">${estBox()}<h3>매출</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${f.rev.map(x => r(M.USES[x.use].name, WON(x.amount), `${nf(x.qty, x.unit === "MW" ? 1 : 0)}${x.unit} × ${x.price == null ? "단가 모름" : nf(x.price, x.price % 1 ? 1 : 0)} (${x.priceUnit})${x.vat ? ", 건물분 부가세 뺌" : ""}`)).join("")}${r("<b>매출 합계</b>", WON(f.total))}</table>
+  <h3>총사업비</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${r("토지비", WON(f.land))}${r("취득세", WON(f.land == null ? null : f.acq), `토지비의 ${C.acq}%`)}${r(f.byCase ? "사업비(공개 사례)" : "공사비", WON(f.build), f.byCase ? "MW당 사업비 × 수전용량. 공개 사례 3곳의 가운데 값이고, 그 사업들의 토지비와 금융비가 섞여 있어 조금 크게 잡힘" : S.mode === "extend" ? "증축 부분만. 기존 건물 보강·리모델링비는 '그 밖의 사업비'에" : "지상 + 지하")}${r("설계·감리비", WON(f.design), `공사비의 ${C.design}%`)}${r("예비비", WON(f.spare), `공사비의 ${C.contingency}%`)}${r("그 밖의 사업비", WON(f.other), "분양·판매비, 부담금, 신탁·관리비 등 직접 입력")}${r("금융비용", WON(f.land == null ? null : f.fin), `연 ${C.rate}%, 공기 ${f.months}개월, 수수료 ${C.fee}%, 전액 차입 가정`)}${r("<b>총사업비</b>", WON(f.cost))}</table>
   <h3>결과</h3><table>${r("이익", WON(f.profit), f.margin == null ? "" : `매출의 ${nf(f.margin, 1)}%`)}${r("감당할 수 있는 토지비", WON(f.landMax), "이익이 0이 되는 값")}${r(`${M.USES[S.tower.use].name} 손익분기 단가`, f.be == null ? "입력 필요" : nf(f.be, f.be < 100 ? 1 : 0), f.rev[0].priceUnit)}${r("손익분기 매출", f.bePy == null ? "입력 필요" : nf(f.bePy) + "만원", "지상 연면적 평당")}</table>${f.miss.length ? `<p class="note">아직 모르는 값: ${f.miss.join(", ")}</p>` : ""}
-  <h3>읽을 때 주의할 점</h3><ul class="note"><li>배치안끼리 견주기 위한 간이 계산입니다. 월별 현금흐름, 세금, 분양률은 넣지 않았습니다.</li><li>공동주택 분양가는 HUG 서울 평균(2026년 11월), 오피스 임대료는 JLL 서울 A급 실질임대료(2026년 2분기)이며 이 부지의 시세가 아닙니다. 오피스와 호텔의 임대면적은 지하까지 든 연면적으로 셌고, 관리비 수입으로 운영비를 치른다고 봅니다.</li>${S.tower.use === "datacenter" ? "<li>전력은 수전용량 기준이며, 공개 사례 6곳의 가운데 값(연면적 ㎡당 1.04kW)입니다. 실제 전산장비가 쓰는 용량(IT 용량)은 이보다 작습니다. MW당 사업비를 넣지 않으면 공사비에 수변전·무정전·냉각 설비가 빠지고, 전력을 실제로 받을 수 있는지는 따로 확인해야 합니다.</li>" : ""}${S.tower.use === "senior" ? "<li>보증금은 돌려줄 돈입니다. 매출로 잡은 값은 준공 때 들어오는 현금을 뜻하고, 월 운영수지는 넣지 않았습니다.</li>" : ""}</ul></div>`;
+  <h3>읽을 때 주의할 점</h3><ul class="note"><li>배치안끼리 견주기 위한 간이 계산입니다. 월별 현금흐름, 세금, 분양률은 넣지 않았습니다.</li><li>분양가는 부가세가 든 값으로 보고, 건물 몫을 ${C.vatBldg}%로 어림해 부가세를 뺐습니다. 85㎡ 이하 주택은 면세입니다.</li><li>공동주택 분양가는 HUG 서울 평균(2026년 11월), 오피스 임대료는 JLL 서울 A급 실질임대료(2026년 2분기)이며 이 부지의 시세가 아닙니다. 오피스와 호텔의 임대면적은 지하까지 든 연면적으로 셌고, 관리비 수입으로 운영비를 치른다고 봅니다.</li>${S.tower.use === "datacenter" ? "<li>전력은 수전용량 기준이며, 공개 사례 6곳의 가운데 값(연면적 ㎡당 1.04kW)입니다. 실제 전산장비가 쓰는 용량(IT 용량)은 이보다 작습니다. MW당 사업비는 용인 죽전, 장성, 군산 사업의 보도된 총사업비로 어림했습니다. 이 칸을 비우면 공사비에 수변전·무정전·냉각 설비가 빠지고, 전력을 실제로 받을 수 있는지는 따로 확인해야 합니다.</li>" : ""}${S.tower.use === "senior" ? "<li>보증금은 돌려줄 돈입니다. 매출로 잡은 값은 준공 때 들어오는 현금을 뜻하고, 월 운영수지는 넣지 않았습니다.</li>" : ""}</ul></div>`;
 }
 
 // ── 시나리오 ─────────────────────────────────────────────

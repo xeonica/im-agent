@@ -101,6 +101,13 @@ def save(rec: dict, what: str, base_rev: int | None = None) -> dict:
     return rec
 
 
+def assets() -> list[dict]:
+    """시작 화면의 자산 목록. place: tower 탑 | base 저층부. main_only 는 탑을 다른 자산과 나눌 수 없는 자산."""
+    t = asset_rules.table()
+    return [{"asset": k, "label": a["label"], "place": "base" if a.get("base") else "tower", "can_be_main": bool(a.get("sector")), "main_only": k in t["mixed"]["cannot"], "layout": bool(a.get("tower")) or bool(a.get("base")),
+             "floors": a.get("floors")} for k, a in t["assets"].items()]
+
+
 def listing() -> list[dict]:
     out = []
     for pid in storage.list_folders(ROOT, store()):
@@ -338,12 +345,14 @@ def spec(rec, lim: dict, far: float | None = None) -> tuple[dict, str | None]:
     top = min([x for x in (lim["floors"], plan.get("max_floors")) if x] or [0])
     if top:
         tower["maxFloors"] = top
+    if plan["split"]:
+        tower["mix"] = [{"use": s["asset"], "pct": s["share_pct"]} for s in plan["split"]]
     car = val(rec, "limits", "parking_m2_per_car")
     pod = plan["podium"]
     s = {"site": {"poly": poly, "edges": edges or [], "area": area}, "mode": "new", "priority": "balance", "parkM2": {plan["tower"]: car} if car else {},
          "law": {"far": far or lim["far"], "bcr": lim["bcr"], "height": lim["height"], "daylight": has("전용주거", "일반주거"), "lat": val(rec, "site", "lat") or 37.5,
                  "window": 0 if plan["tower"] != "housing" or has("일반상업", "중심상업") else 4 if has("준주거", "근린상업") else 2},
-         "podium": {"use": pod["use"], "floors": pod["floors"], "fh": 4.5, "cover": lim["bcr"]} if pod else {"floors": 0, "fh": 4.5}, "tower": tower}
+         "podium": {"use": pod["use"], "floors": pod["floors"], "fh": 4.5, "cover": lim["bcr"], "mix": pod["mix"]} if pod else {"floors": 0, "fh": 4.5}, "tower": tower}
     return s, note
 
 
@@ -585,7 +594,7 @@ def im_inputs(rec) -> tuple[dict, dict]:
     others = sorted((s for s in rd["schemes"] if s is not x), key=lambda s: -((s["feas"] or {}).get("margin_pct") if (s["feas"] or {}).get("margin_pct") is not None else -1e9))[:4]
     row = lambda s: {"id": s["id"], "label": s["label"], "metrics": s["metrics"], "feas": {k: (s["feas"] or {}).get(k) for k in ("profit", "margin_pct", "equity_irr_pct")}}  # noqa: E731
     return a, {"id": x["id"], "by": rec["chosen"]["by"], "uses": rec["plan"]["label"], "metrics": x["metrics"], "parking": x["parking"], "checks": [_power(c, a) for c in x["checks"]], "geom": x["geom"], "options": [row(x)] + [row(s) for s in others],
-               "limits": {k: {**(rec["limits"].get(k) or {}), "value": rd["limits"].get(k)} for k in ("far", "bcr", "height", "floors")}, "notes": rd["notes"] + ((x.get("feas") or {}).get("left_out") or []), "guess": guess, "split": rec["plan"]["split"],
+               "limits": {k: {**(rec["limits"].get(k) or {}), "value": rd["limits"].get(k)} for k in ("far", "bcr", "height", "floors")}, "notes": rd["notes"] + ((x.get("feas") or {}).get("left_out") or []), "guess": guess, "split": rec["plan"]["split"], "podium": rec["plan"]["podium"],
                "asks": [r["name"] for r in rec["rules"] if r["status"] == "ask" and r["kind"] != "incentive"]}
 
 
@@ -603,7 +612,7 @@ def summary(rec) -> dict:
                       **{k: (s.get("feas") or {}).get(k) for k in ("revenue", "tdc", "profit", "margin_pct", "equity_irr_pct", "missing", "left_out") if k != "left_out" or (s.get("feas") or {}).get(k)}}
     rd = rec["rounds"][-1] if rec["rounds"] else None
     x = scheme(rec) if rec.get("chosen") else None
-    return {"id": rec["id"], "rev": rec["rev"], "name": rec["name"], "address": rec["address"], "uses": rec["plan"]["label"], "sector": rec["plan"]["sector"],
+    return {"id": rec["id"], "rev": rec["rev"], "name": rec["name"], "address": rec["address"], "uses": rec["plan"]["label"], "plan": {k: rec["plan"][k] for k in ("main", "uses", "podium", "split")}, "sector": rec["plan"]["sector"],
             "site": {k: v for k, v in rec["site"].items() if k not in ("poly", "edges")} | ({"poly": {**rec["site"]["poly"], "value": f"꼭짓점 {len(rec['site']['poly']['value'])}개"}} if rec["site"].get("poly") else {}), "limits": rec["limits"],
             "inputs": rec["inputs"], "research": rec["research"], "needs": needs(rec), "rules": [{k: r[k] for k in ("id", "status", "name", "gives", "kind")} for r in rec["rules"]],
             "round": {"no": rd["no"], "limits": rd["limits"], "notes": rd["notes"], "schemes": [head(s) for s in rd["schemes"]]} if rd else None,

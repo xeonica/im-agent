@@ -479,12 +479,19 @@ def api_keys_status(check_kosis: bool = True) -> dict:
 def project_open(address: str, uses: str | list, name: str | None = None, extra_addresses: list[str] | None = None) -> dict:
     """사업 파일을 만들거나 연다. 규모검토·사업수지·IM 이 이 파일 하나를 함께 쓴다. 새 부지는 늘 여기서 시작한다.
 
-    uses: 자산유형. '데이터센터', '오피스텔+상업시설', 또는 [{asset, share_pct, floors}] (복합개발은 조합, floors 는 저층부 층수)
+    uses: 자산유형. '데이터센터', '오피스텔+상업시설', 또는 [{asset, main, share_pct, floors}]. main 은 주자산(하나), 나머지는 복합자산.
+        share_pct 는 탑을 나눠 쓰는 비율, floors 는 저층부 층수. 쓸 수 있는 자산은 project_assets 참고
     돌려준 needs(없는 값·확인 필요)를 사용자에게 보여 주고, 사용자가 '진행'이라고 하면 project_research 를 부른다.
     그다음 순서: project_scale(배치안) → project_choose(안 고르기) → project_make_im(IM).
     """
     rec, new = project_mod.open_project(address, uses, name, extra_addresses)
     return {"new": new, **project_mod.summary(rec)}
+
+
+@server.tool()
+def project_assets() -> list[dict]:
+    """고를 수 있는 자산유형과 조합 규칙(탑·저층부, 주자산으로만 쓸 수 있는지)."""
+    return project_mod.assets()
 
 
 @server.tool()
@@ -776,7 +783,7 @@ async def massing_feasibility_route(request):
 
 @server.custom_route("/massing/project", methods=["POST"])
 async def massing_project_route(request):
-    """규모검토 화면 ↔ 사업 파일. action: list | open | save. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
+    """규모검토 화면 ↔ 사업 파일. action: assets | list | create | research | scale | open | save. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
     from anyio import to_thread
     from starlette.responses import JSONResponse, PlainTextResponse
 
@@ -784,7 +791,15 @@ async def massing_project_route(request):
         act = b.get("action")
         if act == "list":
             return project_mod.listing()
-        if act == "open":
+        if act == "assets":
+            return project_mod.assets()
+        if act == "create":
+            rec = project_mod.open_project(b.get("address"), b.get("uses"), b.get("name"))[0]
+        elif act == "research":
+            rec = project_mod.research(b.get("id"))
+        elif act == "scale":
+            rec = project_mod.scale(b.get("id"))
+        elif act == "open":
             rec = project_mod.load(b.get("id"))
         elif act == "save":
             rec = project_mod.choose(b.get("id"), drawn=b.get("scheme"), base_rev=b.get("rev"))

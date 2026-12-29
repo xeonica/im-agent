@@ -42,7 +42,7 @@ def test_mixed_engine_balances_and_sale_schedule():
     rv = r["rv"]
     br = r["bldg_ratio"] if r["bldg_ratio"] is not None else 1.0
     gross = 1500 * 4000 / 1e4
-    assert rv["sale_rev"] == pytest.approx((gross - gross * krtax.RATES["vat"] * br) * 0.9)
+    assert rv["sale_rev"] == pytest.approx((gross - krtax.vat_in_price(gross, br)) * 0.9)
     assert rv["lease_value"] == pytest.approx(base["rv"]["sale_value"])
     assert r["revenue"] == pytest.approx(rv["lease_value"] + rv["sale_rev"])
     assert sum(rv["sale_inflow"]) == pytest.approx(rv["sale_rev"])

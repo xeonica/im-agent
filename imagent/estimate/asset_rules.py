@@ -23,13 +23,13 @@ def asset_key(name) -> str:
 
 
 def normalize(uses) -> list[dict]:
-    """'오피스텔+상업시설' · ['office', {asset, share_pct, floors}] → [{asset, share_pct?, floors?}]"""
+    """'오피스텔+상업시설' · ['office', {asset, share_pct, floors}] → [{asset, main?, share_pct?, floors?}]. main 은 주자산 표시(하나만)"""
     if isinstance(uses, str):
         uses = [u for u in uses.replace("·", "+").replace(",", "+").split("+") if u.strip()]
     out = []
     for u in uses or []:
         u = dict(u) if isinstance(u, dict) else {"asset": u}
-        row = {"asset": asset_key(u.get("asset"))}
+        row = {"asset": asset_key(u.get("asset")), **({"main": True} if u.get("main") else {})}
         for k, hi in (("share_pct", 100), ("floors", 60)):
             if u.get(k) not in (None, ""):
                 v = float(u[k])
@@ -41,6 +41,9 @@ def normalize(uses) -> list[dict]:
         out.append(row)
     if not out:
         raise ValueError("자산유형을 하나 이상 넣어 주세요")
+    if sum(1 for r in out if r.get("main")) > 1:
+        raise ValueError("주자산은 하나만 정할 수 있습니다")
+    out.sort(key=lambda r: not r.get("main"))
     return out
 
 
@@ -54,8 +57,6 @@ def compose(uses) -> dict:
         mains, bases = bases[:1], bases[1:]
         if not A[mains[0]["asset"]].get("sector"):
             raise ValueError(f"{A[mains[0]['asset']]['label']}만으로는 사업수지 모델이 없습니다")
-    if len(bases) > 1:
-        raise ValueError("저층부 용도는 하나만 넣을 수 있습니다")
     notes, label = [], " + ".join(A[u["asset"]]["label"] for u in uses)
     given = sum(u.get("share_pct", 0) for u in mains)
     free = [u for u in mains if "share_pct" not in u]
@@ -66,14 +67,16 @@ def compose(uses) -> dict:
             u["share_pct"] = (100 - given) / len(free)
         if len(free) > 1:
             notes.append("탑을 나눠 쓰는 비율을 받지 않아 고르게 나눔")
-        mains.sort(key=lambda u: -u["share_pct"])
-        notes.append("탑의 배치와 평면은 비율이 가장 큰 용도로 계산하고, 다른 용도는 연면적 비율로 나눔. 주차 대수도 본 용도 기준이라 확인 필요")
+        mains.sort(key=lambda u: (not u.get("main"), -u["share_pct"]))
+        notes.append("탑의 배치와 평면은 주자산(정하지 않으면 비율이 가장 큰 용도)으로 계산하고, 다른 용도는 연면적 비율로 나눔. 주차 대수도 본 용도 기준이라 확인 필요")
         bad = [A[u["asset"]]["label"] for u in mains if u["asset"] in t["mixed"]["cannot"]]
         if bad:
             raise ValueError(f"{', '.join(bad)}는 다른 본 용도와 한 사업수지로 묶을 수 없습니다. 사업 파일을 나눠 주세요")
     main = A[mains[0]["asset"]]
-    base = bases[0] if bases else ({"asset": main["podium"]} if main.get("podium") else None)
-    podium = {"use": base["asset"], "floors": int(base.get("floors") or A[base["asset"]]["floors"])} if base else None
+    bases = bases or ([{"asset": main["podium"]}] if main.get("podium") else [])
+    mix = [{"use": b["asset"], "floors": int(b.get("floors") or A[b["asset"]]["floors"])} for b in bases]
+    mix.sort(key=lambda b: b["use"] != "retail")            # 상업시설이 아래층
+    podium = {"use": mix[0]["use"], "floors": sum(b["floors"] for b in mix), "mix": mix} if mix else None
     split = [{"asset": u["asset"], "share_pct": u["share_pct"]} for u in mains] if len(mains) > 1 else []
     sector = main["sector"]
     if split or (podium and podium["use"] == "retail" and main.get("deal") == "lease" and mains[0]["asset"] != "retail"):
@@ -86,7 +89,19 @@ def compose(uses) -> dict:
     if sector == t["mixed"]["sector"]:
         defaults = {**A["officetel"]["defaults"], **defaults}
     return {"label": label, "uses": uses, "main": mains[0]["asset"], "tower": main.get("tower"), "max_floors": main.get("max_floors"), "podium": podium,
-            "split": split, "sector": sector, "assets": [u["asset"] for u in mains] + ([podium["use"]] if podium else []), "defaults": defaults, "notes": notes}
+            "split": split, "sector": sector, "assets": [u["asset"] for u in mains] + [b["use"] for b in mix], "defaults": defaults, "notes": notes}
+
+
+def parts(plan: dict, m: dict) -> list[tuple[str, float, bool]]:
+    """배치안의 지상 면적을 자산별로 [(자산, ㎡, 저층부인가)]. 배치 엔진이 층별로 센 값(metrics.mix)이 있으면 그 값, 없으면 비율로 나눈다."""
+    if m.get("mix"):
+        return [(x["use"], x["gfa"], x.get("at") == "podium") for x in m["mix"]]
+    out, pod = [], plan["podium"] or {}
+    if m.get("base_gfa"):
+        mix = pod.get("mix") if m.get("base_use") == pod.get("use") else None
+        tot = sum(b["floors"] for b in mix or [])
+        out = [(b["use"], m["base_gfa"] * b["floors"] / tot, True) for b in mix] if mix else [(m["base_use"], m["base_gfa"], True)]
+    return out + ([(s["asset"], m["tower_gfa"] * s["share_pct"] / 100, False) for s in plan["split"]] or [(m["use"], m["tower_gfa"], False)])
 
 
 def model_inputs(plan: dict, m: dict) -> dict:
@@ -98,13 +113,11 @@ def model_inputs(plan: dict, m: dict) -> dict:
     out = {"site_area_m2": (round(m["site"], 1), "배치에 쓴 대지면적"), "far_pct": (round(m["far"], 2), "배치안의 용적률"), "gfa_above_m2": (round(m["gfa_above"], 1), "배치안의 지상 연면적"),
            "gfa_total_m2": (round(tot, 1), "배치안의 지상 연면적 + 지하 주차장 어림"), "floors_above": (m["floors"], "배치안의 지상 층수"), "floors_below": (m["floors_below"], "법정 주차를 담는 지하 층수")}
     py = lambda x: round(x / M2_PER_PY, 1)  # noqa: E731
-    retail = base_new if m.get("base_use") == "retail" else 0
+    rows = parts(plan, m) if base_new or not m.get("existing") else []
+    retail = sum(a for k, a, low in rows if low and k == "retail")
     if plan["sector"] == table()["mixed"]["sector"]:
-        parts = [(s["asset"], gross(m["tower_gfa"]) * s["share_pct"] / 100) for s in plan["split"]] or [(plan["main"], gross(m["tower_gfa"]))]
-        if retail:
-            parts.append(("retail_sale", gross(retail)))
-        lease = sum(a for k, a in parts if k != "retail_sale" and A[k]["deal"] == "lease")
-        sale = sum(a for k, a in parts if k == "retail_sale" or A[k]["deal"] == "sale")
+        lease = sum(gross(a) for k, a, low in rows if not low and A[k]["deal"] == "lease")
+        sale = sum(gross(a) for k, a, low in rows if (k == "retail" if low else A[k]["deal"] == "sale"))
         out["nla_py"] = (py(lease), "임대할 용도의 계약면적(지하 몫 포함)")
         out["sale_area_py"] = (py(sale), "분양할 용도의 계약면적(지하 몫 포함)")
         return out

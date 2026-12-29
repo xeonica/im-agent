@@ -378,7 +378,7 @@ FORM = {"bar": "일자형", "ell": "ㄱ자형", "tower": "타워형", "box": "�
 
 def massing_tables(d):
     """사업 파일에서 고른 3차원 배치안(meta.massing) → 같은 규모검토 표와 값. 면적·층수·주차는 배치안 그대로다."""
-    from .asset_rules import M2_PER_PY, table
+    from .asset_rules import M2_PER_PY, parts, table
     A, g, m = table()["assets"], d.meta["massing"], d.meta["massing"]["metrics"]
 
     def fact(v, unit, nd=1, note=None):
@@ -416,9 +416,7 @@ def massing_tables(d):
     d.set_table("scale_options", "배치 대안 비교", [
         {"key": "name", "label": "대안", "w": 1.2}, {"key": "form", "label": "배치", "w": 1.3}, {"key": "floors", "label": "층수", "fmt": ",.0f"}, {"key": "gfa", "label": "지상 연면적(㎡)", "fmt": ",.0f", "w": 1.3},
         {"key": "far", "label": "용적률(%)", "fmt": ",.1f"}, {"key": "bcr", "label": "건폐율(%)", "fmt": ",.1f"}, {"key": "cars", "label": "주차(대)", "fmt": ",.0f"}, {"key": "margin", "label": "이익률(%)", "fmt": ",.1f"}], opts, source_id="SCALE_REVIEW")
-    uses = [(A[s["asset"]]["label"], m["tower_gfa"] * s["share_pct"] / 100) for s in g["split"]] or [(A[m["use"]]["label"], m["tower_gfa"])]
-    if m.get("base_gfa"):
-        uses.insert(0, (A[m["base_use"]]["label"], m["base_gfa"]))
+    uses = [(A[k]["label"], v) for k, v, _low in parts({"split": g["split"], "podium": g.get("podium")}, m)]
     if m["basement"]:
         uses.append(("지하 주차장(어림)", m["basement"]))
     d.set_table("scale_uses", "용도별 면적", [{"key": "use", "label": "용도", "w": 1.4}, {"key": "m2", "label": "면적(㎡)", "fmt": ",.0f"}, {"key": "py", "label": "면적(평)", "fmt": ",.0f"}, {"key": "share", "label": "비율(%)", "fmt": ",.1f"}],

@@ -137,6 +137,19 @@ python scripts/velora_semantic.py                           # 임대형 모델 =
 중도금 회차별 개월 수(균등 간격으로 둠), 근생 중도금 별도 비율(공동주택과 같은 비율·1회), 보유세 세부담상한(150%),
 매입 VAT 환급 시점, 오피스 우선주 우선배당 순서(워터폴), 오피스 층별 면적표·교통유발부담금·간주임대료 부가세(운영비 평당 단가에 포함해 입력).
 
+## 사업 파일 (부지마다 하나)
+
+`imagent/project.py`. 규모검토, 사업수지, IM 이 함께 쓰는 기록이다. 새 부지는 코드를 고치지 않고 사업 파일만 새로 만든다.
+
+1. `project_open(address, uses)` — 예: `uses="오피스텔+상업시설"` 또는 `[{asset: office, main: true, share_pct: 60}, {asset: officetel, share_pct: 40}, {asset: retail, floors: 2}]`
+2. `project_research(id)` — 부지, 조례, 토지 시세 조사. 확인한 값은 `project_update` 로 넣는다(조사값보다 우선)
+3. `project_scale(id)` — 배치안을 만들고 안마다 사업수지 계산. `/massing` 화면에서 불러와 고치고 저장할 수도 있다
+4. `project_choose(id, scheme_id)` — 고른 안의 면적이 사업수지로 넘어간다
+5. `project_business(id, xlsx_b64)` — (선택) 쓰던 사업수지 엑셀과 차이를 보고 `project_scale(fit_business=True)` 로 2차안
+6. `project_make_im(id)` — IM PPT·엑셀
+
+새 자산유형은 `imagent/estimate/asset_rules.yaml` 에 한 항목을 더한다. 실제 사업 파일은 비공개 저장소(Blob 또는 `IMAGENT_PROJECT_DIR`)에만 둔다.
+
 ## 규모검토 (개발 섹터)
 
 `imagent/estimate/scale_review.py`. 개발 IM 에 자동으로 들어가고, MCP 도구 `scale_review` 로 따로 볼 수 있다.

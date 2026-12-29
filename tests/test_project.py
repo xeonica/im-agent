@@ -36,6 +36,25 @@ def test_compose_reuses_rules():
         asset_rules.compose("우주정거장")
 
 
+def test_one_main_and_several_mixed():
+    p = asset_rules.compose([{"asset": "상업시설", "floors": 2}, {"asset": "커뮤니티"}, {"asset": "오피스", "share_pct": 70}, {"asset": "오피스텔", "share_pct": 30, "main": True}])
+    assert p["main"] == "officetel" and p["podium"] == {"use": "retail", "floors": 3, "mix": [{"use": "retail", "floors": 2}, {"use": "community", "floors": 1}]}
+    m = {"use": "officetel", "tower_gfa": 1000, "base_gfa": 300, "base_use": "retail"}
+    got = {k: v for k, v, _ in asset_rules.parts(p, m)}
+    assert got == {"retail": 200, "community": 100, "officetel": 300, "office": 700}
+    assert dict((k, v) for k, v, _ in asset_rules.parts(p, {**m, "mix": [{"use": "retail", "gfa": 210, "at": "podium"}, {"use": "officetel", "gfa": 1090, "at": "tower"}]})) == {"retail": 210, "officetel": 1090}
+    with pytest.raises(ValueError, match="주자산은 하나"):
+        asset_rules.compose([{"asset": "오피스", "main": True}, {"asset": "호텔", "main": True}])
+    assert {a["asset"] for a in P.assets() if a["main_only"]} == {"datacenter", "senior", "logistics"}
+
+
+def test_mixed_tower_reaches_model():
+    pid = make([{"asset": "오피스", "main": True, "share_pct": 60}, {"asset": "오피스텔", "share_pct": 40}, {"asset": "상업시설", "floors": 2}], land_cost=100)
+    x = P.scheme(P.scale(pid, far_steps=[400], budget=40))
+    a = x["feas"]["inputs"]
+    assert a["nla_py"]["value"] > 0 and a["sale_area_py"]["value"] > 0
+
+
 def test_same_address_opens_same_file_and_hides_address():
     a, new = P.open_project(ADDR, "오피스")
     b, again = P.open_project("서울특별시  가상구 시험동 1-1", "오피스")
@@ -167,4 +186,6 @@ def test_route_needs_token_and_saves(monkeypatch):
     body = {"action": "save", "id": pid, "rev": got["rev"], "scheme": P.scheme(rec)}
     assert post(body, headers=h).json()["chosen"]["by"] == "person"
     assert post(body, headers=h).status_code == 409
+    assert post({"action": "create", "address": ADDR, "uses": [{"asset": "office", "main": True}], "name": "둘째"}, headers=h).json()["plan"]["main"] == "office"
+    assert post({"action": "assets"}, headers=h).json()
     assert post({"action": "open", "id": "x"}, headers=h).status_code == 422

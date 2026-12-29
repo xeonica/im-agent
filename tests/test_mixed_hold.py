@@ -66,6 +66,9 @@ def test_classify_floor_uses():
     assert floors.classify("자동차관련시설", "주차장") == "common"
     assert floors.classify("업무시설", "기계실,전기실") == "common"
     assert floors.classify("교육연구시설", "학원") == "other"
+    assert floors.classify("", "사무실") == "office"          # 주용도 빈 층은 기타용도 글로
+    assert floors.classify("기타", "근린생활시설(소매점)") == "retail"
+    assert floors.classify("", "전시장") == "other"
 
 
 def test_split_allocates_common_area():

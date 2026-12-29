@@ -20,6 +20,7 @@ COMMON_KW = ("주차", "기계", "전기실", "발전", "계단", "공용", "물
 LEASE_KW = ("사무", "업무", "근린", "소매", "음식", "판매", "점포", "상가", "학원", "의원", "병원", "주택", "오피스텔",
             "아파트", "호텔", "객실", "숙박", "휴게음식", "일반음식", "체육", "운동", "금융", "은행")
 RETAIL_USES = ("근린생활", "판매", "문화및집회", "운동", "위락")
+RETAIL_KW_ETC = ("근린", "판매", "소매", "음식", "점포", "상가", "은행", "금융", "의원", "학원", "카페", "식당", "매장")
 RES_ETC = ("오피스텔", "아파트", "다세대", "다가구", "연립", "주택", "기숙사")
 TOL = 0.05          # 층별 합계와 표제부 연면적 차이 경고(5%)
 
@@ -43,6 +44,15 @@ def classify(use: str, etc: str) -> str:
         return "common" if _is_common(e) else "retail"
     if _is_common(u + " " + e):
         return "common"
+    # 주용도가 비었거나 '기타'로만 적힌 층: 기타용도 글로 다시 가른다(대형 업무빌딩은 주용도 없이 '사무실'만 적힌 층이 많음)
+    if u.strip() not in ("", "기타", "기타시설", "-"):
+        return "other"
+    if any(k in e for k in ("호텔", "객실", "숙박")):
+        return "hotel"
+    if any(k in e for k in ("사무", "업무")) or ("오피스" in e and "오피스텔" not in e):
+        return "office"
+    if any(k in e for k in RETAIL_KW_ETC):
+        return "retail"
     return "other"
 
 
@@ -97,6 +107,7 @@ def split(rows: list[dict]) -> dict:
     own: dict[str, float] = {}
     floors: dict[str, list[str]] = {}
     common, common_floors = 0.0, []
+    other_uses: dict[str, float] = {}
     for r in rows:
         a = r.get("area")
         if not isinstance(a, (int, float)) or a <= 0:
@@ -108,6 +119,9 @@ def split(rows: list[dict]) -> dict:
         else:
             own[k] = own.get(k, 0.0) + a
             floors.setdefault(k, []).append(_label(r))
+            if k == "other":
+                t = " / ".join(x for x in ((r.get("use") or "").strip(), (r.get("etc_use") or "").strip()) if x) or "(용도 없음)"
+                other_uses[t] = other_uses.get(t, 0.0) + a
     lease = sum(own.values())
     segs = []
     for k in ORDER:
@@ -116,7 +130,8 @@ def split(rows: list[dict]) -> dict:
             segs.append({"key": k, "label": SEGS[k], "own_m2": own[k], "common_m2": alloc, "m2": own[k] + alloc,
                          "share_pct": own[k] / lease * 100, "floors": compact(floors[k])})
     return {"segments": segs, "common_m2": common, "common_floors": compact(common_floors),
-            "total_m2": lease + common, "lease_m2": lease}
+            "total_m2": lease + common, "lease_m2": lease,
+            "other_uses": sorted(other_uses.items(), key=lambda kv: -kv[1])}
 
 
 def collect(deal, c, pnus: list[str], status: dict) -> dict | None:
@@ -167,6 +182,10 @@ def collect(deal, c, pnus: list[str], status: dict) -> dict | None:
         note="공용(주차·기계실·계단 등)은 임대 용도 면적 비율로 나눠 더함 — 연면적 기준 계약면적과 같은 방식")
     deal.meta["floor_uses"] = {"segments": [s["key"] for s in sp["segments"]], "total_m2": round(sp["total_m2"], 1),
                                "common_m2": round(sp["common_m2"], 1), "rows": len(rows)}
+    if sp["other_uses"]:
+        top = ", ".join(f"{t} {a:,.0f}㎡" for t, a in sp["other_uses"][:4])
+        deal.review.append({"path": "tables.floor_uses", "kind": "검토",
+                            "reason": f"'기타 용도'로 묶인 층의 대장 용도: {top} — 오피스·근생 등이면 가정 입력의 용도별 임대면적으로 고쳐 넣을 것"})
     tot = sum((r["tot_area"].value for r in (deal.table("existing_buildings") or {}).get("rows") or []
                if isinstance(r.get("tot_area"), Fact) and r["tot_area"].value), 0.0)
     if tot and abs(sp["total_m2"] / tot - 1) > TOL:

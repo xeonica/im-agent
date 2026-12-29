@@ -27,11 +27,19 @@ DEFAULT_PT = 10.0
 
 
 def _char_em(ch: str) -> float:
+    """글자 폭 ÷ 글자 크기. 레이아웃 글꼴 KoPubWorld돋움체(한글 0.87, 숫자 0.56, 문장부호 0.3)에서 재고,
+    글꼴이 없는 PC에서 대신 쓰이는 맑은 고딕(한글 0.92)까지 들어가게 한글만 조금 넓게 잡는다."""
     if ch.isspace():
         return 0.3
+    if ch in "()[]·.,:;'|":
+        return 0.35
+    if ch in "%—①②③④⑤⑥⑦⑧⑨":
+        return 0.95
+    if "A" <= ch <= "Z":
+        return 0.68
     if unicodedata.east_asian_width(ch) in ("W", "F"):
-        return 1.0
-    return 0.55
+        return 0.92
+    return 0.57
 
 
 def _para_pt(p, fallback):
@@ -60,7 +68,9 @@ def _autofit(tf):
     return bp is not None and (bp.find(qn("a:normAutofit")) is not None)
 
 
-LINE_H = 1.27   # 줄 높이 ÷ 글자 크기 — LibreOffice 그림에서 잰 값(17pt 글자 줄 간격 21.6pt)
+CELL_FILL = 0.94  # 칸 폭 중 글로 채우는 몫 — 한글과 숫자가 붙은 곳에 프로그램이 넣는 좁은 간격만큼 비워 둔다
+LEADING = 0.35  # 줄 높이 중 글자 위아래 빈 부분(글자 크기 배수)
+LINE_H = 1.54   # 줄 높이 ÷ 글자 크기 — KoPubWorld돋움체의 위·아래 높이(1.05+0.49). 대체 글꼴로 잰 1.27은 글이 잘렸다
 
 
 def _wrap_lines(text: str, em: float, avail: float) -> int:
@@ -88,9 +98,12 @@ def _wrap_lines(text: str, em: float, avail: float) -> int:
 
 
 def text_need(tf, width_emu, fallback_pt=DEFAULT_PT, insets=None):
-    """(필요 높이 EMU, 가장 긴 줄 폭 EMU)"""
+    """(필요 높이 EMU, 가장 긴 줄 폭 EMU). insets 를 주면 표 칸으로 보고 줄 높이를 전부 센다."""
+    cell = insets is not None
     l, r, t, b = insets or _insets(tf)
     avail = max(width_emu - l - r, 1)
+    if cell:
+        avail *= CELL_FILL
     h = t + b
     longest = 0
     for p in tf.paragraphs:
@@ -100,6 +113,8 @@ def text_need(tf, width_emu, fallback_pt=DEFAULT_PT, insets=None):
         longest = max(longest, sum(_char_em(c) for c in text) * em)
         lines = sum(_wrap_lines(part, em, avail) for part in text.split("\v")) if text else 1
         h += lines * em * LINE_H
+    if not cell and h > t + b:
+        h -= LEADING * em                  # 글상자는 칸처럼 잘리지 않아, 마지막 줄 밑 빈 높이가 나가는 것은 넘침이 아님
     return int(h), int(longest + l + r)
 
 

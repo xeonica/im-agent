@@ -26,6 +26,7 @@ RTMS = {
     "offi_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade", "오피스텔 매매"),
     "nrg_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcNrgTrade/getRTMSDataSvcNrgTrade", "상업업무용 매매"),
     "land_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcLandTrade/getRTMSDataSvcLandTrade", "토지 매매"),
+    "sh_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcSHTrade/getRTMSDataSvcSHTrade", "단독/다가구 매매"),
     "silv_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcSilvTrade/getRTMSDataSvcSilvTrade", "아파트 분양권전매"),
 }
 REB_URL = "https://www.reb.or.kr/r-one/openapi/SttsApiTblData.do"
@@ -384,9 +385,9 @@ def rtms(c: Client, kind: str, lawd_cd: str, ymd: str) -> tuple[list[dict], Sour
     for i in items:
         if (i.get("cdealType") or "").strip() == "O":       # 해제된 거래 제외
             continue
-        area = to_num(i.get("excluUseAr") or i.get("buildingAr") or i.get("dealArea"))
+        area = to_num(i.get("excluUseAr") or i.get("buildingAr") or i.get("dealArea") or i.get("totalFloorAr"))
         amount = to_num(i.get("dealAmount") or i.get("deposit"))   # 만원(전월세는 보증금)
-        out.append({"name": i.get("aptNm") or i.get("offiNm") or i.get("buildingUse") or "",
+        out.append({"name": i.get("aptNm") or i.get("offiNm") or i.get("buildingUse") or i.get("houseType") or "",
                     "dong": i.get("umdNm"), "jibun": i.get("jibun"),
                     "area_m2": area, "amount_10k": amount,
                     "date": f"{i.get('dealYear')}-{int(to_num(i.get('dealMonth')) or 0):02d}-{int(to_num(i.get('dealDay')) or 0):02d}",
@@ -394,6 +395,7 @@ def rtms(c: Client, kind: str, lawd_cd: str, ymd: str) -> tuple[list[dict], Sour
                     "use": (i.get("buildingUse") or "").strip(),
                     "plottage_m2": to_num(i.get("plottageAr")), "land_use": (i.get("landUse") or "").strip(),
                     "btype": (i.get("buildingType") or "").strip(), "jimok": (i.get("jimok") or "").strip(),
+                    "house_type": (i.get("houseType") or "").strip(),                 # 단독/다가구 매매: 단독·다가구
                     "share": (i.get("shareDealingType") or "").strip(),
                     "own": (i.get("ownershipGbn") or "").strip(),          # 분양권전매: 분(분양권)·입(입주권)
                     "monthly_10k": to_num(i.get("monthlyRent")) if kind.endswith("_rent") else None})

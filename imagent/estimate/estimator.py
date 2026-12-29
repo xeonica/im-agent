@@ -610,6 +610,8 @@ class Estimator:
 
     def purchase_price(self):
         """매입가: 1년차 안정화 NOI ÷ 매각 Cap(직접환원). 상업업무용 동 전체 실거래 평당가는 대조값으로 검토 메모에 남김."""
+        if self.small_purchase_price():
+            return
         v = {n: self.value(n) for n in ("nla_py", "rent_ppy", "mgmt_ppy", "occupancy_pct", "opex_ppy", "exit_cap_pct")}
         if None in v.values() or not v["exit_cap_pct"]:
             self.blank_reason("purchase_price", "매입가: 임대면적·임대료·임대율·매각 Cap 중 빈칸이 있어 직접환원 계산 불가 — 매도 호가나 감정가 필요")
@@ -641,6 +643,40 @@ class Estimator:
                                      "reason": f"직접환원 {price:,.0f}억원 vs 같은 구 상업업무용 건물 한 동 전체 실거래({basis}) 연면적 평당 중앙값 "
                                                f"{mv:,.0f}만원 × {v['nla_py']:,.0f}평 = {alt:,.0f}억원(연식·입지 차이 있음)"
                                                + (f" — {price / alt:,.1f}배 차이, 임대면적·임대료·Cap 가정 확인" if far else "")})
+
+    def small_purchase_price(self):
+        """소형 근생·상가주택(사용자 지침 2026-12-29 "소형 근생이나 상가주택같은거"는 실거래가 기준):
+        비슷한 규모 건물 한 동 전체 실거래의 대지 평당 중앙값 × 대상 대지면적. 연면적 평당 기준값과 직접환원은 대조값으로만 남김.
+        대형 오피스 등(small_sale_comps 없음)은 지금처럼 직접환원."""
+        d = self.deal
+        lp, gp, n = d.get("market.small_land_ppy_median"), d.get("market.small_gfa_ppy_median"), d.get("market.small_comps_used")
+        site = d.get("site.parcels_area_m2")
+        if lp.is_blank or site.is_blank or not site.value:
+            return False
+        site_py = site.value / costcalc.M2_PER_PY
+        price = round(lp.value * site_py / 1e4, 1)
+        rng = d.get("market.small_land_ppy_range")
+        basis = (f"비슷한 규모 건물 한 동 전체 실거래 {n.note or ''}의 대지 평당 중앙값 {lp.value:,.0f}만원 × 대상 대지 "
+                 f"{site_py:,.1f}평({site.value:,.1f}㎡) — 소형 건물은 실거래가 기준(매도 호가·감정가 확인 필요)")
+        if not self.put("purchase_price", price, "억원", "MODEL", basis,
+                        ["market.small_land_ppy_median", "site.parcels_area_m2", "market.small_comps_used"]):
+            return True                                   # 사용자 값이 있으면 그대로 둠
+        notes = []
+        g = self.value("nla_py")
+        if not gp.is_blank and g:
+            notes.append(f"연면적 평당 중앙값 {gp.value:,.0f}만원 × {g:,.1f}평 = {gp.value * g / 1e4:,.1f}억원")
+        if not rng.is_blank:
+            notes.append(f"대지 평당 {rng.value}")
+        v = {k: self.value(k) for k in ("nla_py", "rent_ppy", "mgmt_ppy", "occupancy_pct", "opex_ppy", "exit_cap_pct")}
+        if None not in v.values() and v["exit_cap_pct"]:
+            rf = self.value("rent_free_months") or 0.0
+            hold = (self.value("holding_tax") or 0.0) + (self.value("insurance") or 0.0)
+            noi = v["nla_py"] * 12 * ((v["rent_ppy"] * (1 - rf / 12) + v["mgmt_ppy"]) * v["occupancy_pct"] / 100 - v["opex_ppy"]) / 1e8 - hold
+            notes.append(f"직접환원(NOI {noi:,.1f}억원 ÷ Cap {v['exit_cap_pct']}%) {noi / (v['exit_cap_pct'] / 100):,.1f}억원")
+        d.review.append({"path": "estimates.purchase_price", "kind": "매입가 대조",
+                         "reason": f"실거래 기준 {price:,.1f}억원 — 대조: " + ("; ".join(notes) if notes else "대조할 값 없음")
+                                   + ". 연식·도로 조건·임차 현황 차이는 반영 안 됨"})
+        return True
 
     def similar_sale_ppy(self, area_m2):
         """실물 매매 사례 중 대상과 연면적이 비슷한(SIZE_BAND) 거래의 평당 중앙값 — 3건 이상일 때만."""

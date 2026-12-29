@@ -322,7 +322,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
                              "far_area": (Fact(b["far_area"], "㎡", src.id, src.as_of, "api") if b.get("far_area")
                                           else Fact.blank("㎡", "대장에 기재 없음")),
                              "floors": Fact(f"{b['floors_above'] or '-'}/B{b['floors_below'] or 0}", None, src.id, src.as_of, "api"),
-                             "approved": b["approved"] or ""})
+                             "approved": b["approved"] or "", "etc_use": b.get("etc_use") or ""})
                 certs = {k: b.get(k) for k in GREEN_KEYS}
                 if any(v is not None for v in certs.values()):
                     green.append({"name": b["name"] or "-", **{k: (Fact(v, GREEN_UNITS.get(k), src.id, src.as_of, "api") if v is not None
@@ -391,6 +391,11 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     comps = [c for c in comps if not c["src"].id.endswith("_RENT")]
     _comps_to_deal(deal, comps, comps_filter or {})
     _sale_comps_to_deal(deal, comps)
+    try:                                              # 소형 근생·상가주택: 비슷한 규모 동 전체 거래로 매입가 근거
+        from . import small_bldg
+        small_bldg.collect(deal, c, lawd, rtms_months, comps, status)
+    except Exception as e:  # noqa: BLE001 — 부가 자료
+        status["small_bldg"] = f"{type(e).__name__}: {e}"[:160]
     if "offi_trade" in rtms_kinds and comps:          # 오피스텔 개발: 호실 면적·호당 연면적(호실 수 추정 근거)
         try:
             from . import offi_units

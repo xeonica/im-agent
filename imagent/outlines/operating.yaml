@@ -421,6 +421,15 @@ slides:
   headline: '건물 한 동 전체 거래 {market.sale_comps_count}건 · 연면적 평당 중앙값 {market.sale_ppy_median}만원'
   footnote: '국토부 상업업무용 실거래 중 거래유형 일반(동 전체)·연면적 1,000㎡ 이상. 공개 실거래에는 Cap rate·임대현황이 없어 리서치사 거래 사례로 보완 필요'
   tables: [sale_comps]
+- id: small_sale_comps
+  chapter: 시장 분석
+  title: 소형 건물 매매 사례 비교(매입가 근거)
+  short: 소형 건물 매매 사례
+  type: content
+  only_if: [tables.small_sale_comps, market.small_land_ppy_median]
+  headline: '비슷한 규모 동 전체 거래 {market.small_comps_used}건 · 대지 평당 중앙값 {market.small_land_ppy_median}만원'
+  footnote: '국토부 상업업무용(상가주택이면 단독/다가구 포함) 매매 실거래 중 건물 한 동 전체 거래. 같은 용도지역 → 연면적 0.5~2배 → 같은 법정동 순으로 5건 이상 남을 때만 좁힘'
+  tables: [small_sale_comps]
 - id: exit_cap_basis
   chapter: 시장 분석
   title: 매각 Cap 근거

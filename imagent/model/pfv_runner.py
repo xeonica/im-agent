@@ -188,7 +188,7 @@ def nonres_check(deal, p, res, src):
                 "나머지(오피스텔·업무·판매·임대주택) 수입이 빠져 사업이익이 낮게 나올 수 있음")
         deal.review.insert(0, {"kind": "비주거 수입 미반영(중요)", "path": "revenue.nonres",
                                "reason": warn + ". 용도별 면적·분양가를 넣거나 비주거 분양수입 합계"
-                                                "(assumptions.other_sale_rev, 억원)를 넣을 것"})
+                                                "(가정 입력 '비주거 분양수입 합계', 억원)를 넣을 것"})
     deal.set("revenue.nonres_warning", Fact.model(warn, None, [src]) if warn else Fact.blank(note="비주거 수입 반영됨 또는 판정 불가"))
     A_, B_ = deal.val("planning.notice_rev_total_100m"), deal.val("planning.notice_cost_total_100m")
     if res and isinstance(A_, (int, float)) and isinstance(B_, (int, float)):
@@ -269,7 +269,7 @@ def zero_cost_check(deal, p, spec, res):
     msg = f"비용 {len(names)}개 미입력(0원 계산): " + ", ".join(labels[:6]) + (f" 외 {len(labels) - 6}개" if len(labels) > 6 else "") + tail
     deal.set("cost.zero_items_warning", Fact.model(msg, None, [f"assumptions.{n}" for n in names]))
     deal.review.append({"kind": "0원 계산 비용", "path": "cost.tdc",
-                        "reason": msg + ". 넣을 곳: " + ", ".join(f"assumptions.{n}" for n in names)})
+                        "reason": msg + ". 넣을 곳: 가정 입력(엑셀 Inputs 시트 또는 가정값) — " + ", ".join(labels)})
 
 
 def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None, fixed=None):

@@ -57,9 +57,9 @@ def use_split(deal, p, res, src):
 
 REDEV_ONLY = (("union_ops_cost", "조합운영비"), ("union_loan_interest", "조합 대여금 이자"), ("appraisal_fee", "감정평가 수수료"))
 REDEV_ONLY_WHY = {
-    "union_ops_cost": "조합 총회 의결 예산 필요(공개 기준 없음) — assumptions.union_ops_cost",
-    "union_loan_interest": "시공사·HUG 사업비 대여 조건 필요(공개 기준 없음) — assumptions.union_loan_interest",
-    "appraisal_fee": "감정평가법인등의 보수에 관한 기준(국토부 고시) 요율표 원문을 못 읽어 빈칸 — assumptions.appraisal_fee",
+    "union_ops_cost": "조합 총회 의결 예산 필요(공개 기준 없음) — 가정 입력 '조합운영비'에 넣을 것",
+    "union_loan_interest": "시공사·HUG 사업비 대여 조건 필요(공개 기준 없음) — 가정 입력 '조합 대여금 이자'에 넣을 것",
+    "appraisal_fee": "감정평가법인등의 보수에 관한 기준(국토부 고시) 요율표 원문을 못 읽어 빈칸 — 가정 입력 '감정평가 수수료'에 넣을 것",
 }
 
 

@@ -675,7 +675,7 @@ def flags(res: dict, p: dict) -> list[dict]:
     if d is not None and d < THRESH["dscr_min"]:
         out.append({"level": "주의" if d < 1.0 else "검토", "item": "최소 DSCR",
                     "msg": f"{d:.2f}배 — {THRESH['dscr_min']}배 미만"})
-    sp = res["exit_spread_pct"]
+    sp = round(res["exit_spread_pct"], 2)      # 표시 자리(0.01%p)에서 같으면 같은 Cap으로 본다(매입가 반올림 잔차로 거짓 경고 방지)
     if sp < THRESH["exit_spread_warn"]:
         out.append({"level": "주의", "item": "매각 Cap", "msg": f"매입 Cap 보다 {-sp:.2f}%p 낮음 — Cap 하락(가격 상승)에 기대는 가정"})
     elif sp < 0:
@@ -725,7 +725,7 @@ def read_inputs(deal) -> tuple[dict, Inputs]:
 
 
 def _mf(v, unit="억원", nd=2, inputs=("model.operating_hold",)):
-    return Fact.model(None if v is None else round(v, nd), unit, list(inputs))
+    return Fact.model(None if v is None else round(v, nd) + 0.0, unit, list(inputs))   # + 0.0: -0.00 표시 방지
 
 
 STRUCTURE = [
@@ -779,7 +779,7 @@ def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue
             "수익률은 " + "·".join(missing_fees) + " 미반영(보수 전) — 보수율을 넣으면 반영", None, ["model.operating_hold"]))
         deal.review.append({"path": "returns.fee_basis", "kind": "가정",
                             "reason": "펀드 보수율(" + ", ".join(missing_fees) + ")은 회사·상품마다 달라 공개 기준값이 없어 비움 — "
-                                      "IRR·배당수익률이 보수 전 값. assumptions.am_fee_pct 등을 넣으면 반영"})
+                                      "IRR·배당수익률이 보수 전 값. 가정 입력 '운용보수 ÷ 매입가' 등 보수율을 넣으면 반영"})
 
     # 매입 시점 자금 사용·조달
     uses = [("매입가", "price"), ("취득부대비용", "acq"), ("대출 수수료", "loan_fee")]

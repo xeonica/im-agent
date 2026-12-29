@@ -95,7 +95,7 @@ def build(deal, kind):
         {"key": "role", "label": "역할"}, {"key": "name", "label": "주체"},
         {"key": "detail", "label": "내용"}, {"key": "link", "label": "관계"}], rows)
     deal.set("structure.vehicle", Fact.model(vz["label"], None, ["assumptions.vehicle"] if not dflt else ["model.vehicle"],
-                                             "기본값 — 확인 필요(assumptions.vehicle 로 리츠·펀드·PFV 선택)" if dflt else None))
+                                             "기본값 — 확인 필요(가정 입력 '투자기구'에서 리츠·펀드·PFV 선택)" if dflt else None))
     if dflt:
         deal.review.append({"kind": "확인", "path": "structure.vehicle",
                             "reason": f"투자기구를 기본값 '{vz['label']}' 로 그림 — 리츠·펀드·PFV 중 실제 구조 확인 필요"})

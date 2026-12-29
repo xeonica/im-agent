@@ -681,14 +681,14 @@ class Estimator:
                                               + (". 정비구역 사업이라 주변 소필지 거래로 획지 전체를 곱한 값이고, 구역 안 거래인지는 "
                                                  "국토부 토지 실거래 지번이 일부 가려져 확인할 수 없음 — 사례 시점·면적·용도지역 확인 필요"
                                                  if flag else "")
-                                              + " — 매입 협의가·감정평가액(assumptions.land_cost)이 있으면 그 값을 넣을 것"})
+                                              + " — 매입 협의가·감정평가액이 있으면 가정 입력 '토지비'에 그 값을 넣을 것"})
             return
         if ref:
             self.put("land_cost", prior.value, "억원", "MODEL",
                      f"토지 실거래 사례가 없어 {ref}을 준용 — 매입가가 아님", ["planning.prior_asset_100m"])
             d.review.insert(0, {"path": "estimates.land_cost", "kind": "토지비 확인(중요)",
                                 "reason": f"토지 실거래 사례가 없어 {ref}을 토지비로 씀 — 매입가가 아님. "
-                                          "PFV가 토지를 사들이는 구조면 매입 협의가·감정평가액(assumptions.land_cost)을 넣어야 함"})
+                                          "PFV가 토지를 사들이는 구조면 매입 협의가·감정평가액을 가정 입력 '토지비'에 넣어야 함"})
             return
         zv = d.get("site.zone_official_land_value")
         if not zv.is_blank:
@@ -856,7 +856,7 @@ class Estimator:
             self.deal.review.insert(0, {"path": "estimates.far_pct", "kind": "용적률 확인(중요)",
                                         "reason": f"대상지가 {flag} 안 — 용적률은 정비(촉진)계획 고시의 기준·허용·상한 용적률을 "
                                                   f"따름. 지금 값 {far:,.0f}%는 조례 상한이라 연면적·분양수입·사업성이 크게 다를 수 있음 "
-                                                  "— 고시 용적률(assumptions.far_pct)을 넣어야 함"})
+                                                  "— 고시 용적률을 가정 입력 '적용 용적률'에 넣어야 함"})
         if seoul:
             self.put("far_pct", far, "%", "SEOUL_FAR_ORDINANCE",
                      "고시문 용적률이 없어 서울시 도시계획 조례 제55조 용도지역별 용적률(면적 가중): " + ", ".join(dict.fromkeys(used))

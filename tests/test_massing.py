@@ -569,3 +569,12 @@ def test_dxf_picks_the_line_that_matches_the_register():
 const d = "0\\nSECTION\\n2\\nENTITIES\\n" + lw(box(-90000, 290000, 200000)) + lw(box(5000, 20000, 15000)) + lw(box(0, 50000, 30000)) + "0\\nENDSEC\\n0\\nEOF\\n";
 console.log(JSON.stringify([M.area(M.readDxf(d, 1500)), M.area(M.readDxf(d))]));""")
     assert r[0] == pytest.approx(1500) and r[1] == pytest.approx(58000)
+
+
+@needs_node
+def test_seoul_commercial_housing_follows_annex_16():
+    """서울 상업지역 주거복합: 주거 부분은 400%까지, 주거 아닌 용도 10% 이상, 공동주택만은 불가."""
+    r = node("""const p = f => { const s = spec("housing", { poly: [[-40,-40],[40,-40],[40,40],[-40,40]], podium: f }); s.law = { bcr: 60, far: 800, height: 0, daylight: false, window: 0, lat: 37.5, zone: "seoul-com" }; return M.searchAll(s, 150); };
+const a = p(2), lv = (S, o, n) => (M.checks(S, o).find(c => c.name === n) || {}).level, area = Math.abs(M.area(a.S.site.poly)), b = p(0);
+console.log(JSON.stringify([Math.max(...a.options.map(o => o.towerGfa / area * 100)), a.options.every(o => lv(a.S, o, "주거 아닌 용도 비율") === "ok"), lv(b.S, b.options[0], "용도 허용"), M.zoneRules("seoul-com", ["housing", "officetel"]).ban, M.zoneRules("seoul-com", ["housing", "retail"]).ban, M.zoneRules("seoul-com", ["hotel", "retail"]).ban]));""")
+    assert 300 < r[0] <= 400.1 and r[1:] == [True, "bad", "housing", "", ""]

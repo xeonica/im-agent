@@ -492,7 +492,7 @@
   function stack(S, wingsList, form, region, why) {
     const fail = t => { if (why) why.push(t); return null; };
     const { site, law, tower: t } = S, half = isHousing(t.use), on = region === "on", z0 = on && S.base ? S.base.top : 0;
-    let foot = S.base ? S.base.area : 0, far = S.baseFar;
+    let foot = S.base ? S.base.area : 0, far = S.baseFar, res = 0; const resMax = half && ZONES[law.zone] && ZONES[law.zone].resFar ? S.siteArea * ZONES[law.zone].resFar / 100 : 0; // 상업지역 주거복합의 주거 몫 한도
     if (!on) for (const ws of wingsList) for (const w of ws) foot += wingArea(w);
     if (foot > S.maxFoot * 1.001 && !(S.base && S.base.existing && on)) return fail("건폐율을 넘습니다");
     const polys = wingsList.map(ws => ws.map(corners)), cap = wingsList.map(ws => Math.min(law.height || 1e9, z0 + SLENDER * Math.min(ws[0].L, ws[0].D)));
@@ -519,7 +519,7 @@
         if (!ws) { x.stop = true; continue; }
       }
       const A = ws.reduce((s, w) => s + wingArea(w), 0);
-      if (far + A > S.maxFar * 1.0001) { x.stop = true; continue; }
+      if (far + A > S.maxFar * 1.0001 || (resMax && !q && res + A > resMax * 1.0001)) { x.stop = true; continue; }
       if (cut || !x.groups.length || x.q !== q) {
         x.q = q; x.cur = ws; const tt = q ? { use: q.use, unitArea: q.unitArea, combo: t.combo } : t; x.plan = ws.map(w => floorPlan(w, tt));
         x.act = ws.map((w, i) => { const g = { w, plan: x.plan[i], z0: x.z, z1: x.z, f0: x.floors, n: 0, use: tt.use, fh: z1 - x.z }; x.groups.push(g); return g; });
@@ -527,7 +527,7 @@
       x.act.forEach(g => { g.z1 = z1; g.n++; });
       x.z = z1; x.floors++; far += A; x.gfa += A;
       const at = q ? x.sub[q.use] || (x.sub[q.use] = { units: 0, excl: 0, gfa: 0, floors: 0 }) : x;
-      if (q) { at.gfa += A; at.floors++; } else x.main += A;
+      if (q) { at.gfa += A; at.floors++; } else { x.main += A; res += A; }
       x.plan.forEach(p => { at.units += p.units.length; at.excl += p.excl; });
     }
     const ok = tw.filter(x => x.floors > 0); if ((t.mix || []).length && ok.some(x => !x.main)) return fail("복합자산 층이 많아 주자산이 들어갈 층이 없습니다");
@@ -794,15 +794,20 @@
   // ── 피난·승강기와 인허가 문턱(건축법 시행령 34·35·90조, 도시교통정비법 시행령 별표1 등) ──
   const TRAFFIC = { officetel: 25000, office: 25000, housing: 60000, hotel: 40000, datacenter: 43000, retail: 11000 }; // 교통영향평가 연면적 ㎡
   /** 용도지역이 용도에 따로 거는 한도. farMax: 그 용도의 용적률 한도(%), ban: 지을 수 없음 */
-  const ZONES = { "seoul-ind": { name: "서울 준공업지역", home: 250, ban: ["hotel"], text: "공동주택·노인복지주택·오피스텔은 섞어 지어도 250%. 공공시설 등을 내놓는 지구단위계획으로만 400%까지(도시계획 조례 제50조)" } };
-  const zoneRule = (zone, use) => { const z = ZONES[zone]; return z ? { ban: z.ban.includes(use), farMax: ["housing", "officetel", "senior"].includes(use) ? z.home : null, name: z.name, text: z.text } : { ban: false, farMax: null }; };
+  const ZONES = { "seoul-ind": { name: "서울 준공업지역", home: 250, ban: ["hotel"], text: "공동주택·노인복지주택·오피스텔은 섞어 지어도 250%. 공공시설 등을 내놓는 지구단위계획으로만 400%까지(도시계획 조례 제50조)" },
+    // 도시계획 조례 제50조제1호, 별표 16(2025-05-19 개정)
+    "seoul-com": { name: "서울 상업지역", home: null, resFar: 400, other: 10, ban: [], text: "공동주택을 섞으면 주거 부분은 용적률 400%까지. 임대주택을 더 내놓으면 600%(서울도심 일반상업·근린상업은 500%)까지(도시계획 조례 제50조, 별표 16)" } };
+  const LIVING = ["housing", "officetel", "senior"]; // 별표 16 의 '주거용 외 비율'을 셀 때 빼는 주택과 준주택
+  const zoneRule = (zone, use) => { const z = ZONES[zone]; return z ? { ban: z.ban.includes(use), farMax: ["housing", "officetel", "senior"].includes(use) ? z.home : null, name: z.name, text: z.text, resFar: z.resFar, other: z.other } : { ban: false, farMax: null }; };
   /** 섞은 자산 전체로 본 용도지역 한도: 하나라도 막히면 ban 에 그 자산, 한도는 가장 낮은 값 */
-  const zoneRules = (zone, uses) => { const rs = uses.map(u => [u, zoneRule(zone, u)]), bad = rs.find(r => r[1].ban), caps = rs.map(r => r[1].farMax).filter(Boolean); return Object.assign({}, rs[0][1], { ban: bad ? bad[0] : "", farMax: caps.length ? Math.min(...caps) : null }); };
+  const zoneRules = (zone, uses) => { const rs = uses.map(u => [u, zoneRule(zone, u)]), bad = rs.find(r => r[1].ban), caps = rs.map(r => r[1].farMax).filter(Boolean); return Object.assign({}, rs[0][1], { ban: bad ? bad[0] : (ZONES[zone] || {}).other && uses.includes("housing") && uses.every(u => LIVING.includes(u)) ? "housing" : "", farMax: caps.length ? Math.min(...caps) : null }); };
   /** 검토 항목 목록. level: ok 맞음 / need 갖춰야 함 / bad 고쳐야 함 */
   function checks(S, o, e) {
     const u = S.tower.use, out = [], add = (level, name, text) => out.push({ level, name, text }), nf = v => Math.round(v).toLocaleString("ko-KR"), homes = ["housing"].includes(u), below = o.region === "on" && o.base ? o.base.floors : 0;
     const zr = zoneRules(S.law.zone, o.mix.map(q => q.use)), over = S.law.planFar && o.farPct > S.law.planFar * 1.001, zover = zr.farMax && o.farPct > zr.farMax * 1.001;
-    if (zr.ban) add("bad", "용도 허용", `${zr.name}에는 ${USES[zr.ban].name}을 지을 수 없음`);
+    if (zr.ban) add("bad", "용도 허용", zr.other ? `${zr.name}에는 공동주택만 지을 수 없음. 상업시설 같은 주거 아닌 용도를 연면적의 ${zr.other}% 이상 섞어야 함(준주택인 오피스텔·노인복지주택은 빼고 셈)` : `${zr.name}에는 ${USES[zr.ban].name}을 지을 수 없음`);
+    else if (zr.other && homes) { const all = o.mix.reduce((s, q) => s + q.gfa, 0), pct = o.mix.filter(q => !LIVING.includes(q.use)).reduce((s, q) => s + q.gfa, 0) / all * 100; add(pct < zr.other ? "bad" : "ok", "주거 아닌 용도 비율", `지상 연면적의 ${pct.toFixed(1)}%, 기준 ${zr.other}% 이상(별표 16)`); }
+    if (zr.resFar && homes) add("need", "주거 부분 용적률", `${(o.towerGfa / S.siteArea * 100).toFixed(0)}%, 한도 ${zr.resFar}%. ${zr.text}`);
     const high = S.law.planFloors && o.floors > S.law.planFloors;
     if (over || zover || high) add("need", "계획 변경 필요", [high ? `지구단위계획 층수 ${S.law.planFloors}층을 넘음` : "", over ? `지구단위계획 용적률 ${S.law.planFar}%를 넘음` : "", zover ? `${zr.name}: ${zr.text}` : ""].filter(Boolean).join(". "));
     let far = 0, two = 0, plate = 0;

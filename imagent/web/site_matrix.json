@@ -312,6 +312,61 @@
  ],
  "items": [
   {
+   "id": "far-commercial-mixed-housing",
+   "kind": "law",
+   "name_ko": "상업지역 주거복합의 주거 용적률과 용도 비율",
+   "assets": [
+    "housing"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "일반상업지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "근린상업지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "중심상업지역"
+     }
+    ]
+   ],
+   "effect": {
+    "note": "주거 부분 400%까지. 임대주택 추가 확보 시 600%(서울도심 일반상업·근린상업은 500%)까지"
+   },
+   "gives_ko": "공동주택만은 지을 수 없고, 주거 아닌 용도를 연면적의 10% 이상 섞어야 합니다. 오피스텔 같은 준주택은 이 10%에 들지 않습니다. 전체 용적률은 용도지역 한도까지이지만 주거 부분은 400% 이하입니다.",
+   "asks_ko": null,
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제50조제1호, 별표 16",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-29"
+   },
+   "confidence": "law"
+  },
+  {
    "id": "far-semi-industrial-residential",
    "kind": "law",
    "name_ko": "준공업지역 주거계열 용적률 한도",

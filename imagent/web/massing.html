@@ -109,7 +109,7 @@ main>.steps{grid-row:1}#stats{grid-row:2}main>.bar{grid-row:3}#stage{grid-row:4}
   <label>지구단위계획 층수 (없으면 0)<input type="number" id="planFloors" min="0" max="120"></label>
   <label>주차 기준 (㎡당 1대, 비우면 서울)<input type="number" id="parkM2" min="20" max="2000"></label>
   <label>조경 (%, 비우면 면적별 기본값)<input type="number" id="green" min="0" max="60"></label>
-  <label class="wide">용도지역 특례<select id="zone"><option value="">없음</option><option value="seoul-ind">서울 준공업지역(주거·오피스텔 250%)</option></select></label>
+  <label class="wide">용도지역 특례<select id="zone"><option value="">없음</option><option value="seoul-ind">서울 준공업지역(주거·오피스텔 250%)</option><option value="seoul-com">서울 상업지역(공동주택 부분 400%)</option></select></label>
   <label class="wide">견줄 용적률 (%, 쉼표로 나눠)<input id="farSteps" placeholder="예: 250, 400" inputmode="numeric"></label>
   <label>최대높이 (m, 0은 제한 없음)<input type="number" id="height" min="0"></label>
   <details id="seaBox"><summary>해발 높이 한도(군 협의 등)</summary>
@@ -303,6 +303,10 @@ function doubts(S) {
   if (/정사각형/.test(st.note || "")) out.push("부지 모양을 몰라 면적만 맞춘 정사각형에 그림. 실제 모양을 넣으면 배치와 동수가 달라짐");
   if (!S.law.height && plans.some(p => /최고높이|고도지구/.test(p))) out.push("건물 높이를 제한하는 지역인데 높이 값을 찾지 못해 제한 없이 계산함");
   if (plans.some(p => /지구단위계획구역/.test(p)) && !(st.capped || []).length) out.push("지구단위계획구역인데 계획이 정한 한도를 찾지 못해 조례 한도로 계산함");
+  if (S.tower.use === "housing") { const z = $("zone").value, com = (f.zones || []).some(x => /상업/.test(x));
+    if (z === "seoul-com") { const r = M.checks(S, cur, { by: st.by }).filter(c => c.name === "용도 허용" || c.name === "주거 아닌 용도 비율").find(c => c.level === "bad"); out.push(r ? r.text : "서울 상업지역이라 공동주택 부분은 용적률 400%까지만 계산함. 임대주택을 더 내놓으면 600%(서울도심은 500%)까지 가능함"); }
+    else if (com && f.sido === "서울") out.push("서울 상업지역 주거복합 기준(주거 부분 400%)이 꺼져 있음. 왼쪽 '용도지역 특례'에서 켤 수 있음");
+    else if (com) out.push("상업지역에 공동주택을 섞으면 주거 부분의 용적률과 비율을 조례가 따로 정하는 곳이 많음. 이 지역 조례를 확인해야 함"); }
   const rent = [S.tower.use, ...(S.tower.mix || []).map(q => q.use)].filter(u => (u === "office" || u === "hotel") && !((st.by || {})[u] || {}).cap);
   if (f.sido && f.sido !== "서울" && rent.length) out.push(`${rent.map(u => M.USES[u].name).join(", ")} 환원율은 서울 값(${rent.map(u => M.ECON[u].cap + "%").join(", ")})임. 이 지역은 보통 더 높아 이익이 실제보다 크게 나올 수 있음`);
   return out;

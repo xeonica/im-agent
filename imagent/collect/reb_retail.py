@@ -330,7 +330,16 @@ def floor_ratios(c, cands: list[dict], sido: str | None, sigungu: str | None):
         return None, f"{_name(tr)}: 층별 값 해석 못 함(행 {len(rows)}개, 지역 {len(sets)}곳: {regs}; 예: {sample})"
     rr = sets[region]
     period = str(rows[0].get("WRTTIME_DESC") or rows[0].get("WRTTIME_IDTFR_ID"))
-    return {"ratios": [{"kind": k[0], "lo": k[1], "hi": k[2], "pct": round(v, 1)} for k, v in sorted(rr.items())],
+    enc = lambda d: [{"kind": k[0], "lo": k[1], "hi": k[2], "pct": round(v, 1)} for k, v in sorted(d.items())]  # noqa: E731
+    fallback = []                     # 상권에 없는 층(예: 지하)은 시도 → 전국 값으로
+    for sg in ((None,) if level == "상권" else ()):
+        r2, lv2 = _pick_region(sets, sido, sg)
+        if r2 and r2 != region:
+            fallback.append({"region": r2, "level": lv2, "ratios": enc(sets[r2])})
+    r3, lv3 = _pick_region(sets, None, None)
+    if r3 and r3 != region and all(f["region"] != r3 for f in fallback):
+        fallback.append({"region": r3, "level": lv3, "ratios": enc(sets[r3])})
+    return {"ratios": enc(rr), "fallback": fallback,
             "region": region, "level": level, "period": period, "as_of": as_of(rows[0], ts),
             "sid": f"API_REB_{tr.get('STATBL_ID')}", "table": _name(tr), "ts": ts}, None
 
@@ -364,11 +373,18 @@ def _band(r: dict) -> str:
     return f"{r['lo']}층" if r["lo"] == r["hi"] else f"{r['lo']}~{r['hi']}층"
 
 
-def blend(ratios: list[dict], floor_m2: dict) -> dict | None:
-    """층별 면적 가중 효용비율. → {pct, used: [(층, ㎡, 비율, 구간)], skipped: [층]}."""
+def blend(ratios: list[dict], floor_m2: dict, fallback: list[dict] | None = None) -> dict | None:
+    """층별 면적 가중 효용비율. 상권 표에 없는 층은 fallback(시도·전국) 값. → {pct, used: [(층, ㎡, 비율, 구간)], skipped: [층]}."""
     used, skipped = [], []
+    lvname = {"시도": "시도 평균", "전국": "전국 평균"}
     for lb, m2 in floor_m2.items():
         pct, band = floor_pct(ratios, lb)
+        if pct is None or "위층 값 없음" in (band or ""):
+            for fb in fallback or []:
+                p2, b2 = floor_pct(fb["ratios"], lb)
+                if p2 is not None and "위층 값 없음" not in (b2 or ""):
+                    pct, band = p2, f"{b2}({lvname.get(fb['level'], fb['level'])})"
+                    break
         if pct is None:
             skipped.append(lb)
         else:

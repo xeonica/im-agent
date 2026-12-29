@@ -619,7 +619,7 @@ class Estimator:
         if not flr or not fm:
             return None
         from ..collect import reb_retail as RR
-        b = RR.blend(flr["ratios"], fm)
+        b = RR.blend(flr["ratios"], fm, flr.get("fallback"))
         if not b:
             return None
         bands: dict[str, list] = {}

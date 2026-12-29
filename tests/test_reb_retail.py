@@ -63,3 +63,11 @@ def test_floor_ratios_floor_in_cls_region_in_grp():
     assert sets["종로"][("F", 2, 2)] == 50.0 and sets["종로"][("B", 1, 99)] == 40.0
     assert R._pick_region(sets, "서울", "종로구") == ("종로", "상권")
     assert R._pick_region(sets, "서울", "강남구") == ("서울", "시도")
+
+    # 상권(종로)에 지하 값이 없으면 시도(서울) 값
+    rows2 = [r for r in rows if not (r["GRP_NM"] == "종로" and r["CLS_NM"] == "지하1층")]
+    sets2 = R._ratio_sets(rows2)
+    fb = [{"region": "서울", "level": "시도", "ratios": [{"kind": k[0], "lo": k[1], "hi": k[2], "pct": v} for k, v in sets2["서울"].items()]}]
+    pri = [{"kind": k[0], "lo": k[1], "hi": k[2], "pct": v} for k, v in sets2["종로"].items()]
+    b = R.blend(pri, {"B1": 100.0, "2F": 100.0}, fb)
+    assert b["pct"] == 45.0 and b["used"][0][3] == "지하(시도 평균)" and not b["skipped"]

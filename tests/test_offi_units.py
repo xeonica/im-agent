@@ -100,3 +100,20 @@ def test_dev_comps_slides_split_by_sector():
         assert got == [exp], (sec, got)
         rev = [s["id"] for s in outline["slides"] if s.get("id") in ("revenue", "revenue_offi") and Builder._wanted(d, s)]
         assert rev == (["revenue_offi"] if sec == "dev_officetel" else ["revenue"]), (sec, rev)
+
+
+def test_officetel_sale_rate_from_hug_initial_proxy():
+    """오피스텔 분양률: 공개 통계가 없어 같은 지역 HUG 민간아파트 초기분양률을 대용(출처·분기 표시)."""
+    from imagent.estimate import estimator as E
+    from imagent.model import officetel_pfv as OP
+    d = Deal({"meta": {"deal_id": "t", "sector": "dev_officetel", "address": "서울특별시 강남구 역삼동 737"}})
+    est = E.Estimator(d, OP.SPEC, "housing")
+    est.officetel_market(E.region_of("서울특별시 강남구 역삼동 737"))
+    v, sid, lab = E.hug_initial()["서울"]
+    f = d.get(est._path("sale_rate_pct"))
+    assert f.value == v and lab == "2026년 3분기" and "대용" in f.note
+    assert d.val("market.hug_initial_region") == "서울"
+    d2 = Deal({"meta": {"deal_id": "t2", "sector": "dev_officetel"}})
+    est2 = E.Estimator(d2, OP.SPEC, "housing")
+    est2.officetel_market(E.region_of(None))
+    assert d2.get(est2._path("sale_rate_pct")).is_blank

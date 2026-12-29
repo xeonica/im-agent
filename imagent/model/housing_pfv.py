@@ -96,7 +96,8 @@ def sale_downside(deal, base, name=NAME):
         return
     p, kind = base["params"], base["kind"]
     src = f"model.{name}"
-    hug = bench()["values"]["hug_initial_sale_pct"]["by_region"]
+    from ..estimate.estimator import hug_initial
+    hug = {k: v[0] for k, v in hug_initial().items()}
     cases = [("기준(모델 가정)", p["sale_rate_pct"])]
     cur = deal.get("market.hug_initial_region").value
     for reg in ("서울", "수도권", "전국"):

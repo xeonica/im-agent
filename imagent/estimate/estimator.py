@@ -102,6 +102,16 @@ def add_vacancy_observation(source_id: str, title: str, as_of: str, label: str, 
     return True
 
 
+def hug_initial() -> dict:
+    """HUG 지역별 초기분양률 → {지역: (값, 출처 id, 분기 이름)}. 기본 표(2분기) 위에 더 최근 분기에서 확인된 지역만 덮어씀."""
+    h = bench()["values"]["hug_initial_sale_pct"]
+    out = {k: (v, h["source"], "2026년 2분기") for k, v in h["by_region"].items()}
+    for ob in h.get("newer") or []:
+        for k, v in ob["by_region"].items():
+            out[k] = (v, ob["source"], ob["label"])
+    return out
+
+
 def region_of(address: str | None) -> dict:
     a = address or ""
     sido = None
@@ -197,7 +207,7 @@ class Estimator:
         rg = region_of(addr)
         self.const("acq_tax_pct", "acq_tax_pct")
         if self.kind == "housing" and self.deal.meta.get("sector") == "dev_officetel":
-            self.officetel_market()
+            self.officetel_market(rg)
         elif self.kind == "housing":
             self.housing_market(rg)
         if self.kind == "office" and self.cost_kind == "office":
@@ -284,15 +294,7 @@ class Estimator:
                                                    method="document", status="review", note=basis))
                 d.set("market.hug_price_region", Fact(value=rg["price_region"], source_id=self._src("HUG_PRICE_2026_11"),
                                                       method="document", note="HUG 분양가 집계 지역"))
-            ir = b["hug_initial_sale_pct"]["by_region"].get(rg["initial_region"])
-            if ir is not None:
-                self.put("sale_rate_pct", ir, "%", "HUG_INITIAL_2026_Q2",
-                         f"HUG {rg['initial_region']} 초기분양률 {ir}%(2026년 2분기)")
-                d.set("market.hug_initial_sale_pct", Fact(value=ir, unit="%", source_id=self._src("HUG_INITIAL_2026_Q2"),
-                                                          method="document", status="review",
-                                                          note=f"HUG {rg['initial_region']} 초기분양률(2026년 2분기)"))
-                d.set("market.hug_initial_region", Fact(value=rg["initial_region"], source_id=self._src("HUG_INITIAL_2026_Q2"),
-                                                        method="document", note="HUG 초기분양률 집계 지역"))
+            self.hug_sale_rate(rg)
         for path, why in (("market.subscription_ratio", "청약 경쟁률: 청약홈 단지별 경쟁률 수집기가 아직 없어 빈칸(인근 최근 분양 단지 확인 필요)"),
                           ("market.unsold_units", "미분양: 국토부 시군구 미분양 통계 수집기가 아직 없어 빈칸(통계누리 확인 필요)"),
                           ("market.supply_units", "공급(입주 예정): 지역 입주 물량 수집기가 아직 없어 빈칸(부동산원 확인 필요)")):
@@ -301,6 +303,28 @@ class Estimator:
         self.const("sale_months", "sale_months")
         self.const("deposit_pct", "deposit_pct")
         self.const("middle_pct", "middle_pct")
+
+    def hug_sale_rate(self, rg, officetel=False):
+        """분양률 = HUG 지역별 민간아파트 초기분양률(분양 3~6개월 계약률). 오피스텔은 공개 분양률 통계가 없어 같은 지역 값을 대용."""
+        d = self.deal
+        hit = hug_initial().get(rg["initial_region"])
+        if not hit:
+            return False
+        ir, sid, lab = hit
+        reg = rg["initial_region"]
+        basis = f"HUG {reg} 민간아파트 초기분양률 {ir}%({lab}, 분양 개시 3개월 초과~6개월 이하 계약률)"
+        rate = ir
+        if officetel:
+            basis = ("오피스텔 분양률 공개 통계가 없어 " + basis + "을 대용 — 오피스텔 시장과 다를 수 있어 인근 오피스텔 분양 실적으로 확인")
+        elif any(not d.get(x).is_blank for x in ("planning.rev_resi_sale_100m", "planning.notice_rev_total_100m")):
+            rate = 100.0           # 고시 분양수입은 전량 분양 기준 — 고시 준용, HUG 값은 참고로만 남김
+            basis = f"고시 분양수입(전량 분양 기준) 준용 — 참고: {basis}"
+        self.put("sale_rate_pct", rate, "%", sid, basis)
+        d.set("market.hug_initial_sale_pct", Fact(value=ir, unit="%", source_id=self._src(sid), method="document",
+                                                  status="review", note=f"HUG {reg} 초기분양률({lab})"))
+        d.set("market.hug_initial_region", Fact(value=reg, source_id=self._src(sid), method="document",
+                                                note="HUG 초기분양률 집계 지역"))
+        return True
 
     def officetel_units(self):
         """오피스텔 호실 수 = (지상 연면적 − 근생) ÷ 같은 법정동 오피스텔 표제부 호당 연면적 중앙값.
@@ -320,9 +344,9 @@ class Estimator:
             why = g.note if g.is_blank and g.note else "주변 오피스텔 건축물대장 호당 연면적이 없어 추정 안 함"
             self.blank_reason("units_large", f"오피스텔 호실 수: {why}(설계안 필요)")
 
-    def officetel_market(self):
+    def officetel_market(self, rg=None):
         """오피스텔 분양: 분양가 = 주변 오피스텔 매매 실거래 전용평당 중앙값(호실 면적도 전용이라 전용률 환산 없음).
-        분양률은 HUG 초기분양률이 민간아파트 통계라 쓰지 않고 빈칸."""
+        분양률은 오피스텔 공개 통계가 없어 같은 지역 HUG 민간아파트 초기분양률을 대용(사용자 2026-12-30 "시장 조사를 통해 채워넣기")."""
         d = self.deal
         med, n = d.get("market.comps_ppy_median"), d.get("market.comps_count")
         if not med.is_blank and not n.is_blank and (n.value or 0) >= self.COMPS_MIN_N:
@@ -332,7 +356,8 @@ class Estimator:
         else:
             self.blank_reason("price_large_ppy", f"오피스텔 분양가: 주변 오피스텔 매매 실거래가 {self.COMPS_MIN_N}건 미만이라 추정 안 함"
                                                  "(인근 분양 사례 필요)")
-        self.blank_reason("sale_rate_pct", "오피스텔 분양률: HUG 초기분양률은 민간아파트 통계라 쓰지 않음 — 인근 오피스텔 분양 실적 필요")
+        if not (rg and rg["known"] and self.hug_sale_rate(rg, officetel=True)):
+            self.blank_reason("sale_rate_pct", "오피스텔 분양률: 지역 초기분양률을 찾지 못함 — 인근 오피스텔 분양 실적 필요")
         ex = d.get("market.offi_excl_median_m2")
         if not ex.is_blank and ex.value:
             self.put("area_large_m2", ex.value, "㎡", "MODEL",

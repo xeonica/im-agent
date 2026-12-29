@@ -32,6 +32,11 @@ sources:
     publisher: 주택도시보증공사(보도 뉴시스 2026-08-07)
     as_of: 2026-06
     rank: 2
+  HUG_INITIAL_2026_Q3:
+    title: HUG 민간아파트 초기분양률 2026년 3분기(분양개시 후 3개월 초과~6개월 이하) — 서울·부산·대전 값만 보도로 확인
+    publisher: 주택도시보증공사(2026-10-30 게시, 보도 아주경제 2026-11-29)
+    as_of: 2026-09
+    rank: 2
   CERIK_2024_11:
     title: 건설산업연구원 「현 정부의 주택공급확대정책 평가와 제언」(2024.11) — 인허가→착공 통상 2개월 이내(p.7)
     publisher: 한국건설산업연구원
@@ -176,6 +181,8 @@ values:
     source: HUG_INITIAL_2026_Q2
     unit: '%'
     by_region: {서울: 100.0, 경기: 80.8, 인천: 48.2, 수도권: 69.9, 5대광역시·세종: 37.7, 기타지방: 58.7, 전국: 62.2}
+    newer:                     # 더 최근 분기에서 확인된 지역만 덮어씀(나머지는 위 2분기 값)
+    - {source: HUG_INITIAL_2026_Q3, label: 2026년 3분기, by_region: {서울: 97.6, 부산: 52.9, 대전: 62.2}}
   office_vacancy_pct:          # 권역별 공실률(Grade A). 기준일이 가장 최근인 관측값을 쓴다(같으면 rank 우선).
     unit: '%'                  # 리서치사 리포트 수집(imagent leasing --crawl)이 새 분기 값을 찾으면
                                # data/market/vacancy_auto.yaml 에 더해지고 여기 값보다 최신이면 그걸 쓴다.

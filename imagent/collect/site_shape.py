@@ -82,4 +82,4 @@ def local_outline(shape, tol: float = 0.3) -> dict:
         w = _road_width(mid, n, [r for _, r in opens])
         kind = next((j for j, r in opens if w and _road_width(mid, n, [r])), None)
         edges.append({"road": w, "open": kind})
-    return {"poly": [[round(x, 2), round(y, 2)] for x, y in pts], "edges": edges, "lat": round(lat0, 4)}
+    return {"poly": [[round(x, 2), round(y, 2)] for x, y in pts], "edges": edges, "lat": round(lat0, 4), "origin": [round(lon0, 7), round(lat0, 7)]}

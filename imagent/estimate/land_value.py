@@ -230,6 +230,27 @@ def reconcile(site: dict, trade: dict, official: dict, ceiling: dict | None = No
     return out
 
 
+def combine(parts: list[tuple[dict, dict]], ceiling: dict | None = None) -> dict:
+    """용도지역이 다른 필지를 합칠 때: 용도지역별로 따로 추정해 금액을 더한다. parts: [(site, land_estimate 결과)]."""
+    if len(parts) == 1:
+        s, e = parts[0]
+        return {**e, **({"residual": ceiling} if ceiling else {}), "summary": reconcile(s, e["trades"], e["official"], ceiling)}
+    lead_s, lead = max(parts, key=lambda p: p[0].get("area_m2") or 0)
+    area, sums = sum(s.get("area_m2") or 0 for s, _ in parts), [e["summary"] for _, e in parts]
+    more = [{"zone": s["zone"], "area_m2": s.get("area_m2"), "summary": e["summary"]} for s, e in parts]
+    if any(not (x.get("total_100m") or {}).get("base") for x in sums):      # 일부만 더한 값을 전체 땅값처럼 보이지 않게 한다
+        none = [s["zone"] or "용도지역 모름" for (s, _), x in zip(parts, sums) if not (x.get("total_100m") or {}).get("base")]
+        return {**lead, "parts": more, "summary": entry("land_price_won_m2", "원/㎡", "종합", missing=[f"{', '.join(none)} 필지의 땅값을 추정하지 못해 합계를 내지 않음"])}
+    won = {k: round(sum(x[k] * s["area_m2"] for (s, _), x in zip(parts, sums)) / area) for k in ("low", "base", "high")}
+    off = [(s["official_won_m2"], s["area_m2"]) for s, _ in parts if s.get("official_won_m2")]
+    joint = {"area_m2": area, "official_won_m2": sum(p * a for p, a in off) / area if len(off) == len(parts) else None}
+    low = min((x["confidence"] for x in sums), key=["none", "low", "mid", "medium", "high"].index)
+    whole = entry("land_price_won_m2", "원/㎡", "용도지역별 합산", won["low"], won["base"], won["high"], n=sum(x["n"] for x in sums), confidence=low, basis=[b for x in sums for b in x.get("basis", [])], missing=[m for x in sums for m in x.get("missing", [])])
+    out = reconcile(joint, whole, {}, ceiling)
+    out["steps"] = [_step(s["zone"], f"{x['total_100m']['base']:,.1f}억원", f"{s['area_m2']:,.0f}㎡") for (s, _), x in zip(parts, sums)]
+    return {**lead, **({"residual": ceiling} if ceiling else {}), "parts": more, "summary": out}
+
+
 def land_estimate(site: dict, trades: list[dict], index: dict | None = None, std: dict | None = None,
                   time_factor: float | None = None, ceiling: dict | None = None) -> dict:
     """세 방법과 종합을 한 번에. 규모검토 화면은 이 결과의 entries 를 그대로 보여 주면 된다."""

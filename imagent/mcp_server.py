@@ -284,18 +284,25 @@ def compare_deals(deals: list[dict], name: str | None = None, collect: bool = Tr
 @server.tool()
 def lookup_site(address: str) -> dict:
     """주소 하나로 대상지 공개자료만 모은다(PPT 없음): 지번·PNU·좌표, 토지특성·이용계획, 기존 건물,
-    주변 지하철역, 행정동 인구·가구·사업체, 금리. 키가 없는 항목은 빈칸과 이유로 돌려준다."""
+    필지 윤곽과 접한 도로 폭(shape, 단위 m. 못 받으면 null 과 shape_note), 주변 지하철역, 행정동 인구·가구·사업체, 금리. 키가 없는 항목은 빈칸과 이유로 돌려준다."""
     from .collect.orchestrator import collect
     folder = WORK / f"site-{_slug(address)}-{dt.datetime.now():%Y%m%d%H%M%S}"
     folder.mkdir(parents=True, exist_ok=True)
     d = Deal({"meta": {"deal_id": "lookup"}}, path=folder / "deal.json")
-    st = collect(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None)
+    st = collect(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None, shape=True)
+    shape, why = None, str(st.get("site_shape") or "지적도 조회 안 됨")
+    if d.meta.get("site_shape"):
+        from .collect.site_shape import local_outline
+        try:
+            shape = local_outline(d.meta["site_shape"])
+        except ValueError as e:
+            why = str(e)
     tables = {n: {"title": t["title"], "rows": [{k: (v.value if hasattr(v, "value") else v) for k, v in r.items()}
                                                for r in t["rows"]][:20]}
               for n, t in d.tables.items() if t.get("rows")}
     return {"status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in st.items()},
             "site": _fact_list(d, "site."), "location": _fact_list(d, "location."),
-            "market": _fact_list(d, "market."), "tables": tables, "data_filters": _data_filters(d),
+            "shape": shape, **({} if shape else {"shape_note": why}), "market": _fact_list(d, "market."), "tables": tables, "data_filters": _data_filters(d),
             "review": [f"{r.get('path', '')}: {r.get('reason', '')}" for r in d.review]}
 
 
@@ -343,13 +350,14 @@ def scale_review(address: str, sector: str, assumptions: dict | None = None, ext
 @server.tool()
 def land_value(address: str, asset: str = "datacenter", gfa_m2: float | None = None, grid_mw: float | None = None,
                revenue_100m: float | None = None, cost_ex_land_100m: float | None = None, months: float = 36,
-               target_margin_pct: float = 10.0) -> dict:
+               target_margin_pct: float = 10.0, extra_addresses: list[str] | None = None) -> dict:
     """토지 매입가를 매매사례·공시지가기준·개발법으로 나란히 추정하고, 자산에 필요한 가정(목표 MW, MW당 매각가, 분양 단가 등)도 함께 낸다.
     정식 감정평가가 아니다. 근거가 모자라면 값을 비우고 missing 에 필요한 자료를 적으니 사용자에게 그대로 보여 줄 것.
 
     asset: datacenter·office·housing·officetel·logistics·hotel·senior·retail
     gfa_m2: 지하를 포함한 연면적(규모검토 결과). 데이터센터 목표 MW 에 필요
     grid_mw: 한전에서 회신받은 공급 가능 용량(있으면 목표 MW 의 상한)
+    extra_addresses: 함께 사는 다른 필지의 지번 주소. 용도지역이 다르면 용도지역별로 추정해 더한다
     revenue_100m·cost_ex_land_100m: 개발법용 매출과 토지비를 뺀 사업비(억원, 금융비 제외). 비우면 데이터센터만 공개 사례로 가늠
     """
     from .collect import apis, land_appraisal, land_trades
@@ -361,9 +369,12 @@ def land_value(address: str, asset: str = "datacenter", gfa_m2: float | None = N
     folder = WORK / f"land-{_slug(address)}-{dt.datetime.now():%Y%m%d%H%M%S}"
     folder.mkdir(parents=True, exist_ok=True)
     d, c, today = Deal({"meta": {"deal_id": "land"}}, path=folder / "deal.json"), Client(cache_dir=WORK / "cache"), dt.date.today()
-    collect(d, address, client=c, rtms_kinds=(), log=None)
-    parcel = next(iter((d.table("parcels") or {}).get("rows") or []), {})
-    val = lambda k: getattr(parcel.get(k), "value", parcel.get(k))
+    st = collect(d, address, client=c, rtms_kinds=(), log=None, extra_addresses=extra_addresses)
+    if extra_addresses and not str((st or {}).get("extra_parcels") or "ok").startswith("ok"):
+        raise ValueError(f"함께 넣은 필지를 모두 찾지 못해 땅값을 내지 않습니다: {st['extra_parcels']}")
+    parcels = [{k: getattr(x, "value", x) for k, x in r.items()} for r in (d.table("parcels") or {}).get("rows") or []] or [{}]
+    parcel = max(parcels, key=lambda r: r.get("area") or 0)
+    val = parcel.get
     code, where = str(d.val("site.legal_dong_code") or ""), str(d.val("site.jibun_address") or address).split()
     sido, sigungu = (where or [""])[0], " ".join(w for w in where[1:3] if w.endswith(("시", "군", "구")))
     # 실거래의 법정동은 '동면 장학리'처럼 읍·면까지 적힌다
@@ -371,22 +382,38 @@ def land_value(address: str, asset: str = "datacenter", gfa_m2: float | None = N
     site = {"lawd": code[:5], "dong": dong, "sigungu": sigungu, "zone": site_zoning(d)[0], "jimok": val("category"),
             "area_m2": d.val("site.parcels_area_m2"), "official_won_m2": val("price")}
     notes = [] if site["zone"] and site["lawd"] else ["대상지 용도지역 또는 지역 코드를 읽지 못함"]
-    trades, index, std, tf = [], None, None, None
-    if not notes:
-        trades, notes = land_trades.gather(c, site)
+    zones = list(dict.fromkeys(r.get("zoning") for r in parcels)) if len(parcels) > 1 else []
+    sites = [site]
+    if len(parcels) > 1:
+        sites = []
+        for z in zones:
+            rs = [r for r in parcels if r.get("zoning") == z]
+            area = sum(r["area"] for r in rs) if all(r.get("area") for r in rs) else None
+            big = max(rs, key=lambda r: r.get("area") or 0)
+            sites.append({**site, "zone": z or "", "jimok": big.get("category"), "use": big.get("land_use") or "", "area_m2": area,
+                          "official_won_m2": sum(r["price"] * r["area"] for r in rs) / area if area and all(r.get("price") for r in rs) else None})
+    index, tf, ok = None, None, not notes
+    if ok:
         try:
             index = land_trades.change_index(c, sido, sigungu, f"{today.year - 5}01", f"{today.year}12") or None
         except CollectError as e:
             notes.append(f"지가변동률을 받지 못함: {str(e)[:100]}")
-        try:
-            stds, _ = land_appraisal.standard_lands(c, str(d.val("site.pnu") or code)[:10], today.year)
-            s, _, _ = land_appraisal.pick_standard(stds, site["zone"], val("land_use") or "", site["official_won_m2"])
-            same = sorted(x["price"] for x in stds if s and x["zone"] == s["zone"])
-            std = {"price": s["price"], "median": same[len(same) // 2]} if s else None
-        except CollectError as e:
-            notes.append(f"표준지공시지가를 받지 못함: {str(e)[:100]}")
     if index and any(k >= f"{today.year}01" for k in index):
         tf = lv._factor(index, f"{today.year - 1}-12")
+    parts = []
+    for one in sites:
+        trades, std = [], None
+        if ok and one["zone"]:
+            trades, more = land_trades.gather(c, one)
+            notes += [n for n in more if n not in notes]
+            try:
+                stds, _ = land_appraisal.standard_lands(c, str(d.val("site.pnu") or code)[:10], today.year)
+                s, _, _ = land_appraisal.pick_standard(stds, one["zone"], one.get("use", val("land_use")) or "", one["official_won_m2"])
+                same = sorted(x["price"] for x in stds if s and x["zone"] == s["zone"])
+                std = {"price": s["price"], "median": same[len(same) // 2]} if s else None
+            except CollectError as e:
+                notes.append(f"표준지공시지가를 받지 못함: {str(e)[:100]}")
+        parts.append((one, lv.land_estimate(one, trades, index, std, tf)))
     comps = []
     kind = {"housing": "apt_trade", "officetel": "offi_trade", "office": "nrg_trade", "retail": "nrg_trade", "logistics": "indu_trade"}.get(asset)
     if kind and site["lawd"]:
@@ -403,7 +430,7 @@ def land_value(address: str, asset: str = "datacenter", gfa_m2: float | None = N
         ceiling = lv.by_residual(area, {"base": {"revenue": revenue_100m, "cost": cost_ex_land_100m, "months": months}}, target_pct=target_margin_pct)
     elif area and asset == "datacenter" and inputs[0]["base"]:
         ceiling = asset_inputs.dc_ceiling(area, inputs[0]["base"], address, months, target_margin_pct)
-    return {"site": site, "land": lv.land_estimate(site, trades, index, std, tf, ceiling), "inputs": inputs, "notes": notes}
+    return {"site": site, "parcels": len(parcels), "land": lv.combine(parts, ceiling), "inputs": inputs, "notes": notes}
 
 
 @server.tool()
@@ -542,6 +569,15 @@ def project_choose(project_id: str, scheme_id: str) -> dict:
 
 
 @server.tool()
+def project_save_screen(address: str, uses: str | list, scheme: dict, site: dict | None = None, limits: dict | None = None, others: list[dict] | None = None, name: str | None = None,
+                        extra_addresses: list[str] | None = None) -> dict:
+    """규모검토 화면이 쓰는 도구. 화면의 부지·한도·지금 안을 사업 파일에 한 번에 담는다(없으면 만든다).
+    scheme 은 MassingFlow.pack 결과, limits 는 {far: {value, source, url}}, others 는 견줄 안 [{label, metrics}].
+    extra_addresses 는 한 대지로 합친 나머지 필지의 지번 주소."""
+    return project_mod.summary(project_mod.save_screen(address, uses, scheme, site, limits, others, name, extra_addresses))
+
+
+@server.tool()
 def project_business(project_id: str, xlsx_b64: str, name: str = "사업수지") -> dict:
     """쓰고 있는 사업수지 엑셀(base64)을 읽어 고른 배치안과 차이(gaps)를 낸다. 단위를 모르는 금액은 비운다."""
     import base64
@@ -647,12 +683,12 @@ def _plan_names(rows: list[dict]) -> list[str]:
     return sorted(names)
 
 
-def massing_site(address: str) -> dict:
+def massing_site(address: str, extra_addresses: list[str] | None = None) -> dict:
     """주소 → 3차원 규모검토 화면의 대지 입력(필지 윤곽·접한 도로 폭·용도지역 한도·기존 건물)."""
     from .collect.orchestrator import collect as collect_site
     from .collect.site_shape import local_outline
     d = Deal({"meta": {"deal_id": "massing", "sector": "dev_office", "address": address}})
-    st = collect_site(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None, shape=True)
+    st = collect_site(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None, shape=True, extra_addresses=extra_addresses)
     estimator.run(d)
     v = lambda x: x.value if isinstance(x, Fact) else x  # noqa: E731
     rows = lambda t: [{k: v(x) for k, x in r.items()} for r in (d.table(t) or {}).get("rows") or []]  # noqa: E731
@@ -661,6 +697,8 @@ def massing_site(address: str) -> dict:
            "zone_rule": "seoul-ind" if "서울" in address and any("준공업" in str(r.get("zoning") or "") for r in rows("parcels")) else "",
            "plans": _plan_names(rows("land_use_plan")),
            "existing": rows("existing_buildings"), "poly": None, "note": None}
+    out["parcels"] = [{k: r.get(k) for k in ("jibun", "area", "zoning", "price")} for r in rows("parcels")]
+    out["missing_parcels"] = st["extra_parcels"] if extra_addresses and not str(st.get("extra_parcels") or "ok").startswith("ok") else None
     pa = [(r["price"], r["area"]) for r in rows("parcels") if r.get("price") and r.get("area")]
     out["region"] = region_rules.status(address, out["zoning"], WORK)
     out["land_price"] = round(sum(p * a for p, a in pa) / sum(a for _, a in pa)) if pa else None   # 개별공시지가(원/㎡) 면적 가중 평균
@@ -785,7 +823,7 @@ async def massing_feasibility_route(request):
 
 @server.custom_route("/massing/project", methods=["POST"])
 async def massing_project_route(request):
-    """규모검토 화면 ↔ 사업 파일. action: assets | list | create | research | scale | open | save. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
+    """규모검토 화면 ↔ 사업 파일. action: assets | list | create | research | scale | save_screen | make | open | save. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
     from anyio import to_thread
     from starlette.responses import JSONResponse, PlainTextResponse
 
@@ -801,6 +839,10 @@ async def massing_project_route(request):
             rec = project_mod.research(b.get("id"))
         elif act == "scale":
             rec = project_mod.scale(b.get("id"))
+        elif act == "save_screen":
+            rec = project_mod.save_screen(b.get("address"), b.get("uses"), b.get("scheme"), b.get("site"), b.get("limits"), b.get("others"), b.get("name"), b.get("extra_addresses"))
+        elif act == "make":
+            rec = project_mod.make(b.get("id"))["rec"]
         elif act == "open":
             rec = project_mod.load(b.get("id"))
         elif act == "save":

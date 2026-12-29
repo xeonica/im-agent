@@ -68,4 +68,5 @@ aliases: {상업: retail, 상업시설: retail, 근생: retail, 근린생활시�
           공동주택: housing, 주택: housing, 오피스: office, 업무시설: office, 데이터센터: datacenter, 호텔: hotel, 시니어하우징: senior, 노인복지주택: senior, 물류센터: logistics, 물류: logistics, 커뮤니티: community}
 mixed:
   sector: dev_mixed           # 임대 부분 + 분양 부분을 한 수지에
+  podium: {housing: [office], datacenter: [office]}   # 주자산이 이것이면 탑을 나누지 않고 저층부에 둘 수 있는 자산
   cannot: [datacenter, senior, logistics]   # 복합 수지에 매출 구조가 없는 자산

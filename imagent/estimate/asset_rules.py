@@ -52,7 +52,9 @@ def compose(uses) -> dict:
     tower 본 용도, podium 저층부, split 탑을 나눠 쓰는 다른 용도의 비율(%), sector, notes(조합하면서 단순화한 것)."""
     t, uses = table(), normalize(uses)
     A = t["assets"]
-    mains, bases = [u for u in uses if not A[u["asset"]].get("base")], [u for u in uses if A[u["asset"]].get("base")]
+    head = next((u["asset"] for u in uses if u.get("main")), None)
+    low = lambda u: A[u["asset"]].get("base") or u["asset"] in t["mixed"]["podium"].get(head, [])  # noqa: E731 — 벽식 주거동·전산실 층은 나누지 않고 저층부에 둔다
+    mains, bases = [u for u in uses if not low(u)], [u for u in uses if low(u)]
     if not mains:                              # 상업시설만 짓는 경우
         mains, bases = bases[:1], bases[1:]
         if not A[mains[0]["asset"]].get("sector"):
@@ -74,11 +76,16 @@ def compose(uses) -> dict:
             raise ValueError(f"{', '.join(bad)}는 다른 본 용도와 한 사업수지로 묶을 수 없습니다. 사업 파일을 나눠 주세요")
     main = A[mains[0]["asset"]]
     bases = bases or ([{"asset": main["podium"]}] if main.get("podium") else [])
-    mix = [{"use": b["asset"], "floors": int(b.get("floors") or A[b["asset"]]["floors"])} for b in bases]
+    mix = [{"use": b["asset"], "floors": int(b.get("floors") or A[b["asset"]].get("floors") or 1)} for b in bases]
     mix.sort(key=lambda b: b["use"] != "retail")            # 상업시설이 아래층
     podium = {"use": mix[0]["use"], "floors": sum(b["floors"] for b in mix), "mix": mix} if mix else None
     split = [{"asset": u["asset"], "share_pct": u["share_pct"], **({"floors": int(u["floors"])} if u.get("floors") else {})} for u in mains] if len(mains) > 1 else []
     sector = main["sector"]
+    if any(A[b["use"]].get("deal") == "lease" and b["use"] != "retail" for b in mix):
+        if main.get("deal") == "mw":
+            notes.append("저층부 오피스 매출은 데이터센터 사업수지에 들어가지 않음(면적과 공사비만 반영)")
+        else:
+            sector = t["mixed"]["sector"]
     if split or (podium and podium["use"] == "retail" and main.get("deal") == "lease" and mains[0]["asset"] != "retail"):
         sector = t["mixed"]["sector"]
     if podium and podium["use"] == "retail" and main.get("deal") == "mw":
@@ -116,8 +123,8 @@ def model_inputs(plan: dict, m: dict) -> dict:
     rows = parts(plan, m) if base_new or not m.get("existing") else []
     retail = sum(a for k, a, low in rows if low and k == "retail")
     if plan["sector"] == table()["mixed"]["sector"]:
-        lease = sum(gross(a) for k, a, low in rows if not low and A[k]["deal"] == "lease")
-        sale = sum(gross(a) for k, a, low in rows if (k == "retail" if low else A[k]["deal"] == "sale"))
+        lease = sum(gross(a) for k, a, low in rows if A[k].get("deal") == "lease" and not (low and k == "retail"))
+        sale = sum(gross(a) for k, a, low in rows if A[k].get("deal") == "sale" or (low and k == "retail"))
         out["nla_py"] = (py(lease), "임대할 용도의 계약면적(지하 몫 포함)")
         out["sale_area_py"] = (py(sale), "분양할 용도의 계약면적(지하 몫 포함)")
         return out

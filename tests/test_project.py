@@ -197,3 +197,101 @@ def test_route_needs_token_and_saves(monkeypatch):
     assert post({"action": "create", "address": ADDR, "uses": [{"asset": "office", "main": True}], "name": "둘째"}, headers=h).json()["plan"]["main"] == "office"
     assert post({"action": "assets"}, headers=h).json()
     assert post({"action": "open", "id": "x"}, headers=h).status_code == 422
+
+
+def test_office_goes_under_homes_and_server_halls():
+    home = asset_rules.compose([{"asset": "housing", "main": True}, {"asset": "office", "floors": 2}])
+    assert home["split"] == [] and home["podium"]["mix"] == [{"use": "office", "floors": 2}] and home["sector"] == "dev_mixed"
+    dc = asset_rules.compose([{"asset": "datacenter", "main": True}, {"asset": "office", "floors": 2}])
+    assert dc["sector"] == "dev_datacenter" and any("오피스 매출" in n for n in dc["notes"])
+
+
+def drawn(uses="오피스텔+상업시설"):
+    pid = make(uses, price_large_ppy=3000, land_cost=100)
+    return P.scale(pid, far_steps=[400, 200], budget=60)["rounds"][-1]["schemes"]
+
+
+def test_save_screen_keeps_sources_and_options():
+    rows = drawn()
+    args = dict(site={"area_m2": 2400, "poly": POLY, "zones": ["일반상업지역"], "모름": 1}, limits_={"far": {"value": 420, "source": "가상구 고시", "url": "https://example.com/a"}, "bcr": {"value": 60}, "height": {"value": 0}},
+                others=[{"label": "낮은 안", "metrics": r["metrics"]} for r in rows[1:3]])
+    rec = P.save_screen("서울특별시 가상구 시험동 2-2", [{"asset": "officetel", "main": True}, {"asset": "retail", "floors": 1}], rows[0], **args)
+    assert rec["chosen"]["by"] == "person" and len(rec["rounds"][-1]["schemes"]) == 1 + len(rows[1:3])
+    assert rec["limits"]["far"]["status"] == "found" and "https://example.com/a" in rec["limits"]["far"]["note"] and "height" not in rec["limits"]
+    P.update(rec["id"], limits={"far": 400}, source="사람")
+    again = P.save_screen("서울특별시 가상구 시험동 2-2", [{"asset": "officetel", "main": True}, {"asset": "retail", "floors": 1}], rows[0], **args)
+    assert P.val(again, "limits", "far") == 400 and again["id"] == rec["id"]
+    with pytest.raises(P.ProjectError, match="견주기용"):
+        P.choose(rec["id"], again["rounds"][-1]["schemes"][1]["id"])
+
+
+def test_research_keeps_plan_limit_from_screen():
+    rows = drawn()
+    rec = P.save_screen(ADDR + "0", "오피스텔+상업시설", rows[0], {"area_m2": 2400, "zones": ["일반상업지역"]}, {"far": {"value": 420, "source": "가상구 고시"}})
+    none = lambda *_: None  # noqa: E731
+    after = P.research(rec["id"], lambda a: {"area_m2": 2400, "zoning": ["일반상업지역"], "far_pct": 800, "bcr_pct": 60, "facts": {}}, none, none)
+    assert P.val(after, "limits", "far") == 420 and P.val(after, "limits", "bcr") == 60
+
+
+@pytest.mark.parametrize("bad", [{"use": "<b>"}, {"form": "x"}, {"far": None}, {"mix": [{"use": "office"}]}])
+def test_save_screen_rejects_bad_scheme(bad):
+    row = drawn()[0]
+    with pytest.raises(P.ProjectError):
+        P.save_screen(ADDR + "1", "오피스텔+상업시설", {**row, "metrics": {**row["metrics"], **bad}})
+    assert not [r for r in P.listing() if r["address"].endswith("1-11")]
+
+
+def screen_js(body):
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+    if not shutil.which("node"):
+        pytest.skip("node 없음")
+    js = Path(P.__file__).parent / "web" / "massing_project.js"
+    out = subprocess.run(["node", "-e", f"const X = require(process.argv[1]); (async () => {{ {body} }})().catch(e => console.log(JSON.stringify({{ error: e.message }})))", str(js)], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+FAKE = """const log = []; let rev = 1, gets = 0; const im = u => ({ id: "p1", rev, research: { land: { ok: true } }, needs: [], chosen: { id: "1-1" }, im: { at: "x", files: { "IM.pptx": u, "review.md": "/tmp/r" } } });
+const q = { look: { address: "가상", area_m2: 100, zoning: ["z"], facts: {}, land_price: null }, uses: [], scheme: {}, poll: { every: 1, limit: 50 } };"""
+
+
+def test_screen_make_survives_timeout():
+    """IM 생성 답이 끊겨도 다시 만들지 않고 사업 파일에서 결과를 찾는다."""
+    r = screen_js(FAKE + """q.call = async t => { log.push(t); if (t === "project_save_screen") return JSON.stringify({ id: "p1", rev, research: {} }); if (t === "project_research") { rev = 2; return { id: "p1", rev, research: { land: { ok: true } } }; }
+      if (t === "project_make_im") throw { code: "tool_error", message: "timed out after 60s" }; if (++gets === 3) rev = 3; return gets < 3 ? { id: "p1", rev: 2, im: {} } : im("https://a.b/c"); };
+      const r = await X.make(q); console.log(JSON.stringify({ log, files: r.files, site: X.payload(q).site }));""")
+    assert r["log"].count("project_make_im") == 1 and r["log"].count("project_get") == 3
+    assert r["files"] == [{"name": "IM.pptx", "url": "https://a.b/c"}] and r["site"] == {"area_m2": 100, "zones": ["z"]}
+
+
+def test_screen_make_tells_real_errors():
+    r = screen_js(FAKE + """q.call = async t => { if (t === "project_save_screen") throw { code: "tool_error", message: "모르는 자산유형입니다" }; }; await X.make(q);""")
+    assert "모르는 자산유형" in r["error"]
+    r = screen_js(FAKE + """q.call = async t => { rev++; return im("/tmp/IM.pptx"); }; await X.make(q);""")
+    assert "파일 저장소" in r["error"]
+
+
+def test_parcels_joined_into_one_site():
+    """필지 여러 개: 한 사업 파일에 담고, 필지가 바뀌면 앞 대지의 값과 배치안을 지운다."""
+    rows, uses = drawn(), "오피스텔+상업시설"
+    a, b, c = "서울특별시 가상구 시험동 7-1", "서울특별시 가상구 시험동 7-2", "서울특별시 가상구 시험동 7-3"
+    rec = P.save_screen(a, uses, rows[0], {"area_m2": 2400}, {"far": {"value": 420, "source": "고시"}}, extra_addresses=[b, a, f" {b} "])
+    assert rec["extra_addresses"] == [b] and P.summary(rec)["extra_addresses"] == [b]
+    assert P.open_project(a, uses)[0]["rev"] == rec["rev"]                       # 필지를 말하지 않으면 그대로 둔다
+    seen = []
+    none = lambda *_, **k: seen.append(k)  # noqa: E731
+    P.research(rec["id"], none, none, none)
+    assert seen[0] == seen[-1] == {"extra_addresses": [b]}
+    part = P.research(rec["id"], lambda *_, **k: {"area_m2": 9, "missing_parcels": "일부 실패: 7-2"}, none, none)
+    assert P.val(part, "site", "area_m2") == 2400 and not part["research"]["site"]["ok"]
+    new, made = P.open_project(a, uses, extra_addresses=[c, b])
+    assert not made and new["id"] == rec["id"] and new["extra_addresses"] == [b, c]
+    assert not new["chosen"] and "area_m2" not in new["site"] and "far" not in new["limits"]
+
+
+def test_screen_sends_all_parcels():
+    r = screen_js("""console.log(JSON.stringify(X.payload({ look: { address: "가", addresses: ["가", "나", "다"] } })));""")
+    assert r["address"] == "가" and r["extra_addresses"] == ["나", "다"]

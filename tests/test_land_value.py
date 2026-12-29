@@ -192,3 +192,30 @@ def test_land_value_tool(monkeypatch, tmp_path):
     assert r["inputs"][0]["key"] == "capacity_mw" and r["inputs"][0]["base"] == 40
     with pytest.raises(ValueError):
         mcp_server.land_value("가상동 1", "없는자산")
+
+    # 필지 두 개, 용도지역이 다름: 용도지역마다 거래를 따로 찾고 합계를 낸다
+    zones = []
+
+    def two(d, address, **k):
+        fake_collect(d, address)
+        row = lambda zone, area: {"jibun": zone, "area": Fact(area, None, "S", None, "api"), "price": Fact(300_000, None, "S", None, "api"), "zoning": Fact(zone, None, "S", None, "api")}  # noqa: E731
+        d.set_table("parcels", "p", [{"key": "jibun", "label": "j"}], [row("일반공업지역", 2000.0), row("자연녹지지역", 500.0)])
+        return {"extra_parcels": k["extra_addresses"][0]}
+    monkeypatch.setattr(orc, "collect", two)
+    monkeypatch.setattr(land_trades, "gather", lambda c, site, **k: (zones.append((site["zone"], site["area_m2"])) or THREE, []))
+    r = mcp_server.land_value("강원 가상시 가상동 1-1", "office", extra_addresses=["ok"])
+    assert zones == [("일반공업지역", 2000.0), ("자연녹지지역", 500.0)] and r["parcels"] == 2 and len(r["land"]["parts"]) == 2
+    with pytest.raises(ValueError, match="모두 찾지 못해"):
+        mcp_server.land_value("강원 가상시 가상동 1-1", "office", extra_addresses=["일부 실패: 1-2"])
+
+
+def test_joined_parcels_are_priced_by_zone():
+    """용도지역이 다른 필지는 따로 추정해 더하고, 하나라도 모르면 합계를 내지 않는다."""
+    est = lambda zone, area, won: ({"zone": zone, "area_m2": area, "official_won_m2": won}, lv.land_estimate({"zone": zone, "area_m2": area, "official_won_m2": won}, []))  # noqa: E731
+    a, b = est("일반상업지역", 1000, 5_000_000), est("제2종일반주거지역", 3000, 1_000_000)
+    r = lv.combine([a, b])
+    tot = [x[1]["summary"]["total_100m"]["base"] for x in (a, b)]
+    assert r["summary"]["total_100m"]["base"] == pytest.approx(sum(tot), abs=0.2) and len(r["parts"]) == 2
+    assert lv.combine([a])["summary"] == a[1]["summary"]
+    none = lv.combine([a, est("자연녹지지역", 500, None)])["summary"]
+    assert none["base"] is None and "자연녹지지역" in none["missing"][0]

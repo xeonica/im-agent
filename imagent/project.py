@@ -389,6 +389,7 @@ def spec(rec, lim: dict, far: float | None = None) -> tuple[dict, str | None]:
         raise ProjectError(f"{plan['label']}은 아직 3차원 배치 계산이 없습니다. scale_review 도구로 규모를 보고 inputs 에 연면적을 넣어 주세요")
     if not (lim["far"] and lim["bcr"]):
         raise ProjectError("용적률과 건폐율 한도를 모릅니다. 조사를 진행하거나 limits 에 far, bcr 을 넣어 주세요")
+    from .estimate.scale_review import seoul_zone_rule
     poly, edges, area, note = _site_poly(rec)
     zones = val(rec, "site", "zones") or []
     has = lambda *w: any(x in str(z) for z in zones for x in w)  # noqa: E731
@@ -401,7 +402,7 @@ def spec(rec, lim: dict, far: float | None = None) -> tuple[dict, str | None]:
     car = val(rec, "limits", "parking_m2_per_car")
     pod = plan["podium"]
     s = {"site": {"poly": poly, "edges": edges or [], "area": area}, "mode": "new", "priority": "balance", "parkM2": {plan["tower"]: car} if car else {},
-         "law": {"far": far or lim["far"], "bcr": lim["bcr"], "height": lim["height"], "daylight": has("전용주거", "일반주거"), "lat": val(rec, "site", "lat") or 37.5,
+         "law": {"far": far or lim["far"], "bcr": lim["bcr"], "height": lim["height"], "daylight": has("전용주거", "일반주거"), "lat": val(rec, "site", "lat") or 37.5, "zone": seoul_zone_rule(rec["address"], zones),
                  "window": 0 if plan["tower"] != "housing" or has("일반상업", "중심상업") else 4 if has("준주거", "근린상업") else 2},
          "podium": {"use": pod["use"], "floors": pod["floors"], "fh": 4.5, "cover": lim["bcr"], "mix": pod["mix"]} if pod else {"floors": 0, "fh": 4.5}, "tower": tower}
     return s, note

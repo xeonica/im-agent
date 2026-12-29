@@ -1149,6 +1149,10 @@ class Estimator:
         if seoul and self.deal.meta.get("sector") == "dev_mixed" and any("준공업" in u for u in used):
             self.deal.review.append({"path": "estimates.far_pct", "kind": "용적률 확인(중요)",
                                      "reason": "준공업지역에서 오피스텔이나 주택을 함께 지으면 조례 제50조에 따라 전체가 250% 이하. 지금 값은 400%이니 섞는 용도를 확인할 것"})
+        if seoul and self.deal.meta.get("sector") in ("dev_residential", "dev_rental_housing", "dev_mixed") and any("상업" in u and "유통" not in u for u in used):
+            self.deal.review.append({"path": "estimates.far_pct", "kind": "용적률 확인(중요)",
+                                     "reason": "상업지역에 공동주택을 지으면 조례 제50조·별표 16에 따라 주거 부분은 용적률 400% 이하(임대주택을 더 확보하면 최대 600%, "
+                                               "서울도심 일반상업·근린상업은 500%)이고, 주거 아닌 용도를 연면적의 10% 이상 섞어야 함. 지금 값은 건물 전체의 상한이니 주거 면적을 따로 확인할 것"})
         if ind_home:                                            # 예전 판은 400%로 계산했으므로 달라진 까닭과 예외를 검토 메모에 남긴다
             self.deal.review.append({"path": "estimates.far_pct", "kind": "용적률 확인(중요)",
                                      "reason": "준공업지역의 공동주택·노인복지주택·오피스텔은 조례 제50조에 따라 250%로 계산. 공공시설 등을 제공하는 지구단위계획이나 "

@@ -452,3 +452,11 @@ def massing_tables(d):
         d.review.append({"path": "tables.scale_limits", "kind": "규모검토", "reason": n})
     if g["by"] != "person":
         d.review.append({"path": "scale.scheme", "kind": "규모검토", "reason": f"{g['id']}안은 이익률이 가장 높은 안을 프로그램이 임시로 고른 것임. 사람이 안을 정해야 함"})
+
+
+def seoul_zone_rule(address, zones) -> str:
+    """3차원 규모검토 엔진(massing_engine.js ZONES)에 넘길 서울 조례 제50조 규칙 이름. 해당 없으면 빈 글자."""
+    if "서울" not in str(address or ""):
+        return ""
+    has = lambda *w: any(x in str(z or "") for z in zones or [] for x in w)  # noqa: E731
+    return "seoul-ind" if has("준공업") else "seoul-com" if has("중심상업", "일반상업", "근린상업") else ""

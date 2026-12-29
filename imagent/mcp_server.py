@@ -690,6 +690,7 @@ def massing_site(address: str, extra_addresses: list[str] | None = None) -> dict
     """주소 → 3차원 규모검토 화면의 대지 입력(필지 윤곽·접한 도로 폭·용도지역 한도·기존 건물)."""
     from .collect.orchestrator import collect as collect_site
     from .collect.site_shape import joined_outline
+    from .estimate.scale_review import seoul_zone_rule
     d = Deal({"meta": {"deal_id": "massing", "sector": "dev_office", "address": address}})
     st = collect_site(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None, shape=True, extra_addresses=extra_addresses)
     estimator.run(d)
@@ -697,8 +698,7 @@ def massing_site(address: str, extra_addresses: list[str] | None = None) -> dict
     rows = lambda t: [{k: v(x) for k, x in r.items()} for r in (d.table(t) or {}).get("rows") or []]  # noqa: E731
     out = {"address": address, "area_m2": d.val("site.parcels_area_m2"), "zoning": sorted({r["zoning"] for r in rows("parcels") if r.get("zoning")}),
            "bcr_pct": d.val("scale.bcr_limit_pct"), "far_pct": d.val("scale.far_limit_pct"),
-           "zone_rule": "seoul-ind" if "서울" in address and any("준공업" in str(r.get("zoning") or "") for r in rows("parcels")) else
-           "seoul-com" if "서울" in address and any(re.search("(중심|일반|근린)상업", str(r.get("zoning") or "")) for r in rows("parcels")) else "",
+           "zone_rule": seoul_zone_rule(address, [r.get("zoning") for r in rows("parcels")]),
            "plans": _plan_names(rows("land_use_plan")),
            "existing": rows("existing_buildings"), "poly": None, "note": None}
     out["parcels"] = [{k: r.get(k) for k in ("jibun", "area", "zoning", "price")} for r in rows("parcels")]

@@ -409,3 +409,10 @@ def test_light_js_runs_without_v8(monkeypatch):
         J.call("scaleSearch", {})
     rows = P.save_screen("서울특별시 가상구 시험동 11-1", "오피스", row)      # 화면에서 저장하는 길은 V8 없이 끝까지 된다
     assert rows["chosen"] and rows["rules"]
+
+
+def test_seoul_commercial_housing_share_capped():
+    """상업지역 주거복합: 주거 몫은 400% 이하, 전체는 그보다 클 수 있다(조례 별표 16)."""
+    m = P.scheme(P.scale(make("공동주택+상업시설", far=800), far_steps=[800], budget=40))["metrics"]
+    home = sum(q["gfa"] for q in m["mix"] if q["use"] == "housing")
+    assert 0 < home <= 2400 * 4.0001 and m["gfa_above"] > home

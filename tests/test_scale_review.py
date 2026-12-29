@@ -220,3 +220,18 @@ def test_seoul_industrial_home_far_explains_exception():
     d = deal("준공업지역", 40, 50, sector="dev_mixed")
     Estimator(d, office_dev.SPEC, "office").far_legal()
     assert any("250%" in r["reason"] for r in d.review)
+
+
+def test_seoul_commercial_housing_warns_residential_cap():
+    d = deal("일반상업지역", 40, 50, sector="dev_mixed")
+    Estimator(d, office_dev.SPEC, "office").far_legal()
+    assert any("별표 16" in r["reason"] for r in d.review)
+    d = deal("일반상업지역", 40, 50)
+    Estimator(d, office_dev.SPEC, "office").far_legal()
+    assert not any("별표 16" in r["reason"] for r in d.review)
+
+
+def test_seoul_zone_rule():
+    from imagent.estimate.scale_review import seoul_zone_rule as z
+    assert z("서울 가구", ["일반상업지역"]) == "seoul-com" and z("서울 가구", ["준공업지역", "일반상업지역"]) == "seoul-ind"
+    assert z("서울 가구", ["유통상업지역"]) == "" and z("부산 가구", ["일반상업지역"]) == ""

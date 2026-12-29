@@ -29,9 +29,16 @@
   function polyDist(p, q) {
     if (inside(p[0], q) || inside(q[0], p)) return 0;
     let m = Infinity;
-    for (let i = 0; i < p.length; i++) for (let j = 0; j < q.length; j++)
-      m = Math.min(m, segSeg(p[i], p[(i + 1) % p.length], q[j], q[(j + 1) % q.length]));
+    for (let i = 0; i < p.length; i++) for (let j = 0; j < q.length; j++) {
+      const d = segSeg(p[i], p[(i + 1) % p.length], q[j], q[(j + 1) % q.length]); if (d < m) m = d;
+    }
     return Math.sqrt(m);
+  }
+  /** 두 직사각형 사이 거리. lim 보다 먼 것이 외접원만으로 분명하면 그 하한(lim 이상)을 바로 돌려준다 — lim 과 견줄 때만 쓴다 */
+  function rectGap(p, q, lim) {
+    const x = (p[0][0] + p[2][0] - q[0][0] - q[2][0]) / 2, y = (p[0][1] + p[2][1] - q[0][1] - q[2][1]) / 2;
+    const far = Math.sqrt(x * x + y * y) - Math.hypot(p[0][0] - p[2][0], p[0][1] - p[2][1]) / 2 - Math.hypot(q[0][0] - q[2][0], q[0][1] - q[2][1]) / 2;
+    return far > lim ? far : polyDist(p, q);
   }
   /** q 가 p 안에 있고, p 의 i 번째 변에서 clear[i] 이상 떨어져 있는가 */
   function fits(q, p, clear) {
@@ -47,7 +54,35 @@
     return true;
   }
   /** 변마다 다른 거리로 안쪽으로 민 다각형. 밀다가 사라지는 짧은 변은 빼고 이웃한 변을 잇는다. 모양이 무너지면 null */
-  function inset(p, ds) {
+  const inset = (p, ds) => { const q = shrink(p, settle(p, ds)); return q && breach(p, ds, q)[0] < 0 ? q : null; };
+  /** 선분 c-d 가 변 a-b 의 안쪽 띠(변에 수직으로 내려 만나는 곳)에서 변에 얼마나 다가가는가. 띠 밖이나 변의 바깥쪽이면 무한 */
+  function near(a, b, c, d) {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (b[0] - a[0]) / l, y = (b[1] - a[1]) / l, U = p => (p[0] - a[0]) * x + (p[1] - a[1]) * y, V = p => (p[1] - a[1]) * x - (p[0] - a[0]) * y, s = 0.01;
+    const u = U(c), k = U(d) - u, v = V(c), h = V(d) - v; let t0 = 0, t1 = 1;
+    if (Math.abs(k) < EPS) { if (u < s || u > l - s) return Infinity; } else { const p = (s - u) / k, q = (l - s - u) / k; t0 = Math.max(0, Math.min(p, q)); t1 = Math.min(1, Math.max(p, q)); if (t0 > t1) return Infinity; }
+    const v0 = v + h * t0, v1 = v + h * t1; return Math.max(v0, v1) < 0 ? Infinity : Math.max(0, Math.min(v0, v1));
+  }
+  /** q 가 이격 ds 를 가장 크게 어긴 변 [번호, 모자란 거리]. 없으면 [-1, 0.01]. 꼭짓점에서는 만나는 두 변 가운데 작은 이격을 쓴다 */
+  function breach(p, ds, q) {
+    const n = p.length; let i = -1, w = 0.01;
+    for (let e = 0; e < n; e++) {
+      const a = p[e], b = p[(e + 1) % n], m = Math.min(ds[e], ds[(e + n - 1) % n]);
+      for (let j = 0; j < q.length; j++) { const c = q[j], r = q[(j + 1) % q.length], d = Math.max(ds[e] - near(a, b, c, r), m - Math.sqrt(ptSeg(a, c, r))); if (d > w) { w = d; i = e; } }
+    }
+    return [i, w];
+  }
+  /** 거의 일직선인 두 변의 거리가 다르면 짧은 쪽이 사라지면서 이웃 변의 이격을 어길 수 있다. 어긴 변이 없어질 때까지 이웃을 같은 거리로 맞춘다(안전한 쪽) */
+  function settle(p, ds) {
+    const n = p.length;
+    for (let k = 0; k < 2 * n; k++) {
+      const q = shrink(p, ds); if (!q) return ds;
+      const i = breach(p, ds, q)[0]; if (i < 0) return ds;
+      const up = ds.slice(); for (const j of [(i + n - 1) % n, (i + 1) % n]) up[j] = Math.max(up[j], ds[i]);
+      if (up.every((d, j) => d === ds[j])) { const m = Math.max(...ds); if (ds.every(d => d === m)) return ds; ds = ds.map(() => m); } else ds = up; // 이웃을 맞춰도 어기면 모든 변을 가장 먼 거리로
+    }
+    return ds;
+  }
+  function shrink(p, ds) {
     let L = p.map((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; return { o: [a[0] - d[1] * ds[i], a[1] + d[0] * ds[i]], d }; });
     for (;;) {
       const n = L.length, out = []; if (n < 3) return null;
@@ -65,15 +100,15 @@
   }
   /** 넓이가 target 이하가 되도록 더 민다. wt[i]: 그 변을 미는 비율(없으면 고르게) */
   function insetTo(p, ds, target, wt) {
-    let best = inset(p, ds);
-    if (!best) return null;
+    const need = ds; ds = settle(p, ds); let best = shrink(p, ds);
+    if (!best || breach(p, need, best)[0] >= 0) return null;
     if (area(best) <= target) return best;
     let lo = 0, hi = Math.sqrt(area(p)) * 2;
     for (let k = 0; k < 40; k++) {
-      const t = (lo + hi) / 2, q = inset(p, ds.map((d, i) => d + t * (wt ? wt[i] : 1)));
+      const t = (lo + hi) / 2, q = shrink(p, ds.map((d, i) => d + t * (wt ? wt[i] : 1)));
       if (q && area(q) > target) lo = t; else { hi = t; if (q) best = q; }
     }
-    return area(best) <= target * 1.001 ? best : null;
+    return area(best) <= target * 1.001 && breach(p, need, best)[0] < 0 ? best : null;
   }
   /** 건물을 한쪽(N·S·E·W)에 붙이려면 반대쪽 변을 주로 민다 */
   /** 반평면(점 p 에서 n 쪽)으로 자른 다각형 */
@@ -189,20 +224,24 @@
   function facing(w, q) {
     let m = Infinity;
     for (const [n, t, off, half] of litWalls(w)) {
-      const L = q.map(p => [(p[0] - w.x) * t[0] + (p[1] - w.y) * t[1], (p[0] - w.x) * n[0] + (p[1] - w.y) * n[1] - off]);
-      for (let i = 0; i < L.length; i++) {
-        const a = L[i], b = L[(i + 1) % L.length], add = v => { if (v > -0.01) m = Math.min(m, Math.max(0, v)); };
-        if (Math.abs(a[0]) < half - 0.01) add(a[1]);
-        for (const e of [-half + 0.01, half - 0.01]) if ((a[0] - e) * (b[0] - e) < 0) add(a[1] + (b[1] - a[1]) * (e - a[0]) / (b[0] - a[0]));
+      const h = half - 0.01, z = q[q.length - 1]; // a0·a1: 벽을 따라, 벽에서 바깥으로 잰 좌표
+      let a0 = (z[0] - w.x) * t[0] + (z[1] - w.y) * t[1], a1 = (z[0] - w.x) * n[0] + (z[1] - w.y) * n[1] - off;
+      for (let i = 0; i < q.length; i++) {
+        const p = q[i], b0 = (p[0] - w.x) * t[0] + (p[1] - w.y) * t[1], b1 = (p[0] - w.x) * n[0] + (p[1] - w.y) * n[1] - off;
+        if (b0 < h && b0 > -h && b1 > -0.01 && b1 < m) m = b1;
+        if ((a0 + h) * (b0 + h) < 0) { const v = a1 + (b1 - a1) * (-h - a0) / (b0 - a0); if (v > -0.01 && v < m) m = v; }
+        if ((a0 - h) * (b0 - h) < 0) { const v = a1 + (b1 - a1) * (h - a0) / (b0 - a0); if (v > -0.01 && v < m) m = v; }
+        a0 = b0; a1 = b1;
       }
     }
-    return m;
+    return m < 0 ? 0 : m;
   }
   const FACE_MIN = 10, SIDE_MIN = 4; // 공동주택: 창 있는 벽이 마주보면 10m 이상, 측벽끼리는 4m(시행령 86조 3항 2호)
-  /** 두 동(날개 묶음) 사이: near=가장 가까운 거리, a·b=각 동의 창 있는 벽에서 상대 동까지 직각 거리 */
-  function pairGap(A, pa, B, pb) {
+  /** 두 동(날개 묶음) 사이: near=가장 가까운 거리(lim 과 견줄 값), a·b=각 동의 창 있는 벽에서 상대 동까지 직각 거리(lit 일 때만) */
+  function pairGap(A, pa, B, pb, lim, lit) {
     let near = Infinity, a = Infinity, b = Infinity;
-    for (const p of pa) for (const q of pb) near = Math.min(near, polyDist(p, q));
+    for (const p of pa) for (const q of pb) near = Math.min(near, rectGap(p, q, lim));
+    if (!lit || near < lim - EPS) return { near, a, b };
     for (const w of A) for (const q of pb) a = Math.min(a, facing(w, q));
     for (const w of B) for (const p of pa) b = Math.min(b, facing(w, p));
     return { near, a, b };
@@ -491,7 +530,27 @@
     r.x -= n[0] * s * by / 2; r.y -= n[1] * s * by / 2; return r;
   }
 
+  /** 입력 윤곽 정리: 겹친 꼭짓점(첫 점을 끝에 한 번 더 적은 경우 포함)과 그 변을 뺀다. 길이 0 인 변은 이격 계산을 무너뜨린다 */
+  function cleanSite(site) {
+    const p = site.poly, e = site.edges || [], keep = p.map((a, i) => i).filter(i => { const a = p[i], b = p[(i + 1) % p.length]; return Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.01; });
+    return keep.length === p.length ? site : Object.assign({}, site, { poly: keep.map(i => p[i]), edges: keep.map(i => e[i] || { road: 0, setback: 1 }) });
+  }
+  /** 경계선이 서로 엇갈리는가(8자 모양) */
+  function crossed(p) {
+    const n = p.length;
+    for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) if ((j + 1) % n !== i && segHit(p[i], p[(i + 1) % n], p[j], p[(j + 1) % n])) return true;
+    return false;
+  }
+  /** 손으로 넣거나 DXF 로 읽은 윤곽 다듬기: 겹친 꼭짓점을 빼고, 전과 양 끝이 같은 변은 도로 폭·이격을 이어받는다 */
+  function tidy(poly, old) {
+    const p = ccw(cleanSite({ poly }).poly), at = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.02;
+    if (p.length > 3 && crossed(p)) return { why: "대지 경계선이 서로 엇갈립니다. 꼭짓점을 둘레 순서대로 넣어 주세요" };
+    if (p.length < 3 || Math.abs(area(p)) < 30) return { why: "꼭짓점을 3개 이상, 30㎡ 넘게 넣어 주세요" };
+    const o = old && old.poly || [], edges = p.map((a, i) => { const b = p[(i + 1) % p.length], j = o.findIndex((c, k) => { const d = o[(k + 1) % o.length]; return at(a, c) && at(b, d) || at(a, d) && at(b, c); }); return Object.assign({ road: 0, setback: 1 }, j >= 0 && old.edges[j]); });
+    return { poly: p, edges, cut: poly.length - p.length };
+  }
   function prepare(spec) {
+    spec = Object.assign({}, spec, { site: cleanSite(spec.site) });
     const poly = ccw(spec.site.poly), flip = area(spec.site.poly) < 0, n = poly.length;
     let edges = (spec.site.edges || []).slice(0, n); while (edges.length < n) edges.push({ road: 0, setback: 1 });
     if (flip) { const e = edges; edges = poly.map((_, i) => e[(2 * n - 2 - i) % n]); }
@@ -503,6 +562,7 @@
     t.mix = (t.mix || []).filter(q => USES[q.use] && q.use !== t.use && (q.floors > 0 || q.pct > 0)).map(q => ({ use: q.use, pct: q.pct, floors: Math.round(q.floors || 0), fh: q.fh || USES[q.use].fh, unitArea: q.unitArea || USES[q.use].unit }));
     S.clear = edges.map(e => Math.max(e.setback || 0, isHousing(t.use) ? (law.aptSetback == null ? 3 : law.aptSetback) : 0)); // 아파트는 건축선·인접 경계에서 3m(서울 건축조례)
     S.base = null; S.warn = [];
+    if (n < 3 || S.siteArea < 1 || crossed(poly)) { S.bad = true; S.baseFar = 0; S.basement = { poly: null, stalls: [] }; S.warn.push(n > 3 && crossed(poly) ? "대지 경계선이 서로 엇갈립니다. 꼭짓점을 둘레 순서대로 넣어 주세요." : "대지 윤곽이 닫힌 모양이 아닙니다."); return S; }
     if (S.mode === "extend") {
       const e = S.existing, foot = e.foot_m2 || e.gfa_m2 / Math.max(1, e.floors);
       const p = e.poly ? ccw(e.poly) : insetTo(poly, edges.map(() => 0.5), foot, sideWeights(poly, e.side));
@@ -550,7 +610,7 @@
     if (foot > S.maxFoot * 1.001 && !(S.base && S.base.existing && on)) return fail("건폐율을 넘습니다");
     const polys = wingsList.map(ws => ws.map(corners)), cap = wingsList.map(ws => Math.min(law.height || 1e9, z0 + SLENDER * Math.min(ws[0].L, ws[0].D)));
     for (let i = 0; i < polys.length; i++) for (let j = i + 1; j < polys.length; j++) {
-      const g = pairGap(wingsList[i], polys[i], wingsList[j], polys[j]);
+      const g = pairGap(wingsList[i], polys[i], wingsList[j], polys[j], t.gapK > 0 ? SIDE_MIN : t.minGap, t.gapK > 0);
       if (t.gapK > 0) { // 공동주택: 창 있는 벽에서 직각 거리로 높이가 정해진다
         if (g.near < SIDE_MIN - EPS || Math.min(g.a, g.b) < FACE_MIN - EPS) return fail("동간거리가 모자랍니다");
         cap[i] = Math.min(cap[i], z0 + g.a / t.gapK); cap[j] = Math.min(cap[j], z0 + g.b / t.gapK);
@@ -600,6 +660,7 @@
 
   /** 배치가 하나도 안 나올 때, 조건을 하나씩 풀어 보고 무엇이 막는지 말해 준다 */
   function whyNone(spec, ms) {
+    if (prepare(spec).bad) return { key: "윤곽", text: "대지 윤곽을 고친 뒤 다시 계산해 주세요." };
     const L = spec.law, P = spec.podium, T = spec.tower, pf = P ? P.floors : 0, tries = [
       [L.height > 0, "높이 한도", `높이 한도 ${L.height}m 안에서는 이 조합이 들어가지 않습니다.`, { law: Object.assign({}, L, { height: 0 }) }],
       [L.daylight, "일조", "정북 일조 사선 때문에 올릴 수 있는 층이 없습니다.", { law: Object.assign({}, L, { daylight: false }) }],
@@ -661,7 +722,7 @@
     o.parkRows = rows; o.cars = Math.ceil(rows.reduce((s, r) => s + r.cars, 0) - 1e-9);
     if (S.mode === "extend") { o.stalls = 0; o.bFloors = S.existing.basements || 0; o.bArea = 0; return; } // 기존 주차장 사정은 모른다
     const cores = []; o.towers.forEach(x => { const g = x.groups; g.forEach(q => { if (q.f0 === 0) q.plan.cores.forEach(c => cores.push(localRect(q.w, c))); }); });
-    o.bCores = cores; const lost = blocked(S, o); o.stallPolys = S.basement.stalls.filter(s => !lost.has(s.key) && !cores.some(c => polyDist(s, c) < 0.3));
+    o.bCores = cores; const lost = blocked(S, o); o.stallPolys = S.basement.stalls.filter(s => !lost.has(s.key) && !cores.some(c => rectGap(s, c, 0.3) < 0.3));
     const ramp = Math.ceil(o.stallPolys.length * 0.06); // 경사로·기계실 몫
     o.stallPolys = o.stallPolys.slice(ramp); o.stalls = o.stallPolys.length;
     o.bFloors = o.stalls ? Math.ceil(o.cars / o.stalls) : 0; o.mech = false; const a = S.basement.area || 0;
@@ -669,8 +730,12 @@
     o.bArea = o.bFloors * a;
   }
 
-  function* search(spec, budget) {
-    const S = prepare(spec), t = S.tower, rand = rng(7), list = []; let tried = 0;
+  const now = () => typeof performance === "undefined" ? Date.now() : performance.now();
+  /** 배치 탐색. slice(ms)마다 진행 상황을 내주어 화면이 멈추지 않게 한다. 내주는 때는 결과에 영향이 없다 */
+  function* search(spec, budget, slice) {
+    const S = prepare(spec), t = S.tower, rand = rng(7), list = []; let tried = 0, mark = now(), done = 0;
+    if (S.bad) return { S, tried, found: 0, options: [] };
+    const late = () => now() - mark > (slice || 40), prog = () => ({ done, tried, found: list.length });
     const hosts = S.mode !== "extend" && S.base ? S.bases.map((b, i) => ({ rg: b.region, id: b.type + ":", i, S: i ? Object.assign({}, S, { base: b, baseFar: b.far }) : S })) : (S.mode === "extend" ? (!S.base ? [] : { vertical: ["on"], horizontal: ["off"], both: ["on", "off"] }[S.existing.how || "both"]) : S.podium && S.podium.floors > 0 && !S.base ? [] : ["ground"]).map((rg, i) => ({ rg, id: rg, i, S })); // 저층부가 안 들어가면 저층부 없는 안으로 바꿔치지 않는다
     const angs = []; S.site.poly.map((a, i) => { const b = S.site.poly[(i + 1) % S.site.poly.length]; return [Math.hypot(b[0] - a[0], b[1] - a[1]), Math.atan2(b[1] - a[1], b[0] - a[0])]; })
       .sort((p, q) => q[0] - p[0]).forEach(([, a]) => { const m = ((a / DEG) % 90 + 90) % 90; if (angs.length < 3 && !angs.some(x => { const d = Math.abs(x - m); return Math.min(d, 90 - d) < 6; })) angs.push(m); });
@@ -690,13 +755,15 @@
         };
         // 저층부 외벽에 0.5m 안쪽으로 나란히 붙인 자리: 폭이 빠듯한 유형은 격자로는 놓이지 않는다
         if (rg === "on" && s.wings.length === 1) for (const q of partsOf(S.base)) q.outer.forEach((A, i) => { const B = q.outer[(i + 1) % q.outer.length], L = edgeL(q.outer, i), d = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], n = [-d[1], d[0]], e = Math.atan2(d[1], d[0]), w = s.wings[0], turn = (((e / DEG - a) % 90) + 90) % 90; if (Math.min(turn, 90 - turn) > 1) return; for (const [along, dep, r] of w.L === w.D ? [[w.L, w.D, 0]] : [[w.L, w.D, 0], [w.D, w.L, Math.PI / 2]]) for (const k of [0, 0.25, 0.5, 0.75, 1]) { const u = along / 2 + 0.5 + (L - along - 1) * k, v = dep / 2 + 0.5; if (L >= along + 1) tryAt([A[0] + d[0] * u + n[0] * v, A[1] + d[1] * u + n[1] * v], e + r); } });
-        for (const r of s.wings.length > 1 ? [0, 90, 180, 270] : s.form === "tower" ? [0] : [0, 90]) for (let u = -R; u <= R; u += step) for (let v = -R; v <= R; v += step) {
-          tryAt(at(f, u, v), (a + r) * DEG);
+        for (const r of s.wings.length > 1 ? [0, 90, 180, 270] : s.form === "tower" ? [0] : [0, 90]) for (let u = -R; u <= R; u += step) {
+          if (late()) { yield prog(); mark = now(); }
+          for (let v = -R; v <= R; v += step) tryAt(at(f, u, v), (a + r) * DEG);
         }
         cache.set(key, spots);
       }
       const spots = cache.get(key), plate = s.wings.reduce((x, w) => x + w.L * w.D, 0), estH = Math.min((S.law.height || 1e9), t.maxFloors * t.fh, Math.max(0, S.maxFar - S.baseFar) / (m * plate) * t.fh);
       for (let k = 0; k < seeds && spots.length; k++) {
+        if (late()) { yield prog(); mark = now(); }
         let pick = [spots[Math.floor(rand() * spots.length)]], pool = spots;
         for (let j = 1; j < m; j++) {
           const last = pick[j - 1]; pool = pool.filter(x => clearOf(t, x, last, k % 2 ? estH * 0.6 : estH));
@@ -707,7 +774,7 @@
         if (o) { o.src = { key, pick, S }; const e = exposure(o, S.law.lat || 37.5, 12, 18, 1); o.sunAvg = e.sunAvg; o.sunPct = e.sunPct; o.viewPct = e.viewPct; list.push(o); }
         if (m === 1 && spots.length <= k) break;
       }
-      if (q % 6 === 5) yield { done: 0.6 * (q + 1) / jobs.length, tried, found: list.length };
+      done = 0.6 * (q + 1) / jobs.length;
     }
     // 한 동씩 놓기: 한쪽 끝부터 놓고, 놓을 때마다 동간거리에 걸리는 자리를 지운다
     const ORDER = { N: p => -p[1], S: p => p[1], W: p => p[0], E: p => -p[0] }, top0 = t.maxFloors * t.fh;
@@ -717,11 +784,12 @@
       for (const mix of [...keys.map(k => [k]), keys.slice().sort((p, q) => q.plate - p.plate)]) for (const hk of hs.i ? [0.5, 0.8] : [0.35, 0.5, 0.65, 0.8, 1]) {
         const H = Math.max(t.fh * 3, Math.min(top0 * hk, (S.law.height || 1e9) - z0)), dir = "NSWE"[(ai + Math.round(hk * 20) + list.length) % 4];
         for (const o of new Set(["N", dir])) {
-          const got = []; let foot = 0;
+          const got = []; let foot = 0; if (late()) { yield prog(); mark = now(); }
           for (const { key, s } of mix) {
             if (got.length >= t.maxCount) break;
             let pool = cache.get(key).filter(x => limitH(S, x, z0) >= H - 1e-6 && got.every(g => clearOf(t, x, g, H))).sort((p, q) => ORDER[o](centerOf(p)) - ORDER[o](centerOf(q)));
             while (pool.length && got.length < t.maxCount && foot * H / t.fh < room) {
+              if (late()) { yield prog(); mark = now(); }
               const x = pool[0]; if (rg !== "on" && (S.base ? S.base.area : 0) + foot + x.plate > S.maxFoot) break;
               got.push(x); foot += x.plate; pool = pool.filter(y => clearOf(t, y, x, H));
             }
@@ -732,7 +800,7 @@
           if (opt) { opt.src = { key: mix[0].key, pick: got, mix: mix.length > 1, S }; const e = exposure(opt, S.law.lat || 37.5, 12, 18, 1); opt.sunAvg = e.sunAvg; opt.sunPct = e.sunPct; opt.viewPct = e.viewPct; list.push(opt); }
         }
       }
-      yield { done: 0.6 + 0.3 * (ai + 1) / angs.length, tried, found: list.length };
+      done = 0.6 + 0.3 * (ai + 1) / angs.length;
     }
     // 좋은 안 몇 개를 골라 동 하나씩 옮겨 보며 다듬는다
     const measure = o => { const e = exposure(o, S.law.lat || 37.5, 12, 18, 1); o.sunAvg = e.sunAvg; o.sunPct = e.sunPct; o.viewPct = e.viewPct; return o; };
@@ -742,19 +810,20 @@
       let best = starts[q]; if (best.far > S.maxFar * 0.985) continue;
       const spots = cache.get(best.src.key);
       for (let k = 0; k < rounds; k++) {
+        if (late()) { yield prog(); mark = now(); }
         const pick = best.src.pick.slice(); pick[Math.floor(rand() * pick.length)] = spots[Math.floor(rand() * spots.length)];
         const o = evaluate(best.src.S, pick.map(x => x.ws), best.form, best.region); tried++;
         if (o && o.far > best.far + 1) { o.src = { key: best.src.key, pick, S: best.src.S }; best = o; }
       }
       if (best !== starts[q]) list.push(measure(best));
-      yield { done: 0.9 + 0.1 * (q + 1) / starts.length, tried, found: list.length };
+      done = 0.9 + 0.1 * (q + 1) / starts.length;
     }
     return { S, tried, found: list.length, options: rank(list, spec.priority, spec.target, t.use) };
   }
   /** 높이 H 로 올릴 때 두 자리가 동간거리를 지키는가 */
   function clearOf(t, x, y, H) {
-    const c = centerOf(x), d = centerOf(y); if (Math.hypot(c[0] - d[0], c[1] - d[1]) < 8) return false;
-    const g = pairGap(x.ws, x.ps, y.ws, y.ps); if (!(t.gapK > 0)) return g.near >= t.minGap - EPS;
+    const c = centerOf(x), d = centerOf(y); if ((c[0] - d[0]) ** 2 + (c[1] - d[1]) ** 2 < 64) return false;
+    const lit = t.gapK > 0, g = pairGap(x.ws, x.ps, y.ws, y.ps, lit ? SIDE_MIN : t.minGap, lit); if (!lit) return g.near >= t.minGap - EPS;
     return g.near >= SIDE_MIN - EPS && Math.min(g.a, g.b) >= Math.max(FACE_MIN, t.gapK * H) - EPS;
   }
   const centerOf = x => [x.ws[0].x, x.ws[0].y];
@@ -994,6 +1063,6 @@
     return ccw(best.map(p => [(p[0] - cx) * k, (p[1] - cy) * k]));
   }
 
-  const api = { PODS, partsOf, podiums, clip, onBase, whyNone, USES, ECON, COST, feas, checks, zoneRule, grossOf, shareOf, areaOf, baseParts, baseUse, zoneRules, powerOf, structure, frame, baseColumns, basementColumns, towerColumns, columnsAt, colBox: box, SPAN, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
+  const api = { tidy, PODS, partsOf, podiums, clip, onBase, whyNone, USES, ECON, COST, feas, checks, zoneRule, grossOf, shareOf, areaOf, baseParts, baseUse, zoneRules, powerOf, structure, frame, baseColumns, basementColumns, towerColumns, columnsAt, colBox: box, SPAN, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Massing = api;
 })(typeof self !== "undefined" ? self : this);

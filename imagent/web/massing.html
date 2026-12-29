@@ -176,7 +176,7 @@ main>.steps{grid-row:1}#stats{grid-row:2}main>.bar{grid-row:3}#stage{grid-row:4}
 </main>
 <div id="trace" role="dialog" aria-label="부지 모양 그리기" hidden><div class="bar"><b>부지 모양 그리기</b><span id="traceNote" class="dim">꼭짓점을 차례로 누르세요. 찍은 점은 끌어서 옮길 수 있습니다.</span><span class="sp"></span><button id="traceUndo">마지막 점 지우기</button><button id="traceNo">취소</button><button id="traceOk" class="go2" style="width:auto">이 모양 쓰기</button></div><div id="traceBox"><canvas id="traceC"></canvas></div></div>
 <div id="toast" role="status"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onload="self.glUp&&glUp()" onerror="self.noThree=1;self.glUp&&glUp()"></script>
 <script>
 /*ENGINE*/
 </script>
@@ -247,11 +247,14 @@ $("edges").addEventListener("input", e => { const i = e.target.dataset.e; if (i 
 for (const id of ["sw", "sh"]) $(id).addEventListener("change", () => { const w = Math.max(8, +$("sw").value) / 2, h = Math.max(8, +$("sh").value) / 2; setSite([[-w, -h], [w, -h], [w, h], [-w, h]], st.edges.length === 4 ? st.edges : null, "직사각형 대지."); });
 $("verts").addEventListener("change", () => {
   const p = $("verts").value.split("\n").map(l => (l.match(/-?\d+(\.\d+)?/g) || []).slice(0, 2).map(Number)).filter(a => a.length === 2);
-  if (p.length < 3 || Math.abs(M.area(p)) < 30) return toast("꼭짓점을 3개 이상, 30㎡ 넘게 넣어 주세요"); setSite(p, p.length === st.edges.length ? st.edges : null, "직접 넣은 윤곽.");
+  const t = M.tidy(p, st); if (t.why) return toast(t.why); setSite(t.poly, t.edges, "직접 넣은 윤곽." + (t.cut ? ` 겹친 꼭짓점 ${t.cut}개를 뺐습니다.` : ""));
 });
-$("dxfin").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const A = (st.facts || {}).site_area_m2, p = M.readDxf(await f.text(), A); e.target.value = ""; if (!p) return toast("닫힌 폴리라인을 찾지 못했습니다. 대지 경계를 한 줄로 이어 닫은 뒤 다시 저장해 주세요");
+$("dxfin").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const A = (st.facts || {}).site_area_m2; let p = null;
+  try { if (f.size > 2e7) return toast("DXF 파일이 너무 큽니다. 대지 경계만 남겨 20MB 아래로 올려 주세요"); p = M.readDxf(await f.text(), A); } catch (_) { return toast("DXF 파일을 읽지 못했습니다. 대지 경계만 남겨 다시 저장해 주세요"); } finally { e.target.value = ""; }
+  if (!p) return toast("닫힌 폴리라인을 찾지 못했습니다. 대지 경계를 한 줄로 이어 닫은 뒤 다시 저장해 주세요");
   const B = Math.abs(M.area(p)), off = A ? Math.abs(B / A - 1) * 100 : 0; if (off > 20) return toast(`도면에 대지면적 ${nf(A, 1)}㎡와 맞는 선이 없습니다(가장 가까운 선 ${nf(B, 1)}㎡)`);
-  setSite(p, null, `DXF에서 읽은 윤곽.${off > 2 ? ` 토지대장 면적과 ${nf(off, 1)}% 차이가 납니다.` : ""}`); D1 = D2 = null; run("DXF 경계"); });
+  const t = M.tidy(p, null); if (t.why) return toast(t.why);
+  setSite(t.poly, t.edges, `DXF에서 읽은 윤곽.${off > 2 ? ` 토지대장 면적과 ${nf(off, 1)}% 차이가 납니다.` : ""}`); D1 = D2 = null; run("DXF 경계"); });
 const seg = (id, fn) => $(id).addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; for (const x of $(id).children) x.setAttribute("aria-pressed", x === b); fn(b.dataset.v); });
 seg("mode", v => { st.mode = v; vis(); });
 const num = id => Math.max(+$(id).min || 0, Math.min(+$(id).max || 1e9, +$(id).value || 0));
@@ -290,7 +293,7 @@ async function run(why) {
   } catch (e) { console.error(e); empty("계산하지 못했습니다. 입력값을 확인해 주세요."); }
   busy = false; $("run").disabled = false; $("run").textContent = "배치 계산"; logRun(typeof why === "string" ? why : ""); show(); keepSite();
 }
-function empty(t) { cur = null; $("sheet").innerHTML = ""; if (gl) { gl.g.clear(); } $("msg").textContent = t; $("msg").style.display = "grid"; $("stats").innerHTML = ""; $("pc").innerHTML = ""; $("picks").innerHTML = ""; $("gnote").textContent = ""; }
+function empty(t) { cur = null; $("sheet").innerHTML = ""; if (gl) wipe(gl.g); $("msg").textContent = t; $("msg").style.display = "grid"; $("stats").innerHTML = ""; $("pc").innerHTML = ""; $("picks").innerHTML = ""; $("gnote").textContent = ""; }
 $("run").addEventListener("click", () => { st.blank = false; run(); });
 $("pods").innerHTML = Object.entries(M.PODS).map(([k, n]) => `<label><input type="checkbox" value="${k}" checked>${n}</label>`).join("");
 const FORM = { bar: "일자형", ell: "ㄱ자형", tower: "타워형", box: "큰 한 덩어리", u: "ㄷ자형", slab: "편복도형", mix: "혼합형" }, WHERE = { on: "위로 증축", off: "옆 별동 증축" };
@@ -349,7 +352,11 @@ seg("gmode", v => { gmode = v; graph(); });
 
 const USECOL = { office: 0x5c86e6, hotel: 0xe07aa8, officetel: 0x35b38c, senior: 0x9ccf5a, housing: 0x35b38c, retail: 0xf0a93b, community: 0xd9cf5f, datacenter: 0x25c3da };
 // ── 3D ──────────────────────────────────────────────
-let gl = null;
+let gl = null, glWait = !self.THREE && !self.noThree; // glWait: three.js 를 아직 받는 중. 늦거나 막혀도 배치도와 숫자는 먼저 나온다
+self.glUp = () => { glWait = false; if (!gl && self.THREE) initGl(); if (cur && gl) { draw3d(true); $("msg").style.display = "none"; } if (tab === "3d") show(); };
+if (glWait) setTimeout(() => { if (glWait) { glWait = false; if (tab === "3d") show(); } }, 20000);
+// 유닛 상자의 위치 버퍼는 geometry.dispose() 로 비워지지 않는다. 따로 비워야 끌 때마다 쌓이지 않는다
+const wipe = G => { G.traverse(x => { if (x.isInstancedMesh) x.dispatchEvent({ type: "dispose" }); if (x.geometry) x.geometry.dispose(); if (x.material) x.material.dispose(); }); G.clear(); };
 const COL = { unit: 0x25c3da, core: 0x8a55d6, sup: 0x8fa3ae, slab: 0xe9edf0, podium: 0xf0a93b, exist: 0x8d969f, site: 0xff5a4c, set: 0xf3d34a, env: 0x7fd08a, ground: 0x2d343b, road: 0x3c454e };
 function initGl() {
   try {
@@ -357,7 +364,7 @@ function initGl() {
     sc.add(new THREE.HemisphereLight(0xffffff, 0x7a838c, 0.62)); const l = new THREE.DirectionalLight(0xffffff, 0.42); l.position.set(-120, 260, 160); sc.add(l);
     gl = { r, sc, cam, g: new THREE.Group(), th: -0.7, ph: 1.05, d: 300, t: new THREE.Vector3(), q: false }; sc.add(gl.g);
   } catch (e) { gl = null; return; }
-  const c = $("gl"), pts = new Map(); let pinch = 0;
+  const c = $("gl"), pts = new Map(); let pinch = 0; c.addEventListener("webglcontextrestored", () => { if (cur) draw3d(); paint3d(); });
   c.addEventListener("pointerdown", e => { c.setPointerCapture(e.pointerId); if (moving && !pts.size && e.button === 0 && dragStart(e)) return; pts.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
   c.addEventListener("pointermove", e => {
     if (drag && drag.id === e.pointerId) return dragTo(e);
@@ -383,7 +390,7 @@ function paint3d() {
 const v3 = (p, z) => new THREE.Vector3(p[0], z, -p[1]);
 function draw3d(fit) {
   if (!gl) return; const G = gl.g, S = res.S, o = cur;
-  G.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.material) x.material.dispose(); }); G.clear();
+  wipe(G);
   const line = (p, z, c) => { const g = new THREE.BufferGeometry().setFromPoints([...p, p[0]].map(q => v3(q, z))); G.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: c }))); };
   const trees = x => { // 비운 자리의 나무(위치는 보기용)
     const [a, b, c, d] = bounds(x.poly), T = new THREE.Object3D(), at = []; for (let u = a + 4; u < c; u += 8) for (let v = b + 4; v < d; v += 8) if ([[2, 2], [-2, 2], [2, -2], [-2, -2]].every(k => M.inside([u + k[0], v + k[1]], x.poly))) at.push([u, v]); if (!at.length) return;
@@ -900,7 +907,7 @@ function show() {
   const d3 = tab === "3d"; $("sheet").style.display = d3 ? "none" : "block"; $("paint").hidden = $("envBox").hidden = $("move").hidden = !d3; $("turn").hidden = !d3 || sel < 0; $("hint").hidden = !d3 || !$("hint").textContent; $("floorPick").hidden = tab !== "plan"; $("floorPick").style.display = tab === "plan" ? "flex" : "none"; $("cutdir").hidden = tab !== "section"; $("face").hidden = tab !== "elev"; $("svgout").hidden = !["site", "plan", "section", "elev"].includes(tab) || !canSave; $("book").hidden = d3 || tab === "scen" || !canSave; $("keep").hidden = $("first").hidden = tab === "scen"; for (const e of [document.querySelector(".bar"), $("stats"), $("graph")]) e.hidden = FLOW_TABS.includes(tab);
   steps(); if (FLOW_TABS.includes(tab)) { $("msg").style.display = "none"; $("sheet").innerHTML = { matrix: drawMatrix, feed: drawFeed, gap: drawGap }[tab](); return; }
   if (tab === "scen") { $("msg").style.display = "none"; $("sheet").innerHTML = drawScen(); return; }
-  if (!cur) return; if (d3) { if (!gl) { $("msg").textContent = "이 브라우저에서는 3차원 화면을 띄울 수 없습니다. 배치도, 평면, 단면은 볼 수 있습니다."; $("msg").style.display = "grid"; } paint3d(); return; }
+  if (!cur) return; if (d3) { if (!gl) { $("msg").textContent = glWait ? "3차원 화면을 준비하고 있습니다. 배치도, 평면, 단면은 지금 볼 수 있습니다." : "이 브라우저에서는 3차원 화면을 띄울 수 없습니다. 배치도, 평면, 단면은 볼 수 있습니다."; $("msg").style.display = "grid"; } paint3d(); return; }
   $("msg").style.display = "none"; $("sheet").innerHTML = { site: drawSite, plan: drawPlan, section: drawSection, elev: drawElev, area: drawArea, biz: drawBiz }[tab]();
   const c = $("copy"); if (c) c.onclick = () => navigator.clipboard.writeText(JSON.stringify(feed(), null, 1)).then(() => toast("복사했습니다"), () => toast("복사가 막혀 있습니다. 표에서 직접 옮겨 주세요"));
 }
@@ -1128,7 +1135,7 @@ if (self.claude && !SERVER) (async () => {
   if (db && user) { const id = await Promise.resolve(user.id()).catch(() => null); if (id) { const c = db.collection("data/users/" + id); store = { doc: k => c.doc ? c.doc(k) : db.doc("data/users/" + id + "/" + k), get: () => c.get() }; listSites(); } }
   show();
 })();
-econUi(); initGl(); fill(); landText(); applyCaps(); if (st.blank) { tab = "matrix"; show(); } else run();
+econUi(); if (self.THREE) initGl(); fill(); landText(); applyCaps(); if (st.blank) { tab = "matrix"; show(); } else run();
 </script>
 </body>
 </html>

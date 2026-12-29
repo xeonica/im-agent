@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 import hmac
 import io
+import math
 import os
 import re
 import tempfile
@@ -25,7 +26,7 @@ import yaml
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
-from . import massing_js, project as project_mod, sectors, storage
+from . import guard, massing_js, project as project_mod, sectors, storage
 from .collect import apis_ext, leasing, region_rules
 from .collect.http import KEYS, NOT_SECRET, Client, CollectError, load_dotenv
 from .deal import Deal
@@ -41,6 +42,7 @@ server = MCPServer(
     instructions=(
         "부동산 IM(투자설명서) 초안 생성기. 공개자료만 쓴다. 숫자를 지어내지 않으며, 출처가 없는 값은 빈칸, "
         "추정값은 '추정 — 확인 필요'로 표시된다. make_im 결과의 review(검토 메모)를 사용자에게 꼭 같이 보여 줄 것."),
+    subscriptions=False,          # 알림 연결(subscriptions/listen)은 쓰지 않는데, 열리면 Vercel 제한 시간(300초)까지 서버를 붙잡는다
 )
 
 WORK = Path(os.environ.get("IMAGENT_WORK_DIR") or Path(tempfile.gettempdir()) / "imagent")
@@ -693,7 +695,7 @@ def massing_site(address: str, extra_addresses: list[str] | None = None) -> dict
     from .collect.site_shape import joined_outline
     from .estimate.scale_review import seoul_zone_rule
     d = Deal({"meta": {"deal_id": "massing", "sector": "dev_office", "address": address}})
-    st = collect_site(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None, shape=True, extra_addresses=extra_addresses)
+    st = collect_site(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None, shape=True, site_only=True, extra_addresses=extra_addresses)
     estimator.run(d)
     v = lambda x: x.value if isinstance(x, Fact) else x  # noqa: E731
     rows = lambda t: [{k: v(x) for k, x in r.items()} for r in (d.table(t) or {}).get("rows") or []]  # noqa: E731
@@ -725,21 +727,30 @@ def massing_site(address: str, extra_addresses: list[str] | None = None) -> dict
     return out
 
 
+# 화면이 부르는 주소의 한도(10분에 이용자마다·모두 합쳐·동시에). 대지는 필지마다 한 번씩 부른다
+SITE_GATE, FEAS_GATE, SITE_RECENT = guard.Gate(30, 90, 2), guard.Gate(120, 400, 2), guard.Recent()
+REGION_GATE, PROJECT_GATE, PROJECT_BODY = guard.Gate(20, 60, 2), guard.Gate(60, 200, 2), 2 * 1024 * 1024
+
+
 @server.custom_route("/massing/site", methods=["POST"])
+@guard.guarded
 async def massing_site_route(request):
     """주소로 대지 불러오기. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
-    from anyio import to_thread
-    from starlette.responses import JSONResponse, PlainTextResponse
-    try:
-        address = str((await request.json()).get("address") or "").strip()
-    except (ValueError, AttributeError):
-        return PlainTextResponse("JSON 본문이 필요합니다", status_code=400)
+    from starlette.responses import JSONResponse
+    address = " ".join(str((await guard.read_json(request)).get("address") or "").split())
     if not address:
-        return PlainTextResponse("주소를 넣어 주세요", status_code=400)
-    try:
-        return JSONResponse(await to_thread.run_sync(lambda: massing_site(address)))
-    except (SystemExit, ValueError, CollectError) as e:
-        return PlainTextResponse(str(e), status_code=422)
+        raise guard.Refused(400, "주소를 넣어 주세요")
+    if len(address) > 200:
+        raise guard.Refused(400, "주소가 너무 깁니다. 한 곳만 넣어 주세요")
+    out = SITE_RECENT.get(address)
+    if out is None:
+        out = await guard.run(SITE_GATE, request, lambda: massing_site(address))
+        if out.get("poly"):                       # 일부만 받은 결과는 다시 조회할 수 있게 기억하지 않는다
+            SITE_RECENT.put(address, out)
+    else:                                         # 그 사이 지역 기준을 조사·대조했을 수 있다
+        from anyio import to_thread
+        out = {**out, "region": await to_thread.run_sync(lambda: region_rules.status(address, out["zoning"], WORK))}
+    return JSONResponse(out)
 
 
 def massing_region(address: str, zones: list[str], action: str) -> dict:
@@ -766,23 +777,23 @@ def massing_region(address: str, zones: list[str], action: str) -> dict:
 
 
 @server.custom_route("/massing/region", methods=["POST"])
+@guard.guarded
 async def massing_region_route(request):
     """지역 기준 조사·대조. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
-    from anyio import to_thread
-    from starlette.responses import JSONResponse, PlainTextResponse
-    try:
-        b = await request.json()
-        address, zones, action = str(b.get("address") or "").strip(), [str(z) for z in b.get("zones") or []][:10], str(b.get("action") or "status")
-    except (ValueError, AttributeError, TypeError):
-        return PlainTextResponse("JSON 본문이 필요합니다", status_code=400)
-    try:
-        return JSONResponse(await to_thread.run_sync(lambda: massing_region(address, zones, action)))
-    except (ValueError, CollectError) as e:
-        return PlainTextResponse(str(e), status_code=422)
+    from starlette.responses import JSONResponse
+    b = await guard.read_json(request)
+    address, zones, action = str(b.get("address") or "").strip()[:200], b.get("zones") or [], str(b.get("action") or "status")
+    if not isinstance(zones, list):
+        raise guard.Refused(400, "JSON 본문이 필요합니다")
+    zones = [str(z) for z in zones][:10]
+    return JSONResponse(await guard.run(REGION_GATE, request, lambda: massing_region(address, zones, action)))
 
 
 MASSING_SECTORS = {"officetel": "dev_officetel", "housing": "dev_residential", "office": "dev_office", "datacenter": "dev_datacenter",
                    "hotel": "dev_hotel", "senior": "dev_senior_housing"}
+
+
+INPUT_MAX = {"개월": 600, "년": 100, "년차": 100, "개월/년": 12, "회": 100, "%": 10000}       # 기간은 달마다 현금흐름을 만들므로 터무니없이 길면 서버가 멈춘다
 
 
 def massing_feasibility(use: str, address: str, assumptions: dict) -> dict:
@@ -794,6 +805,9 @@ def massing_feasibility(use: str, address: str, assumptions: dict) -> dict:
     sector = MASSING_SECTORS[use]
     spec = MODELS[sectors.get(sector).model].SPEC
     vals = {k: v for k, v in assumptions.items() if k in spec and isinstance(v, (int, float)) and not isinstance(v, bool)}
+    for k, v in vals.items():
+        if not math.isfinite(v) or abs(v) > INPUT_MAX.get(spec[k][1], 1e15):
+            raise ValueError(f"값이 너무 크거나 숫자가 아닙니다: {spec[k][2]}")
     vals.setdefault("sale_rate_pct", 100)            # 간이 계산과 같은 조건(전량 분양·입소, 준공 2개월 뒤 정산)
     vals.setdefault("move_in_pct", 100)
     vals.setdefault("months_after_completion", 2)
@@ -807,30 +821,27 @@ def massing_feasibility(use: str, address: str, assumptions: dict) -> dict:
     missing = (d.meta.get("model") or {}).get("missing_inputs") or []
     out = {k: d.val(p) for k, p in (("profit", "returns.profit"), ("margin_pct", "returns.margin_pct"), ("equity_irr_pct", "returns.equity_irr_pct"),
                                     ("project_irr_pct", "returns.project_irr_pct"), ("tdc", "cost.tdc"), ("land", "cost.land"), ("construction", "cost.construction"), ("revenue", "revenue.total"), ("land_breakeven", "cost.land_breakeven"))}
+    out = {k: v if isinstance(v, (int, float)) and math.isfinite(v) else None for k, v in out.items()}
     return {**out, "missing": [spec[n][2] if n in spec else n for n in missing], "inputs": vals}
 
 
 @server.custom_route("/massing/feasibility", methods=["POST"])
+@guard.guarded
 async def massing_feasibility_route(request):
     """시나리오 사업수지. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
-    from anyio import to_thread
-    from starlette.responses import JSONResponse, PlainTextResponse
-    try:
-        b = await request.json()
-        use, address, a = str(b.get("use") or ""), str(b.get("address") or "").strip(), dict(b.get("assumptions") or {})
-    except (ValueError, AttributeError, TypeError):
-        return PlainTextResponse("JSON 본문이 필요합니다", status_code=400)
-    try:
-        return JSONResponse(await to_thread.run_sync(lambda: massing_feasibility(use, address, a)))
-    except (SystemExit, ValueError, CollectError) as e:
-        return PlainTextResponse(str(e), status_code=422)
+    from starlette.responses import JSONResponse
+    b = await guard.read_json(request)
+    use, address, a = str(b.get("use") or ""), str(b.get("address") or "").strip()[:200], b.get("assumptions") or {}
+    if not isinstance(a, dict):
+        raise guard.Refused(400, "JSON 본문이 필요합니다")
+    return JSONResponse(await guard.run(FEAS_GATE, request, lambda: massing_feasibility(use, address, a)))
 
 
 @server.custom_route("/massing/project", methods=["POST"])
+@guard.guarded
 async def massing_project_route(request):
     """규모검토 화면 ↔ 사업 파일. action: assets | list | create | research | scale | save_screen | make | open | save. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
-    from anyio import to_thread
-    from starlette.responses import JSONResponse, PlainTextResponse
+    from starlette.responses import JSONResponse
 
     def work(b):
         act = b.get("action")
@@ -860,18 +871,13 @@ async def massing_project_route(request):
         except project_mod.ProjectError:
             spec = None                                   # 면적·한도를 아직 모르면 화면 값은 그대로 둔다
         return {**project_mod.summary(rec), "spec": spec}
+    b = await guard.read_json(request, PROJECT_BODY)
     try:
-        b = await request.json()
-        if not isinstance(b, dict):
-            raise ValueError
-    except ValueError:
-        return PlainTextResponse("JSON 본문이 필요합니다", status_code=400)
-    try:
-        return JSONResponse(await to_thread.run_sync(lambda: work(b)))
+        return JSONResponse(await guard.run(PROJECT_GATE, request, lambda: work(b)))
     except storage.VersionConflict:
-        return PlainTextResponse("다른 곳에서 먼저 고친 사업 파일입니다. 다시 불러온 뒤 저장해 주세요", status_code=409)
-    except (SystemExit, ValueError, massing_js.MassingUnavailable) as e:
-        return PlainTextResponse(str(e), status_code=422)
+        raise guard.Refused(409, "다른 곳에서 먼저 고친 사업 파일입니다. 다시 불러온 뒤 저장해 주세요") from None
+    except massing_js.MassingUnavailable as e:
+        raise guard.Refused(422, str(e)) from None
 
 
 OPEN_PATHS = ("/files", "/health", "/", "/studio", "/studio/options", "/massing")
@@ -911,7 +917,13 @@ def http_app():
     inner = server.streamable_http_app(
         streamable_http_path="/mcp", stateless_http=True, json_response=True,
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
-    return BearerAuth(inner)
+
+    async def app(scope, receive, send):
+        # 서버가 먼저 보내는 알림은 없는데, GET /mcp 를 받아 주면 빈 연결이 Vercel 제한 시간(300초)까지 남는다. MCP 규격대로 405 로 답한다
+        if scope["type"] == "http" and scope.get("method") == "GET" and scope.get("path", "").rstrip("/") == "/mcp":
+            return await _plain(send, 405, "이 서버는 알림 연결을 쓰지 않습니다", {b"allow": b"POST, DELETE"})
+        return await inner(scope, receive, send)
+    return BearerAuth(app)
 
 
 def serve(stdio: bool = False, host: str = "127.0.0.1", port: int = 8000):

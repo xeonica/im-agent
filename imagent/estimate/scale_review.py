@@ -27,6 +27,7 @@ LIMITS_NOTE = ("공동주택 채광방향 높이제한·동간거리, 가로구�
                "반영하지 않은 개략 검토 — 건축사 검토로 확정")
 COVERAGE = (("건폐율 최대", 1.0), ("중간", 0.75), ("타워형", 0.5))      # 대안: 건폐율 한도 중 쓰는 비율(분석 기본값)
 COLUMNS = 400            # 필지를 남북 방향 띠로 나누는 수
+MAX_FLOORS = 150         # 용적률 입력이 터무니없이 커도 계산이 끝나게 하는 안전 한도
 EPS = 1e-6
 
 
@@ -106,6 +107,9 @@ def stack(st, site: float, bcr_pct: float, far_pct: float, fh: float, height: fl
     target, cap = site * far_pct / 100, site * bcr_pct / 100
     plates, gfa, stop = [], 0.0, "용적률"
     while gfa < target - EPS:
+        if len(plates) >= MAX_FLOORS:
+            stop = f"{MAX_FLOORS}층"
+            break
         z = (len(plates) + 1) * fh
         if height and z > height + EPS:
             stop = "최고높이"
@@ -356,7 +360,7 @@ def tables(est):
     if ok_park is False:
         d.review.append({"path": "tables.scale_limits", "kind": "규모검토",
                          "reason": f"법정 주차 {n_park:,}대에 필요한 면적 약 {park_m2:,.0f}㎡(대당 {c['parking_area_m2']['value']}㎡ 가정)가 "
-                                   f"모델의 지하·용적률 제외 면적 {below:,.0f}㎡보다 큼 — 지하 비율(below_ratio_pct)과 공사비가 적게 잡혔을 수 있음"})
+                                   f"모델의 지하·용적률 제외 면적 {below:,.0f}㎡보다 큼 — 지하 연면적 비율과 공사비가 적게 잡혔을 수 있음"})
     if s["seoul"]:
         pct = landscape_pct(s["site"], tot or best["gfa"], s["zones"])
         est._src("SEOUL_LANDSCAPE_ORDINANCE")

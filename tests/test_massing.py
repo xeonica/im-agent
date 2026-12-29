@@ -123,6 +123,13 @@ def test_page_has_engine_inlined():
     assert "function searchAll" in page and "/*ENGINE*/" not in page and "/massing" in mcp_server.OPEN_PATHS and "/massing/site" not in mcp_server.OPEN_PATHS
 
 
+def test_redraw_frees_instanced_boxes():
+    """three.js r128 의 InstancedMesh 는 geometry.dispose() 만으로 위치 버퍼가 비워지지 않는다. 끌 때마다 다시 그리므로 쌓인다."""
+    page = (Path(mcp_server.__file__).parent / "web" / "massing.html").read_text(encoding="utf-8")
+    assert 'x.isInstancedMesh) x.dispatchEvent({ type: "dispose" })' in page[page.index("const wipe"):page.index("G.clear()")]
+    assert "wipe(G);" in page[page.index("function draw3d"):] and "wipe(gl.g)" in page[page.index("function empty"):] and page.count(".clear()") == 1
+
+
 @needs_node
 def test_one_by_one_placement_beats_few_towers():
     r = node("""const s = spec("housing", { poly: [[-70,-60],[70,-60],[70,60],[-70,60]] }), best = m => { s.law.aptSetback = 0; s.tower.maxCount = m; return Math.max(...M.searchAll(s, 200).options.map(o => o.farPct)); };
@@ -609,3 +616,100 @@ console.log(JSON.stringify([A(q.poly), q.edges[0], q.edges[1], S.fromParcel({ po
     assert off is None and cross is None and bad is None and key == "1_2" and none == ""
     page = (ENGINE.with_name("massing.html")).read_text(encoding="utf-8")
     assert "/*PARCEL*/" in page and "토지이음" in page
+
+
+# ── 안정화 ──
+@needs_node
+def test_inset_keeps_every_setback_on_concave_and_straight_sites():
+    """오목하거나 한 직선이 둘로 나뉜 대지에서도 안쪽 선은 변마다 정한 이격을 지킨다. 예전에는 이웃 변의 이격이 다르면 어겼다."""
+    r = node("""let sd = 5; const R = () => { sd = (sd * 1103515245 + 12345) & 0x7fffffff; return sd / 0x7fffffff; }; let made = 0, bad = 0;
+      for (let k = 0; k < 3000; k++) { const n = 3 + Math.floor(R() * 8), r = 5 + R() * 60, p = []; for (let i = 0; i < n; i++) { const t = (i + R() * .7) / n * 6.28318, q = r * (R() < .5 ? 1 : .5 + R() * .5); p.push([q * Math.cos(t), q * Math.sin(t)]); }
+        const P = M.ccw(p); if (R() < .3) P.splice(1, 0, [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2]);
+        const c = P.map(() => [1, 2, 3, 5][Math.floor(R() * 4)]), q = M.inset(P, c); if (!q) continue; made++;
+        if (q.some(v => P.some((a, i) => { const b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = ((v[0] - a[0]) * (b[0] - a[0]) + (v[1] - a[1]) * (b[1] - a[1])) / l; return u >= 0 && u <= l && c[i] - Math.abs((b[0] - a[0]) * (v[1] - a[1]) - (b[1] - a[1]) * (v[0] - a[0])) / l > .05; }))) bad++; }
+      console.log(JSON.stringify({ made, bad }))""")
+    assert r["made"] > 2000 and r["bad"] == 0
+
+
+@needs_node
+def test_inset_does_not_shrink_more_than_asked_at_an_inner_corner():
+    """꺾인 대지의 안쪽 모서리는 두 변이 함께 쓴다. 먼 쪽 이격을 옆 변 전체에 요구해 건물이 줄면 안 된다."""
+    r = node("""const P = [[0,0],[80,0],[80,40],[40,40],[40,80],[0,80]];
+      console.log(JSON.stringify([M.inset(P, [0,0,1,0,1,1]), M.inset(P, [3,3,11,3,11,3])]))""")
+    assert r[0] == [[1, 0], [80, 0], [80, 39], [40, 39], [40, 79], [1, 79]]
+    assert r[1] == [[3, 3], [77, 3], [77, 29], [37, 29], [37, 69], [3, 69]]
+
+
+@needs_node
+def test_inset_never_returns_a_line_closer_than_asked():
+    """변마다 이격이 다른 작은 오목한 대지: 못 지키면 어긴 윤곽 대신 '없음'이어야 한다(무작위 시험에서 나온 대지)."""
+    r = node("""const P = [[8.2,4.2],[3,6.9],[-0.7,8.1],[-3.5,3.6],[-13.9,3.4],[-5.8,-2.4],[-0.9,-13.8],[5.7,-12.8],[6.3,-5.1]], c = [2,1,2,2,5,0,5,5,0];
+      const gap = q => Math.min(...P.map((a, i) => { const b = P[(i + 1) % P.length], l = (b[0]-a[0]) ** 2 + (b[1]-a[1]) ** 2; return Math.min(...q.map(v => { const u = Math.max(0, Math.min(1, ((v[0]-a[0]) * (b[0]-a[0]) + (v[1]-a[1]) * (b[1]-a[1])) / l)); return Math.hypot(v[0]-a[0]-u*(b[0]-a[0]), v[1]-a[1]-u*(b[1]-a[1])) - c[i]; })); }));
+      const q = M.inset(P, c); console.log(JSON.stringify({ gap: q ? gap(q) : 0 }))""")
+    assert r["gap"] > -0.05
+
+
+@needs_node
+def test_broken_outlines_do_not_crash_or_give_false_plans():
+    r = node("""const go = poly => { const s = spec("office", { poly }); s.site.edges = poly.map(() => ({ setback: 2 })); const r = M.searchAll(s, 100); return { n: r.options.length, far: r.options.map(o => +o.far.toFixed(3)), warn: r.S.warn }; }, B = [[-45,-35],[45,-35],[45,35],[-45,35]];
+      console.log(JSON.stringify({ plain: go(B), dup: go([B[0], B[1], B[1], B[2], B[3], B[3]]), cross: go([B[0], B[2], B[1], B[3]]), line: go([[0,0],[50,0],[100,0]]), two: go([[0,0],[50,0]]) }))""")
+    assert r["plain"]["n"] and r["dup"]["far"] == r["plain"]["far"]
+    assert r["cross"]["n"] == r["line"]["n"] == r["two"]["n"] == 0
+    assert "엇갈" in r["cross"]["warn"][0] and "닫힌" in r["two"]["warn"][0]
+
+
+@needs_node
+def test_tidy_keeps_road_of_unchanged_edges():
+    r = node("""const old = { poly: [[0,0],[40,0],[40,30],[0,30]], edges: [{ road: 15, setback: 3 }, { road: 0, setback: 1 }, { road: 6, setback: 2 }, { road: 0, setback: 1 }] };
+      const roads = t => t.poly.map((a, i) => [a, t.poly[(i + 1) % t.poly.length], t.edges[i].road]).filter(x => x[2]);
+      console.log(JSON.stringify([roads(M.tidy([[0,0],[40,0],[40,0],[50,15],[40,30],[0,30]], old)), roads(M.tidy([[0,30],[40,30],[40,0],[0,0]], old)), M.tidy([[0,0],[40,30],[40,0],[0,30]], old).why, M.tidy([[0,0],[1,0],[1,1]], old).why, M.tidy([], old).why]))""")
+    assert r[0] == [[[0, 0], [40, 0], 15], [[40, 30], [0, 30], 6]] and sorted(x[2] for x in r[1]) == [6, 15]
+    assert all({tuple(x[0]), tuple(x[1])} == ({(0, 0), (40, 0)} if x[2] == 15 else {(40, 30), (0, 30)}) for x in r[1])
+    assert "엇갈" in r[2] and "30㎡" in r[3] and "30㎡" in r[4]
+
+
+@needs_node
+def test_search_gives_the_screen_a_turn_often():
+    """계산이 화면을 오래 붙잡지 않는다. 시계로 재지 않고, 짧은 조각을 달라고 하면 그만큼 자주 돌려주는지와 결과가 같은지를 본다."""
+    r = node("""const s = spec("housing", { daylight: true, poly: [[-120,-90],[120,-90],[120,90],[-120,90]] }); s.tower.maxCount = 6;
+      const go = slice => { const g = M.search(s, 300, slice); let n = 0, r = g.next(); while (!r.done) { n++; r = g.next(); } return [n, r.value.options.map(o => [o.far, o.units, o.score])]; }, a = go(0), b = go(1e9);
+      console.log(JSON.stringify([a[0], b[0], JSON.stringify(a[1]) === JSON.stringify(b[1])]))""")
+    assert r[0] >= 30 and r[0] > r[1] and r[2]
+
+
+def test_page_does_not_wait_for_the_3d_library():
+    page = (ENGINE.with_name("massing.html")).read_text(encoding="utf-8")
+    tag = page[page.rindex("<script", 0, page.index("three.min.js")):page.index("three.min.js")]
+    assert " async " in tag
+
+
+def test_address_lookup_collects_only_the_site(monkeypatch):
+    """화면의 주소 조회는 필지 자료와 가까운 역만 받는다. IM 용 지도·실거래·사진·뉴스까지 받아 30초 넘게 걸리던 문제."""
+    from imagent.collect import apis, apis_ext, orchestrator
+    from imagent.collect.http import CollectError
+    from imagent.facts import Source
+    src, asked = Source(id="S", title="합성"), []
+
+    class Net:
+        def __init__(self, **k): pass
+
+        def __getattr__(self, name):
+            def ask(url="?", *a, **k):
+                asked.append(url)
+                raise CollectError("시험: 네트워크 없음")
+            return ask
+    info = {"road_address": "가상로 1", "jibun_address": "서울특별시 강남구 가상동 1", "adm_cd": "1168010100", "pnu": "1168010100100010000", "dong": "가상동"}
+    monkeypatch.setattr(mcp_server, "Client", Net)
+    monkeypatch.setattr(apis, "juso_lookup", lambda c, a: (info, src))
+    monkeypatch.setattr(apis, "vworld_geocode", lambda c, a: ({"lon": LON, "lat": LAT}, src))
+    monkeypatch.setattr(apis, "land_characteristics", lambda c, p: ({"jibun": "1", "area_m2": 3000.0, "land_category": "대", "zoning": "제3종일반주거지역", "land_use": "업무용", "official_price": 1e7}, src))
+    monkeypatch.setattr(apis, "land_use_plan", lambda c, p: ([{"name": "제3종일반주거지역", "relation": "포함"}], src))
+    monkeypatch.setattr(orchestrator, "_building_titles", lambda c, p, st: ([{"name": "가", "use": "업무시설", "tot_area": 5000.0, "far_area": 4000.0, "floors_above": 5, "floors_below": 1, "approved": "2001"}], src))
+    pt = lambda x, y: (LON + x / KX, LAT + y / KY)  # noqa: E731
+    shape = {"source_id": "S", "area_m2": 3000, "rings": [[pt(0, 0), pt(60, 0), pt(60, 0), pt(60, 50), pt(0, 50), pt(0, 0)]], "open": []}
+    monkeypatch.setattr(site_shape, "collect", lambda d, c, *a: d.meta.update(site_shape=shape))
+    monkeypatch.setattr(apis_ext, "kakao_nearby", lambda *a, **k: ([{"name": "가상역 2호선", "distance_m": 240, "address": ""}], src))
+    r = mcp_server.massing_site("서울특별시 강남구 가상동 1")
+    assert asked == [] and r["facts"]["station_name"] == "가상역 2호선" and r["facts"]["station_dist_m"] == 240      # 검토 매트릭스의 역세권 항목
+    assert r["area_m2"] == 3000 and r["bcr_pct"] == 50 and r["far_pct"] == 250 and r["land_price"] == 1e7 and r["existing"][0]["far_area"] == 4000
+    assert len(r["poly"]) == len(r["edges"]) == 4                                    # 겹친 꼭짓점은 빠진다

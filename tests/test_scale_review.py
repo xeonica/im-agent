@@ -235,3 +235,8 @@ def test_seoul_zone_rule():
     from imagent.estimate.scale_review import seoul_zone_rule as z
     assert z("서울 가구", ["일반상업지역"]) == "seoul-com" and z("서울 가구", ["준공업지역", "일반상업지역"]) == "seoul-ind"
     assert z("서울 가구", ["유통상업지역"]) == "" and z("부산 가구", ["일반상업지역"]) == ""
+
+
+def test_absurd_far_still_ends():
+    r = sr.stack(sr.square_strips(1000), 1000, 60, 1e9, 4, None, False, 0.5, 100)
+    assert r["floors"] == sr.MAX_FLOORS and "층" in r["stop"]

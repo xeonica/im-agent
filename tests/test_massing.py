@@ -477,7 +477,7 @@ def test_lookup_to_site():
     f, s = r["f"], r["s"]
     assert f["area_m2"] == 1000 and f["land_price"] == 1400000 and (f["far_pct"], f["bcr_pct"]) == (250, 60) and f["region"]["key"] == "경기도 가상시"
     assert f["facts"]["existing_floors"] == 5 and f["facts"]["existing_year"] == 2005 and f["facts"]["road_max_m"] == 35 and "교육환경보호구역" in f["plans"]
-    assert s["zone_rule"] == "seoul-ind" and s["far_pct"] == 400 and r["none"] is None and r["t"] == [["rule", "plan", "relief"], ["plan"]]
+    assert s["zone_rule"] == "seoul-ind" and s["far_pct"] == 400 and r["none"] is None and r["t"] == [["rule", "plan", "relief", "market"], ["plan", "market"]]
     assert "가상 지구단위계획구역" in r["q"] and "1-2" not in r["q"] and "1000" not in r["q"]      # 지번과 면적은 검색으로 내보내지 않는다
 
 
@@ -503,3 +503,43 @@ def test_web_answers_are_checked_before_use():
     assert [i["effect"].get("far_max_pct") for i in r["rule"]["items"]] == [220, None] and r["rule"]["dropped"] == 3 and r["rule"]["set"] == {"green": 15, "parkM2": 150}
     assert r["kinds"] == ["plan", "incentive", "plan"] and r["st"] == ["yes", "yes", "ask", "yes", "no"]
     assert r["cap"] == 220 and r["cap2"] == 180 and r["bad"] == 0      # 확인 필요는 '해당함'을 누른 뒤에만, 조례보다 높은 계획 한도는 1차안에 넣지 않는다
+
+
+# ── 필지 여러 개, 부지 모양, 시세 ──
+@needs_node
+def test_addresses_and_merge_parcels():
+    r = site_js(LOOKUP + """const A = X.fromLookup(P("서울 가구 나동 1-1", "일반상업지역"), ""), B = X.fromLookup(P("서울 가구 나동 1-2", "제3종일반주거지역"), "");
+    const m = X.merge([A, B], []), w = z => X.weigh(z, true); console.log(JSON.stringify({ a: X.addresses("서울 가구 나동 1-1, 1-2\\n다동 3\\n부산 라구 마동 4"), m, one: X.merge([A], []), w: w([{ area_m2: 100, zone: "일반상업지역", others: ["제3종일반주거지역"], share: 40 }]), none: w([{ area_m2: 100, zone: "일반상업지역", others: ["제3종일반주거지역"], share: null }]) }))""")
+    assert r["a"] == ["서울 가구 나동 1-1", "서울 가구 나동 1-2", "서울 가구 다동 3", "부산 라구 마동 4"]
+    m = r["m"]
+    assert m["area_m2"] == 2000 and m["far_pct"] == 525 and m["bcr_pct"] == 55 and m["address"].endswith("외 1필지") and m["poly"] is None and len(m["existing"]) == 1   # 800%와 250%, 60%와 50%의 면적 가중 평균
+    assert r["one"]["address"] == "서울 가구 나동 1-1" and r["one"]["far_pct"] == 800 and r["w"] == {"far": 470, "bcr": 54} and r["none"]["far"] == 800
+
+
+@needs_node
+def test_merge_outlines_and_trace():
+    r = site_js("""const o = [127, 37.5], k = 111320 * Math.cos(37.5 * Math.PI / 180), at = x => [127 + x / k, 37.5], a = { poly: [[0,0],[20,0],[20,30],[0,30]], edges: [{ road: 12 }, {}, {}, {}], origin: o }, b = x => ({ poly: [[0,0],[15,0],[15,20],[0,20]], edges: [{ road: 12 }, { road: 6 }, {}, {}], origin: at(x) });
+    const area = p => p.reduce((s, q, i) => s + q[0] * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * q[1], 0) / 2, ok = X.mergeShape([a, b(20.2)]);
+    console.log(JSON.stringify({ ok, area: area(ok.poly), gap: X.mergeShape([a, b(26)]), miss: X.mergeShape([a, null]), tr: X.fromTrace([[0,0],[100,0],[100,50],[0,50]], 1250), cross: [X.crossed([[0,0],[1,1],[1,0],[0,1]]), X.crossed([[0,0],[1,0],[1,1],[0,1]])] }))""")
+    assert len(r["ok"]["poly"]) == 6 and r["area"] == pytest.approx(900, rel=0.01) and sorted(e.get("road") or 0 for e in r["ok"]["edges"]) == [0, 0, 0, 0, 6, 12]
+    assert r["gap"]["apart"] and "poly" not in r["gap"] and "poly" not in r["miss"]
+    assert r["tr"] == [[-25, 12.5], [25, 12.5], [25, -12.5], [-25, -12.5]] and r["cross"] == [True, False]
+
+
+@needs_node
+def test_market_answers_are_checked():
+    r = site_js("""const a = X.parse("office+retail:1"), u = "https://example.com/a"; console.log(JSON.stringify(X.readMarket({ land: [{ name: "가", unit_price: 5000, source_url: u }, { name: "나", unit_price: 5 , source_url: u }, { name: "다", unit_price: 6000 }],
+      prices: [{ use: "office", unit_price: 9, source_url: u }, { use: "office", unit_price: 90000, source_url: u }, { use: "hotel", unit_price: 10, source_url: u }], missing: [] }, a, "2026-12-29")))""")
+    assert [x["value"] for x in r["land"]] == [5000] and list(r["prices"]) == ["office"] and [x["value"] for x in r["prices"]["office"]] == [9] and r["dropped"] == 4 and r["n"] == 2
+
+
+@needs_node
+def test_small_lot_gives_many_layouts():
+    r = node("""const box = a => { const s = Math.sqrt(a) / 2; return { site: { poly: [[-s,-s],[s,-s],[s,s],[-s,s]], edges: [{ road: 20, setback: 1 }, { setback: 1 }, { setback: 1 }, { setback: 1 }] } }; };
+    const go = a => { const s = Object.assign(spec("hotel"), box(a)); s.law = { bcr: 60, far: 800, height: 0, window: 0, lat: 37.5 }; s.podium = { use: "retail", floors: 2, fh: 4.5 }; const r = M.searchAll(s, 500); return { S: r.S.basement.area, o: r.options.map(o => ({ n: o.count, form: o.form, cars: o.cars, stalls: o.stalls, b: o.bFloors, mech: o.mech, area: o.bArea, far: o.farPct, one: o.towers.every(t => t.groups.every(g => !g.w.single || g.plan.units.every(q => q.v0 * g.plan.back < 6.6))) })) }; }; console.log(JSON.stringify([go(700), go(2000)]))""")
+    small, mid = r
+    assert len(small["o"]) >= 3 and len(mid["o"]) >= 8 and {1, 2} <= {o["n"] for o in mid["o"]} and {"bar", "tower", "slab"} <= {o["form"] for o in mid["o"]}
+    for q in r:
+        for o in q["o"]:
+            assert o["far"] <= 800.1 and o["b"] * o["stalls"] >= o["cars"] and o["area"] == pytest.approx(o["b"] * q["S"]) and o["one"]
+            assert o["mech"] or o["b"] <= 6

@@ -574,7 +574,8 @@ for (const id of ["land", "other"]) $(id).addEventListener("input", () => { if (
 const landEst = () => ((st.est || {}).land || {}).total;
 function landText() { if (landAuto && landEst()) { const t = landEst(); $("land").value = Math.round(t.base); $("landNote").textContent = `추정 시세 ${nf(t.low)}~${nf(t.high)}억원의 가운데 값입니다. 감정평가가 아니며, 근거는 사업성 화면에 있습니다.`; return; } if (landAuto) $("land").value = st.landPrice ? Math.round(st.landPrice * Math.abs(M.area(st.poly)) / 1e8) : ""; $("landNote").textContent = landAuto && st.landPrice ? `개별공시지가 ${nf(st.landPrice)}원/㎡ × 대지면적입니다. 실제 매입가는 보통 더 높으니 바꿔 넣으세요.` : ""; }
 function reBiz() { for (const s of SC) s.model = null; if (cur) stats(); graph(); if (tab === "biz" || tab === "scen") show(); }
-const biz = (S, o) => M.feas(S, o, { land: $("land").value, other: $("other").value, by: st.by });
+const landRef = () => landEst() ? landEst().base : st.landPrice ? st.landPrice * Math.abs(M.area(st.poly)) / 1e8 : null;
+const biz = (S, o) => M.feas(S, o, { landRef: landRef(), landPrice: st.landPrice, land: $("land").value, other: $("other").value, by: st.by });
 /** 근거 있는 추정(st.est): 낮은 값·가운데 값·높은 값과 방법, 근거, 부족한 자료 */
 const CONFID = { high: "높음", medium: "보통", low: "낮음", none: "없음" };
 function estBox() {
@@ -585,9 +586,9 @@ function estBox() {
 function drawBiz() {
   const S = res.S, o = cur, f = biz(S, o), r = (a, b, c = "") => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`, C = M.COST;
   return `<div class="tbl">${estBox()}<h3>매출</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${f.rev.map(x => r(M.USES[x.use].name, WON(x.amount), `${nf(x.qty, x.unit === "MW" ? 1 : 0)}${x.unit} × ${x.price == null ? "단가 모름" : nf(x.price, x.price % 1 ? 1 : 0)} (${x.priceUnit})${x.vat ? ", 건물분 부가세 뺌" : ""}`)).join("")}${r("<b>매출 합계</b>", WON(f.total))}</table>
-  <h3>총사업비</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${r("토지비", WON(f.land))}${r("취득세", WON(f.land == null ? null : f.acq), `토지비의 ${C.acq}%`)}${r(f.byCase ? "사업비(공개 사례)" : "공사비", WON(f.build), f.byCase ? "MW당 사업비 × 수전용량. 공개 사례 3곳의 가운데 값이고, 그 사업들의 토지비와 금융비가 섞여 있어 조금 크게 잡힘" : S.mode === "extend" ? "증축 부분만. 기존 건물 보강·리모델링비는 '그 밖의 사업비'에" : "지상 + 지하")}${r("설계·감리비", WON(f.design), `공사비의 ${C.design}%`)}${r("예비비", WON(f.spare), `공사비의 ${C.contingency}%`)}${r("그 밖의 사업비", WON(f.other), "분양·판매비, 부담금, 신탁·관리비 등 직접 입력")}${r("금융비용", WON(f.land == null ? null : f.fin), `연 ${C.rate}%, 공기 ${f.months}개월, 수수료 ${C.fee}%, 전액 차입 가정`)}${r("<b>총사업비</b>", WON(f.cost))}</table>
+  <h3>총사업비</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${r("토지비", WON(f.land))}${r("취득세", WON(f.land == null ? null : f.acq), `토지비의 ${C.acq}%`)}${r("공사비", WON(f.build), S.mode === "extend" ? "증축 부분만. 기존 건물 보강·리모델링비는 '그 밖의 사업비'에" : "지상 + 지하")}${r("설계·감리비", WON(f.design), `공사비의 ${C.design}%`)}${r("예비비", WON(f.spare), `공사비의 ${C.contingency}%`)}${f.byCase ? r("전용설비·수전 공사", WON(f.equip), "공개 사례 3곳의 MW당 총사업비(토지비와 금융비 포함) × 수전용량에서 나머지 비용을 뺀 추정") : ""}${r("그 밖의 사업비", WON(f.other), "분양·판매비, 부담금, 신탁·관리비 등 직접 입력")}${r("금융비용", WON(f.land == null ? null : f.fin), `연 ${C.rate}%, 공기 ${f.months}개월, 수수료 ${C.fee}%, 전액 차입 가정`)}${r("<b>총사업비</b>", WON(f.cost))}</table>
   <h3>결과</h3><table>${r("이익", WON(f.profit), f.margin == null ? "" : `매출의 ${nf(f.margin, 1)}%`)}${r("감당할 수 있는 토지비", WON(f.landMax), "이익이 0이 되는 값")}${r(`${M.USES[S.tower.use].name} 손익분기 단가`, f.be == null ? "입력 필요" : nf(f.be, f.be < 100 ? 1 : 0), f.rev[0].priceUnit)}${r("손익분기 매출", f.bePy == null ? "입력 필요" : nf(f.bePy) + "만원", "지상 연면적 평당")}</table>${f.miss.length ? `<p class="note">아직 모르는 값: ${f.miss.join(", ")}</p>` : ""}
-  <h3>읽을 때 주의할 점</h3><ul class="note"><li>배치안끼리 견주기 위한 간이 계산입니다. 월별 현금흐름, 세금, 분양률은 넣지 않았습니다.</li><li>분양가는 부가세가 든 값으로 보고, 건물 몫을 ${C.vatBldg}%로 어림해 부가세를 뺐습니다. 85㎡ 이하 주택은 면세입니다.</li><li>공동주택 분양가는 HUG 서울 평균(2026년 11월), 오피스 임대료는 JLL 서울 A급 실질임대료(2026년 2분기)이며 이 부지의 시세가 아닙니다. 오피스와 호텔의 임대면적은 지하까지 든 연면적으로 셌고, 관리비 수입으로 운영비를 치른다고 봅니다.</li>${S.tower.use === "datacenter" ? "<li>전력은 수전용량 기준이며, 공개 사례 6곳의 가운데 값(연면적 ㎡당 1.04kW)입니다. 실제 전산장비가 쓰는 용량(IT 용량)은 이보다 작습니다. MW당 사업비는 용인 죽전, 장성, 군산 사업의 보도된 총사업비로 어림했습니다. 이 칸을 비우면 공사비에 수변전·무정전·냉각 설비가 빠지고, 전력을 실제로 받을 수 있는지는 따로 확인해야 합니다.</li>" : ""}${S.tower.use === "senior" ? "<li>보증금은 돌려줄 돈입니다. 매출로 잡은 값은 준공 때 들어오는 현금을 뜻하고, 월 운영수지는 넣지 않았습니다.</li>" : ""}</ul></div>`;
+  <h3>읽을 때 주의할 점</h3><ul class="note"><li>배치안끼리 견주기 위한 간이 계산입니다. 월별 현금흐름, 세금, 분양률은 넣지 않았습니다.</li><li>분양가는 부가세가 든 값으로 보고, 건물 몫을 ${f.vatShare}%로 ${st.landPrice ? "계산해(건물 기준시가와 공시지가 비율)" : "어림해"} 부가세를 뺐습니다. 85㎡ 이하 주택은 면세입니다.</li><li>공동주택 분양가는 HUG 서울 평균(2026년 11월), 오피스 임대료는 JLL 서울 A급 실질임대료(2026년 2분기)이며 이 부지의 시세가 아닙니다. 오피스와 호텔의 임대면적은 지하까지 든 연면적으로 셌고, 관리비 수입으로 운영비를 치른다고 봅니다.</li>${S.tower.use === "datacenter" ? "<li>전력은 수전용량 기준이며, 공개 사례 6곳의 가운데 값(연면적 ㎡당 1.04kW)입니다. 실제 전산장비가 쓰는 용량(IT 용량)은 이보다 작습니다. MW당 사업비는 용인 죽전, 장성, 군산 사업의 보도된 총사업비로 어림했습니다. 이 칸을 비우면 공사비에 수변전·무정전·냉각 설비가 빠지고, 전력을 실제로 받을 수 있는지는 따로 확인해야 합니다.</li>" : ""}${S.tower.use === "senior" ? "<li>보증금은 돌려줄 돈입니다. 매출로 잡은 값은 준공 때 들어오는 현금을 뜻하고, 월 운영수지는 넣지 않았습니다.</li>" : ""}</ul></div>`;
 }
 
 // ── 시나리오 ─────────────────────────────────────────────
@@ -779,7 +780,7 @@ function gapRows() {
 /** 2차안의 돈 항목: 토지비와 평당 공사비는 사업수지 값을 쓰고, 매출 단가를 모르면 사업수지 매출을 지상 연면적 비율로 옮긴다 */
 function val2(b) {
   const S = D2.res.S, o = D2.o, by = JSON.parse(JSON.stringify(st.by || {})); if (b.build && b.gfaTotal) for (const u of new Set(o.mix.map(q => q.use))) (by[u] = by[u] || {}).build = b.build / (b.gfaTotal / 3.305785) * 1e4;
-  const f = M.feas(S, o, { land: b.land != null ? b.land : $("land").value, other: $("other").value, by }), v = F.valuesOf(S, o, f, M.grossOf(o)); if (b.revenue && b.gfaAbove) { v.revenue = b.revenue * o.far / b.gfaAbove; v.profit = v.cost == null ? null : v.revenue - v.cost; } return v;
+  const f = M.feas(S, o, { landRef: landRef(), landPrice: st.landPrice, land: b.land != null ? b.land : $("land").value, other: $("other").value, by }), v = F.valuesOf(S, o, f, M.grossOf(o)); if (b.revenue && b.gfaAbove) { v.revenue = b.revenue * o.far / b.gfaAbove; v.profit = v.cost == null ? null : v.revenue - v.cost; } return v;
 }
 function drawGap() {
   if (!D1 || !Object.keys(bizVals()).length) return `<div class="flow"><p>1차 규모검토와 사업수지가 모두 있어야 견줄 수 있습니다. '3. 사업수지 넣기'에서 값을 넣어 주세요.</p></div>`;
@@ -969,7 +970,7 @@ async function askModel(s) {
   const keepCur = [res, cur], eq = st.eqPct || 20;
   s.model = null; s.modelMiss = ""; if (s.res.S.mode === "extend") { s.modelMiss = "증축은 아직 모델이 없음"; return; } if (s.f.cost == null) { s.modelMiss = "토지비"; return; }
   [res, cur] = [s.res, s.o]; const a = feed(); [res, cur] = keepCur; delete a.bcr_pct; const u = s.res.S.tower.use, x = s.f.rev[0], c = s.f.rev[1];
-  Object.assign(a, { land_cost: s.f.land, equity: Math.round(s.f.cost * eq / 100), pf_a: Math.round(s.f.cost * (1 - eq / 100)) }); if (s.f.other) a.other_dev_cost = s.f.other;
+  Object.assign(a, { land_cost: s.f.land, equity: Math.round(s.f.cost * eq / 100), pf_a: Math.round(s.f.cost * (1 - eq / 100)) }); if (s.f.other || s.f.equip) a.other_dev_cost = Math.round((s.f.other || 0) + (s.f.equip || 0));
   if (c && c.price != null) a.comm_price_ppy = c.price; else if (a.comm_area_py) { s.modelMiss = "상업시설 단가"; return; }
   if (x.price != null) Object.assign(a, { officetel: { price_large_ppy: x.price }, housing: { price_small_ppy: x.price, price_large_ppy: x.price }, office: { rent_ppy: x.price, mgmt_ppy: 0, opex_ppy: 0 }, hotel: { rent_ppy: x.price, mgmt_ppy: 0, opex_ppy: 0 }, datacenter: { price_per_mw: x.price }, senior: { deposit_ppy: x.price } }[u]);
   if (u === "housing") { const big = s.res.S.tower.unitArea > 85, m2 = +(s.res.S.tower.unitArea / M.COST.supply * 100).toFixed(1); delete a.units_large; Object.assign(a, big ? { units_large: s.o.units, area_large_m2: m2, units_small: 0, area_small_m2: 84 } : { units_small: s.o.units, area_small_m2: m2 }); }

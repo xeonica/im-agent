@@ -356,3 +356,27 @@ def test_mixed_sale_price_joins_units():
     assert a["sale_price_ppy"]["value"] * a["sale_area_py"]["value"] == pytest.approx(want, rel=0.005)
     rec["prices"].pop("retail")
     assert P._mixed_sale_price(rec, m) is None
+
+
+@pytest.mark.parametrize("asset,price", [("officetel", 3500), ("office", 15.3), ("datacenter", 170), ("senior", 3000)])
+def test_screen_and_model_agree(asset, price):
+    """화면의 간이 사업성과 사업수지 모델이 같은 안에서 크게 벌어지지 않는다(매출 2%, 총사업비 8% 이내)."""
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+    if not shutil.which("node"):
+        pytest.skip("node 없음")
+    addr, area = f"서울특별시 가상구 시험동 10-{len(asset)}", 5600
+    pid = P.open_project(addr, asset_rules.table()["assets"][asset]["label"])[0]["id"]
+    rec = P.update(pid, site={"area_m2": area, "poly": [[0, 0], [80, 0], [80, 70], [0, 70]], "zones": ["일반상업지역"], "official_won_m2": 9_000_000}, limits={"far": 600, "bcr": 60})
+    s, _ = P.spec(rec, P.limits(rec, {}))
+    js = """const [w, a] = process.argv.slice(1), M = require(w + "/massing_engine.js"), F = require(w + "/massing_flow.js"), q = JSON.parse(a), r = M.searchAll(q.spec, 60), o = r.options[0];
+console.log(JSON.stringify({ s: F.pack(M, r.S, o), f: M.feas(r.S, o, { land: 800, landRef: 504, landPrice: 9e6, by: { [q.asset]: { price: q.price } } }) }));"""
+    out = subprocess.run(["node", "-e", js, str(Path(P.__file__).parent / "web"), json.dumps({"spec": s, "asset": asset, "price": price})], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    rec = P.save_screen(addr, rec["plan"]["uses"], got["s"], prices={asset: {"price": price, "by": "person"}}, land_100m=800)
+    f = P.scheme(rec)["feas"]
+    assert not f["missing"]
+    assert got["f"]["total"] == pytest.approx(f["revenue"], rel=0.02) and got["f"]["cost"] == pytest.approx(f["tdc"], rel=0.08)

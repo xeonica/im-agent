@@ -376,11 +376,11 @@ def test_page_supports_site_preset_and_history():
 
 @needs_node
 def test_datacenter_power_cap_and_case_cost():
-    """전력 한도가 있으면 매출은 그 MW 까지만. MW당 사업비를 넣으면 공사비를 따로 세지 않는다."""
+    """전력 한도가 있으면 매출은 그 MW 까지만. MW당 총사업비 사례에 토지비와 금융비를 다시 더하지 않는다."""
     r = node("""const s = spec(use), g = M.search(s, 60); let q = g.next(); while (!q.done) q = g.next(); const o = q.value.options[0], S = q.value.S;
-const run = by => M.feas(S, o, { land: 100, by: { datacenter: by } }), a = run({ price: 100 }), b = run({ price: 100, capMw: 10 }), c = run({ price: 100, capMw: 10, costMw: 80, months: 36 }), z = M.feas(S, o, { land: c.landMax, by: { datacenter: { price: 100, capMw: 10, costMw: 80, months: 36 } } });
-console.log(JSON.stringify([a.rev[0].qty, M.grossOf(o) * M.ECON.datacenter.kw / 1000, b.rev[0].qty, c.build, c.design, z.profit]));""", "datacenter")
-    assert r[0] == pytest.approx(r[1]) and r[2] == 10 and r[3] == 800 and r[4] == 0 and r[5] == pytest.approx(0, abs=1e-6)
+const run = by => M.feas(S, o, { land: 100, by: { datacenter: by } }), a = run({ price: 100 }), b = run({ price: 100, capMw: 10 }), c = run({ price: 100, capMw: 10, costMw: 80, months: 36 }), z = M.feas(S, o, { land: c.landMax, landRef: 100, by: { datacenter: { price: 100, capMw: 10, costMw: 80, months: 36 } } });
+console.log(JSON.stringify([a.rev[0].qty, M.grossOf(o) * M.ECON.datacenter.kw / 1000, b.rev[0].qty, c.cost, c.equip, z.profit, M.feas(S, o, { land: 200, landRef: 100, by: { datacenter: { price: 100, capMw: 10, costMw: 80, months: 36 } } }).cost]));""", "datacenter")
+    assert r[0] == pytest.approx(r[1]) and r[2] == 10 and (r[4] == 0 or r[3] == pytest.approx(800)) and r[6] > r[3] + 100 and r[5] == pytest.approx(0, abs=1e-6)
 
 
 @needs_node

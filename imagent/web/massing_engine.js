@@ -732,7 +732,7 @@
     officetel: { kind: "sale", unit: "만원/전용평", build: 732, months: 35, price: null },
     housing: { kind: "sale", unit: "만원/공급평", build: 726, months: 35, price: 6264 },
     office: { kind: "rent", unit: "월 만원/평", build: 1212, months: 52, price: 15.3, cap: 4.2, occ: 95.5 },
-    datacenter: { kind: "mw", unit: "억원/MW", build: 1407, months: 53, price: null, kw: 1.04, costMw: 131.2 }, // kw: 수전용량 기준, 공개 사례 6곳의 가운데값(추정 — 확인 필요). capMw: 전력 한도. costMw: 토지·금융까지 든 사업비 사례(억원/MW), asset_inputs.dc_cost 의 가운데값. 비우면(null) 건물 공사비만 센다
+    datacenter: { kind: "mw", unit: "억원/MW", build: 1407, months: 53, price: null, kw: 1.04, costMw: 131.2 }, // kw: 수전용량 기준, 공개 사례 6곳의 가운데값(추정 — 확인 필요). capMw: 전력 한도. costMw: 토지·금융까지 든 총사업비 사례(억원/MW), asset_inputs.dc_cost 의 가운데값. 총사업비가 이 값이 되도록 전용설비·수전 공사 몫을 채운다. 비우면(null) 건물 공사비만 센다
     hotel: { kind: "rent", unit: "월 만원/평", build: 1257, months: 52, price: null, cap: 5.1, occ: 100 },
     senior: { kind: "sale", unit: "보증금 만원/전용평", build: 738, months: 49, price: null },
     retail: { kind: "sale", unit: "만원/계약평", build: 740, months: 49, price: null },
@@ -760,7 +760,8 @@
       if (x.kind === "mw") { qty = powerOf(isMain ? grossOf(o) : m2, x).mw; unit = "MW"; k = 1; }
       const price = num(x.price); rev.push({ use, qty, unit, price, priceUnit: x.unit, k, amount: price == null ? null : qty * price * k });
     };
-    add(main, 0, true); const vat = 0.1 * COST.vatBldg / 100, taxed = u => get(u).kind === "sale" && u !== "senior" && !(u === "housing" && S.tower.unitArea <= 85); // 분양가는 부가세 포함. 85㎡ 이하 주택은 면세, 보증금은 대상이 아님
+    add(main, 0, true); const lp = num(e.landPrice), std = (o.far + (o.bArea || 0)) * 2419990, vat = 0.1 * (lp ? std / (std + lp * S.siteArea) : COST.vatBldg / 100), // 건물 몫 = 건물 기준시가 ÷ (건물 기준시가 + 토지 공시지가). 사업수지 모델과 같은 식이고, 공시지가를 모르면 어림값
+      taxed = u => get(u).kind === "sale" && u !== "senior" && !(u === "housing" && S.tower.unitArea <= 85); // 분양가는 부가세 포함. 85㎡ 이하 주택은 면세, 보증금은 대상이 아님
     for (const q of o.mix.slice(1)) if (q.at === "tower") { // 탑을 나눠 쓰는 자산: 분양은 전용면적, 임대는 지하 몫까지 넣은 면적
       const x = get(q.use); if (x.kind === "none") continue;
       const qty = x.kind === "mw" ? powerOf(shareOf(o, q.gfa), x).mw : (x.kind === "rent" ? shareOf(o, q.gfa) : q.excl) / PY, k = x.kind === "rent" ? 12e-4 * x.occ / 100 / (x.cap / 100) : x.kind === "mw" ? 1 : 1e-4, price = num(x.price);
@@ -770,15 +771,17 @@
     for (const x of rev) if (taxed(x.use)) { x.k /= 1 + vat; if (x.amount != null) x.amount /= 1 + vat; x.vat = true; }
     const ext = !!(o.base && o.base.existing), m = get(main), bld = o.mix.map(q => [q.use, q.gfa]);
     if (o.bArea) bld.push(["지하", o.bArea]);
-    const byCase = m.kind === "mw" && +m.costMw && !ext ? rev[0].qty * m.costMw : 0; // 사업비 사례를 쓰면 공사비·설계·예비비를 따로 세지 않는다(기존 토지·금융비가 섞여 보수적)
-    const build = byCase || bld.reduce((s, [u, a]) => s + a / PY * (u === "지하" ? m : get(u)).build * 1e-4, 0), land = num(e.land), other = num(e.other) || 0;
-    const design = byCase ? 0 : build * COST.design / 100, spare = byCase ? 0 : build * COST.contingency / 100, soft = build + design + spare + other;
+    const build = bld.reduce((s, [u, a]) => s + a / PY * (u === "지하" ? m : get(u)).build * 1e-4, 0), land = num(e.land), other = num(e.other) || 0;
+    const design = build * COST.design / 100, spare = build * COST.contingency / 100, bare = build + design + spare + other;
     // 이자: 토지비는 공기 내내, 나머지는 고르게 나간다고 보아 절반 기간. 전액 차입으로 본다
-    const yr = m.months / 12, acq = (land || 0) * COST.acq / 100, lands = (land || 0) + acq, own = byCase ? other : soft, fin = (lands * yr + own * yr / 2) * COST.rate / 100 + (lands + own) * COST.fee / 100;
-    const r = { byCase: !!byCase, rev, build, design, spare, other, acq, fin, land, months: m.months, cost: land == null ? null : lands + soft + fin, exLand: soft + fin, miss: [] };
+    const yr = m.months / 12, kl = yr * COST.rate / 100 + COST.fee / 100, ks = yr / 2 * COST.rate / 100 + COST.fee / 100;
+    // 전용설비 몫 = (사례 총사업비 − 이미 센 비용). 사례에 든 토지비는 기준 토지비(landRef)로 보고, 사람이 토지비를 바꾸면 그만큼 이익이 움직이게 한다
+    const ref = num(e.landRef) ?? land ?? 0, goal = m.kind === "mw" && +m.costMw && !ext ? rev[0].qty * m.costMw : 0, equip = goal ? Math.max(0, (goal - ref * (1 + COST.acq / 100) * (1 + kl) - bare * (1 + ks)) / (1 + ks)) : 0, soft = bare + equip;
+    const acq = (land || 0) * COST.acq / 100, lands = (land || 0) + acq, own = soft, fin = (lands * yr + own * yr / 2) * COST.rate / 100 + (lands + own) * COST.fee / 100;
+    const r = { vatShare: Math.round(vat * 1000), byCase: equip > 0, equip, rev, build, design, spare, other, acq, fin, land, months: m.months, cost: land == null ? null : lands + soft + fin, exLand: soft + fin, miss: [] };
     if (land == null) r.miss.push("토지비"); rev.filter(x => x.amount == null).forEach(x => r.miss.push(USES[x.use].name + " 단가"));
     const known = rev.reduce((s, x) => s + (x.amount || 0), 0), blank = rev.filter(x => x.amount == null);
-    r.total = blank.length ? null : known; const kl = yr * COST.rate / 100 + COST.fee / 100, ks = yr / 2 * COST.rate / 100 + COST.fee / 100;
+    r.total = blank.length ? null : known;
     if (r.total != null) r.landMax = (r.total - soft - own * ks) / ((1 + COST.acq / 100) * (1 + kl)); // 이익이 0 이 되는 토지비
     if (r.cost != null) {
       r.bePy = r.cost / (o.far / PY) * 1e4; // 지상 연면적 평당 손익분기 매출(만원)

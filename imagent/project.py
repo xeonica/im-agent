@@ -668,6 +668,10 @@ def equipment_gap(rec, a: dict) -> dict | None:
     if rec["plan"]["main"] != "datacenter" or "other_dev_cost" in rec["inputs"] or not a.get("land_cost"):
         return None
     c = asset_inputs.dc_cost(rec["address"])
+    # 사례에 든 토지비는 시세 추정이나 공시지가로 본다. 사람이 다른 토지비를 넣으면 그만큼 이익이 달라져야 한다
+    ref = (((rec.get("land") or {}).get("summary") or {}).get("total_100m") or {}).get("base") or ((val(rec, "site", "official_won_m2") or 0) * a["site_area_m2"]["value"] / 1e8)
+    if ref:
+        a = {**a, "land_cost": {**a["land_cost"], "value": round(ref, 1)}}
     goal, x = a["capacity_mw"]["value"] * c["base"], 0.0
     for _ in range(6):                    # 차액을 넣으면 금융비도 늘어 몇 번 맞춘다
         r, miss = _run_model(rec, {**a, "other_dev_cost": {"value": round(x, 1)}} if x else a)

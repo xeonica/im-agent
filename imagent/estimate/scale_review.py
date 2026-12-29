@@ -394,15 +394,16 @@ def massing_tables(d):
                        ("height_m", m["height"], "m", 1), ("plate_m2", plate, "㎡", 1), ("parking_spaces", m["cars"], "대", 0), ("count", m["count"], "동", 0), ("bcr_pct", m["bcr"], "%", 1), ("floors_below", m["floors_below"], "층", 0), ("gfa_total_m2", m["gfa_total"], "㎡", 1)):
         put(k, v, u, n)
     text = lambda v, why=None: Fact(value=v, source_id="SCALE_REVIEW", method="human", status="review", note=why)  # noqa: E731
-    d.set("scale.binding", text("용적률" if full else "용적률을 다 쓰지 않은 안", "규모를 정한 제한"))
+    d.set("scale.binding", text("용적률" if full else f"층수 {lim['floors']}층" if lim.get("floors") and m["floors"] >= lim["floors"] else "용적률을 다 쓰지 않은 안", "규모를 정한 제한"))
     d.set("scale.basis", text("면적만 맞춘 대지(실제 윤곽 확인 필요)" if g.get("guess") else "대지 윤곽 기준 3차원 배치"))
-    d.set("scale.limits_note", text("가로구역별 최고높이와 지구단위계획 지침 중 사업 파일에 없는 내용은 반영하지 않은 개략 검토. 건축사 검토로 확정 필요"))
+    d.set("scale.limits_note", text("가로구역별 최고높이와 지구단위계획 지침 중 사업 파일에 없는 내용은 반영하지 않은 개략 검토. 건축사 검토로 확정 필요" + "".join(". " + n for n in (g.get("notes") or []) if "0원으로 계산" in n)))
     d.set("scale.scheme", text(f"{g['id']}안({FORM.get(m['form'], m['form'])} {m['count']}개 동)" + ("" if g["by"] == "person" else ", 검토자 선택 전")))
     src = lambda k: ((g["limits"].get(k) or {}).get("source") or "용도지역 상한") + ("" if (g["limits"].get(k) or {}).get("status") == "confirmed" else " (원문 확인 전)")  # noqa: E731
     rows = [{"item": "건폐율(%)", "limit": fact(lim["bcr"] or m["limit_bcr"], "%", 2), "plan": fact(m["bcr"], "%", 1), "verdict": "충족", "basis": src("bcr")},
             {"item": "용적률(%)", "limit": fact(cap, "%", 2), "plan": fact(m["far"], "%", 1), "verdict": "상한까지 사용" if full else "여유 있음", "basis": src("far")},
             {"item": "높이(m)", "limit": fact(lim["height"], "m", 1, "최고높이 제한을 받지 않음"), "plan": fact(m["height"], "m", 1), "verdict": "충족" if lim["height"] else "제한 없음" if (g["limits"].get("height") or {}).get("status") == "confirmed" else "확인 필요",
              "basis": src("height") if g["limits"].get("height", {}).get("source") else "최고높이 제한을 찾지 못해 제한 없이 계산"},
+            *([{"item": "층수(층)", "limit": fact(lim["floors"], "층", 0), "plan": fact(m["floors"], "층", 0), "verdict": "충족" if m["floors"] <= lim["floors"] else "초과", "basis": src("floors")}] if lim.get("floors") else []),
             {"item": "주차(대)", "limit": fact(m["cars"], "대", 0), "plan": fact((m.get("stalls") or 0) * m["floors_below"], "대", 0), "verdict": f"지하 {m['floors_below']}개 층", "basis": " · ".join(
                 f"{A.get(p['use'], {}).get('label', p['use'])} " + (f"{p['rate']:g}㎡당 1대" if p["unit"] == "㎡" else f"{p['unit']}당 {p['rate']:g}대") for p in g["parking"])}]
     d.set_table("scale_limits", "규제별 검토", [

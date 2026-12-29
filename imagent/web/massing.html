@@ -79,6 +79,10 @@ main>.steps{grid-row:1}#stats{grid-row:2}main>.bar{grid-row:3}#stage{grid-row:4}
     <label class="wide">주소<input id="addr" autocomplete="off"></label>
     <label class="wide">접속 토큰<input id="tok" type="password" autocomplete="off"></label>
     <button id="find">자료 받아 1차 규모검토</button>
+    <label class="wide">사업 파일<select id="proj"><option value="">목록을 불러와 주세요</option></select></label>
+    <button id="projOpen">사업 파일 불러오기</button>
+    <button id="projSave" disabled>지금 안을 사업 파일에 저장</button>
+    <p id="projNote" class="dim" role="status"></p>
   </div>
   <p id="siteNote" class="dim"></p>
   <label>가로 (m)<input type="number" id="sw" min="8" step="1"></label>
@@ -803,6 +807,31 @@ if (SERVER) {
       st.facts = d.facts || {}; st.region = d.region || null; st.address = $("addr").value.trim(); st.answers = {}; st.found = st.log = st.est = null; D1 = D2 = null; st.biz = {}; $("parkM2").value = $("green").value = ""; applyCaps(); setTab("matrix"); st.hasExisting = !!e; st.landPrice = d.land_price || null; landAuto = true; landText(); if (st.region && !st.region.ready) show(); else run();
     } catch (e) { toast("불러오지 못했습니다: " + e.message.slice(0, 120)); } $("find").disabled = false; $("find").textContent = "자료 받아 1차 규모검토";
   };
+}
+/** 사업 파일: 대화에서 만든 부지 파일을 불러와 이어서 보고, 화면에서 고른 안을 돌려보낸다. 저장한 안이 사업수지와 IM 의 기준이 된다 */
+if (SERVER) {
+  let pj = null; const say = t => { $("projNote").textContent = t; };
+  const api = async body => {
+    const t = $("tok").value.trim(); try { sessionStorage.setItem("imagent_token", t); } catch (e) { /* 저장소 없음 */ }
+    const r = await fetch("massing/project", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + t }, body: JSON.stringify(body) }); if (!r.ok) throw new Error((await r.text()).slice(0, 160)); return r.json();
+  };
+  const work = (b, fn) => async () => { b.disabled = true; try { await fn(); } catch (e) { say(e.message); } b.disabled = false; $("projSave").disabled = !pj; };
+  const list = async () => { const v = $("proj").value, a = await api({ action: "list" }); $("proj").replaceChildren(...(a.length ? a.map(p => new Option(`${p.name} · ${p.uses}`, p.id)) : [new Option("저장된 사업 파일이 없습니다", "")])); if (v) $("proj").value = v; };
+  $("projOpen").onclick = work($("projOpen"), async () => {
+    if (!$("proj").value) { await list(); return say($("proj").value ? "사업 파일을 고르고 다시 눌러 주세요." : "대화에서 주소와 자산유형을 말하면 사업 파일이 생깁니다."); }
+    const p = await api({ action: "open", id: $("proj").value }), sp = p.spec; $("projSave").disabled = true; pj = null;
+    if (!sp) return say("부지 면적이나 용적률 한도가 아직 없어 배치를 계산할 수 없습니다.");
+    const k = SCN.find(x => x[2] === sp.tower.use && (sp.podium.floors ? x[3] > 0 && (x[4] || "retail") === sp.podium.use : !x[3])) || SCN.find(x => x[2] === sp.tower.use);
+    $("addr").value = p.address; st.mode = "new"; for (const b of $("mode").children) b.setAttribute("aria-pressed", b.dataset.v === "new"); $("scn").value = k[0]; useDefaults(); st.lat = sp.law.lat; $("sea").value = ""; $("zone").value = "";
+    for (const [id, v] of [["bcr", sp.law.bcr], ["far", sp.law.far], ["height", sp.law.height], ["planFar", 0], ["planFloors", 0], ["window", sp.law.window], ["pFloors", sp.podium.floors], ["pCover", sp.podium.cover || sp.law.bcr], ["maxCount", sp.tower.maxCount], ["parkM2", sp.parkM2[sp.tower.use] || ""]]) $(id).value = v;
+    if (sp.tower.maxFloors) $("maxFloors").value = sp.tower.maxFloors; $("daylight").checked = sp.law.daylight;
+    setSite(sp.site.poly, sp.site.edges.length ? sp.site.edges : null, p.site.poly ? "사업 파일의 윤곽." : "윤곽이 없어 면적만 맞춘 정사각형."); await run(); pj = { id: p.id, rev: p.rev };
+    say(`${p.name}: ${p.chosen ? `지금 고른 안은 ${p.chosen.id}안(지상 ${nf(p.chosen.gfa_above)}㎡, ${p.chosen.floors}층)입니다. ` : ""}배치를 고르거나 옮긴 뒤 저장하면 사업수지와 IM이 그 안을 씁니다.`);
+  });
+  $("projSave").onclick = work($("projSave"), async () => {
+    if (!cur) return say("먼저 배치를 계산해 주세요."); const S = res.S; const p = await api({ action: "save", id: pj.id, rev: pj.rev, scheme: F.pack(M, S, cur) }); pj.rev = p.rev;
+    say(`${p.chosen.id}안으로 저장했습니다. ` + (p.chosen.margin_pct != null ? `이익률 ${nf(p.chosen.margin_pct, 1)}%. ` : p.chosen.missing.length ? `사업수지에 필요한 값: ${p.chosen.missing.join(", ")}. ` : "") + `IM: ${p.im.state}.`);
+  });
 }
 /** 시나리오 하나를 사업수지 모델에 넣는다. 모델이 못 채운 입력은 이름을 그대로 보여 준다 */
 async function askModel(s) {

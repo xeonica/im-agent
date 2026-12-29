@@ -236,6 +236,8 @@ def draw_plan(g, use, path):
             c.poly(q, CORE, INK, 1.6)
             c.line(q[0], q[2], "white", 1)
             c.line(q[1], q[3], "white", 1)
+        for q in x.get("walls") or []:
+            c.poly(R(q), INK, None)
         for s, r in _columns(x):
             q = R([s])[0]
             c.poly([(q[0] - r, q[1] - r), (q[0] + r, q[1] - r), (q[0] + r, q[1] + r), (q[0] - r, q[1] + r)], INK, None)

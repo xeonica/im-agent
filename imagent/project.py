@@ -376,6 +376,8 @@ def scale(pid: str, fit_business: bool = False, far_steps: list[float] | None = 
     for x in out:
         x["feas"] = feasibility(rec, x)
     ok = [x for x in out if x["feas"].get("margin_pct") is not None]
+    if len(ok) > 1 and max(x["feas"]["margin_pct"] for x in ok) - min(x["feas"]["margin_pct"] for x in ok) < 1:
+        notes.append("안마다 이익률 차이가 1%p보다 작아 수지로는 우열이 갈리지 않음. 임시 선택은 참고용" + (". 데이터센터는 총사업비를 수전 1MW당 사례에 맞춰 건물이 작아져도 사업비가 줄지 않게 계산됨" if rec["plan"]["main"] == "datacenter" else ""))
     best = max(ok, key=lambda x: x["feas"]["margin_pct"]) if ok else out[0]
     rec["rounds"] = (rec["rounds"] + [{"no": n, "at": _now(), "why": "사업수지에 맞춘 안" if fit_business else "법규 한도 안의 배치", "limits": {k: lim[k] for k in ("far", "bcr", "height", "floors")}, "notes": notes, "schemes": out}])[-KEEP_ROUNDS:]
     rec["chosen"] = {"id": best["id"], "by": "auto", "at": _now()}
@@ -582,9 +584,17 @@ def im_inputs(rec) -> tuple[dict, dict]:
     _p, _e, _a, guess = _site_poly(rec)
     others = sorted((s for s in rd["schemes"] if s is not x), key=lambda s: -((s["feas"] or {}).get("margin_pct") if (s["feas"] or {}).get("margin_pct") is not None else -1e9))[:4]
     row = lambda s: {"id": s["id"], "label": s["label"], "metrics": s["metrics"], "feas": {k: (s["feas"] or {}).get(k) for k in ("profit", "margin_pct", "equity_irr_pct")}}  # noqa: E731
-    return a, {"id": x["id"], "by": rec["chosen"]["by"], "uses": rec["plan"]["label"], "metrics": x["metrics"], "parking": x["parking"], "checks": x["checks"], "geom": x["geom"], "options": [row(x)] + [row(s) for s in others],
-               "limits": {k: {**(rec["limits"].get(k) or {}), "value": rd["limits"].get(k)} for k in ("far", "bcr", "height")}, "notes": rd["notes"] + ((x.get("feas") or {}).get("left_out") or []), "guess": guess, "split": rec["plan"]["split"],
+    return a, {"id": x["id"], "by": rec["chosen"]["by"], "uses": rec["plan"]["label"], "metrics": x["metrics"], "parking": x["parking"], "checks": [_power(c, a) for c in x["checks"]], "geom": x["geom"], "options": [row(x)] + [row(s) for s in others],
+               "limits": {k: {**(rec["limits"].get(k) or {}), "value": rd["limits"].get(k)} for k in ("far", "bcr", "height", "floors")}, "notes": rd["notes"] + ((x.get("feas") or {}).get("left_out") or []), "guess": guess, "split": rec["plan"]["split"],
                "asks": [r["name"] for r in rec["rules"] if r["status"] == "ask" and r["kind"] != "incentive"]}
+
+
+def _power(c: dict, a: dict) -> dict:
+    """배치 엔진은 연면적으로만 전력을 어림한다. 사업수지에 쓴 수전용량이 있으면 그 값으로 적는다."""
+    mw = (a.get("capacity_mw") or {}).get("value")
+    if "전력계통" not in c["name"] or mw is None:
+        return c
+    return {**c, "text": f"사업수지에 쓴 수전 {mw:g}MW, 기준 10MW. 한전 공급 가능 용량 회신 필요"} if mw >= 10 else {**c, "level": "ask", "text": f"수전 {mw:g}MW, 기준 10MW 미만"}
 
 
 def summary(rec) -> dict:

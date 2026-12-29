@@ -25,7 +25,7 @@ import yaml
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
-from . import sectors, storage
+from . import massing_js, project as project_mod, sectors, storage
 from .collect import apis_ext, leasing, region_rules
 from .collect.http import KEYS, NOT_SECRET, Client, CollectError, load_dotenv
 from .deal import Deal
@@ -474,6 +474,83 @@ def api_keys_status(check_kosis: bool = True) -> dict:
 
 
 # ------------------------------------------------------------------ HTTP 앱
+# ------------------------------------------------------------------ 사업 파일(부지마다 하나)
+@server.tool()
+def project_open(address: str, uses: str | list, name: str | None = None, extra_addresses: list[str] | None = None) -> dict:
+    """사업 파일을 만들거나 연다. 규모검토·사업수지·IM 이 이 파일 하나를 함께 쓴다. 새 부지는 늘 여기서 시작한다.
+
+    uses: 자산유형. '데이터센터', '오피스텔+상업시설', 또는 [{asset, share_pct, floors}] (복합개발은 조합, floors 는 저층부 층수)
+    돌려준 needs(없는 값·확인 필요)를 사용자에게 보여 주고, 사용자가 '진행'이라고 하면 project_research 를 부른다.
+    그다음 순서: project_scale(배치안) → project_choose(안 고르기) → project_make_im(IM).
+    """
+    rec, new = project_mod.open_project(address, uses, name, extra_addresses)
+    return {"new": new, **project_mod.summary(rec)}
+
+
+@server.tool()
+def project_list() -> list[dict]:
+    """저장된 사업 파일 목록(최근에 고친 순)."""
+    return project_mod.listing()
+
+
+@server.tool()
+def project_get(project_id: str) -> dict:
+    """사업 파일 하나의 지금 상태: 부지 값과 출처, 빠진 것, 배치안과 사업수지, 사업수지 엑셀과의 차이, IM 이 최신인지."""
+    return project_mod.summary(project_mod.load(project_id))
+
+
+@server.tool()
+def project_research(project_id: str) -> dict:
+    """공개자료로 부지·조례·토지 시세를 조사해 출처와 함께 파일에 채운다. 사용자가 진행하자고 한 뒤에만 부른다.
+    사람이 준 값은 덮어쓰지 않는다. 지구단위계획 값은 자동으로 찾지 못하므로 고시문에서 찾아 project_update 로 넣는다."""
+    return project_mod.summary(project_mod.research(project_id))
+
+
+@server.tool()
+def project_update(project_id: str, site: dict | None = None, limits: dict | None = None, inputs: dict | None = None, answers: dict | None = None,
+                   note: str | None = None, source: str | None = None) -> dict:
+    """사람이 확인한 값을 넣는다. 조사값·추정값보다 우선한다.
+
+    site: area_m2, poly, edges, zones, plans, lat, official_won_m2, station_name, station_dist_m, existing_*
+    limits: far(%), bcr(%), height(m, 0=제한 없음 확인), floors(층), grid_mw(한전 회신), parking_m2_per_car
+    inputs: 사업수지 가정(assumption_fields 의 이름). null 이면 넣었던 값을 지우고 추정으로 돌아간다
+    answers: 검토 항목에 대한 답. source: 고시 번호처럼 값이 나온 곳. note: 조건이나 단서
+    """
+    return project_mod.summary(project_mod.update(project_id, site, limits, inputs, answers, note, source))
+
+
+@server.tool()
+def project_scale(project_id: str, fit_business: bool = False, far_steps: list[float] | None = None) -> dict:
+    """법규 한도 안에서 배치안을 여러 개 만들고 안마다 사업수지를 돌려 견준다(부지에 따라 수십 초).
+    fit_business=True 면 project_business 로 넣은 사업수지의 면적·층수에 맞춘 2차안을 찾는다(한도는 넘지 않음).
+    chosen.by 가 auto 면 프로그램이 임시로 고른 것이니 사용자에게 고르게 할 것."""
+    return project_mod.summary(project_mod.scale(project_id, fit_business, far_steps))
+
+
+@server.tool()
+def project_choose(project_id: str, scheme_id: str) -> dict:
+    """배치안을 고른다(예: '1-3'). 면적·층수·주차·용도별 면적이 사업수지로 넘어가 다시 계산된다."""
+    return project_mod.summary(project_mod.choose(project_id, scheme_id))
+
+
+@server.tool()
+def project_business(project_id: str, xlsx_b64: str, name: str = "사업수지") -> dict:
+    """쓰고 있는 사업수지 엑셀(base64)을 읽어 고른 배치안과 차이(gaps)를 낸다. 단위를 모르는 금액은 비운다."""
+    import base64
+    return project_mod.summary(project_mod.business(project_id, project_mod.read_xlsx(base64.b64decode(xlsx_b64)), name))
+
+
+@server.tool()
+def project_make_im(project_id: str, collect: bool = True, theme: str | None = None, audience: str | None = None, summary: bool = False, lang: str | None = None,
+                    company: str | None = None, color: str | None = None, accent_color: str | None = None) -> dict:
+    """고른 배치안 그대로 IM PPT·엑셀·검토 메모를 만든다(3차원 배치, 배치도, 평면·단면·입면 포함). 규모나 가정이 바뀌면 다시 부른다.
+    나머지 인자는 make_im 과 같다."""
+    r = project_mod.make(project_id, collect, theme=theme, audience=audience, summary=summary, lang=lang, company=company, color=color, accent_color=accent_color)
+    c = r["check"]
+    return {"files": r["files"], "files_note": r["files_note"], "check": {"pass": c["pass"], "values_checked": c["values_checked"], **{k: c[k][:10] for k in ("lost", "mismatch", "unexplained")}},
+            "layout_problems": len((r["layout"] or {}).get("problems") or []), "review": (r["folder"] / "out" / "review.md").read_text(encoding="utf-8")[:6000], "project": project_mod.summary(r["rec"])}
+
+
 @server.custom_route("/files", methods=["GET"])
 async def files(request):
     from starlette.responses import PlainTextResponse, Response
@@ -694,6 +771,42 @@ async def massing_feasibility_route(request):
     try:
         return JSONResponse(await to_thread.run_sync(lambda: massing_feasibility(use, address, a)))
     except (SystemExit, ValueError, CollectError) as e:
+        return PlainTextResponse(str(e), status_code=422)
+
+
+@server.custom_route("/massing/project", methods=["POST"])
+async def massing_project_route(request):
+    """규모검토 화면 ↔ 사업 파일. action: list | open | save. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
+    from anyio import to_thread
+    from starlette.responses import JSONResponse, PlainTextResponse
+
+    def work(b):
+        act = b.get("action")
+        if act == "list":
+            return project_mod.listing()
+        if act == "open":
+            rec = project_mod.load(b.get("id"))
+        elif act == "save":
+            rec = project_mod.choose(b.get("id"), drawn=b.get("scheme"), base_rev=b.get("rev"))
+        else:
+            raise ValueError(f"모르는 동작입니다: {act}")
+        lim = project_mod.limits(rec, project_mod.judge(rec))
+        try:
+            spec = project_mod.spec(rec, lim)[0]
+        except project_mod.ProjectError:
+            spec = None                                   # 면적·한도를 아직 모르면 화면 값은 그대로 둔다
+        return {**project_mod.summary(rec), "spec": spec}
+    try:
+        b = await request.json()
+        if not isinstance(b, dict):
+            raise ValueError
+    except ValueError:
+        return PlainTextResponse("JSON 본문이 필요합니다", status_code=400)
+    try:
+        return JSONResponse(await to_thread.run_sync(lambda: work(b)))
+    except storage.VersionConflict:
+        return PlainTextResponse("다른 곳에서 먼저 고친 사업 파일입니다. 다시 불러온 뒤 저장해 주세요", status_code=409)
+    except (SystemExit, ValueError, massing_js.MassingUnavailable) as e:
         return PlainTextResponse(str(e), status_code=422)
 
 

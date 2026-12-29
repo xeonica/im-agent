@@ -673,10 +673,31 @@ class Estimator:
             hold = (self.value("holding_tax") or 0.0) + (self.value("insurance") or 0.0)
             noi = v["nla_py"] * 12 * ((v["rent_ppy"] * (1 - rf / 12) + v["mgmt_ppy"]) * v["occupancy_pct"] / 100 - v["opex_ppy"]) / 1e8 - hold
             notes.append(f"직접환원(NOI {noi:,.1f}억원 ÷ Cap {v['exit_cap_pct']}%) {noi / (v['exit_cap_pct'] / 100):,.1f}억원")
-        d.review.append({"path": "estimates.purchase_price", "kind": "매입가 대조",
+        land_pub = self._land_official_100m()
+        low = land_pub and price < land_pub
+        if land_pub:
+            notes.append(f"토지 공시가격 {land_pub:,.1f}억원")
+        sb = d.meta.get("small_bldg") or {}
+        cnt = ", ".join(f"{k} {v}" for k, v in (("같은 시군구", sb.get("pool")), ("읍·면 뺀 시내", sb.get("town")),
+                                                  ("같은 용도지역", sb.get("zone")), ("같은 법정동", sb.get("dong")))
+                        if v is not None)
+        d.review.append({"path": "estimates.purchase_price", "kind": "주의" if low else "매입가 대조",
                          "reason": f"실거래 기준 {price:,.1f}억원 — 대조: " + ("; ".join(notes) if notes else "대조할 값 없음")
+                                   + (f". 후보 거래 수: {cnt}" if cnt else "")
+                                   + (" — 토지 공시가격보다 낮음, 비교 거래의 입지·용도지역 확인" if low else "")
                                    + ". 연식·도로 조건·임차 현황 차이는 반영 안 됨"})
         return True
+
+    def _land_official_100m(self):
+        """대상 필지 공시지가 × 면적 합(억원). 필지 표에 둘 다 있을 때만."""
+        rows = (self.deal.table("parcels") or {}).get("rows") or []
+        tot = 0.0
+        for r in rows:
+            a, p = r.get("area"), r.get("price")
+            if not (isinstance(a, Fact) and isinstance(p, Fact) and a.value and p.value):
+                return None
+            tot += a.value * p.value
+        return round(tot / 1e8, 1) if rows else None
 
     def similar_sale_ppy(self, area_m2):
         """실물 매매 사례 중 대상과 연면적이 비슷한(SIZE_BAND) 거래의 평당 중앙값 — 3건 이상일 때만."""

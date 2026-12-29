@@ -59,3 +59,10 @@ def test_too_few_comps_leaves_blank(monkeypatch):
 def test_housing_detected():
     assert small_bldg.has_housing(_deal(use="단독주택"))
     assert not small_bldg.has_housing(_deal())
+
+
+def test_rural_trades_dropped_for_town_target():
+    rows = [_c(300, 200, 40000, dong="명서동") for _ in range(5)] + [_c(300, 200, 5000, dong="동읍") for _ in range(5)]
+    diag = {}
+    use, steps = small_bldg.select(rows, 329.3, "", "명서동", False, diag)
+    assert len(use) == 5 and "읍·면 제외" in steps and diag["pool"] == 10

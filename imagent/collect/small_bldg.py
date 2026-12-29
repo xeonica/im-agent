@@ -58,20 +58,42 @@ def _rows(comps: list[dict], sh: list[dict]) -> list[dict]:
     return [r for r in out if r.get("area_m2") and r.get("plottage_m2") and r.get("amount_10k")]
 
 
-def select(rows: list[dict], gfa: float, zone: str, dong: str, mixed: bool) -> tuple[list[dict], list[str]]:
-    """비교 사례 거르기. (남은 거래, 적용한 기준 목록)."""
+def _rural(name: str) -> bool:
+    """읍·면 지역 거래(법정동 이름이 '…읍'·'…면'으로 시작하거나 '…리'로 끝남)."""
+    t = (name or "").split()
+    return bool(t) and (t[0].endswith(("읍", "면")) or t[-1].endswith("리"))
+
+
+def _zkey(z: str) -> str:
+    return (z or "").replace("지역", "").replace(" ", "")
+
+
+def select(rows: list[dict], gfa: float, zone: str, dong: str, mixed: bool,
+           diag: dict | None = None) -> tuple[list[dict], list[str]]:
+    """비교 사례 거르기. (남은 거래, 적용한 기준 목록). diag 에 단계별 건수를 남김."""
+    diag = diag if diag is not None else {}
     use, steps = rows, []
+    diag["pool"] = len(rows)
+    if dong and not _rural(dong):                   # 시내 동 대상이면 읍·면 거래(땅값 수준이 다름) 제외
+        town = [r for r in use if not _rural(r.get("dong") or "")]
+        diag["town"] = len(town)
+        if len(town) >= MIN_STEP and len(town) < len(use):
+            use, steps = town, steps + ["읍·면 제외"]
     if zone and not mixed:
-        same = [r for r in use if r.get("land_use") and (r["land_use"] in zone or zone in r["land_use"])]
+        zk = _zkey(zone)
+        same = [r for r in use if r.get("land_use") and (_zkey(r["land_use"]) in zk or zk in _zkey(r["land_use"]))]
+        diag["zone"] = len(same)
         if len(same) >= MIN_STEP:
             use, steps = same, steps + [f"같은 용도지역({zone})"]
     for lo, hi in BANDS:
         band = [r for r in use if lo <= r["area_m2"] / gfa <= hi]
+        diag[f"band_{lo:.2g}_{hi:.0f}"] = len(band)
         if len(band) >= MIN_STEP:
             use, steps = band, steps + [f"연면적 {lo:.2g}~{hi:.0f}배"]
             break
     if dong:
         near = [r for r in use if r.get("dong") and (r["dong"] in dong or dong in r["dong"])]
+        diag["dong"] = len(near)
         if len(near) >= MIN_STEP:
             use, steps = near, steps + [f"같은 법정동({dong})"]
     return use, steps
@@ -101,7 +123,8 @@ def collect(deal, c, lawd: str, months: int, comps: list[dict], status: dict):
     rows = _rows(comps, sh)
     zone, _ = site_zoning(deal)
     dong = str(deal.val("site.dong") or "")
-    use, steps = select(rows, gfa, zone, dong, mixed)
+    diag: dict = {}
+    use, steps = select(rows, gfa, zone, dong, mixed, diag)
     use.sort(key=lambda r: r["date"], reverse=True)
     use = use[:40]
     tbl = []
@@ -125,7 +148,7 @@ def collect(deal, c, lawd: str, months: int, comps: list[dict], status: dict):
         {"key": "plot", "label": "대지(㎡)", "fmt": ",.0f"}, {"key": "amount", "label": "거래금액(억원)", "fmt": ",.1f"},
         {"key": "land_ppy", "label": "대지 평당(만원)", "fmt": ",.0f"}, {"key": "built", "label": "준공"}], tbl,
         note=f"국토부 {src_txt} 매매 실거래, 최근 {months}개월, 같은 시군구. 거른 기준: {basis}")
-    deal.meta["small_bldg"] = {"gfa": gfa, "mixed": mixed, "pool": len(rows), "used": len(tbl), "steps": steps}
+    deal.meta["small_bldg"] = {"gfa": gfa, "mixed": mixed, "zone": zone, "used": len(tbl), "steps": steps, **diag}
     if len(tbl) < MIN_USE:
         deal.review.append({"path": "market.small_land_ppy_median", "kind": "소형 건물 실거래 부족",
                             "reason": f"대상 연면적 {gfa:,.0f}㎡ 소형 건물이라 비슷한 규모 동 전체 거래로 매입가를 보려 했으나 "

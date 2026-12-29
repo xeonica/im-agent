@@ -37,10 +37,10 @@
       const groups = (i.any_of || []).map(g => all([].concat(g).map(c => test(c, facts)))), r = all([...(i.when || []).map(c => test(c, facts)), ...(groups.length ? [any(groups)] : [])]);
       const conds = [...(i.when || []), ...(i.any_of || []).flat()], blank = [...new Set(conds.filter(c => test(c, facts) == null).map(c => c.input))];
       const said = facts["ok:" + i.id]; // 사람이 직접 답한 항목
-      const status = r === false || said === false ? "no" : r === true && (i.auto !== "no" || said === true || conds.some(c => person(matrix, c.input))) ? "yes" : "ask";
+      const status = r === false || said === false || (i.not_here && said !== true) ? "no" : r === true && (i.auto !== "no" || said === true || conds.some(c => person(matrix, c.input))) ? "yes" : "ask";
       // 부지 조건은 모두 맞고 사람만 답할 수 있는 것이 남았으면, 답이 올 때까지 한도는 낮은 쪽으로 둔다
       const hold = status === "ask" && blank.length > 0 && blank.every(k => person(matrix, k));
-      const failed = status !== "no" ? [] : (i.when || []).filter(c => test(c, facts) === false).map(c => say(matrix, c, facts));
+      const failed = status !== "no" ? [] : i.not_here ? [i.not_here] : (i.when || []).filter(c => test(c, facts) === false).map(c => say(matrix, c, facts));
       if (status === "no" && groups.length && any(groups) === false) {
         const cs = [].concat(...i.any_of), one = cs.every(c => c.input === cs[0].input && c.op === "contains"); // 같은 자료의 이름만 늘어놓은 조건은 한 줄로
         failed.push(one ? say(matrix, { input: cs[0].input, op: "in", value: cs.map(c => c.value) }, facts).replace("이어야 하는데", " 중 하나여야 하는데") : cs.map(c => say(matrix, c, facts, true)).filter((t, k, a) => a.indexOf(t) === k).join(" 또는 ") + " 조건에 맞지 않음");

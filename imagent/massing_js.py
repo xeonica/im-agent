@@ -15,8 +15,8 @@ WEB = Path(__file__).parent / "web"
 TIMEOUT_S = 90
 DRIVER = """
 function scaleSearch(a) {
-  const R = Massing.searchAll(a.spec, a.budget || 500);
-  return { tried: R.tried, found: R.found, warn: R.S.warn, options: R.options.slice(0, a.keep || 5).map(o => MassingFlow.pack(Massing, R.S, o)) };
+  const R = Massing.searchAll(a.spec, a.budget || 500), seen = new Set(); // 방향만 다르고 숫자가 같은 안은 하나만
+  return { tried: R.tried, found: R.found, warn: R.S.warn, options: R.options.filter(o => { const k = [o.floors, o.count, o.form, Math.round(o.far), o.units].join("/"); return !seen.has(k) && seen.add(k); }).slice(0, a.keep || 5).map(o => MassingFlow.pack(Massing, R.S, o)) };
 }
 function rulesJudge(a) {
   const rows = MassingFlow.judge(a.matrix, a.assets, a.facts);
@@ -58,7 +58,7 @@ def call(fn: str, arg: dict) -> dict:
         raise MassingUnavailable("서버에 3차원 배치 엔진(mini-racer 또는 node)이 없습니다. /massing 화면에서 계산해 저장해 주세요")
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp) / "run.js"
-        p.write_text(f"{_source()}\nprocess.stdout.write({expr});", encoding="utf-8")
+        p.write_text(f"var module = undefined; // node 모듈로 내보내지 않고 전역에 둔다\n{_source()}\nprocess.stdout.write({expr});", encoding="utf-8")
         r = subprocess.run([node, str(p)], capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
     if r.returncode:
         raise RuntimeError("배치 계산 오류: " + r.stderr.strip()[-300:])

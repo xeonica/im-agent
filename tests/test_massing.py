@@ -344,7 +344,7 @@ def test_second_draft_follows_feasibility_but_not_past_the_law():
 def test_massing_page_inlines_flow_and_matrix():
     from starlette.testclient import TestClient
     page = TestClient(mcp_server.server.streamable_http_app()).get("/massing").text
-    assert "/*FLOW*/" not in page and "/*MATRIX*/" not in page and "root.MassingFlow = api" in page
+    assert "/*SITE*/" not in page and "root.MassingSite = api" in page and "/*FLOW*/" not in page and "/*MATRIX*/" not in page and "root.MassingFlow = api" in page
 
 
 @needs_node
@@ -422,3 +422,84 @@ def test_stalls_clear_of_columns_and_existing_columns_not_invented():
     console.log(JSON.stringify({ hit: o.stallPolys.filter(s => cols.some(c => M.polyDist(s, M.colBox({ x: c.x, y: c.y, a: c.angle, L: 1, D: 1 }, 0, 0, c.size)) === 0)).length, n: o.stallPolys.length, old: M.columnsAt(e.S, x, 1).columns.length, on: x.region }))""")
     assert r["n"] and r["hit"] == 0
     assert r["on"] != "on" or r["old"] == 0
+
+
+# ── 자산 섞기와 주소로 시작하기(web/massing_site.js) ──
+SITE = ENGINE.with_name("massing_site.js")
+
+
+def site_js(js):
+    out = subprocess.run(["node", "-e", "const X = require(process.argv[1]);\n" + js, str(SITE)], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+@needs_node
+@pytest.mark.parametrize("mix", ['[{ use: "office", floors: 4 }]', '[{ use: "office", pct: 30 }]'])
+def test_mixed_tower_and_podium_add_up(mix):
+    r = node(f"""const s = spec("hotel"); s.podium = {{ fh: 4.5, mix: [{{ use: "retail", floors: 1 }}, {{ use: "community", floors: 1 }}] }}; s.tower.mix = {mix};
+    const r = M.searchAll(s, 200); console.log(JSON.stringify(r.options.slice(0, 6).map(o => ({{ far: o.far, sum: o.mix.reduce((a, q) => a + q.gfa, 0), cars: o.cars, carsum: o.mix.reduce((a, q) => a + q.cars, 0), uses: o.mix.map(q => q.use), floors: o.mix[1].floors, share: o.mix[1].gfa / (o.mix[0].gfa + o.mix[1].gfa),
+      top: o.towers.every(t => t.groups.every(g => g.use === "office" ? g.f0 === 0 && Math.abs(g.fh - 4.2) < 1e-9 : g.f0 > 0 && Math.abs(g.fh - 3.5) < 1e-9)), stack: o.towers.every(t => Math.abs(t.z - t.z0 - t.groups.filter((g, i, a) => a.findIndex(k => k.f0 === g.f0) === i).reduce((a, g) => a + g.n * g.fh, 0)) < 1e-6),
+      rev: M.feas(r.S, o, {{ land: 100, by: {{ hotel: {{ price: 10 }}, retail: {{ price: 3000 }} }} }}).rev.map(q => [q.use, q.amount]), dxf: M.dxf(r.S, o).length }}))))""")
+    assert r
+    for o in r:
+        assert o["sum"] == pytest.approx(o["far"]) and o["cars"] == math.ceil(o["carsum"] - 1e-9)
+        assert o["uses"] == ["hotel", "office", "retail", "community"] and o["top"] and o["stack"] and o["dxf"]
+        assert [q[0] for q in o["rev"]] == ["hotel", "office", "retail"] and all(q[1] > 0 for q in o["rev"])
+        assert o["floors"] == 4 if "floors" in mix else 0.15 < o["share"] < 0.45
+
+
+@needs_node
+def test_mixed_zone_rule_and_small_site():
+    r = node("""const small = u => M.searchAll(Object.assign(spec(u), { site: { poly: [[0,0],[33,0],[33,33],[0,33]], edges: [] } }), 150).options.length;
+    console.log(JSON.stringify({ home: M.zoneRules("seoul-ind", ["office", "officetel"]).farMax, ban: M.zoneRules("seoul-ind", ["office", "hotel"]).ban, ok: M.zoneRules("seoul-ind", ["office"]), small: ["officetel", "hotel", "senior", "office"].map(small) }))""")
+    assert r["home"] == 250 and r["ban"] == "hotel" and not r["ok"]["ban"] and not r["ok"]["farMax"] and all(r["small"])
+
+
+@needs_node
+def test_asset_codes():
+    r = site_js("""const a = X.parse("hotel+retail:2+office:4"); console.log(JSON.stringify({ a, back: X.format(a), old: X.format(X.parse("officetel+retail")), no: X.parse("housing+hotel:3").subs, dc: X.parse("datacenter+office:2").subs[0].at, junk: X.parse("<b>+x").main,
+      uses: X.uses(a, [{ use: "hotel", at: "tower", gfa: 750 }, { use: "office", at: "tower", gfa: 250 }]) }))""")
+    assert [q["at"] for q in r["a"]["subs"]] == ["podium", "tower"] and r["back"] == "hotel+retail:2+office:4" and r["old"] == "officetel+retail:2"
+    assert r["no"] == [] and r["dc"] == "podium" and r["junk"] == "officetel"
+    assert r["uses"] == [{"asset": "hotel", "main": True}, {"asset": "retail", "floors": 2}, {"asset": "office", "floors": 4, "share_pct": 25}]
+
+
+LOOKUP = """const P = (addr, zone, extra) => ({ site: { "site.jibun_address": { value: addr }, "site.pnu": { value: "1" }, "site.lat": { value: 36 } }, location: { "location.nearest_station": { value: "가상역" }, "location.nearest_station_m": { value: 300 } },
+  tables: { parcels: { rows: [{ area: 600, zoning: zone, price: 1000000 }, { area: 400, zoning: zone, price: 2000000 }] }, land_use_plan: { rows: [{ name: "지구단위계획구역", relation: "포함" }, { name: "대로1류(폭 35m~40m)", relation: "접함" }, { name: "상대보호구역", relation: "포함" }] },
+    existing_buildings: { rows: [{ tot_area: 100, floors: "2/B0", approved: "19990101" }, { tot_area: 900, floors: "5/B1", approved: "20050101" }] }, nearby_plans: { rows: [{ name: "가상 지구단위계획구역", kind: "지구단위계획", where: "대상지 포함", dist: 0 }] } } });"""
+
+
+@needs_node
+def test_lookup_to_site():
+    r = site_js(LOOKUP + """const f = X.fromLookup(P("경기 가상시 나구 다동 1-2", "제2종일반주거지역"), ""), s = X.fromLookup(P("서울 가구 나동 1", "준공업지역"), "");
+    console.log(JSON.stringify({ f, s, none: X.fromLookup({ site: {} }, "x"), t: [X.topicsOf(f), X.topicsOf(s)], q: X.ask("plan", f, X.parse("office"), "2026-12-29") }))""")
+    f, s = r["f"], r["s"]
+    assert f["area_m2"] == 1000 and f["land_price"] == 1400000 and (f["far_pct"], f["bcr_pct"]) == (250, 60) and f["region"]["key"] == "경기도 가상시"
+    assert f["facts"]["existing_floors"] == 5 and f["facts"]["existing_year"] == 2005 and f["facts"]["road_max_m"] == 35 and "교육환경보호구역" in f["plans"]
+    assert s["zone_rule"] == "seoul-ind" and s["far_pct"] == 400 and r["none"] is None and r["t"] == [["rule", "plan", "relief"], ["plan"]]
+    assert "가상 지구단위계획구역" in r["q"] and "1-2" not in r["q"] and "1000" not in r["q"]      # 지번과 면적은 검색으로 내보내지 않는다
+
+
+@needs_node
+def test_zone_limits_match_estimator():
+    from imagent.estimate import estimator
+    src = Path(estimator.__file__).read_text(encoding="utf-8")
+    import ast
+    tab = {n.targets[0].id: dict(ast.literal_eval(n.value)) for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and n.targets[0].id in ("FAR_LIMIT", "SEOUL_FAR", "SEOUL_BCR", "LAW_BCR")}
+    for z, v in tab["FAR_LIMIT"].items():
+        r = site_js(f'console.log(JSON.stringify([X.limits(["{z}지역"], false), X.limits(["{z}지역"], true)]))')
+        g = "녹지" if "녹지" in z else z
+        assert (r[0]["far"], r[0]["bcr"], r[1]["far"], r[1]["bcr"]) == (v, tab["LAW_BCR"][g], tab["SEOUL_FAR"][z], tab["SEOUL_BCR"][g]), z
+
+
+@needs_node
+def test_web_answers_are_checked_before_use():
+    r = site_js(LOOKUP + """const F = require(process.argv[1].replace("massing_site", "massing_flow")), d = X.fromLookup(P("경기 가상시 다동 1", "제2종일반주거지역"), ""), T = "2026-12-29", u = "https://www.law.go.kr/a";
+    const rule = X.read("rule", { items: [{ kind: "ordinance", name: "용적률", applies: "yes", far_max_pct: 220, bcr_max_pct: 60, source_url: u }, { kind: "ordinance", name: "너무 큼", applies: "yes", far_max_pct: 900, source_url: u }, { kind: "ordinance", name: "근거 없음", applies: "yes", far_max_pct: 100 }, { kind: "ordinance", name: "이상한 주소", applies: "yes", far_max_pct: 90, source_url: "javascript:alert(1)" }, { kind: "parking", name: "주차", applies: "yes", parking_m2_per_car: 150, source_url: u }, { kind: "building", name: "조경", applies: "yes", green_pct: 15, source_url: u }], missing: ["x"] }, d, T);
+    const plan = X.read("plan", { items: [{ name: "낮은 한도", applies: "ask", far_max_pct: 180, source_url: u }, { name: "높은 한도", applies: "yes", far_max_pct: 400, source_url: u }, { name: "해당 없음", applies: "no", far_max_pct: 50, source_url: u }] }, d, T);
+    const J = f => F.judge({ inputs: [], items: [...rule.items, ...plan.items] }, ["office"], f || {});
+    console.log(JSON.stringify({ rule, kinds: plan.items.map(i => i.kind), st: J().map(i => i.status), cap: F.caps(J()).far, cap2: F.caps(J({ ["ok:" + plan.items[0].id]: true })).far, bad: X.read("plan", "글", d, T).items.length }))""")
+    assert [i["effect"].get("far_max_pct") for i in r["rule"]["items"]] == [220, None] and r["rule"]["dropped"] == 3 and r["rule"]["set"] == {"green": 15, "parkM2": 150}
+    assert r["kinds"] == ["plan", "incentive", "plan"] and r["st"] == ["yes", "yes", "ask", "yes", "no"]
+    assert r["cap"] == 220 and r["cap2"] == 180 and r["bad"] == 0      # 확인 필요는 '해당함'을 누른 뒤에만, 조례보다 높은 계획 한도는 1차안에 넣지 않는다

@@ -177,6 +177,8 @@
   /** 동 형식별 평면 치수 후보 */
   /** S 가 있으면 대지 크기에 맞춘 큰 한 덩어리(box)와 ㄷ자형도 만든다. 데이터센터·오피스처럼 바닥이 넓을수록 좋은 용도에 쓴다 */
   function shapes(t, S) {
+    // 바닥이 깊은 주자산에 방이 늘어선 자산(호텔 등)을 섞으면 두 자산이 다 들어가는 얕은 바닥을 쓴다
+    const thin = USES[t.use].plan === "open" && (t.mix || []).find(q => USES[q.use].plan === "corridor"); if (thin) t = Object.assign({}, t, { use: thin.use, unitArea: thin.unitArea });
     const p = USES[t.use].plan, out = [], A = t.unitArea;
     const add = (form, wings) => out.push({ form, wings });
     const bar = (L, D) => [{ u: 0, v: 0, L, D, r: 0, kind: "bar" }];
@@ -185,6 +187,7 @@
     if (p === "corridor") {
       const D = 2 * unitDepth(A) + COR, w = A / 0.92 / unitDepth(A);
       for (const n of [8, 12, 16, 20]) { const L = n * w + CORE_W * (n > 14 ? 2 : 1); if (L <= 90 && L > D) { if (want("bar")) add("bar", bar(L, D)); if (want("ell") && n < 18) add("ell", ell(L, D, 5 * w)); } }
+      if (S && S.siteArea < 3000) for (const n of [2, 4, 6]) if (want("bar")) add("bar", bar(n * w + CORE_W, D)); // 작은 대지
       if (want("tower")) for (const c of [9, 12]) { const S = c + 2 * COR + 2 * unitDepth(A); add("tower", [{ u: 0, v: 0, L: S, D: S, r: 0, kind: "ring", core: c }]); }
     } else if (p === "apt") {
       const D = A <= 60 ? 11 : 12.5, w = A / 0.84 / D, k = t.combo || 4, mod = k * w + 6;
@@ -195,7 +198,7 @@
       for (const [L, D] of big ? [[60, 36], [72, 42], [90, 48]] : [[42, 24], [54, 26], [66, 28]]) if (want("bar")) add("bar", bar(L, D));
       for (const [L, D, M] of big ? [[66, 36, 30]] : [[48, 22, 24], [60, 24, 30]]) if (want("ell")) add("ell", ell(L, D, M));
       for (const s of big ? [44, 54] : [32, 38, 44]) if (want("tower")) add("tower", [{ u: 0, v: 0, L: s, D: s, r: 0, kind: "ring", core: s * 0.45 }]);
-      if (S && !big && S.siteArea < 3000) { for (const [L, D] of [[20, 16], [24, 18], [30, 20]]) if (want("bar")) add("bar", bar(L, D)); for (const s of [20, 26]) if (want("tower")) add("tower", [{ u: 0, v: 0, L: s, D: s, r: 0, kind: "ring", core: s * 0.45 }]); } // 작은 대지
+      if (S && !big && S.siteArea < 3000) { for (const [L, D] of [[15, 12], [18, 14], [20, 16], [24, 18], [30, 20]]) if (want("bar")) add("bar", bar(L, D)); for (const s of [20, 26]) if (want("tower")) add("tower", [{ u: 0, v: 0, L: s, D: s, r: 0, kind: "ring", core: s * 0.45 }]); } // 작은 대지
       if (S) {
         const side = Math.sqrt(S.siteArea), m6 = v => Math.round(v / 6) * 6, seen = new Set(), room = S.maxFoot - (S.base ? S.base.area : 0), dMax = big ? 84 : 48; // dMax: 깊이 한도(추정). 오피스는 창에서 먼 자리가 늘어나 더 얕게
         for (const l of [0.6, 0.75, 0.9, 1.05]) for (const d of [0.3, 0.42, 0.55, 0.7]) {
@@ -328,9 +331,9 @@
   function frame(S, o) {
     const t = S.tower;
     for (const x of o.towers) {
-      const low = x.groups.filter(g => g.f0 === 0); low.forEach(g => { g.st = structure(g.w, g.plan, t, x.floors); });
+      const low = x.groups.filter(g => g.f0 === 0); low.forEach(g => { g.st = structure(g.w, g.plan, Object.assign({}, t, { use: g.use }), x.floors); });
       for (const g of x.groups) if (!g.st) {
-        const b = low[x.groups.filter(q => q.f0 === g.f0).indexOf(g)] || low[0], [U, V] = axes(g.w), st = structure(g.w, g.plan, t, x.floors); if (b.st.walls.length) { g.st = st; continue; }
+        const b = low[x.groups.filter(q => q.f0 === g.f0).indexOf(g)] || low[0], [U, V] = axes(g.w), st = structure(g.w, g.plan, Object.assign({}, t, { use: g.use }), x.floors); if (b.st.walls.length) { g.st = st; continue; }
         const loc = ({ u, v }) => { const p = at(b.w, u, v), dx = p[0] - g.w.x, dy = p[1] - g.w.y; return { u: dx * U[0] + dy * U[1], v: dx * V[0] + dy * V[1] }; }, e = b.st.size / 2 - EPS;
         g.st = Object.assign(st, { size: b.st.size, us: b.st.us.map(u => loc({ u, v: 0 }).u).filter(u => Math.abs(u) <= g.w.L / 2 - e), vs: b.st.vs.map(v => loc({ u: 0, v }).v).filter(v => Math.abs(v) <= g.w.D / 2 - e), cols: b.st.cols.map(loc).filter(c => Math.abs(c.u) <= g.w.L / 2 - e && Math.abs(c.v) <= g.w.D / 2 - e && !g.plan.cores.some(r => c.u > r.u0 && c.u < r.u1 && c.v > r.v0 && c.v < r.v1)) });
       }
@@ -437,6 +440,8 @@
     S.siteArea = spec.site.area || area(poly); S.maxFar = S.siteArea * law.far / 100; S.maxFoot = S.siteArea * law.bcr / 100;
     const t = S.tower = Object.assign({ forms: ["bar", "ell", "tower", "box", "u"], maxCount: 3 }, S.tower), U = USES[t.use];
     t.fh = t.fh || U.fh; t.unitArea = t.unitArea || U.unit; t.gapK = t.gapK == null ? U.gapK : t.gapK; t.minGap = U.minGap; t.maxFloors = t.maxFloors || U.maxFloors || MAX_FLOORS;
+    // 탑의 아래쪽 층을 쓰는 복합자산. floors(층수)나 pct(탑 연면적 비율)로 받는다
+    t.mix = (t.mix || []).filter(q => USES[q.use] && q.use !== t.use && (q.floors > 0 || q.pct > 0)).map(q => ({ use: q.use, pct: q.pct, floors: Math.round(q.floors || 0), fh: q.fh || USES[q.use].fh, unitArea: q.unitArea || USES[q.use].unit }));
     S.clear = edges.map(e => Math.max(e.setback || 0, isHousing(t.use) ? (law.aptSetback == null ? 3 : law.aptSetback) : 0)); // 아파트는 건축선·인접 경계에서 3m(서울 건축조례)
     S.base = null; S.warn = [];
     if (S.mode === "extend") {
@@ -444,7 +449,9 @@
       const p = e.poly ? ccw(e.poly) : insetTo(poly, edges.map(() => 0.5), foot, sideWeights(poly, e.side));
       if (p) S.base = { poly: p, area: area(p), floors: e.floors, fh: e.fh || 4.5, use: e.use || "retail", far: e.far_m2 || area(p) * e.floors, existing: true };
       else S.warn.push("기존 건물 바닥이 대지에 들어가지 않습니다.");
-    } else if (S.podium && S.podium.floors > 0) {
+    } else if (S.podium && (S.podium.floors > 0 || (S.podium.mix || []).some(q => q.floors > 0))) {
+      const pm = (S.podium.mix || []).filter(q => USES[q.use] && q.floors > 0).map(q => ({ use: q.use, floors: Math.round(q.floors) })); if (!pm.length) pm.push({ use: S.podium.use || "retail", floors: S.podium.floors });
+      S.podium = Object.assign({}, S.podium, { mix: pm, use: pm[0].use, floors: pm.reduce((s, q) => s + q.floors, 0) });
       const z = S.podium.floors * S.podium.fh, bonus = bonusOf(S.site, false);
       const ds = edges.map((e, i) => { // 저층부도 정북 일조를 지킨다
         const a = poly[i], b = poly[(i + 1) % n], ny = -(b[0] - a[0]) / Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -452,7 +459,7 @@
       });
       const cap = Math.min(S.maxFoot, S.siteArea * (S.podium.cover || law.bcr) / 100, S.maxFar / S.podium.floors);
       const p = insetTo(poly, ds, cap);
-      if (p) S.base = { poly: p, area: area(p), floors: S.podium.floors, fh: S.podium.fh, use: S.podium.use || "retail" };
+      if (p) S.base = { poly: p, area: area(p), floors: S.podium.floors, fh: S.podium.fh, use: S.podium.use, mix: S.podium.mix };
       else S.warn.push("상업 저층부가 대지에 들어가지 않습니다.");
     }
     if (S.base) { S.base.top = S.base.floors * S.base.fh; if (S.base.far == null) S.base.far = S.base.area * S.base.floors; }
@@ -460,7 +467,16 @@
     return S;
   }
 
+  /** 저층부(기존 건물이면 그 건물)의 자산별 [{ use, floors, far }] */
+  const baseParts = b => !b ? [] : (b.mix || [{ use: b.use, floors: b.floors }]).map(q => ({ use: q.use, floors: q.floors, far: b.far * q.floors / b.floors }));
+  /** 저층부 i층(0부터)의 자산 */
+  const baseUse = (b, i) => { let k = i; for (const q of b.mix || []) { if (k < q.floors) return q.use; k -= q.floors; } return b.use; };
   function evaluate(S, wingsList, form, region, why) {
+    const t = S.tower; if (!t.mix || !t.mix.some(q => !q.floors)) return stack(S, wingsList, form, region, why);
+    const o = stack(Object.assign({}, S, { tower: Object.assign({}, t, { mix: t.mix.filter(q => q.floors) }) }), wingsList, form, region, why); if (!o) return o; // 비율은 층수를 알아야 나눌 수 있어 한 번 쌓아 보고 정한다
+    const n = Math.max(...o.towers.map(x => x.floors)); return stack(Object.assign({}, S, { tower: Object.assign({}, t, { mix: t.mix.map(q => q.floors ? q : Object.assign({}, q, { floors: Math.max(1, Math.round(n * q.pct / 100)) })) }) }), wingsList, form, region, why);
+  }
+  function stack(S, wingsList, form, region, why) {
     const fail = t => { if (why) why.push(t); return null; };
     const { site, law, tower: t } = S, half = isHousing(t.use), on = region === "on", z0 = on && S.base ? S.base.top : 0;
     let foot = S.base ? S.base.area : 0, far = S.baseFar;
@@ -475,10 +491,11 @@
       } else if (g.near < t.minGap - EPS) return fail("동간거리가 모자랍니다");
     }
     if (half && law.window) wingsList.forEach((ws, i) => ws.forEach(w => { cap[i] = Math.min(cap[i], z0 + windowMaxH(w, site, law.window)); }));
-    const tw = wingsList.map((ws, i) => ({ form: Array.isArray(form) ? form[i] : form, cur: ws, cut: 0, floors: 0, z: z0, z0, groups: [], plan: null, cap: cap[i], stop: false, units: 0, excl: 0, gfa: 0 }));
+    const tw = wingsList.map((ws, i) => ({ form: Array.isArray(form) ? form[i] : form, cur: ws, cut: 0, floors: 0, z: z0, z0, groups: [], plan: null, cap: cap[i], stop: false, units: 0, excl: 0, gfa: 0, main: 0, sub: {} }));
+    const useAt = i => { for (const q of t.mix || []) { if (i < q.floors) return q; i -= q.floors; } return null; };
     const below = on && S.base ? S.base.floors : 0, maxFloors = Math.min(t.maxFloors - below, S.mode === "extend" && on ? (S.existing.maxAdd || 99) : 99), minD = USES[t.use].minD;
     for (let guard = 0; guard < 400 && tw.some(x => !x.stop); guard++) {
-      const x = tw.filter(q => !q.stop).sort((p, q) => p.floors - q.floors)[0], z1 = x.z + t.fh;
+      const x = tw.filter(q => !q.stop).sort((p, q) => p.floors - q.floors)[0], q = useAt(x.floors), z1 = x.z + (q ? q.fh : t.fh);
       if (z1 > x.cap + EPS || x.floors >= maxFloors) { x.stop = true; continue; }
       let ws = x.cur, cut = 0;
       if (law.daylight) {
@@ -490,22 +507,29 @@
       }
       const A = ws.reduce((s, w) => s + wingArea(w), 0);
       if (far + A > S.maxFar * 1.0001) { x.stop = true; continue; }
-      if (cut || !x.groups.length) {
-        x.cur = ws; x.plan = ws.map(w => floorPlan(w, t));
-        x.act = ws.map((w, i) => { const g = { w, plan: x.plan[i], z0: x.z, z1: x.z, f0: x.floors, n: 0 }; x.groups.push(g); return g; });
+      if (cut || !x.groups.length || x.q !== q) {
+        x.q = q; x.cur = ws; const tt = q ? { use: q.use, unitArea: q.unitArea, combo: t.combo } : t; x.plan = ws.map(w => floorPlan(w, tt));
+        x.act = ws.map((w, i) => { const g = { w, plan: x.plan[i], z0: x.z, z1: x.z, f0: x.floors, n: 0, use: tt.use, fh: z1 - x.z }; x.groups.push(g); return g; });
       }
       x.act.forEach(g => { g.z1 = z1; g.n++; });
       x.z = z1; x.floors++; far += A; x.gfa += A;
-      x.plan.forEach(p => { x.units += p.units.length; x.excl += p.excl; });
+      const at = q ? x.sub[q.use] || (x.sub[q.use] = { units: 0, excl: 0, gfa: 0, floors: 0 }) : x;
+      if (q) { at.gfa += A; at.floors++; } else x.main += A;
+      x.plan.forEach(p => { at.units += p.units.length; at.excl += p.excl; });
     }
-    const ok = tw.filter(x => x.floors > 0);
+    const ok = tw.filter(x => x.floors > 0); if ((t.mix || []).length && ok.some(x => !x.main)) return fail("복합자산 층이 많아 주자산이 들어갈 층이 없습니다");
     if (!ok.length || ok.length < tw.length) return fail("한 층도 올릴 수 없는 자리입니다(일조·채광·높이)");
     const forms = [...new Set(ok.map(x => x.form))], o = { form: forms.length > 1 ? "mix" : forms[0], region, wings: wingsList, towers: ok, base: S.base, foot, far };
-    o.towerGfa = ok.reduce((s, x) => s + x.gfa, 0); o.units = USES[t.use].unitWord ? ok.reduce((s, x) => s + x.units, 0) : 0;
+    o.towerGfa = ok.reduce((s, x) => s + x.main, 0); o.units = USES[t.use].unitWord ? ok.reduce((s, x) => s + x.units, 0) : 0;
     o.excl = ok.reduce((s, x) => s + x.excl, 0); o.eff = o.excl / o.towerGfa * 100;
     o.bcrPct = foot / S.siteArea * 100; o.farPct = far / S.siteArea * 100; o.height = Math.max(S.base ? S.base.top : 0, ...ok.map(x => x.z));
     o.floors = Math.max(S.base && !on ? S.base.floors : 0, ...ok.map(x => x.floors + (on && S.base ? S.base.floors : 0)));
-    o.count = ok.length; parking(S, o); return o;
+    o.count = ok.length;
+    // 자산별 실제 면적. 주자산이 맨 앞. units 는 방이 있는 자산만
+    o.mix = [{ use: t.use, at: "tower", gfa: o.towerGfa, units: o.units, excl: o.excl, floors: Math.max(...ok.map(x => x.floors - Object.values(x.sub).reduce((s, q) => s + q.floors, 0))) }];
+    for (const { use } of t.mix || []) { const a = ok.map(x => x.sub[use]).filter(Boolean), sum = k => a.reduce((s, q) => s + q[k], 0); if (a.length && !o.mix.some(q => q.at === "tower" && q.use === use)) o.mix.push({ use, at: "tower", gfa: sum("gfa"), units: USES[use].unitWord ? sum("units") : 0, excl: sum("excl"), floors: Math.max(...a.map(q => q.floors)) }); }
+    if (S.base && !S.base.existing) for (const q of baseParts(S.base)) o.mix.push({ use: q.use, at: "podium", gfa: q.far, units: 0, excl: 0, floors: q.floors });
+    parking(S, o); return o;
   }
 
   /** 손으로 옮긴 배치를 다시 계산한다. { opt } 또는 { why: 안 되는 이유 } */
@@ -543,9 +567,11 @@
     frame(S, o);
     const t = S.tower, P = Object.assign({}, PARK_M2, S.parkM2 || {});
     const rows = [];
-    if (S.base && !S.base.existing) rows.push({ use: S.base.use, qty: S.base.far, unit: "㎡", rate: P[S.base.use] || 134, cars: S.base.far / (P[S.base.use] || 134) });
-    if (USES[t.use].unitWord && !BY_AREA.includes(t.use)) { const r = S.carsPerUnit || perUnitCars(t.unitArea); rows.push({ use: t.use, qty: o.units, unit: USES[t.use].unitWord, rate: r, cars: o.units * r }); }
-    else rows.push({ use: t.use, qty: o.towerGfa, unit: "㎡", rate: P[t.use], cars: o.towerGfa / P[t.use] });
+    for (const q of [...o.mix.filter(q => q.at === "podium"), ...o.mix.filter(q => q.at === "tower")]) {
+      const main = q === o.mix[0], u = USES[q.use], ua = main ? t.unitArea : ((t.mix || []).find(k => k.use === q.use) || {}).unitArea;
+      if (q.at === "tower" && u.unitWord && !BY_AREA.includes(q.use)) { const r = main && S.carsPerUnit || perUnitCars(ua); q.cars = q.units * r; rows.push({ use: q.use, qty: q.units, unit: u.unitWord, rate: r, cars: q.cars }); }
+      else { const r = P[q.use] || 134; q.cars = q.gfa / r; rows.push({ use: q.use, qty: q.gfa, unit: "㎡", rate: r, cars: q.cars }); }
+    }
     o.parkRows = rows; o.cars = Math.ceil(rows.reduce((s, r) => s + r.cars, 0) - 1e-9);
     if (S.mode === "extend") { o.stalls = 0; o.bFloors = S.existing.basements || 0; o.bArea = 0; return; } // 기존 주차장 사정은 모른다
     const cores = []; o.towers.forEach(x => { const g = x.groups; g.forEach(q => { if (q.f0 === 0) q.plan.cores.forEach(c => cores.push(localRect(q.w, c))); }); });
@@ -646,7 +672,7 @@
   }
   // 데이터센터는 창과 볕이 중요하지 않다. 대신 외벽이 적고 바닥이 넓은 안(compact = 연면적 ÷ 외벽 면적)을 앞에 둔다
   const HALL_WEIGHTS = { farPct: 6, excl: 3, compact: 2 };
-  const compactOf = o => o.towerGfa / Math.max(1, o.towers.reduce((s, t) => s + t.groups.reduce((q, g) => q + 2 * (g.w.L + g.w.D) * (g.z1 - g.z0), 0), 0));
+  const compactOf = o => o.towers.reduce((s, t) => s + t.gfa, 0) / Math.max(1, o.towers.reduce((s, t) => s + t.groups.reduce((q, g) => q + 2 * (g.w.L + g.w.D) * (g.z1 - g.z0), 0), 0));
   const WEIGHTS = { profit: { farPct: 6, excl: 3, sunAvg: 0.5, viewPct: 0.5 }, balance: { farPct: 6, excl: 3, sunAvg: 1.5, viewPct: 1 }, light: { farPct: 2, excl: 1, sunAvg: 4, viewPct: 3 } };
   /** target: { far(지상 연면적 ㎡), units, floors } 이 있으면 그 값에 가까운 안을 앞에 둔다(사업수지에 맞춘 2차안) */
   function rank(list, priority, target, use) {
@@ -686,7 +712,10 @@
   const COST = { acq: 4.6, design: 9.7, contingency: 5, rate: 5.5, fee: 1.5, supply: 75 }; // %. supply: 공동주택 전용 ÷ 공급면적
   const PY = 3.305785;
   /** 본 용도 몫의 연면적(지상 + 지하를 지상 면적 비율로 나눈 몫). 임대면적과 데이터센터 전력은 이 값으로 센다 */
-  const grossOf = o => o.towerGfa + (o.bArea || 0) * o.towerGfa / (o.towerGfa + (o.base && !o.base.existing ? o.base.far : 0));
+  const shareOf = (o, m2) => m2 ? m2 + (o.bArea || 0) * m2 / o.mix.reduce((s, q) => s + q.gfa, 0) : 0;
+  const grossOf = o => shareOf(o, o.towerGfa);
+  /** 새로 짓는 부분에서 한 자산의 지상 면적(탑과 저층부 합) */
+  const areaOf = (o, use) => o.mix.filter(q => q.use === use).reduce((s, q) => s + q.gfa, 0);
   /** 데이터센터 수전용량(MW): 면적에 담을 수 있는 양과 전력 한도 가운데 작은 값 */
   const powerOf = (m2, x) => { const area = m2 * x.kw / 1000, cap = +x.capMw || 0; return { area, cap, mw: cap ? Math.min(area, cap) : area }; };
   /** 안 하나의 매출·총사업비·이익(억원). e: { land, other, by: { 용도: { price, build, cap, occ, kw } } }. 모르는 단가는 null 로 두고 손익분기로 답한다 */
@@ -702,9 +731,15 @@
       if (x.kind === "mw") { qty = powerOf(isMain ? grossOf(o) : m2, x).mw; unit = "MW"; k = 1; }
       const price = num(x.price); rev.push({ use, qty, unit, price, priceUnit: x.unit, k, amount: price == null ? null : qty * price * k });
     };
-    add(main, 0, true); if (o.base) add(o.base.use, o.base.far, false);
-    const ext = !!(o.base && o.base.existing), m = get(main), bld = [[main, o.towerGfa]];
-    if (o.base && !ext) bld.push([o.base.use, o.base.far]); if (o.bArea) bld.push(["지하", o.bArea]);
+    add(main, 0, true);
+    for (const q of o.mix.slice(1)) if (q.at === "tower") { // 탑을 나눠 쓰는 자산: 분양은 전용면적, 임대는 지하 몫까지 넣은 면적
+      const x = get(q.use); if (x.kind === "none") continue;
+      const qty = x.kind === "mw" ? powerOf(shareOf(o, q.gfa), x).mw : (x.kind === "rent" ? shareOf(o, q.gfa) : q.excl) / PY, k = x.kind === "rent" ? 12e-4 * x.occ / 100 / (x.cap / 100) : x.kind === "mw" ? 1 : 1e-4, price = num(x.price);
+      rev.push({ use: q.use, qty, unit: x.kind === "mw" ? "MW" : "평", price, priceUnit: x.unit, k, amount: price == null ? null : qty * price * k });
+    }
+    for (const q of baseParts(o.base)) add(q.use, q.far, false);
+    const ext = !!(o.base && o.base.existing), m = get(main), bld = o.mix.map(q => [q.use, q.gfa]);
+    if (o.bArea) bld.push(["지하", o.bArea]);
     const byCase = m.kind === "mw" && +m.costMw && !ext ? rev[0].qty * m.costMw : 0; // 사업비 사례를 쓰면 공사비·설계·예비비를 따로 세지 않는다(기존 토지·금융비가 섞여 보수적)
     const build = byCase || bld.reduce((s, [u, a]) => s + a / PY * (u === "지하" ? m : get(u)).build * 1e-4, 0), land = num(e.land), other = num(e.other) || 0;
     const design = byCase ? 0 : build * COST.design / 100, spare = byCase ? 0 : build * COST.contingency / 100, soft = build + design + spare + other;
@@ -728,11 +763,13 @@
   /** 용도지역이 용도에 따로 거는 한도. farMax: 그 용도의 용적률 한도(%), ban: 지을 수 없음 */
   const ZONES = { "seoul-ind": { name: "서울 준공업지역", home: 250, ban: ["hotel"], text: "공동주택·노인복지주택·오피스텔은 섞어 지어도 250%. 공공시설 등을 내놓는 지구단위계획으로만 400%까지(도시계획 조례 제50조)" } };
   const zoneRule = (zone, use) => { const z = ZONES[zone]; return z ? { ban: z.ban.includes(use), farMax: ["housing", "officetel", "senior"].includes(use) ? z.home : null, name: z.name, text: z.text } : { ban: false, farMax: null }; };
+  /** 섞은 자산 전체로 본 용도지역 한도: 하나라도 막히면 ban 에 그 자산, 한도는 가장 낮은 값 */
+  const zoneRules = (zone, uses) => { const rs = uses.map(u => [u, zoneRule(zone, u)]), bad = rs.find(r => r[1].ban), caps = rs.map(r => r[1].farMax).filter(Boolean); return Object.assign({}, rs[0][1], { ban: bad ? bad[0] : "", farMax: caps.length ? Math.min(...caps) : null }); };
   /** 검토 항목 목록. level: ok 맞음 / need 갖춰야 함 / bad 고쳐야 함 */
   function checks(S, o, e) {
     const u = S.tower.use, out = [], add = (level, name, text) => out.push({ level, name, text }), nf = v => Math.round(v).toLocaleString("ko-KR"), homes = ["housing"].includes(u), below = o.region === "on" && o.base ? o.base.floors : 0;
-    const zr = zoneRule(S.law.zone, u), over = S.law.planFar && o.farPct > S.law.planFar * 1.001, zover = zr.farMax && o.farPct > zr.farMax * 1.001;
-    if (zr.ban) add("bad", "용도 허용", `${zr.name}에는 ${USES[u].name}을 지을 수 없음`);
+    const zr = zoneRules(S.law.zone, o.mix.map(q => q.use)), over = S.law.planFar && o.farPct > S.law.planFar * 1.001, zover = zr.farMax && o.farPct > zr.farMax * 1.001;
+    if (zr.ban) add("bad", "용도 허용", `${zr.name}에는 ${USES[zr.ban].name}을 지을 수 없음`);
     const high = S.law.planFloors && o.floors > S.law.planFloors;
     if (over || zover || high) add("need", "계획 변경 필요", [high ? `지구단위계획 층수 ${S.law.planFloors}층을 넘음` : "", over ? `지구단위계획 용적률 ${S.law.planFar}%를 넘음` : "", zover ? `${zr.name}: ${zr.text}` : ""].filter(Boolean).join(". "));
     let far = 0, two = 0, plate = 0;
@@ -747,13 +784,14 @@
     if (two) add("need", "직통계단 2개소", "층 바닥이 커서 계단이 2개 필요함. 코어 안에 떨어뜨려 두거나 코어를 나눠야 함");
     if (o.floors >= (homes ? 16 : 11)) add("need", "특별피난계단", `${homes ? 16 : 11}층 이상이라 전실이 있는 계단이 필요함`);
     if (o.height > 31) add("need", "비상용 승강기", `동마다 ${1 + Math.max(0, Math.ceil((plate - 1500) / 3000))}대 이상(높이 31m 초과, 가장 큰 층 ${nf(plate)}㎡)`);
-    const tot = grossOf(o), ret = o.base && !o.base.existing && o.base.use === "retail" ? o.far + (o.bArea || 0) - tot : 0;
+    const tot = grossOf(o), ret = shareOf(o, areaOf(o, "retail"));
     if (TRAFFIC[u] && tot >= TRAFFIC[u]) add("need", "교통영향평가", `${USES[u].name} 연면적 ${nf(tot)}㎡, 기준 ${nf(TRAFFIC[u])}㎡`); else if (ret >= TRAFFIC.retail) add("need", "교통영향평가", `상업시설 연면적 ${nf(ret)}㎡, 기준 ${nf(TRAFFIC.retail)}㎡`);
     if (o.far + (o.bArea || 0) >= 100000) add("need", "환경영향평가(서울)", `연면적 ${nf(o.far + (o.bArea || 0))}㎡, 기준 100,000㎡`);
     if (["office", "officetel"].includes(u) && tot >= 25000 || ret >= 15000) add("need", "과밀부담금(서울)", u === "officetel" && ret < 15000 ? "업무시설 25,000㎡ 이상. 오피스텔에 붙는지는 확인 필요" : "업무 25,000㎡ 또는 판매 15,000㎡ 이상");
     if (["office", "officetel", "hotel"].includes(u) || ret) if (o.far >= 5000) add("need", "공개공지", "업무·판매·숙박 5,000㎡ 이상. 대지의 10% 이내에서 조례로 정함");
     if (u === "datacenter") { const q = powerOf(tot, Object.assign({}, ECON.datacenter, ((e || {}).by || {}).datacenter)); o.mw = q.mw; if (q.mw >= 10) add("need", "전력계통영향평가", `수전 약 ${nf(q.mw)}MW, 기준 10MW. ${q.cap && q.cap < q.area ? `면적으로는 약 ${nf(q.area)}MW까지 담지만 전력 한도 ${nf(q.cap)}MW에서 멈춤` : "면적보다 전력이 먼저 한도가 될 수 있음"}`); }
     if (u === "senior") { add(o.units >= 30 ? "ok" : "bad", "노인복지주택 세대수", `${nf(o.units)}세대, 기준 30세대 이상`); add(S.tower.unitArea >= 20 ? "need" : "bad", "노인복지주택 시설", "침실 20㎡ 이상, 식당·의료·체력단련실 등 공용시설을 갖춰야 함"); add("need", "주차 기준 확인", `면적 기준(200㎡당 1대)으로 ${nf(o.cars)}대. 세대당 ${S.tower.unitArea <= 60 ? 0.2 : 0.3}대를 적용하면 본 용도는 ${nf(Math.ceil(o.units * (S.tower.unitArea <= 60 ? 0.2 : 0.3)))}대. 구청 확인 필요`); }
+    if (S.mode !== "extend" && o.bFloors > 6) add("need", "주차 방식", `자주식 주차만으로는 지하 ${o.bFloors}층이 필요해 현실적이지 않음. 기계식 주차를 섞거나 규모를 줄여야 함. 공사비도 그만큼 크게 잡혀 있음`);
     if (o.base && o.base.existing) add("need", "구조 확인", "기존 기둥·기초의 여유와 내진 성능은 구조기술사 검토가 있어야 함");
     return out;
   }
@@ -808,9 +846,9 @@
     if (o.base) { const lay = o.base.existing ? "EXISTING" : "PODIUM"; for (let i = 0; i <= o.base.floors; i++) poly(lay, o.base.poly, i * o.base.fh); walls(lay, o.base.poly, 0, o.base.top); }
     o.towers.forEach(t => t.groups.forEach(q => {
       const c = corners(q.w); walls("MASS", c, q.z0, q.z1); face("MASS", c.map(v => [...v, q.z1]));
-      for (let i = 0; i <= q.n; i++) poly("SLAB", c, q.z0 + i * S.tower.fh);
-      for (let i = 0; i < q.n; i++) for (const [lay, rs] of [["UNIT", q.plan.units], ["CORE", q.plan.cores], ["HALL", q.plan.halls]]) for (const r of rs) poly(lay, localRect(q.w, r), q.z0 + i * S.tower.fh);
-      for (let i = 0; i < q.n; i++) { for (const c of q.st.cols) poly("COLUMN", box(q.w, c.u, c.v, q.st.size), q.z0 + i * S.tower.fh); for (const r of q.st.walls) poly("COLUMN", localRect(q.w, r), q.z0 + i * S.tower.fh); }
+      for (let i = 0; i <= q.n; i++) poly("SLAB", c, q.z0 + i * q.fh);
+      for (let i = 0; i < q.n; i++) for (const [lay, rs] of [["UNIT", q.plan.units], ["CORE", q.plan.cores], ["HALL", q.plan.halls]]) for (const r of rs) poly(lay, localRect(q.w, r), q.z0 + i * q.fh);
+      for (let i = 0; i < q.n; i++) { for (const c of q.st.cols) poly("COLUMN", box(q.w, c.u, c.v, q.st.size), q.z0 + i * q.fh); for (const r of q.st.walls) poly("COLUMN", localRect(q.w, r), q.z0 + i * q.fh); }
       for (const r of q.plan.cores) walls("CORE", localRect(q.w, r), 0, q.z1 + 3);
     }));
     if (o.bFloors && S.basement.poly && o.stallPolys) for (let i = 1; i <= o.bFloors; i++) { poly("BASEMENT", S.basement.poly, -i * 3.6); for (const s of o.stallPolys) poly("PARKING", s, -i * 3.6); for (const c of basementColumns(S, o)) poly("COLUMN", c, -i * 3.6); }
@@ -851,6 +889,6 @@
     return ccw(best.map(p => [(p[0] - cx) * k, (p[1] - cy) * k]));
   }
 
-  const api = { USES, ECON, COST, feas, checks, zoneRule, grossOf, powerOf, structure, frame, baseColumns, basementColumns, towerColumns, columnsAt, colBox: box, SPAN, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
+  const api = { USES, ECON, COST, feas, checks, zoneRule, grossOf, shareOf, areaOf, baseParts, baseUse, zoneRules, powerOf, structure, frame, baseColumns, basementColumns, towerColumns, columnsAt, colBox: box, SPAN, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Massing = api;
 })(typeof self !== "undefined" ? self : this);

@@ -34,7 +34,7 @@ SITE_KEYS = {      # 사람이 고칠 수 있는 부지 값: 이름 → (단위,
 LIMIT_KEYS = {"far": ("%", "용적률 한도"), "bcr": ("%", "건폐율 한도"), "height": ("m", "최고높이"), "floors": ("층", "층수 한도"), "grid_mw": ("MW", "한전에서 회신받은 공급 가능 용량"),
               "parking_m2_per_car": ("㎡", "본 용도 주차 1대당 면적")}
 NEED = (("site", "area_m2"), ("site", "poly"), ("site", "zones"), ("limits", "far"), ("limits", "bcr"), ("limits", "height"))
-FORMS = ("bar", "ell", "tower", "box", "u", "mix")
+FORMS = ("bar", "ell", "tower", "box", "u", "slab", "mix")
 KEEP_ROUNDS = 3
 FAR_STEPS = (1.0, 0.8, 0.6)
 
@@ -288,8 +288,10 @@ def research(pid: str, fetch_site=None, fetch_region=None, fetch_land=None) -> d
         rec["evidence"] = lv["inputs"]
     judge(rec)
     if rec.get("chosen"):                                  # 땅값과 단가가 바뀌면 고른 안의 사업수지도 바뀐다
+        for y in rec["rounds"][-1]["schemes"]:
+            y["feas"] = feasibility(rec, y)
         x = scheme(rec)
-        x["feas"] = feasibility(rec, x)
+        x["feas"] = feasibility(rec, x)                    # 앞 회차의 안을 골랐을 수도 있다
         _after_choice(rec, x)
     rec["research"] = log
     bad = [k for k, v in log.items() if not v["ok"]]
@@ -349,9 +351,9 @@ def needs(rec) -> list[dict]:
         if not f and k == "area_m2" and rec["site"].get("poly"):
             continue                                       # 윤곽에서 면적을 잴 수 있다
         if not f:
-            out.append({"key": f"{g}.{k}", "label": names[g, k], "state": "없음", "why": "조사하거나 값을 받아야 함" + (". 없으면 높이 제한 없이 계산" if k == "height" else ". 없으면 면적만 맞춘 정사각형으로 계산" if k == "poly" else "")})
+            out.append({"key": f"{g}.{k}", "label": names[g, k].split(" [")[0].split(" {")[0], "state": "없음", "why": "조사하거나 값을 받아야 함" + (". 없으면 높이 제한 없이 계산" if k == "height" else ". 없으면 면적만 맞춘 정사각형으로 계산" if k == "poly" else "")})
         elif f["status"] != "confirmed":
-            out.append({"key": f"{g}.{k}", "label": names[g, k], "state": "확인 필요", "why": f"{f['source']}. " + (f.get("note") or "원문과 대조하기 전")})
+            out.append({"key": f"{g}.{k}", "label": names[g, k].split(" [")[0].split(" {")[0], "state": "확인 필요", "why": f"{f['source']}. " + (f.get("note") or "원문과 대조하기 전")})
     sm = (rec.get("land") or {}).get("summary") or {}
     if not rec["inputs"].get("land_cost") and not (sm.get("total_100m") or {}).get("base"):
         out.append({"key": "inputs.land_cost", "label": "토지비", "state": "없음", "why": "매매사례나 공시지가를 받지 못함"})
@@ -474,13 +476,19 @@ def choose(pid: str, sid: str | None = None, drawn: dict | None = None, base_rev
     return save(rec, f"{x['id']}안 선택, 사업수지 다시 계산", base)
 
 
-def save_screen(address: str, uses, scheme_: dict, site: dict | None = None, limits_: dict | None = None, others: list[dict] | None = None, name: str | None = None, extra_addresses: list[str] | None = None) -> dict:
+def save_screen(address: str, uses, scheme_: dict, site: dict | None = None, limits_: dict | None = None, others: list[dict] | None = None, name: str | None = None, extra_addresses: list[str] | None = None,
+                prices: dict | None = None, land_100m: float | None = None) -> dict:
     """규모검토 화면의 부지·한도·지금 안을 한 번에 담는다. 사업 파일이 없으면 만든다.
-    화면 값은 조회·웹 조사로 찾은 것이라 '확인 필요'로 남고, 앞서 사람이 확인한 값은 덮지 않는다. others 는 견줄 안 [{label, metrics}]."""
+    화면 값은 조회·웹 조사로 찾은 것이라 '확인 필요'로 남고, 앞서 사람이 확인한 값은 덮지 않는다. others 는 견줄 안 [{label, metrics}].
+    prices 는 {자산: {price, cap, occ, build, by: web|person, source, url}}, land_100m 은 사람이 화면에 넣은 토지비(억원)."""
     x = _clean(scheme_)                                    # 잘못된 자료면 파일을 만들기 전에 멈춘다
     rest = [{"label": str(o.get("label") or "다른 안")[:40], "rank": i + 2, "metrics": _numbers(o.get("metrics"))} for i, o in enumerate((others or [])[:6])]
     rec, _ = open_project(address, uses, name, extra_addresses)
     base = rec["rev"]
+    if prices is not None:
+        rec["prices"] = _prices(prices)
+    if land_100m:
+        _put(rec, "inputs", "land_cost", _number("land_cost", land_100m), "규모검토 화면에서 넣은 토지비", "confirmed")
     if x["metrics"]["use"] != rec["plan"]["tower"]:
         raise ProjectError("화면의 자산유형과 배치안의 자산유형이 다릅니다. 배치를 다시 계산해 주세요")
     for k, v in (site or {}).items():
@@ -538,6 +546,45 @@ def _clean(d: dict) -> dict:
 
 
 # ------------------------------------------------------------------ 사업수지
+PRICE = {"officetel": ("price_large_ppy", ("dev_officetel",)), "senior": ("deposit_ppy", None), "datacenter": ("price_per_mw", None), "office": ("rent_ppy", None), "hotel": ("rent_ppy", None),
+         "housing": ("price", ("dev_residential",)), "retail": ("comm_price_ppy", ("dev_officetel", "dev_residential"))}      # 화면의 단가 → 모델 입력. 단위가 같은 모델에만 넣는다
+
+
+def _screen_prices(rec, m: dict, by: str) -> dict:
+    """화면에서 온 단가를 이 사업의 모델 입력으로. by: web 웹에서 찾은 시세 | person 사람이 넣은 값."""
+    from . import sectors
+    from .model import MODELS
+    plan, out = rec["plan"], {}
+    spec, sold = MODELS[sectors.get(plan["sector"]).model].SPEC, [u["asset"] for u in plan["uses"] if asset_rules.table()["assets"][u["asset"]].get("deal") == "sale"]
+    for a, q in (rec.get("prices") or {}).items():
+        if q["by"] != by:
+            continue
+        key, only = PRICE[a]
+        if a == "housing":
+            key = "price_large_ppy" if m["unit_m2"] > 85 else "price_small_ppy"
+        if a == "retail" and plan["sector"] == "dev_mixed":      # 섞인 분양 자산의 단가는 하나뿐이라 상업시설만 분양할 때만 쓴다
+            key, only = "sale_price_ppy", None if sold in ([], ["retail"]) else ()
+        rows = [(key, "price")] if only is None or plan["sector"] in only else []
+        if a == plan["main"]:
+            rows += [("exit_cap_pct", "cap"), ("occupancy_pct", "occ"), ("construction_ppy", "build")]
+        for k, f in rows:
+            if q.get(f) and k in spec:
+                out[k] = {"value": q[f], "note": q["source"] + (f" {q['url']}" if q.get("url") else ""), "source": "person" if by == "person" else "evidence"}
+    return out
+
+
+def _prices(p) -> dict:
+    out = {}
+    for a, q in (p or {}).items():
+        if a not in PRICE or not isinstance(q, dict):
+            continue
+        row = {k: _number(k, q[k], 0, 1e6) for k in ("price", "cap", "occ", "build") if q.get(k)}
+        if row:
+            url = str(q.get("url") or "")
+            out[a] = {**row, "by": "person" if q.get("by") == "person" else "web", "source": str(q.get("source") or "규모검토 화면의 단가")[:200], "url": url[:300] if url.startswith("https://") else ""}
+    return out
+
+
 def assumptions(rec, x: dict) -> dict:
     """사업수지 가정 {이름: {value, note, source}}. 우선순위: 사람이 준 값 > 고른 배치안 > 근거 있는 추정 > 분석 기본값(나머지는 estimator 가 채움)."""
     plan, m = rec["plan"], x["metrics"]
@@ -548,6 +595,7 @@ def assumptions(rec, x: dict) -> dict:
         out["land_cost"] = {"value": round(tot["base"], 1), "note": f"토지 시세 추정 {tot['low']:,.0f}~{tot['high']:,.0f}억원의 가운데. {land.get('verdict') or ''}".strip(), "source": "evidence"}
     if val(rec, "site", "official_won_m2"):
         out["land_price_krw_m2"] = {"value": val(rec, "site", "official_won_m2"), "note": rec["site"]["official_won_m2"]["source"], "source": "evidence"}
+    out.update(_screen_prices(rec, m, "web"))
     if plan["main"] == "datacenter":
         c, p = asset_inputs.dc_capacity(m["gfa_total"], rec["address"], val(rec, "limits", "grid_mw")), asset_inputs.dc_price(rec["address"])
         out["capacity_mw"] = {"value": c["base"], "note": f"수전용량 기준. {c['method']}: {c['binding']}에서 멈춤", "source": "evidence"}
@@ -559,6 +607,7 @@ def assumptions(rec, x: dict) -> dict:
                 out["price_large_ppy"] = v
             elif plan["main"] == "housing" and plan["sector"] == "dev_residential":      # 이 모델의 단가는 공급면적 평당이다
                 out["price_large_ppy" if m["unit_m2"] > 85 else "price_small_ppy"] = {**v, "value": round(e["base"] * 0.75), "note": v["note"] + " × 전용률 75%"}
+    out.update(_screen_prices(rec, m, "person"))
     out.update({k: {"value": v, "note": f"규모검토 {x['id']}안: {why}", "source": "scale"} for k, (v, why) in asset_rules.model_inputs(plan, m).items()})
     out.update({k: {"value": f["value"], "note": f.get("note") or f["source"], "source": "person"} for k, f in rec["inputs"].items()})
     return out

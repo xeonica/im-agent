@@ -61,6 +61,21 @@ def _road_width(mid, n, roads, reach=60.0, step=0.5):
     return round(t - step, 1)
 
 
+def joined_outline(shape) -> dict:
+    """필지가 여럿이면 필지마다 윤곽을 만든 뒤 화면과 같은 함수(massing_site.js mergeShape)로 합친다. 떨어져 있으면 ValueError."""
+    if len(shape["rings"]) == 1:
+        return local_outline(shape)
+    from .. import massing_js
+    one = [local_outline({**shape, "rings": [r]}) for r in shape["rings"]]
+    try:
+        got = massing_js.call("sitesMerge", {"shapes": one})
+    except massing_js.MassingUnavailable as e:
+        raise ValueError(str(e)) from e
+    if not got.get("poly"):
+        raise ValueError(got.get("why") or "필지 윤곽을 합치지 못했습니다")
+    return {"poly": got["poly"], "edges": got["edges"], "lat": one[0]["lat"]}
+
+
 def local_outline(shape, tol: float = 0.3) -> dict:
     """meta["site_shape"] → {"poly": [[x, y]…](m, x=동·y=북, 반시계), "edges": [{"road": 폭, "open": 지목}…]}. 필지가 여럿이면 ValueError."""
     if len(shape["rings"]) != 1:

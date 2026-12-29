@@ -295,3 +295,27 @@ def test_parcels_joined_into_one_site():
 def test_screen_sends_all_parcels():
     r = screen_js("""console.log(JSON.stringify(X.payload({ look: { address: "가", addresses: ["가", "나", "다"] } })));""")
     assert r["address"] == "가" and r["extra_addresses"] == ["나", "다"]
+
+
+def test_screen_prices_reach_the_model():
+    """화면의 웹 시세와 사람이 넣은 단가·토지비가 사업수지로 간다. 단위가 다른 모델에는 넣지 않는다."""
+    rows, addr = drawn(), "서울특별시 가상구 시험동 8-1"
+    web = {"officetel": {"price": 3100, "by": "web", "source": "시세 3건", "url": "https://example.com/p"}, "retail": {"price": 2500, "by": "person"}, "모름": {"price": 1}}
+    rec = P.save_screen(addr, "오피스텔+상업시설", rows[0], {"area_m2": 2400}, prices=web, land_100m=222)
+    a = P.assumptions(rec, P.scheme(rec))
+    assert (a["price_large_ppy"]["value"], a["price_large_ppy"]["source"]) == (3100, "evidence") and "https://example.com/p" in a["price_large_ppy"]["note"]
+    assert (a["comm_price_ppy"]["value"], a["comm_price_ppy"]["source"], a["land_cost"]["value"]) == (2500, "person", 222)
+    assert P.scheme(rec)["feas"]["margin_pct"] is not None
+    rec["plan"] = asset_rules.compose([{"asset": "office", "main": True}, {"asset": "officetel", "share_pct": 40}, {"asset": "retail"}])
+    assert "sale_price_ppy" not in P._screen_prices(rec, rows[0]["metrics"], "person") and not P._screen_prices(rec, rows[0]["metrics"], "web")
+
+
+def test_joined_outline_uses_screen_merge():
+    from imagent.collect.site_shape import joined_outline
+    k = 1 / (111320 * 0.7934)
+    sq = lambda x: [[127 + x * k, 37.5], [127 + (x + 40) * k, 37.5], [127 + (x + 40) * k, 37.5 + 30 / 110540], [127 + x * k, 37.5 + 30 / 110540]]  # noqa: E731
+    r = joined_outline({"rings": [sq(0), sq(40)], "open": []})
+    p = r["poly"]
+    assert len(p) == 4 and abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(p, p[1:] + p[:1])) / 2 - 2400) < 15 and len(r["edges"]) == 4
+    with pytest.raises(ValueError, match="붙어 있지"):
+        joined_outline({"rings": [sq(0), sq(60)], "open": []})

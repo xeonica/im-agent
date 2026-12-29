@@ -24,6 +24,7 @@ function rulesJudge(a) {
 }
 function businessRead(a) { const got = MassingFlow.extract(a.sheets); return { values: got, conflicts: MassingFlow.selfCheck(Object.fromEntries(Object.entries(got).filter(([, v]) => v.value != null).map(([k, v]) => [k, v.value]))) }; }
 function businessCompare(a) { return MassingFlow.compare(a.scale, a.business, a.limits); }
+function sitesMerge(a) { return MassingSite.mergeShape(a.shapes); }
 function businessFit(a) { return MassingFlow.develop(a.spec, a.business, { site: a.site }); }
 """
 
@@ -33,12 +34,12 @@ class MassingUnavailable(RuntimeError):
 
 
 def _source() -> str:
-    return "var self=globalThis;\n" + "\n".join((WEB / n).read_text(encoding="utf-8") for n in ("massing_engine.js", "massing_flow.js")) + DRIVER
+    return "var self=globalThis;\n" + "\n".join((WEB / n).read_text(encoding="utf-8") for n in ("massing_engine.js", "massing_flow.js", "massing_site.js")) + DRIVER
 
 
 def call(fn: str, arg: dict) -> dict:
     """DRIVER 의 함수 하나를 부른다. arg 와 결과는 JSON."""
-    if fn not in ("scaleSearch", "rulesJudge", "businessRead", "businessCompare", "businessFit"):
+    if fn not in ("scaleSearch", "rulesJudge", "businessRead", "businessCompare", "businessFit", "sitesMerge"):
         raise ValueError(f"모르는 함수: {fn}")
     expr = f"JSON.stringify({fn}({json.dumps(arg, ensure_ascii=True)}))"
     if os.environ.get("IMAGENT_JS") != "node":

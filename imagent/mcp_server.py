@@ -570,11 +570,12 @@ def project_choose(project_id: str, scheme_id: str) -> dict:
 
 @server.tool()
 def project_save_screen(address: str, uses: str | list, scheme: dict, site: dict | None = None, limits: dict | None = None, others: list[dict] | None = None, name: str | None = None,
-                        extra_addresses: list[str] | None = None) -> dict:
+                        extra_addresses: list[str] | None = None, prices: dict | None = None, land_100m: float | None = None) -> dict:
     """규모검토 화면이 쓰는 도구. 화면의 부지·한도·지금 안을 사업 파일에 한 번에 담는다(없으면 만든다).
     scheme 은 MassingFlow.pack 결과, limits 는 {far: {value, source, url}}, others 는 견줄 안 [{label, metrics}].
-    extra_addresses 는 한 대지로 합친 나머지 필지의 지번 주소."""
-    return project_mod.summary(project_mod.save_screen(address, uses, scheme, site, limits, others, name, extra_addresses))
+    extra_addresses 는 한 대지로 합친 나머지 필지의 지번 주소.
+    prices 는 {자산: {price, cap, occ, build, by: web|person, source, url}}, land_100m 은 사람이 넣은 토지비(억원)."""
+    return project_mod.summary(project_mod.save_screen(address, uses, scheme, site, limits, others, name, extra_addresses, prices, land_100m))
 
 
 @server.tool()
@@ -671,6 +672,7 @@ async def massing(request):
     page = MASSING_HTML.read_text(encoding="utf-8").replace("/*ENGINE*/", MASSING_ENGINE.read_text(encoding="utf-8"))
     page = page.replace("/*FLOW*/", STUDIO_HTML.with_name("massing_flow.js").read_text(encoding="utf-8"))
     page = page.replace("/*SITE*/", STUDIO_HTML.with_name("massing_site.js").read_text(encoding="utf-8"))
+    page = page.replace("/*PROJECT*/", STUDIO_HTML.with_name("massing_project.js").read_text(encoding="utf-8"))
     page = page.replace("/*MATRIX*/null", STUDIO_HTML.with_name("site_matrix.json").read_text(encoding="utf-8").replace("<", "\\u003c"))
     return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
@@ -686,7 +688,7 @@ def _plan_names(rows: list[dict]) -> list[str]:
 def massing_site(address: str, extra_addresses: list[str] | None = None) -> dict:
     """주소 → 3차원 규모검토 화면의 대지 입력(필지 윤곽·접한 도로 폭·용도지역 한도·기존 건물)."""
     from .collect.orchestrator import collect as collect_site
-    from .collect.site_shape import local_outline
+    from .collect.site_shape import joined_outline
     d = Deal({"meta": {"deal_id": "massing", "sector": "dev_office", "address": address}})
     st = collect_site(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None, shape=True, extra_addresses=extra_addresses)
     estimator.run(d)
@@ -712,7 +714,7 @@ def massing_site(address: str, extra_addresses: list[str] | None = None) -> dict
                     "existing_year": int(year.group()) if year else None, "land_price_won_m2": out["land_price"]}
     if d.meta.get("site_shape"):
         try:
-            out.update(local_outline(d.meta["site_shape"]))
+            out.update(joined_outline(d.meta["site_shape"]))
         except ValueError as e:
             out["note"] = str(e)
     else:
@@ -840,7 +842,7 @@ async def massing_project_route(request):
         elif act == "scale":
             rec = project_mod.scale(b.get("id"))
         elif act == "save_screen":
-            rec = project_mod.save_screen(b.get("address"), b.get("uses"), b.get("scheme"), b.get("site"), b.get("limits"), b.get("others"), b.get("name"), b.get("extra_addresses"))
+            rec = project_mod.save_screen(b.get("address"), b.get("uses"), b.get("scheme"), b.get("site"), b.get("limits"), b.get("others"), b.get("name"), b.get("extra_addresses"), b.get("prices"), b.get("land_100m"))
         elif act == "make":
             rec = project_mod.make(b.get("id"))["rec"]
         elif act == "open":

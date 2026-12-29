@@ -88,7 +88,9 @@ main>.steps{grid-row:1}#stats{grid-row:2}main>.bar{grid-row:3}#stage{grid-row:4}
     <label class="wide">사업 파일<select id="proj"><option value="">목록을 불러와 주세요</option></select></label>
     <button id="projOpen">사업 파일 불러오기</button>
     <button id="projSave" disabled>지금 안을 사업 파일에 저장</button>
+    <button id="imGo" class="go2">지금 안으로 IM 만들기</button>
     <p id="projNote" class="dim" role="status"></p>
+    <ul id="imFiles" hidden></ul>
   </div>
   <p id="siteNote" class="dim"></p>
   <button id="traceGo">지도 그림 위에 부지 모양 그리기</button><input type="file" id="traceFile" accept="image/*" hidden>
@@ -179,6 +181,7 @@ main>.steps{grid-row:1}#stats{grid-row:2}main>.bar{grid-row:3}#stage{grid-row:4}
 </script>
 <script>
 /*SITE*/
+/*PROJECT*/
 </script>
 <script>self.MATRIX = /*MATRIX*/null;</script>
 <script>/*PRESET*/</script>
@@ -889,6 +892,19 @@ function applySite(d) {
   const e = d.existing.length > 1 && d.parcels ? { tot_area: d.existing.reduce((s, x) => s + (x.tot_area || 0), 0), far_area: d.existing.reduce((s, x) => s + (x.far_area || 0), 0), floors: String(d.facts.existing_floors || 1) } : d.existing.slice().sort((a, b) => (b.tot_area || 0) - (a.tot_area || 0))[0]; if (e) { const [up] = String(e.floors || "1").split("/"), n = Math.max(1, parseInt(up, 10) || 1); $("eFloors").value = n; if (e.far_area) { $("eFar").value = e.far_area; $("eFoot").value = Math.round(e.far_area / n); } }
   st.facts = d.facts || {}; st.region = d.region || null; st.address = d.address || $("addr").value.trim(); st.blank = false; st.web = null; st.capped = []; $("planFar").value = $("planFloors").value = $("height").value = 0; $("sea").value = $("ground").value = ""; $("farSteps").value = ""; SC.length = 0; setMode("new"); st.answers = {}; st.found = st.log = st.est = null; st.by = {}; econUi(); st.parcels = d.parcels || null; lastSnap = null; D1 = D2 = null; st.biz = {}; $("parkM2").value = $("green").value = ""; applyCaps(); setTab("matrix"); st.hasExisting = !!e; st.landPrice = d.land_price || null; landAuto = true; landText();
 }
+/** 지금 화면의 부지·한도·안을 IM 만들기(massing_project.js)에 넘길 모양으로. 어림한 윤곽은 보내지 않아 IM 에도 '실제 윤곽 확인 필요'로 남는다 */
+function imArgs() {
+  const S = res.S, d = st.look || {}, known = !/정사각형|예시/.test(st.note || ""), lim = {}, web = ((st.web || {}).items || []).filter(i => i.kind !== "incentive" && i.source);
+  for (const [k, key] of [["far", "far_max_pct"], ["bcr", "bcr_max_pct"], ["height", "height_max_m"]]) {
+    const v = S.law[k]; if (!v) continue; const hit = web.find(i => i.effect && i.effect[key] === v), cap = (st.capped || []).find(c => c.k === k && c.v === v);
+    lim[k] = { value: v, source: hit ? hit.source.title : cap ? cap.name || "검토 매트릭스" : "", url: hit ? hit.source.url : "" };
+  }
+  const seen = new Set([cur.count + cur.form]), others = res.options.filter(o => { const k = o.count + o.form; return o !== cur && !seen.has(k) && seen.add(k); }).slice(0, 4).map(o => ({ label: `${o.count === 1 ? "단일동" : o.count + "개 동"} ${FORM[o.form]}`, metrics: F.pack(M, S, o).metrics }));
+  const prices = {}; for (const [u, b] of Object.entries(st.by || {})) { // 손대지 않은 웹 시세는 근거와 함께, 사람이 넣은 단가는 사람 값으로
+    const l = ((st.market || {}).prices || {})[u] || []; prices[u] = Object.assign({ price: b.price, cap: b.cap, occ: b.occ, build: b.build }, b.auto ? { by: "web", source: `웹에서 찾은 시세 ${l.length}건의 가운데 값(원문 확인 전)`, url: (l[0] || {}).url } : { by: "person", source: "규모검토 화면에서 넣은 값" }); }
+  return { prices, land_100m: landAuto ? null : +$("land").value || null, address: st.address || $("addr").value.trim(), uses: SITE.uses(mixNow(), cur.mix), limits: lim, scheme: F.pack(M, S, cur), others,
+    look: Object.assign({}, d, { addresses: d.addresses || SITE.addresses($("addr").value), facts: st.facts || {}, area_m2: d.area_m2 || S.siteArea, lat: st.lat, land_price: st.landPrice, poly: known ? st.poly : null, edges: known ? st.edges : null }) };
+}
 if (SERVER) {
   $("find").hidden = $("projBox").hidden = false; $("find").textContent = "자료 받아 1차 규모검토";
   $("lookup").hidden = false; try { $("tok").value = sessionStorage.getItem("imagent_token") || ""; } catch (e) { /* 저장소 없음 */ }
@@ -898,7 +914,7 @@ if (SERVER) {
     try {
       const list = SITE.addresses($("addr").value), ds = []; for (const address of list) { const r = await fetch("massing/site", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + t }, body: JSON.stringify({ address }) }); if (!r.ok) throw new Error(await r.text()); ds.push(await r.json()); } if (!ds.length) throw new Error("주소를 넣어 주세요");
       const d = ds.length === 1 ? ds[0] : Object.assign(SITE.merge(ds.map(x => Object.assign({ nearby: [] }, x, { region: SITE.regionOf(x.address), shape: x.poly ? { poly: x.poly, edges: x.edges, origin: x.origin } : null })), list), { region: ds[0].region });
-      applySite(d); if (st.region && !st.region.ready) show(); else run();
+      applySite(d); st.look = { address: d.address, addresses: list, area_m2: d.area_m2, zoning: d.zoning, plans: d.plans }; if (st.region && !st.region.ready) show(); else run();
     } catch (e) { toast("불러오지 못했습니다: " + e.message.slice(0, 120)); } $("find").disabled = false; $("find").textContent = "자료 받아 1차 규모검토";
   };
 }
@@ -921,6 +937,13 @@ if (SERVER) {
     if (sp.tower.maxFloors) $("maxFloors").value = sp.tower.maxFloors; $("daylight").checked = sp.law.daylight;
     setSite(sp.site.poly, sp.site.edges.length ? sp.site.edges : null, p.site.poly ? "사업 파일의 윤곽." : "윤곽이 없어 면적만 맞춘 정사각형."); await run(); pj = { id: p.id, rev: p.rev };
     say(`${p.name}: ${p.chosen ? `지금 고른 안은 ${p.chosen.id}안(지상 ${nf(p.chosen.gfa_above)}㎡, ${p.chosen.floors}층)입니다. ` : ""}배치를 고르거나 옮긴 뒤 저장하면 사업수지와 IM이 그 안을 씁니다.`);
+  });
+  $("imGo").onclick = work($("imGo"), async () => {
+    if (!cur || st.blank) return say("먼저 주소를 넣고 배치를 계산해 주세요."); if (st.mode === "extend") return say("증축은 아직 IM으로 잇지 못합니다. 신축 안에서 눌러 주세요.");
+    const t = $("tok").value.trim(); try { sessionStorage.setItem("imagent_token", t); } catch (e) { /* 저장소 없음 */ }
+    $("imFiles").hidden = true; const r = await MassingProject.make(Object.assign(imArgs(), { call: MassingProject.httpCall(() => t), onStep: say }));
+    $("imFiles").replaceChildren(...r.files.map(f => { const li = document.createElement("li"), a = document.createElement("a"); a.href = f.url; a.textContent = f.name; a.target = "_blank"; a.rel = "noopener"; li.append(a); return li; })); $("imFiles").hidden = false;
+    pj = { id: r.id, rev: r.project.rev }; say(`${r.chosen.id}안으로 IM을 만들었습니다.${r.needs.length ? ` 확인이 필요한 값: ${r.needs.map(n => n.label).join(", ")}.` : ""}${(r.chosen.missing || []).length ? ` 사업수지에 아직 없는 값: ${r.chosen.missing.join(", ")}.` : ""}`);
   });
   $("projSave").onclick = work($("projSave"), async () => {
     if (!cur) return say("먼저 배치를 계산해 주세요."); const S = res.S; const p = await api({ action: "save", id: pj.id, rev: pj.rev, scheme: F.pack(M, S, cur) }); pj.rev = p.rev;

@@ -22,7 +22,7 @@
     const d = q.look || {}, list = (d.addresses || []).filter(Boolean), f = d.facts || {}, site = { area_m2: d.area_m2, zones: d.zoning, plans: d.plans, lat: d.lat, official_won_m2: d.land_price, station_name: f.station_name, station_dist_m: f.station_dist_m, existing_gfa_m2: f.existing_gfa_m2, existing_floors: f.existing_floors, existing_year: f.existing_year };
     if (d.poly) { site.poly = d.poly; site.edges = (d.edges || []).map(e => ({ road: +e.road || 0, setback: +e.setback || 0 })); }
     for (const k of Object.keys(site)) if (site[k] == null || site[k] === "" || (Array.isArray(site[k]) && !site[k].length) || site[k] === 0) delete site[k];
-    return { address: list[0] || d.address || q.address, extra_addresses: list.slice(1), uses: q.uses, scheme: q.scheme, site, limits: q.limits || {}, others: (q.others || []).slice(0, 6).map(o => ({ label: o.label, metrics: o.metrics })), ...(q.name ? { name: q.name } : {}) };
+    return { address: list[0] || d.address || q.address, extra_addresses: list.slice(1), uses: q.uses, scheme: q.scheme, site, limits: q.limits || {}, others: (q.others || []).slice(0, 6).map(o => ({ label: o.label, metrics: o.metrics })), prices: q.prices || {}, ...(q.land_100m > 0 ? { land_100m: q.land_100m } : {}), ...(q.name ? { name: q.name } : {}) };
   }
 
   /** 지금 안으로 IM 까지. 돌려주는 값: { id, files: [{name, url}], note, chosen, needs, project } */

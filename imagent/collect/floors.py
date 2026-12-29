@@ -25,33 +25,40 @@ RES_ETC = ("오피스텔", "아파트", "다세대", "다가구", "연립", "주
 TOL = 0.05          # 층별 합계와 표제부 연면적 차이 경고(5%)
 
 
+CATEGORY_WORDS = ("업무시설", "제1종", "제2종", "근린생활시설", "판매시설", "문화및집회시설", "운동시설")
+
+
 def _is_common(text: str) -> bool:
-    return any(k in text for k in COMMON_KW) and not any(k in text for k in LEASE_KW)
+    """주차·기계실 등 공용 — 대분류 이름(업무시설 등)은 빼고 세부 용도 글만 본다."""
+    detail = text
+    for w in CATEGORY_WORDS:
+        detail = detail.replace(w, " ")
+    return any(k in text for k in COMMON_KW) and not any(k in detail for k in LEASE_KW)
 
 
 def classify(use: str, etc: str) -> str:
-    """층 한 줄 → office·retail·residential·hotel·other·common."""
-    u, e = use or "", etc or ""
-    if "숙박" in u:
+    """층 한 줄 → office·retail·residential·hotel·other·common.
+
+    대장의 주용도 칸은 '업무시설'(대분류)일 때도, '사무소'·'일반음식점'(세부 용도)일 때도 있고
+    기타용도 칸이 대분류를 적기도 한다 — 두 칸을 함께 본다."""
+    u, e = (use or "").strip(), (etc or "").strip()
+    t = f"{u} {e}"
+    if "숙박" in t or "호텔" in t or "객실" in t:
         return "hotel"
-    if "공동주택" in u or "단독주택" in u or any(k in e for k in RES_ETC) and not _is_common(e):
+    if "공동주택" in t or "단독주택" in t or any(k in t for k in RES_ETC) and not _is_common(e):
         return "residential"
-    if "자동차관련" in u:
+    if "자동차관련" in t:
         return "common"
-    if "업무" in u:
-        return "common" if _is_common(e) else "office"
-    if any(k in u for k in RETAIL_USES):
-        return "common" if _is_common(e) else "retail"
-    if _is_common(u + " " + e):
+    if "업무" in t:
+        return "common" if _is_common(t) else "office"
+    if any(k in t for k in RETAIL_USES):
+        return "common" if _is_common(t) else "retail"
+    if _is_common(t):
         return "common"
-    # 주용도가 비었거나 '기타'로만 적힌 층: 기타용도 글로 다시 가른다(대형 업무빌딩은 주용도 없이 '사무실'만 적힌 층이 많음)
-    if u.strip() not in ("", "기타", "기타시설", "-"):
-        return "other"
-    if any(k in e for k in ("호텔", "객실", "숙박")):
-        return "hotel"
-    if any(k in e for k in ("사무", "업무")) or ("오피스" in e and "오피스텔" not in e):
+    if "사무" in t or ("오피스" in t and "오피스텔" not in t):
         return "office"
-    if any(k in e for k in RETAIL_KW_ETC):
+    # 주용도가 비었거나 '기타'로만 적힌 층: 기타용도 글로 근생 여부를 가른다
+    if u in ("", "기타", "기타시설", "-") and any(k in e for k in RETAIL_KW_ETC):
         return "retail"
     return "other"
 

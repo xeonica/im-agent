@@ -73,6 +73,7 @@ def test_classify_floor_uses():
     assert floors.classify("사무소", "업무시설") == "office"
     assert floors.classify("일반음식점", "제2종근린생활시설(일반음식점)") == "retail"
     assert floors.classify("기계실", "업무시설") == "common"
+    assert floors.classify("일반음식점", "일반음식점") == "retail"
 
 
 def test_split_allocates_common_area():

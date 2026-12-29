@@ -55,7 +55,7 @@ COMMON = dict([
     A("eviction_cost", "억원", "명도·이주비(착공 전 균등)"),
     A("demolition_cost", "억원", "철거공사비(기존 건축물 철거, 착공 전 균등)"),
     A("public_contribution_cost", "억원", "공공기여·기부채납 비용(공사기간 균등)"),
-    ("other_dev_cost", (["assumptions.other_dev_cost"], "억원",
+    ("other_dev_cost", (["assumptions.other_dev_cost", "estimates.other_dev_cost"], "억원",
                         "기타 사업비(항목 미상, 공사기간 균등) — 비우면 고시 총지출이 있을 때 그 차액으로 자동 산정")),
     A("bridge_senior", "억원", "브릿지론 선순위(후순위는 부족분으로 자동 산정)"),
     A("bridge_rate_pct", "%", "브릿지론 금리(연)"),
@@ -212,7 +212,7 @@ def notice_fit(deal, p, res, kind):
     '고시 총지출 맞춤 감액(모델 추정 초과분)' 줄로 빼서 다시 계산(금융비가 따라 바뀌어 몇 번 반복).
     감액은 표에 별도 줄로 보이고, 어느 분류가 고시 대비 큰지 검토 메모에 남긴다. 사용자가 기타 사업비를 넣었으면 건드리지 않는다."""
     B = deal.val("planning.notice_cost_total_100m")
-    user = not deal.get("assumptions.other_dev_cost").is_blank
+    user = any(not deal.get(f"{g}.other_dev_cost").is_blank for g in ("assumptions", "estimates"))      # 사람이 준 값이거나 근거와 함께 넘어온 추정
     deal.meta["notice_fit"] = None
     if user or not isinstance(B, (int, float)) or res is None:
         deal.set("cost.other_dev_notice", Fact.blank(note="고시 총지출 없음 또는 사용자 입력"))

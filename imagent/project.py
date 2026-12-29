@@ -368,6 +368,8 @@ def scale(pid: str, fit_business: bool = False, far_steps: list[float] | None = 
         r = massing_js.call("scaleSearch", {"spec": sp, "budget": budget, "keep": keep if j == 0 else 2})
         notes += [w for w in r["warn"] if w not in notes]
         for i, o in enumerate(r["options"], 1):
+            if any(_same(o["metrics"], x["metrics"]) for x in out):      # 층수·이격이 먼저 걸리면 용적률을 낮춰도 같은 안이 나온다
+                continue
             out.append({**o, "id": f"{n}-{len(out) + 1}", "label": label, "rank": i})
     if not out:
         raise ProjectError("조건에 맞는 배치가 없습니다. " + " ".join(notes) + " 이격, 건폐율, 층수 한도를 확인해 주세요")
@@ -379,6 +381,10 @@ def scale(pid: str, fit_business: bool = False, far_steps: list[float] | None = 
     rec["chosen"] = {"id": best["id"], "by": "auto", "at": _now()}
     _after_choice(rec, best)
     return save(rec, f"{n}차 배치안 {len(out)}개 계산, {best['id']}안을 임시로 고름", base)
+
+
+def _same(a: dict, b: dict) -> bool:
+    return all(a[k] == b[k] for k in ("form", "count", "floors", "units", "cars")) and all(abs(a[k] - b[k]) < 1 for k in ("gfa_above", "gfa_total", "foot"))
 
 
 def scheme(rec, sid: str | None = None) -> dict:
@@ -471,8 +477,13 @@ def _run_model(rec, a: dict) -> tuple[dict, list[str]]:
     estimator.run(d)
     run_model(d)
     miss = (d.meta.get("model") or {}).get("missing_inputs") or []
+    blank = lambda n: d.get(f"assumptions.{n}").is_blank and d.get(f"estimates.{n}").is_blank  # noqa: E731
+    left = [f"{spec_[n][2].split('(')[0]}를 몰라 저층 상업시설 매출을 0원으로 계산함(실제보다 이익이 낮게 나옴)" for n in ("comm_price_ppy",)
+            if n in spec_ and not blank("comm_area_py") and blank(n)]
     r = {k: d.val(p) for k, p in (("profit", "returns.profit"), ("margin_pct", "returns.margin_pct"), ("equity_irr_pct", "returns.equity_irr_pct"), ("project_irr_pct", "returns.project_irr_pct"),
                                   ("tdc", "cost.tdc"), ("land", "cost.land"), ("construction", "cost.construction"), ("revenue", "revenue.total"), ("land_breakeven", "cost.land_breakeven"))}
+    if left:
+        r["left_out"] = left
     return r, [spec_[n][2] if n in spec_ else n for n in miss]
 
 
@@ -572,14 +583,14 @@ def im_inputs(rec) -> tuple[dict, dict]:
     others = sorted((s for s in rd["schemes"] if s is not x), key=lambda s: -((s["feas"] or {}).get("margin_pct") if (s["feas"] or {}).get("margin_pct") is not None else -1e9))[:4]
     row = lambda s: {"id": s["id"], "label": s["label"], "metrics": s["metrics"], "feas": {k: (s["feas"] or {}).get(k) for k in ("profit", "margin_pct", "equity_irr_pct")}}  # noqa: E731
     return a, {"id": x["id"], "by": rec["chosen"]["by"], "uses": rec["plan"]["label"], "metrics": x["metrics"], "parking": x["parking"], "checks": x["checks"], "geom": x["geom"], "options": [row(x)] + [row(s) for s in others],
-               "limits": {k: {**(rec["limits"].get(k) or {}), "value": rd["limits"].get(k)} for k in ("far", "bcr", "height")}, "notes": rd["notes"], "guess": guess, "split": rec["plan"]["split"],
+               "limits": {k: {**(rec["limits"].get(k) or {}), "value": rd["limits"].get(k)} for k in ("far", "bcr", "height")}, "notes": rd["notes"] + ((x.get("feas") or {}).get("left_out") or []), "guess": guess, "split": rec["plan"]["split"],
                "asks": [r["name"] for r in rec["rules"] if r["status"] == "ask" and r["kind"] != "incentive"]}
 
 
 def summary(rec) -> dict:
     """대화와 화면에 보여 줄 요약(좌표는 뺀다)."""
     head = lambda s: {"id": s["id"], "label": s["label"], **{k: (round(v, 1) if isinstance(v, float) else v) for k, v in s["metrics"].items() if k in ("form", "count", "floors", "floors_below", "height", "far", "bcr", "gfa_above", "gfa_total", "units", "cars")},  # noqa: E731
-                      **{k: (s.get("feas") or {}).get(k) for k in ("revenue", "tdc", "profit", "margin_pct", "equity_irr_pct", "missing")}}
+                      **{k: (s.get("feas") or {}).get(k) for k in ("revenue", "tdc", "profit", "margin_pct", "equity_irr_pct", "missing", "left_out") if k != "left_out" or (s.get("feas") or {}).get(k)}}
     rd = rec["rounds"][-1] if rec["rounds"] else None
     x = scheme(rec) if rec.get("chosen") else None
     return {"id": rec["id"], "rev": rec["rev"], "name": rec["name"], "address": rec["address"], "uses": rec["plan"]["label"], "sector": rec["plan"]["sector"],

@@ -299,7 +299,7 @@ python -m imagent serve --stdio                         # Claude Desktop·Claude
 IMAGENT_TOKEN=... python -m imagent serve --port 8000   # HTTP (엔드포인트 /mcp)
 ```
 
-도구: `make_im`(주소→IM PPT·엑셀·검토 메모), `lookup_site`, `list_sectors`, `assumption_fields`, `office_rents`,
+도구: `make_im`(주소→IM PPT·엑셀·검토 메모), `lookup_site`, `land_value`(토지 매입가 3방식·자산별 가정 추정), `list_sectors`, `assumption_fields`, `office_rents`,
 `exit_cap_benchmarks`, `market_rates`, `company_financials`, `api_keys_status`.
 
 Vercel 배포: 저장소를 Vercel 프로젝트에 연결하면 `app.py` 의 `app` 이 실행됩니다(`vercel.json` 최대 300초).

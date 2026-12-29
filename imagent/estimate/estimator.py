@@ -930,6 +930,16 @@ class Estimator:
             self.put("land_cost", zv.value, "억원", "MODEL",
                      "토지 실거래·고시 종전자산이 없어 구역 순대지 필지 개별공시지가 합(근사)을 씀 — 시세보다 낮은 경우가 많음",
                      ["site.zone_official_land_value"])
+            return
+        rows = [(r["area"].value, r["price"].value) for r in (d.table("parcels") or {}).get("rows") or []
+                if getattr(r.get("area"), "value", None) and getattr(r.get("price"), "value", None)]
+        if rows and site:
+            from .land_value import evidence
+            r = evidence()["land"]["realization_pct"]
+            unit = sum(a * p for a, p in rows) / sum(a for a, _ in rows)
+            self.put("land_cost", round(unit / (r["value"] / 100) * site / 1e8, 1), "억원", "MODEL",
+                     f"같은 용도지역 토지 실거래가 모자라 개별공시지가 {unit:,.0f}원/㎡ ÷ 전국 현실화율 {r['value']}%({r['date']} 보도) "
+                     f"× 대지 {site:,.0f}㎡ — 지역·용도별 차이가 커서 실거래·감정가로 바꿀 것", ["tables.parcels"])
 
     # 섹터 프로필 → 매각 Cap 기준값 섹터
     CAP_SECTOR = {"op_office": "office", "dev_office": "office", "dev_mixed": "office", "op_logistics": "logistics",

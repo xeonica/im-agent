@@ -588,10 +588,18 @@ class Estimator:
                 f.method, f.as_of = "api", g["as_of"]
         where = lambda g: f"{g['region']}({'상권' if g['level'] == '상권' else '시도 평균 — 이 주소 상권 값 없음'})"  # noqa: E731
         if rent and rent.get("ppy"):
-            put_api(n("rent_ppy"), rent["ppy"], "원/평/월", rent,
-                    f"{lab} 부분: 한국부동산원 {rent['table']} {where(rent)} {rent['period']} {rent['value']:,.2f}{rent['unit']} × 3.3058 "
-                    "— 원문 정의: 1층 기준 계약임대료, 보증금은 전환율로 월세에 포함, 관리비 제외, 임대가능면적(전용 + 공용) 기준. "
-                    "2층 이상·지하는 1층보다 낮아 과대일 수 있음(층별 효용비율 미반영)")
+            base = (f"{lab} 부분: 한국부동산원 {rent['table']} {where(rent)} {rent['period']} {rent['value']:,.2f}{rent['unit']} × 3.3058 "
+                    f"= 1층 {rent['ppy']:,.0f}원/평/월 — 원문 정의: 1층 기준 계약임대료, 보증금은 전환율로 월세에 포함, 관리비 제외, "
+                    "임대가능면적(전용 + 공용) 기준")
+            mix = self._floor_mix(got.get("flr"), lab)
+            if mix:
+                put_api(n("rent_ppy"), round(rent["ppy"] * mix["pct"] / 100, 0), "원/평/월", rent,
+                        base + f". 층별 보정: × 면적 가중 효용비율 {mix['pct']}%({mix['text']})")
+                self.sources_added.add(got["flr"]["sid"])
+            else:
+                put_api(n("rent_ppy"), rent["ppy"], "원/평/월", rent,
+                        base + ". 2층 이상·지하는 1층보다 낮아 과대일 수 있음(층별 효용비율 "
+                        + (f"값 없음: {got.get('flr_note') or '표 없음'}" if not got.get("flr") else "을 층에 맞추지 못함") + ")")
             put_api(n("deposit_ppy"), 0.0, "원/평", rent,
                     f"{lab} 부분: 0 — 부동산원 임대료가 보증금을 전환율로 월세에 넣은 금액이라 보증금을 따로 넣으면 두 번 셈. "
                     "실제 보증금은 렌트롤로 바꿀 것")
@@ -609,6 +617,29 @@ class Estimator:
         else:
             self.blank_reason(n("occupancy_pct"), f"{lab} 임대율: 한국부동산원 임대동향 공실률 값 없음 — 임대 현황 필요")
         return True
+
+    def _floor_mix(self, flr, lab) -> dict | None:
+        """근생 층별 면적(건축물대장) × 부동산원 층별 효용비율(1층 = 100) → 면적 가중 비율. 검토 메모에 층별 근거."""
+        fm = ((self.deal.meta.get("floor_uses") or {}).get("floor_m2") or {}).get("retail")
+        if not flr or not fm:
+            return None
+        from ..collect import reb_retail as RR
+        b = RR.blend(flr["ratios"], fm, flr.get("fallback"))
+        if not b:
+            return None
+        bands: dict[str, list] = {}
+        for lb, m2, pct, band in b["used"]:
+            g = bands.setdefault(f"{band} {pct:g}%", [[], 0.0])
+            g[0].append(lb)
+            g[1] += m2
+        from ..collect.floors import compact
+        parts = [f"{compact(v[0])} {v[1]:,.0f}㎡ → {k}" for k, v in bands.items()]
+        where = f"{flr['region']}({ {'상권': '상권', '시도': '시도 평균', '전국': '전국 평균'}.get(flr['level'], flr['level']) })"
+        text = (f"{flr['table']} {where} {flr['period']}, 1층 = 100: " + "; ".join(parts)
+                + (f"; 구간 없는 층 {', '.join(b['skipped'])}은 빼고 가중" if b["skipped"] else ""))
+        self.deal.review.append({"path": "estimates.seg_retail_rent_ppy", "kind": "검토",
+                                 "reason": f"{lab} 임대료 층별 보정 {b['pct']}% — {text}. 실제 층별 임대 조건은 렌트롤로 확인"})
+        return {"pct": b["pct"], "text": text}
 
     def mixed_price(self):
         """복합건물 매입가: 소형이면 실거래가(small_purchase_price), 아니면 Σ 용도별 1년차 NOI ÷ 용도별 Cap(sum of the parts)."""

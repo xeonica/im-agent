@@ -83,7 +83,8 @@ def find_tables(c) -> dict:
         cand.sort(key=lambda x: x[0])
         return [r for _, r in cand[:MAX_CAND]]
 
-    out = {"rent": pick("임대료"), "vac": pick("공실률")}
+    out = {"rent": [r for r in pick("임대료") if "효용" not in _name(r) and "층별" not in _name(r)],
+           "vac": pick("공실률"), "flr": pick("효용")}
     if not out["rent"] and not out["vac"]:
         raise ApiError(f"R-ONE 통계표 목록 {len(rows)}개 중 '중대형' 임대료·공실률 표 없음")
     return out
@@ -188,7 +189,16 @@ def collect(deal, c, status: dict) -> dict | None:
                      "level": level, "period": str(r.get("WRTTIME_DESC") or r.get("WRTTIME_IDTFR_ID")), "sid": sid,
                      "as_of": as_of(r, ts),
                      "table": _name(tr), "item": str(r.get("ITM_NM") or "")}
-    if not got:
+    flr, fnote = floor_ratios(c, tabs.get("flr") or [], sido_short, sgg)
+    if flr:
+        deal.add_source(Source(id=flr["sid"], title=f"한국부동산원 R-ONE {flr['table']}", publisher=PUBLISHER,
+                               url=BASE + "SttsApiTblData.do", retrieved_at=flr["ts"], as_of=flr["ts"][:10], method="api",
+                               note=f"상업용부동산 임대동향조사 층별 효용비율 · {flr['period']}"))
+        got["flr"] = flr
+    elif fnote:
+        notes.append(fnote)
+        got["flr_note"] = fnote[:240]
+    if not (got.get("rent") or got.get("vac") or got.get("flr")):
         status["reb_retail"] = "; ".join(notes)[:300] or "값 없음"
         return None
     rent = got.get("rent")
@@ -211,3 +221,175 @@ def collect(deal, c, status: dict) -> dict | None:
     deal.meta["reb_retail"] = got
     status["reb_retail"] = "ok" if not notes else "ok(일부): " + "; ".join(notes)[:200]
     return got
+
+
+# ── 층별 효용비율(1층 = 100) ─────────────────────────────────────────────
+# 원문: 한국부동산원 상업용부동산 임대동향조사 '층별 임대료 및 층별 효용비율(중대형상가)' — 1층 임대료를 100으로 둔 층별 임대료 비율.
+# 표마다 층을 항목(ITM)에 두는지 분류(CLS)에 두는지 모르므로 둘 다 읽고, 효용비율 항목이 없으면 층별 임대료 ÷ 1층 임대료로 구한다.
+
+def floor_token(text: str):
+    """'지하1층'·'지하' → ('B', 1, 1), '1층' → ('F', 1, 1), '6~10층' → ('F', 6, 10), '11층 이상' → ('F', 11, 999)."""
+    t = re.sub(r"\s", "", text or "")
+    if "지하" in t:
+        return ("B", 1, 99)
+    m = re.search(r"(\d+)층이상", t)
+    if m:
+        return ("F", int(m.group(1)), 999)
+    m = re.search(r"(\d+)[~∼\-](\d+)층", t)
+    if m:
+        return ("F", int(m.group(1)), int(m.group(2)))
+    m = re.search(r"(\d+)층", t)
+    if m:
+        return ("F", int(m.group(1)), int(m.group(1)))
+    return None
+
+
+def _row_floor_region(r: dict):
+    """한 행의 (층 토큰, 지역 이름). 표마다 배치가 다르다:
+    ① 층이 항목(ITM)에 있고 지역이 분류(CLS)에 ② 층이 분류(CLS)에 있고 지역(상권)이 그룹(GRP)에 ③ 분류 경로 끝이 층."""
+    itm = " ".join(str(r.get(k) or "") for k in ("ITM_FULLNM", "ITM_NM"))
+    cls_full = str(r.get("CLS_FULLNM") or r.get("CLS_NM") or "")
+    cls_nm = str(r.get("CLS_NM") or re.split(r"[>/]", cls_full)[-1])
+    grp = str(r.get("GRP_FULLNM") or r.get("GRP_NM") or "")
+    tok = floor_token(itm)
+    if tok:
+        return tok, " > ".join(x for x in (grp, cls_full) if x) if grp else cls_full
+    tok = floor_token(cls_nm)
+    if tok:
+        parts = re.split(r"[>/]", cls_full)
+        rest = ">".join(parts[:-1]) if len(parts) > 1 and floor_token(parts[-1]) else ""
+        return tok, grp or rest or "전국"
+    return None, None
+
+
+def _ratio_sets(rows: list[dict]) -> dict:
+    """행들 → {지역 이름: {층 토큰: 비율(1층=100)}}. 효용비율 항목이 없으면 층별 임대료 ÷ 1층 임대료."""
+    by: dict[str, dict] = {}
+    for r in rows:
+        tok, region = _row_floor_region(r)
+        v = _num(r.get("DTA_VAL"))
+        if tok is None or v is None:
+            continue
+        txt = " ".join(str(r.get(k) or "") for k in ("ITM_NM", "ITM_FULLNM", "UI_NM", "CLS_NM"))
+        kind = "eff" if "효용" in txt else "rent"
+        by.setdefault(region, {}).setdefault(kind, {})[tok] = v
+    out = {}
+    for region, d in by.items():
+        if d.get("eff"):
+            out[region] = dict(d["eff"])
+        elif d.get("rent"):
+            base = d["rent"].get(("F", 1, 1))
+            if base:
+                out[region] = {k: round(v / base * 100, 1) for k, v in d["rent"].items()}
+    return out
+
+
+def _pick_region(sets: dict, sido: str | None, sigungu: str | None):
+    """시군구 이름이 든 상권(2층 이상 값이 둘 이상) → 시도 → 전국. 지역 이름에 시도가 없는 표(상권 이름만)도 받는다."""
+    sd = (sido or "")[:2]
+    useful = {r: v for r, v in sets.items() if any(k != ("F", 1, 1) for k in v)}
+    stem = re.sub(r"(구|시|군)$", "", sigungu or "")
+    last = lambda r: re.split(r"[>/]", r)[-1].strip()  # noqa: E731
+    named_sido = any(sd and sd in r and re.search(r"[>/]", r) for r in useful)   # 지역이 '서울>도심>종로' 같은 경로인 표
+    if len(stem) >= 2:
+        for r, v in useful.items():
+            if (sd in r or not named_sido) and stem in last(r) and sum(1 for k in v if k[0] == "F" and k[1] >= 2) >= 2:
+                return r, "상권"
+    for r in useful:
+        nm = last(r)
+        if sd and (nm == sd or nm.startswith(sd) and len(nm) <= 5):
+            return r, "시도"
+    for r in useful:
+        if last(r) in ("전국", "전체", "합계"):
+            return r, "전국"
+    return None, None
+
+
+def floor_ratios(c, cands: list[dict], sido: str | None, sigungu: str | None):
+    """→ ({ratios: {'B1~': 35.2, '2': 60.9, ...}, region, level, period, sid, table, ts}, 실패 사유)."""
+    if not cands:
+        return None, "층별 효용비율 표 없음"
+    best = None
+    for tr in cands:
+        try:
+            rows, ts = table_rows(c, tr)
+        except (CollectError, ApiError) as e:
+            continue
+        if best is None or _tkey(rows[0]) > best[0]:
+            best = (_tkey(rows[0]), tr, rows, ts)
+    if best is None:
+        return None, "층별 효용비율 표 읽기 실패"
+    _, tr, rows, ts = best
+    sets = _ratio_sets(rows)
+    region, level = _pick_region(sets, sido, sigungu)
+    if region is None:
+        r0 = rows[0]
+        sample = ", ".join(f"{k}={str(r0.get(k))[:20]}" for k in ("CLS_NM", "CLS_FULLNM", "ITM_NM", "GRP_NM", "GRP_FULLNM", "UI_NM")
+                           if r0.get(k))
+        regs = ", ".join(sorted(sets)[:5])
+        return None, f"{_name(tr)}: 층별 값 해석 못 함(행 {len(rows)}개, 지역 {len(sets)}곳: {regs}; 예: {sample})"
+    rr = sets[region]
+    period = str(rows[0].get("WRTTIME_DESC") or rows[0].get("WRTTIME_IDTFR_ID"))
+    enc = lambda d: [{"kind": k[0], "lo": k[1], "hi": k[2], "pct": round(v, 1)} for k, v in sorted(d.items())]  # noqa: E731
+    fallback = []                     # 상권에 없는 층(예: 지하)은 시도 → 전국 값으로
+    for sg in ((None,) if level == "상권" else ()):
+        r2, lv2 = _pick_region(sets, sido, sg)
+        if r2 and r2 != region:
+            fallback.append({"region": r2, "level": lv2, "ratios": enc(sets[r2])})
+    r3, lv3 = _pick_region(sets, None, None)
+    if r3 and r3 != region and all(f["region"] != r3 for f in fallback):
+        fallback.append({"region": r3, "level": lv3, "ratios": enc(sets[r3])})
+    return {"ratios": enc(rr), "fallback": fallback,
+            "region": region, "level": level, "period": period, "as_of": as_of(rows[0], ts),
+            "sid": f"API_REB_{tr.get('STATBL_ID')}", "table": _name(tr), "ts": ts}, None
+
+
+def floor_pct(ratios: list[dict], label: str):
+    """건물 층 이름('B1'·'1F'·'7F') → (비율, 쓴 구간 이름). 그 층 구간이 없으면 가까운 아래 지상 구간."""
+    if label.startswith("B"):
+        hit = [r for r in ratios if r["kind"] == "B"]
+        return (hit[0]["pct"], "지하") if hit else (None, None)
+    if not (label.endswith("F") and label[:-1].isdigit()):
+        return None, None
+    n = int(label[:-1])
+    if n == 1:
+        return 100.0, "1층"
+    above = sorted((r for r in ratios if r["kind"] == "F"), key=lambda r: r["lo"])
+    for r in above:
+        if r["lo"] <= n <= r["hi"]:
+            return r["pct"], _band(r)
+    lower = [r for r in above if r["hi"] < n and r["lo"] >= 2]
+    if lower:
+        r = lower[-1]
+        return r["pct"], _band(r) + "(위층 값 없음)"
+    return None, None
+
+
+def _band(r: dict) -> str:
+    if r["kind"] == "B":
+        return "지하"
+    if r["hi"] >= 999:
+        return f"{r['lo']}층 이상"
+    return f"{r['lo']}층" if r["lo"] == r["hi"] else f"{r['lo']}~{r['hi']}층"
+
+
+def blend(ratios: list[dict], floor_m2: dict, fallback: list[dict] | None = None) -> dict | None:
+    """층별 면적 가중 효용비율. 상권 표에 없는 층은 fallback(시도·전국) 값. → {pct, used: [(층, ㎡, 비율, 구간)], skipped: [층]}."""
+    used, skipped = [], []
+    lvname = {"시도": "시도 평균", "전국": "전국 평균"}
+    for lb, m2 in floor_m2.items():
+        pct, band = floor_pct(ratios, lb)
+        if pct is None or "위층 값 없음" in (band or ""):
+            for fb in fallback or []:
+                p2, b2 = floor_pct(fb["ratios"], lb)
+                if p2 is not None and "위층 값 없음" not in (b2 or ""):
+                    pct, band = p2, f"{b2}({lvname.get(fb['level'], fb['level'])})"
+                    break
+        if pct is None:
+            skipped.append(lb)
+        else:
+            used.append((lb, m2, pct, band))
+    tot = sum(u[1] for u in used)
+    if not tot:
+        return None
+    return {"pct": round(sum(u[1] * u[2] for u in used) / tot, 1), "used": used, "skipped": skipped, "m2": tot}

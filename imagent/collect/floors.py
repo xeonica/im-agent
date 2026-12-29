@@ -113,6 +113,7 @@ def split(rows: list[dict]) -> dict:
     """층 행 → 용도별 면적(공용 배분 전·후)."""
     own: dict[str, float] = {}
     floors: dict[str, list[str]] = {}
+    floor_m2: dict[str, dict[str, float]] = {}
     common, common_floors = 0.0, []
     other_uses: dict[str, float] = {}
     for r in rows:
@@ -126,6 +127,8 @@ def split(rows: list[dict]) -> dict:
         else:
             own[k] = own.get(k, 0.0) + a
             floors.setdefault(k, []).append(_label(r))
+            fm = floor_m2.setdefault(k, {})
+            fm[_label(r)] = fm.get(_label(r), 0.0) + a
             if k == "other":
                 t = " / ".join(x for x in ((r.get("use") or "").strip(), (r.get("etc_use") or "").strip()) if x) or "(용도 없음)"
                 other_uses[t] = other_uses.get(t, 0.0) + a
@@ -135,7 +138,8 @@ def split(rows: list[dict]) -> dict:
         if own.get(k):
             alloc = common * own[k] / lease if lease else 0.0
             segs.append({"key": k, "label": SEGS[k], "own_m2": own[k], "common_m2": alloc, "m2": own[k] + alloc,
-                         "share_pct": own[k] / lease * 100, "floors": compact(floors[k])})
+                         "share_pct": own[k] / lease * 100, "floors": compact(floors[k]),
+                         "floor_m2": dict(sorted(floor_m2[k].items(), key=lambda kv: _floor_key(kv[0])))})
     return {"segments": segs, "common_m2": common, "common_floors": compact(common_floors),
             "total_m2": lease + common, "lease_m2": lease,
             "other_uses": sorted(other_uses.items(), key=lambda kv: -kv[1])}
@@ -188,7 +192,8 @@ def collect(deal, c, pnus: list[str], status: dict) -> dict | None:
         seg_rows, unit="㎡, 평, %",
         note="공용(주차·기계실·계단 등)은 임대 용도 면적 비율로 나눠 더함 — 연면적 기준 계약면적과 같은 방식")
     deal.meta["floor_uses"] = {"segments": [s["key"] for s in sp["segments"]], "total_m2": round(sp["total_m2"], 1),
-                               "common_m2": round(sp["common_m2"], 1), "rows": len(rows)}
+                               "common_m2": round(sp["common_m2"], 1), "rows": len(rows),
+                               "floor_m2": {s["key"]: {lb: round(a, 1) for lb, a in s["floor_m2"].items()} for s in sp["segments"]}}
     if sp["other_uses"]:
         top = ", ".join(f"{t} {a:,.0f}㎡" for t, a in sp["other_uses"][:4])
         deal.review.append({"path": "tables.floor_uses", "kind": "검토",

@@ -275,12 +275,13 @@ def _ratio_sets(rows: list[dict]) -> dict:
         by.setdefault(region, {}).setdefault(kind, {})[tok] = v
     out = {}
     for region, d in by.items():
-        if d.get("eff"):
-            out[region] = dict(d["eff"])
-        elif d.get("rent"):
-            base = d["rent"].get(("F", 1, 1))
-            if base:
-                out[region] = {k: round(v / base * 100, 1) for k, v in d["rent"].items()}
+        got = dict(d.get("eff") or {})
+        base = (d.get("rent") or {}).get(("F", 1, 1))
+        if base:                       # 효용비율 항목이 빈 층(예: 지하)은 층 임대료 ÷ 1층 임대료
+            for k, v in d["rent"].items():
+                got.setdefault(k, round(v / base * 100, 1))
+        if got:
+            out[region] = got
     return out
 
 

@@ -71,3 +71,12 @@ def test_floor_ratios_floor_in_cls_region_in_grp():
     pri = [{"kind": k[0], "lo": k[1], "hi": k[2], "pct": v} for k, v in sets2["종로"].items()]
     b = R.blend(pri, {"B1": 100.0, "2F": 100.0}, fb)
     assert b["pct"] == 45.0 and b["used"][0][3] == "지하(시도 평균)" and not b["skipped"]
+
+
+def test_floor_ratio_missing_utility_uses_rent_ratio():
+    from imagent.collect import reb_retail as R
+    rows = [{"CLS_NM": "1층", "GRP_NM": "종로", "ITM_NM": "임대료", "DTA_VAL": "80"},
+            {"CLS_NM": "지하1층", "GRP_NM": "종로", "ITM_NM": "임대료", "DTA_VAL": "20"},
+            {"CLS_NM": "1층", "GRP_NM": "종로", "ITM_NM": "효용비율", "DTA_VAL": "100"},
+            {"CLS_NM": "2층", "GRP_NM": "종로", "ITM_NM": "효용비율", "DTA_VAL": "40"}]
+    assert R._ratio_sets(rows)["종로"] == {("F", 1, 1): 100.0, ("F", 2, 2): 40.0, ("B", 1, 99): 25.0}

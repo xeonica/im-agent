@@ -632,6 +632,10 @@ class Estimator:
         where = f"{flr['region']}({ {'상권': '상권', '시도': '시도 평균', '전국': '전국 평균'}.get(flr['level'], flr['level']) })"
         text = (f"{flr['table']} {where} {flr['period']}, 1층 = 100: " + "; ".join(parts)
                 + (f"; 구간 없는 층 {', '.join(b['skipped'])}은 빼고 가중" if b["skipped"] else ""))
+        if b["skipped"]:
+            fbs = [f.get("region") for f in flr.get("fallback") or []]
+            text += (f"(대체로 찾아본 지역 {', '.join(fbs)}에도 그 층 값 없음)" if fbs
+                     else "(대체할 시도·전국 값을 표에서 못 찾음)")
         self.deal.review.append({"path": "estimates.seg_retail_rent_ppy", "kind": "검토",
                                  "reason": f"{lab} 임대료 층별 보정 {b['pct']}% — {text}. 실제 층별 임대 조건은 렌트롤로 확인"})
         return {"pct": b["pct"], "text": text}

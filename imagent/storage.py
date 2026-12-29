@@ -157,6 +157,30 @@ def publish_safe(paths: list[Path], prefix: str | None = None) -> tuple[dict, st
         return {Path(x).name: str(x) for x in paths if x and Path(x).exists()}, "파일 저장 실패 — 서버 로컬 경로만 남음"
 
 
+def cleanup_blob(older_than_days: float | None = None, now: float | None = None) -> dict:
+    """만료된 Blob 파일 지우기. 링크(LINK_DAYS) 가 끝난 im/ 파일만 지운다(R2 경로 im/r2/ 는 건드리지 않음).
+
+    Blob 요금 기준: 목록 조회는 한 쪽(최대 1,000건)마다 고급 작업 1회, 삭제는 무료(속도 제한에만 셈).
+    """
+    from datetime import datetime, timezone
+    from vercel.blob.sync import delete_blob, query_blobs
+    days = LINK_DAYS if older_than_days is None else older_than_days
+    cutoff = (time.time() if now is None else now) - days * 86400 - 3600   # 링크 만료 뒤 1시간 여유
+    old, kept = [], 0
+    for b in query_blobs(prefix="im/", page_size=1000):
+        if b.pathname.startswith(storage_r2.R2_PREFIX):
+            continue
+        up = b.uploaded_at
+        ts = (up if up.tzinfo else up.replace(tzinfo=timezone.utc)).timestamp() if isinstance(up, datetime) else float(up)
+        if ts < cutoff:
+            old.append(b.pathname)
+        else:
+            kept += 1
+    for i in range(0, len(old), 100):
+        delete_blob(old[i:i + 100])
+    return {"deleted": len(old), "kept": kept, "older_than_days": days}
+
+
 def is_r2_path(pathname: str) -> bool:
     return pathname.startswith(storage_r2.R2_PREFIX)
 

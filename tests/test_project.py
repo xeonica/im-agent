@@ -416,3 +416,19 @@ def test_seoul_commercial_housing_share_capped():
     m = P.scheme(P.scale(make("공동주택+상업시설", far=800), far_steps=[800], budget=40))["metrics"]
     home = sum(q["gfa"] for q in m["mix"] if q["use"] == "housing")
     assert 0 < home <= 2400 * 4.0001 and m["gfa_above"] > home
+
+
+def test_drawings_show_every_podium_part_and_open_space(tmp_path):
+    from PIL import Image
+    from imagent.render import massing_art as M
+    sq = lambda x0, y0, x1, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]  # noqa: E731
+    ring = [*sq(-30, -20, 30, 20), [-30, -20], [-10, -8], [-10, 8], [10, 8], [10, -8], [-10, -8]]      # 바깥선과 안쪽 선을 이은 윤곽
+    assert len(M._rim(ring)) == 8
+    g = {"poly": sq(-45, -35, 45, 35), "edges": [{}] * 4, "floor_h": 4, "towers": [],
+         "base": {"poly": sq(-40, -30, -5, 30), "parts": [sq(-40, -30, -5, 30), sq(5, -30, 40, 30)], "floors": 2, "fh": 4.5, "use": "retail",
+                  "open": [{"kind": "보행길", "area": 600, "poly": sq(-5, -30, 5, 30)}]}}
+    M.draw_site(g, "office", tmp_path / "s.png")
+    im = Image.open(tmp_path / "s.png").convert("RGB")
+    w, h = im.size
+    left, right = (im.getpixel((round(w / 2 + s * w * 0.2), round(h * 0.4))) for s in (-1, 1))
+    assert left == right and left[0] > left[2] + 30

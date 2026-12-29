@@ -10,6 +10,7 @@ from pathlib import Path
 INK, GRID, SITE, LINE, ROAD = (38, 43, 51), (205, 209, 214), (238, 240, 236), (196, 74, 48), (222, 224, 227)
 FILL = {"officetel": (232, 178, 76), "housing": (226, 160, 98), "office": (110, 150, 184), "datacenter": (120, 134, 156), "hotel": (176, 132, 168), "senior": (128, 172, 142),
         "retail": (214, 116, 92), "community": (140, 178, 168)}
+OPEN = (190, 214, 176)       # 저층부가 비운 자리(정원, 마당, 보행길, 광장)
 CORE, HALL, UNIT = (96, 104, 116), (226, 229, 232), (246, 240, 226)
 SS = 2                       # 크게 그려 줄여 계단 현상을 없앤다
 BASE_H = 3.6                 # 지하 한 층 높이(그림용 분석 기본값)
@@ -41,6 +42,12 @@ class _Canvas:
             self.d.polygon(q, fill=fill)
         if line:
             self.d.line([*q, q[0], q[1]], fill=line, width=round(w * SS), joint="curve")
+
+    def shape(self, pts, fill, line=INK, w=1.5):
+        """poly 와 같되, 가운데가 빈 윤곽에서 바깥선과 안쪽 선을 이은 자리에는 선을 긋지 않는다."""
+        self.poly(pts, fill, None)
+        for a, b in _rim(pts):
+            self.line(a, b, line, w)
 
     def line(self, a, b, color=INK, w=1.5, dash=0):
         a, b = self.p(a), self.p(b)
@@ -106,6 +113,12 @@ def _roads(g):
     return out
 
 
+def _rim(p):
+    """윤곽의 변. 되돌아오는 변이 있는 것(가운데가 빈 저층부의 안팎을 이은 선)은 뺀다."""
+    es = [(tuple(a), tuple(b)) for a, b in zip(p, p[1:] + p[:1]) if tuple(a) != tuple(b)]
+    return [e for e in es if (e[1], e[0]) not in es]
+
+
 def _solids(g, use):
     """[(윤곽, 아래 높이, 위 높이, 층고, 용도)]"""
     b, out = g.get("base"), []
@@ -131,6 +144,8 @@ def draw_3d(g, use, path):
     for _, r in roads:
         c.poly(flat(r), ROAD, None)
     c.poly(flat(g["poly"]), SITE, INK, 1.5)
+    for q in ((g.get("base") or {}).get("open") or []):
+        c.poly(flat(q["poly"]), OPEN, None)
     for p, _z0, z1, _f, _u in solids:                    # 그림자(해가 남서쪽 중간 높이)
         s = z1 * 0.35
         c.poly(flat(_hull([*p, *[(q[0] + s * 0.7, q[1] + s * 0.7) for q in p]])), (212, 215, 211), None)
@@ -143,7 +158,7 @@ def draw_3d(g, use, path):
         if _area(p) < 0:
             p = p[::-1]
         col = FILL.get(u, (150, 160, 170))
-        for a, b in zip(p, p[1:] + p[:1]):
+        for a, b in sorted(_rim(p), key=depth):             # 먼 벽부터. 가운데 정원의 안쪽 벽은 지붕과 앞쪽 벽이 가린다
             ln = math.dist(a, b) or 1
             n = ((b[1] - a[1]) / ln, -(b[0] - a[0]) / ln)
             if n[0] * cam[0] + n[1] * cam[1] <= 0.01:
@@ -154,7 +169,7 @@ def draw_3d(g, use, path):
             while z < z1 - 0.1:
                 c.line(pr(*a, z), pr(*b, z), tuple(round(v * 0.62) for v in col), 0.9)
                 z += fh
-        c.poly(flat(p, z1), tuple(min(255, round(v + (255 - v) * 0.3)) for v in col), INK, 1.3)
+        c.shape(flat(p, z1), tuple(min(255, round(v + (255 - v) * 0.3)) for v in col), INK, 1.3)
     nx, ny = pr(0, 1)
     c.north(math.atan2(nx, ny))
     c.save(path)
@@ -192,14 +207,22 @@ def draw_site(g, use, path):
         for a, b in zip(q, q[1:] + q[:1]):
             c.line(a, b, LINE, 1.6, dash=9)
     if g.get("base"):
-        c.poly(g["base"]["poly"], tuple(round(v + (255 - v) * 0.45) for v in FILL.get(g["base"]["use"], (200, 160, 150))), INK, 1.8)
-        if not g.get("below"):
-            c.text(_center(g["base"]["poly"]), f"{g['base']['floors']}F", 26)
+        b, holes = g["base"], g["base"].get("open") or []
+        parts = b.get("parts") or [b["poly"]]
+        for q in holes:
+            c.poly(q["poly"], OPEN, None)
+        for p in parts:
+            c.shape(p, tuple(round(v + (255 - v) * 0.45) for v in FILL.get(b["use"], (200, 160, 150))), INK, 1.8)
+        for p in parts:
+            if not g.get("below") and len(_rim(p)) == len(p):      # 가운데가 빈 저층부는 이름 자리가 정원이라 층수를 쓰지 않는다
+                c.text(_center(p), f"{b['floors']}F", 26)
     for t in g["towers"]:
         first = [q for q in t["groups"] if q["f0"] == 0]
         for q in t["groups"]:
             c.poly(q["poly"], FILL.get(use, (150, 160, 170)), INK, 2)
         c.text(_center(first[0]["poly"]), f"{t['floors'] + g.get('below', 0)}F", 32, box=True)
+    for q in ((g.get("base") or {}).get("open") or []):
+        c.text(_center(q["poly"]), f"{q['area']:,.0f} m2", 18)
     for a, b in zip(g["poly"], g["poly"][1:] + g["poly"][:1]):
         ln = math.dist(a, b)
         if ln * c.k > 90 * SS:

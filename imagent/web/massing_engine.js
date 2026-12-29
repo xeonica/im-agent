@@ -22,15 +22,16 @@
   function ptSeg(p, a, b) {
     const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
     const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
-    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+    const x = p[0] - a[0] - t * dx, y = p[1] - a[1] - t * dy; return x * x + y * y; // 거리의 제곱(제곱근은 마지막에 한 번만)
   }
+  /** 두 선분 사이 거리의 제곱 */
   const segSeg = (a, b, c, d) => segHit(a, b, c, d) ? 0 : Math.min(ptSeg(a, c, d), ptSeg(b, c, d), ptSeg(c, a, b), ptSeg(d, a, b));
   function polyDist(p, q) {
     if (inside(p[0], q) || inside(q[0], p)) return 0;
     let m = Infinity;
     for (let i = 0; i < p.length; i++) for (let j = 0; j < q.length; j++)
       m = Math.min(m, segSeg(p[i], p[(i + 1) % p.length], q[j], q[(j + 1) % q.length]));
-    return m;
+    return Math.sqrt(m);
   }
   /** q 가 p 안에 있고, p 의 i 번째 변에서 clear[i] 이상 떨어져 있는가 */
   function fits(q, p, clear) {
@@ -40,7 +41,7 @@
       for (let j = 0; j < q.length; j++) {
         const d = q[(j + 1) % q.length];
         if (segHit(a, b, q[j], d)) return false;
-        if (c > 0 && segSeg(a, b, q[j], d) < c - EPS) return false;
+        if (c > 0 && Math.sqrt(segSeg(a, b, q[j], d)) < c - EPS) return false;
       }
     }
     return true;
@@ -99,7 +100,7 @@
   function podiums(S, ds, cap) {
     const { poly, edges } = S.site, out = [], skip = [], want = S.podium.types, t = S.tower, wide = p => q => !!(q && inset(q, q.map(() => p / 2)));
     const bars = shapes(Object.assign({}, t, { forms: ["bar"] }), Object.assign({ base: null }, S)).map(x => Math.min(x.wings[0].L, x.wings[0].D)), DT = (bars.length ? Math.min(...bars) : 18) + 1; // 타워가 얹힐 깊이
-    const roads = edges.map(e => e.road || 0), top = Math.max(...roads), len = poly.map((_, i) => edgeL(poly, i)); let fi = 0; poly.forEach((_, i) => { const v = k => (roads[k] === top ? 1e6 : 0) + len[k] + (outN(poly, k)[1] < -0.5 ? 0.5 : 0); if (v(i) > v(fi)) fi = i; });
+    const len = poly.map((_, i) => edgeL(poly, i)), long = Math.max(...len) * 0.25, real = edges.map((e, i) => len[i] >= long ? e.road || 0 : 0), roads = Math.max(...real) > 0 ? real : edges.map(e => e.road || 0), top = Math.max(...roads); /* 모서리를 딴 짧은 변은 앞이 될 수 없다 */ let fi = 0; poly.forEach((_, i) => { const v = k => (roads[k] >= top * 0.9 ? 1e6 : 0) + len[k] + (outN(poly, k)[1] < -0.5 ? 0.5 : 0); if (v(i) > v(fi)) fi = i; });
     const F = outN(poly, fi), into = [-F[0], -F[1]]; S.front = { edge: fi, known: top > 0 };
     const face = q => { let b = -1; q.forEach((_, i) => { const n = outN(q, i); if (n[0] * F[0] + n[1] * F[1] > 0.9 && (b < 0 || edgeL(q, i) > edgeL(q, b))) b = i; }); return b; };
     const at0 = k => inset(poly, ds.map(d => d + k)), all = Math.sqrt(area(poly)), scan = f => { for (let k = 0; k < all * 0.3; k += 0.5) { const q = at0(k); if (!q) return null; const x = f(q); if (x && x.parts.reduce((m, v) => m + area(v.poly), 0) <= cap * 1.0005) return x; } return null; };

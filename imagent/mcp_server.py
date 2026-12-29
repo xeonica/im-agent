@@ -672,6 +672,7 @@ async def massing(request):
     from starlette.responses import HTMLResponse
     page = MASSING_HTML.read_text(encoding="utf-8").replace("/*ENGINE*/", MASSING_ENGINE.read_text(encoding="utf-8"))
     page = page.replace("/*FLOW*/", STUDIO_HTML.with_name("massing_flow.js").read_text(encoding="utf-8"))
+    page = page.replace("/*PARCEL*/", STUDIO_HTML.with_name("parcel_image.js").read_text(encoding="utf-8"))
     page = page.replace("/*SITE*/", STUDIO_HTML.with_name("massing_site.js").read_text(encoding="utf-8"))
     page = page.replace("/*PROJECT*/", STUDIO_HTML.with_name("massing_project.js").read_text(encoding="utf-8"))
     page = page.replace("/*MATRIX*/null", STUDIO_HTML.with_name("site_matrix.json").read_text(encoding="utf-8").replace("<", "\\u003c"))

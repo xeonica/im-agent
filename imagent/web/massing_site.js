@@ -55,7 +55,7 @@
     const roads = rows("land_use_plan").filter(r => r.relation === "접함").map(r => /폭\s*(\d+(?:\.\d+)?)\s*m/.exec(String(r.name || ""))).filter(Boolean).map(m => +m[1]); // 폭은 범위로 오므로 낮은 쪽을 쓴다
     const reg = regionOf(addr) || regionOf(address), seoul = !!reg && reg.sido === "서울", lim = limits(zones.length ? zones : plans, seoul), pr = parcels.filter(r => n(r.price) && n(r.area)), price = pr.length ? Math.round(pr.reduce((s, r) => s + r.price * r.area, 0) / pr.reduce((s, r) => s + +r.area, 0)) : null;
     const ex = rows("existing_buildings").slice().sort((a, b) => (n(b.tot_area) || 0) - (n(a.tot_area) || 0))[0] || null, up = ex && /^\d+/.exec(String(ex.floors || "")), yr = ex && /^(19|20)\d\d/.exec(String(ex.approved || ""));
-    return { address: addr, road: v("site", "site.road_address"), region: reg, zoning: zones, plans, area_m2: area, far_pct: lim && lim.far, bcr_pct: lim && lim.bcr, lawFar: lim && lim.lawFar, lawBcr: lim && lim.lawBcr, many: !!(lim && lim.many), zone_rule: seoul && zones.some(z => z.includes("준공업")) ? "seoul-ind" : seoul && zones.some(z => /(중심|일반|근린)상업/.test(z)) ? "seoul-com" : "", lat: n(v("site", "site.lat")), land_price: price, poly: null, shape: p.shape && Array.isArray(p.shape.poly) && p.shape.poly.length > 2 ? p.shape : null,
+    return { address: addr, pnu: /^\d{19}$/.test(String(v("site", "site.pnu"))) ? String(v("site", "site.pnu")) : null, road: v("site", "site.road_address"), region: reg, zoning: zones, plans, area_m2: area, far_pct: lim && lim.far, bcr_pct: lim && lim.bcr, lawFar: lim && lim.lawFar, lawBcr: lim && lim.lawBcr, many: !!(lim && lim.many), zone_rule: seoul && zones.some(z => z.includes("준공업")) ? "seoul-ind" : seoul && zones.some(z => /(중심|일반|근린)상업/.test(z)) ? "seoul-com" : "", lat: n(v("site", "site.lat")), land_price: price, poly: null, shape: p.shape && Array.isArray(p.shape.poly) && p.shape.poly.length > 2 ? p.shape : null,
       existing: ex ? [{ tot_area: n(ex.tot_area), far_area: n(ex.far_area), floors: ex.floors, approved: ex.approved, use: ex.use }] : [], nearby: rows("nearby_plans").filter(r => /지구단위|정비/.test(r.kind || r.name || "")).slice(0, 6).map(r => ({ name: String(r.name || r.kind), on: /포함/.test(r.where || ""), km: n(r.dist), where: String(r.where || "") })),
       facts: { sido: reg ? reg.sido : null, zones: zones.length ? zones : null, plans: plans.length ? plans : null, site_area_m2: area, station_name: v("location", "location.nearest_station"), station_dist_m: n(v("location", "location.nearest_station_m")), existing_gfa_m2: ex ? n(ex.tot_area) : null, existing_floors: up ? +up[0] : null, existing_year: yr ? +yr[0] : null, land_price_won_m2: price, ...(roads.length ? { road_max_m: Math.max(...roads) } : {}) } };
   }
@@ -86,7 +86,7 @@
   /** 필지마다 받은 자료를 한 대지로 묶는다 */
   function merge(ds, addrs) {
     const one = ds[0], uniq = a => [...new Set(a)], sum = f => ds.reduce((s, d) => s + (f(d) || 0), 0), seoul = !!one.region && one.region.sido === "서울", area = sum(d => d.area_m2);
-    const parcels = ds.map((d, i) => { const z = splitOf(d); return { address: d.address || (addrs || [])[i], area_m2: d.area_m2, price: d.land_price, road: d.road, zone: z.main, others: z.others, share: null }; }), w = weigh(parcels, seoul), priced = ds.filter(d => d.land_price && d.area_m2), pA = priced.reduce((s, d) => s + d.area_m2, 0), price = pA ? Math.round(priced.reduce((s, d) => s + d.land_price * d.area_m2, 0) / pA) : null;
+    const parcels = ds.map((d, i) => { const z = splitOf(d); return { address: d.address || (addrs || [])[i], pnu: d.pnu || null, area_m2: d.area_m2, price: d.land_price, road: d.road, zone: z.main, others: z.others, share: null }; }), w = weigh(parcels, seoul), priced = ds.filter(d => d.land_price && d.area_m2), pA = priced.reduce((s, d) => s + d.area_m2, 0), price = pA ? Math.round(priced.reduce((s, d) => s + d.land_price * d.area_m2, 0) / pA) : null;
     const ex = []; for (const d of ds) for (const e of d.existing) if (!ex.some(q => q.tot_area === e.tot_area && q.approved === e.approved)) ex.push(e); // 같은 건물이 여러 필지에 걸리면 한 번만
     const near = []; for (const x of ds.flatMap(d => d.nearby)) { const o = near.find(q => q.name === x.name); if (!o) near.push(Object.assign({}, x)); else if (x.on) o.on = true; }
     const zoning = uniq(ds.flatMap(d => d.zoning)), plans = uniq(ds.flatMap(d => d.plans)), shape = mergeShape(ds.map(d => d.shape)), roads = ds.map(d => d.facts.road_max_m).filter(Boolean), num = k => { const v = ds.map(d => d.facts[k]).filter(x => x != null); return v; }, st = ds.map(d => d.facts).filter(f => f.station_dist_m != null).sort((a, b) => a.station_dist_m - b.station_dist_m)[0] || {};
@@ -172,6 +172,15 @@
     return out;
   }
 
-  const api = { addresses, neighbors, crossed, splitOf, weigh, merge, mergeShape, fromTrace, readMarket, median, PRICE, MAIN, NAME, placeOf, subsOf, defFloors, parse, format, label, uses, limits, regionOf, fromLookup, TOPICS, topicsOf, ask, read };
+  /** 지적도에서 뽑은 윤곽 → 화면이 쓰는 대지. 크기는 토지대장 면적에 맞춘다. 읽을 수 없으면 null */
+  function fromParcel(r, area) {
+    if (typeof r === "string") try { r = JSON.parse(r); } catch (e) { return null; }
+    const p = r && r.poly; if (!Array.isArray(p) || p.length < 3 || p.length > 400 || !p.every(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)) || crossed(p)) return null;
+    const A = Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2); if (!(A > 10) || (area && Math.abs(A / area - 1) > 0.05)) return null;
+    const k = area ? Math.sqrt(area / A) : 1; return { poly: p.map(q => q.map(v => v * k)), edges: p.map((_, i) => { const e = (r.edges || [])[i] || {}, w = Math.min(100, Math.max(0, +e.road || 0)); return { road: w, setback: 1, ...(w && e.guess ? { guess: true } : {}) }; }) };
+  }
+  /** 필지 묶음의 이름: PNU 를 차례대로 이은 값 */
+  const parcelKey = ps => ps.length && ps.every(p => p.pnu) ? ps.map(p => p.pnu).sort().join("_") : "";
+  const api = { fromParcel, parcelKey, addresses, neighbors, crossed, splitOf, weigh, merge, mergeShape, fromTrace, readMarket, median, PRICE, MAIN, NAME, placeOf, subsOf, defFloors, parse, format, label, uses, limits, regionOf, fromLookup, TOPICS, topicsOf, ask, read };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MassingSite = api;
 })(typeof self !== "undefined" ? self : this);

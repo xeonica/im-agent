@@ -63,6 +63,8 @@ main{display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;min-width
 main>.steps{grid-row:1}#stats{grid-row:2}main>.bar{grid-row:3}#stage{grid-row:4}#graph{grid-row:5}.bar[hidden],#stats[hidden],#graph[hidden]{display:none}.steps{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}.steps button{border:0;border-right:1px solid var(--line);border-radius:0;background:var(--panel);text-align:left;padding:8px 14px;white-space:normal;line-height:1.35}.steps button b{display:block}.steps small{color:var(--dim)}.steps [aria-current=step]{background:var(--acc);color:var(--accink)}.steps [aria-current=step] small{color:inherit}
 #sheet .flow{padding:18px 22px;max-width:1180px}.flow h3{margin:20px 0 6px;font-size:15px}.flow h3:first-child{margin-top:0}.flow td,.flow th{vertical-align:top}#sheet .flow .t td,#sheet .flow .t th{text-align:left}.flow td input,.flow td select{background:#fff;color:#111;border-color:#999;width:130px;padding:3px 6px}.flow .st{white-space:nowrap;font-weight:600}.flow .yes{color:#006b7d}.flow .ask{color:#8a5a00}.flow .no{color:#777}.flow .ok{color:#1b7f45}.flow .warn{color:#8a5a00}.flow .bad{color:#c22b1d}.flow .acts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}.flow a{color:#006b7d}.flow .sum{font-size:16px;margin:0 0 10px}.flow .wrap{overflow-x:auto}#sheet .flow button.go2{background:#006b7d;color:#fff;border-color:#006b7d}
 #picks.names button{width:auto;padding:1px 9px}
+#fake{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:3;background:#7a3b00;color:#fff;border-color:#ffb566;max-width:92%}#fake[hidden]{display:none}
+#lots{border:1px solid var(--line);border-radius:4px;padding:10px;margin:8px 0}#lots[hidden]{display:none}#lots ol{margin:6px 0;padding-left:18px}#lots li{margin:6px 0}#lots a{color:var(--acc)}#lots button{padding:4px 8px}#lots .ok{color:var(--acc)}
 #trace{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column}#trace[hidden]{display:none}#traceBox{flex:1;overflow:auto;padding:8px}#traceC{display:block;margin:auto;touch-action:none;cursor:crosshair}
 #toast{z-index:30;position:fixed;right:16px;bottom:16px;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:4px;display:none}
 [hidden]{display:none!important}
@@ -93,6 +95,7 @@ main>.steps{grid-row:1}#stats{grid-row:2}main>.bar{grid-row:3}#stage{grid-row:4}
     <ul id="imFiles" hidden></ul>
   </div>
   <p id="siteNote" class="dim"></p>
+  <div id="lots" hidden></div>
   <button id="traceGo">지도 그림 위에 부지 모양 그리기</button><input type="file" id="traceFile" accept="image/*" hidden>
   <label>가로 (m)<input type="number" id="sw" min="8" step="1"></label>
   <label>세로 (m)<input type="number" id="sh" min="8" step="1"></label>
@@ -168,7 +171,7 @@ main>.steps{grid-row:1}#stats{grid-row:2}main>.bar{grid-row:3}#stage{grid-row:4}
     <span class="sp"></span>
     <button id="first">1차안으로 정하기</button><button id="keep">이 안을 시나리오로 담기</button><button id="book" hidden>도면집 받기</button><button id="svgout" hidden>도면 SVG 받기</button><button id="dxfout">CAD 파일(DXF) 받기</button>
   </div>
-  <div id="stage"><canvas id="gl" aria-label="배치안 3차원 보기"></canvas><div id="hint" role="status" hidden></div><div id="legend"></div><div id="sheet" tabindex="0"></div><div id="msg"></div></div>
+  <div id="stage"><canvas id="gl" aria-label="배치안 3차원 보기"></canvas><div id="hint" role="status" hidden></div><div id="legend"></div><div id="sheet" tabindex="0"></div><div id="msg"></div><button id="fake" hidden></button></div>
   <div id="graph"><div class="hd"><div class="seg" id="gmode"><button data-v="rank" aria-pressed="true">배치안 순위</button><button data-v="scen" aria-pressed="false">시나리오</button></div><span class="dim" id="gnote"></span><span class="sp"></span><div id="picks"></div></div><div id="pcwrap"><svg id="pc" viewBox="0 0 1000 158" preserveAspectRatio="none"></svg></div></div>
 </main>
 <div id="trace" role="dialog" aria-label="부지 모양 그리기" hidden><div class="bar"><b>부지 모양 그리기</b><span id="traceNote" class="dim">꼭짓점을 차례로 누르세요. 찍은 점은 끌어서 옮길 수 있습니다.</span><span class="sp"></span><button id="traceUndo">마지막 점 지우기</button><button id="traceNo">취소</button><button id="traceOk" class="go2" style="width:auto">이 모양 쓰기</button></div><div id="traceBox"><canvas id="traceC"></canvas></div></div>
@@ -182,6 +185,9 @@ main>.steps{grid-row:1}#stats{grid-row:2}main>.bar{grid-row:3}#stage{grid-row:4}
 </script>
 <script>
 /*SITE*/
+</script>
+<script>
+/*PARCEL*/
 /*PROJECT*/
 </script>
 <script>self.MATRIX = /*MATRIX*/null;</script>
@@ -232,10 +238,12 @@ function setSite(poly, edges, note) {
   if ($("land") && landAuto && st.landPrice) landText();
   $("verts").value = st.poly.map(p => p.map(v => +v.toFixed(2)).join(", ")).join("\n"); siteText();
   const dir = i => { const a = st.poly[i], b = st.poly[(i + 1) % st.poly.length]; const t = (Math.atan2(-(b[0] - a[0]), b[1] - a[1]) * 180 / Math.PI + 360) % 360; return ["동", "북동", "북", "북서", "서", "남서", "남", "남동"][Math.round(t / 45) % 8]; };
-  $("edges").innerHTML = "<tr><th>변</th><th>길이</th><th>도로 폭</th><th>이격</th></tr>" + st.edges.map((e, i) => `<tr><td>${dir(i)}</td><td>${nf(Math.hypot(st.poly[i][0] - st.poly[(i + 1) % st.poly.length][0], st.poly[i][1] - st.poly[(i + 1) % st.poly.length][1]))}m</td><td><input type="number" min="0" aria-label="${dir(i)}쪽 도로 폭" data-e="${i}" data-k="road" value="${+e.road || 0}"></td><td><input type="number" min="0" step="0.5" aria-label="${dir(i)}쪽 이격" data-e="${i}" data-k="setback" value="${+e.setback || 0}"></td></tr>`).join("");
+  $("edges").innerHTML = "<tr><th>변</th><th>길이</th><th>도로 폭</th><th>이격</th></tr>" + st.edges.map((e, i) => `<tr><td>${dir(i)}</td><td>${nf(Math.hypot(st.poly[i][0] - st.poly[(i + 1) % st.poly.length][0], st.poly[i][1] - st.poly[(i + 1) % st.poly.length][1]))}m</td><td><input type="number" min="0" aria-label="${dir(i)}쪽 도로 폭" data-e="${i}" data-k="road" value="${+e.road || 0}">${e.guess ? `<small class="dim">추정</small>` : ""}</td><td><input type="number" min="0" step="0.5" aria-label="${dir(i)}쪽 이격" data-e="${i}" data-k="setback" value="${+e.setback || 0}"></td></tr>`).join("");
 }
-function siteText() { $("siteNote").textContent = `${st.note ? st.note + " " : ""}면적 ${nf(M.area(st.poly), 1)}㎡(${py(M.area(st.poly))}평)`; }
-$("edges").addEventListener("input", e => { const i = e.target.dataset.e; if (i != null) st.edges[i][e.target.dataset.k] = Math.max(0, +e.target.value || 0); });
+/** 정사각형으로 대신한 대지인가 */
+const isFake = () => /정사각형/.test(st.note || "") && !st.blank;
+function siteText() { lotsUi(); $("siteNote").textContent = `${st.note ? st.note + " " : ""}면적 ${nf(M.area(st.poly), 1)}㎡(${py(M.area(st.poly))}평)`; }
+$("edges").addEventListener("input", e => { const i = e.target.dataset.e; if (i != null) { st.edges[i][e.target.dataset.k] = Math.max(0, +e.target.value || 0); if (e.target.dataset.k === "road") { delete st.edges[i].guess; const g = e.target.parentNode.querySelector("small"); if (g) g.remove(); } } });
 for (const id of ["sw", "sh"]) $(id).addEventListener("change", () => { const w = Math.max(8, +$("sw").value) / 2, h = Math.max(8, +$("sh").value) / 2; setSite([[-w, -h], [w, -h], [w, h], [-w, h]], st.edges.length === 4 ? st.edges : null, "직사각형 대지."); });
 $("verts").addEventListener("change", () => {
   const p = $("verts").value.split("\n").map(l => (l.match(/-?\d+(\.\d+)?/g) || []).slice(0, 2).map(Number)).filter(a => a.length === 2);
@@ -311,6 +319,7 @@ function doubts(S) {
     else if (com) out.push("상업지역에 공동주택을 섞으면 주거 부분의 용적률과 비율을 조례가 따로 정하는 곳이 많음. 이 지역 조례를 확인해야 함"); }
   const rent = [S.tower.use, ...(S.tower.mix || []).map(q => q.use)].filter(u => (u === "office" || u === "hotel") && !((st.by || {})[u] || {}).cap);
   if (f.sido && f.sido !== "서울" && rent.length) out.push(`${rent.map(u => M.USES[u].name).join(", ")} 환원율은 서울 값(${rent.map(u => M.ECON[u].cap + "%").join(", ")})임. 이 지역은 보통 더 높아 이익이 실제보다 크게 나올 수 있음`);
+  if (st.edges.some(e => e.guess)) out.push("도로 폭은 지적도에서 길쭉한 이웃 땅을 도로로 보고 잰 추정값임. 왼쪽 '변마다 도로 폭'에서 고칠 수 있음");
   if (S.front && !S.front.known && S.bases && S.bases.length > 1) out.push("어느 변이 도로인지 몰라 가장 긴 변을 앞으로 보고 마당과 광장을 냄. 왼쪽 '변마다 도로 폭'에 도로를 넣으면 방향이 바뀜");
   return out;
 }
@@ -541,7 +550,7 @@ function shops(k) { // 바깥쪽 점포 띠와 통로. 가운데가 비었거나
     const q = hole ? null : M.inset(p, p.map(() => 11)), q2 = hole ? null : M.inset(p, p.map(() => 14)), deep = q && q2 && q.length === p.length; if (deep) h += pl(q, `fill="#f1f1f1" stroke-width="${0.8 * k}"`) + pl(q2, `fill="#fff8ea" stroke-width="${0.8 * k}"`);
     p.forEach((a, i) => { const b = p[(i + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 6) return; const d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-d[1], d[0]];
       if (deep) { const c = q[i], e = q[(i + 1) % q.length], m = Math.max(1, Math.round(Math.hypot(e[0] - c[0], e[1] - c[1]) / 9)); for (let j = 0; j <= m; j++) { const t = j / m, z = [c[0] + (e[0] - c[0]) * t, c[1] + (e[1] - c[1]) * t]; h += ln(z, [z[0] - n[0] * 11, z[1] - n[1] * 11], `stroke-width="${0.8 * k}"`); } return; }
-      const m = Math.max(1, Math.round(L / 9)); for (let j = 1; j < m; j++) { const z = [a[0] + d[0] * L * j / m, a[1] + d[1] * L * j / m], hit = [p, hole].filter(Boolean).flatMap(l => M.cut(l, z, n).flat()).filter(t => t > 0.5), t = Math.min(...hit); if (t < 16) h += ln(z, [z[0] + n[0] * t, z[1] + n[1] * t], `stroke-width="${0.8 * k}"`); } }); }
+      const m = Math.max(1, Math.round(L / 9)); for (let j = 1; j < m; j++) { const z = [a[0] + d[0] * L * j / m, a[1] + d[1] * L * j / m], hit = [p, hole].filter(Boolean).flatMap(l => M.cut(l, z, n).flat()).filter(t => t > 0.5), t0 = Math.min(...hit), t = t0 < 16 ? t0 : t0 < 24 ? t0 / 2 : 11; if (isFinite(t)) h += ln(z, [z[0] + n[0] * t, z[1] + n[1] * t], `stroke-width="${0.8 * k}"`); } }); }
   return h;
 }
 /** 구간들에서 가운데 빈 구간을 뺀다 */
@@ -887,6 +896,7 @@ function drawArea() {
   <h3>확인할 것</h3><ul class="note"><li>건축사 검토 전에 보는 개략 규모입니다. 층고, 전용률, 코어 크기, 주차 기준은 어림값이므로 확인이 필요합니다.</li><li>지구단위계획 지침, 가로구역별 최고높이, 건축한계선, 교통영향평가, 용적률 완화는 자동으로 읽지 않습니다. 확인한 값을 왼쪽 법규에 넣으세요.</li>${S.tower.use === "housing" ? "<li>공동주택 동간거리는 창 있는 벽에서 직각으로 자기 높이의 배수(최소 10m), 측벽끼리는 4m로 봤습니다. 조례에 따라 다를 수 있고, 주민공동시설은 넣지 않았습니다.</li>" : ""}${ext ? "<li>위로 올리는 증축은 구조안전진단과 보강 가능 여부가 먼저입니다. 이 계산은 구조를 보지 않습니다.</li>" : ""}</ul></div>`;
 }
 function show() {
+  $("fake").hidden = !(isFake() && cur && !FLOW_TABS.includes(tab)); $("fake").textContent = "임시 정사각형입니다. 눌러서 실제 필지 모양 넣기";
   const d3 = tab === "3d"; $("sheet").style.display = d3 ? "none" : "block"; $("paint").hidden = $("envBox").hidden = $("move").hidden = !d3; $("turn").hidden = !d3 || sel < 0; $("hint").hidden = !d3 || !$("hint").textContent; $("floorPick").hidden = tab !== "plan"; $("floorPick").style.display = tab === "plan" ? "flex" : "none"; $("cutdir").hidden = tab !== "section"; $("face").hidden = tab !== "elev"; $("svgout").hidden = !["site", "plan", "section", "elev"].includes(tab) || !canSave; $("book").hidden = d3 || tab === "scen" || !canSave; $("keep").hidden = $("first").hidden = tab === "scen"; for (const e of [document.querySelector(".bar"), $("stats"), $("graph")]) e.hidden = FLOW_TABS.includes(tab);
   steps(); if (FLOW_TABS.includes(tab)) { $("msg").style.display = "none"; $("sheet").innerHTML = { matrix: drawMatrix, feed: drawFeed, gap: drawGap }[tab](); return; }
   if (tab === "scen") { $("msg").style.display = "none"; $("sheet").innerHTML = drawScen(); return; }
@@ -929,13 +939,41 @@ $("traceOk").onclick = () => {
   $("trace").hidden = true; trace = null; const was = tab; setSite(p, null, "지도 그림에 그린 윤곽, 면적은 토지대장."); $("edgeBox").open = true; if (st.address) { D1 = D2 = null; run("부지 모양 그림").then(() => { if (was === "matrix") setTab("3d"); toResult(); toast("실제 모양으로 다시 계산했습니다. 왼쪽 '변마다 도로 폭'에 도로를 넣으면 더 정확합니다"); }); } else show();
 };
 
+// ── 지적도 그림에서 실제 필지 모양 뽑기(토지이음 확인도면. 그림은 이 기기 밖으로 나가지 않는다) ──
+let lots = null, lotAt = -1; const LOT_NOTE = n => `지적도에서 읽은 윤곽${n > 1 ? `, ${n}필지를 합침` : ""}. 크기는 토지대장에 맞춤.`;
+const lotUrl = (pnu, scale) => `http://www.eum.go.kr/web/ar/lu/luLandPop.jsp?pnu=${encodeURIComponent(pnu)}&sMode=search&default_scale=1200&scale=${scale}`;
+function lotsUi() {
+  const ps = (st.parcels || []).filter(p => p.pnu && p.area_m2), all = ps.length && ps.length === (st.parcels || []).length, el = $("lots"); el.hidden = !all || !(isFake() || lots); if (el.hidden) return;
+  if (!lots) { const s = ParcelImage.pick(Math.max(...ps.map(p => p.area_m2))); lots = { scale: ps.length > 1 ? Math.max(1000, s) : s, img: ps.map(() => null), note: "" }; }
+  el.innerHTML = `<b>실제 필지 모양 넣기</b><p class="dim" style="margin:4px 0">토지이음 지적도를 열어 그림을 저장한 뒤 그대로 올리세요. 컴퓨터에서는 그림을 복사해 이 화면에 붙여 넣어도 됩니다.</p><ol>${ps.map((p, i) => `<li>${esc(p.address)}<br><a href="${esc(lotUrl(p.pnu, lots.scale))}" target="_blank" rel="noopener noreferrer">지적도 열기</a> <button data-lot="${i}">${lots.img[i] ? "다시 넣기" : "그림 넣기"}</button>${lots.img[i] ? ` <span class="ok">받음</span>` : ""}</li>`).join("")}</ol><input type="file" id="lotFile" accept="image/*" hidden><p class="dim" role="status" style="margin:0">${esc(lots.note)}</p>`;
+}
+async function lotImage(file, i) {
+  const say = t => { lots.note = t; lotsUi(); }; let bmp; try { bmp = await createImageBitmap(file); } catch (e) { return say("그림 파일을 열지 못했습니다."); }
+  if (bmp.width !== 600 || bmp.height !== 500) return say(`그림 크기가 ${bmp.width}×${bmp.height}입니다. 화면을 캡처하지 말고 지적도 그림 자체(600×500)를 저장하거나 복사해 주세요.`);
+  const c = document.createElement("canvas"); c.width = 600; c.height = 500; const g = c.getContext("2d"); g.drawImage(bmp, 0, 0); lots.img[i] = g.getImageData(0, 0, 600, 500);
+  const left = lots.img.filter(x => !x).length; if (left) return say(`${left}필지의 그림이 더 필요합니다.`); say("모양을 읽는 중입니다."); await new Promise(f => setTimeout(f, 30));
+  const ps = st.parcels, sum = ps.reduce((s, p) => s + p.area_m2, 0); let r; try { r = ParcelImage.site(ps.map((p, k) => ({ img: lots.img[k], area_m2: p.area_m2 })), lots.scale); } catch (e) { r = { why: "그림에서 필지를 찾지 못함" }; }
+  const q = r.poly && SITE.fromParcel(r, sum); if (!q) {
+    const next = r.open && ParcelImage.SCALES.find(s => s > lots.scale); if (next) { lots.scale = next; lots.img = lots.img.map(() => null); return say("필지가 그림 밖까지 이어집니다. 더 넓은 지적도로 바꿨으니 다시 열어 넣어 주세요."); }
+    if (r.at != null) lots.img[r.at] = null; return say(`${r.why || "윤곽이 토지대장 면적과 맞지 않음"}. 다른 필지의 그림이 아닌지 확인해 주세요.`);
+  }
+  if (parcels) parcels.doc(SITE.parcelKey(ps)).set({ site: JSON.stringify({ poly: r.poly, edges: r.edges, area_m2: r.area_m2, source: r.source || "" }), updated: today() }).catch(() => {});
+  lots = null; await useShape(q, LOT_NOTE(ps.length));
+}
+/** 새 윤곽으로 다시 계산한다 */
+async function useShape(q, note) { const was = tab; setSite(q.poly, q.edges, note); $("edgeBox").open = true; D1 = D2 = null; SC.length = 0; while (busy) await new Promise(f => setTimeout(f, 100)); await run("실제 필지 모양"); if (st.look && D1) await autoScen(); if (was === "matrix") setTab("3d"); toResult(); toast("실제 필지 모양으로 다시 계산했습니다"); if (st.look) keepSite(); }
+$("lots").addEventListener("click", e => { const b = e.target.closest("[data-lot]"); if (b && !busy) { lotAt = +b.dataset.lot; $("lotFile").click(); } });
+$("lots").addEventListener("change", e => { const f = e.target.id === "lotFile" && e.target.files[0]; if (f) lotImage(f, lotAt); });
+document.addEventListener("paste", e => { if ($("lots").hidden || !lots || busy) return; const it = [...(e.clipboardData || {}).items || []].find(x => /^image\//.test(x.type)); if (!it) return; e.preventDefault(); lotImage(it.getAsFile(), Math.max(0, lots.img.findIndex(x => !x))); });
+$("fake").onclick = () => { const el = $("lots").hidden ? $("traceGo") : $("lots"); el.scrollIntoView({ behavior: "smooth", block: "center" }); };
+
 // ── 서버에서 열었을 때만: 주소 조회 ─────────────────────
 /** 받아 온 부지 자료를 입력에 넣는다. 앞 부지에서 넣은 값은 모두 지운다 */
 function applySite(d) {
   if (d.bcr_pct) $("bcr").value = d.bcr_pct; if (d.far_pct) $("far").value = d.far_pct; $("daylight").checked = d.zoning.some(z => /전용주거|일반주거/.test(z)); if (d.lat) st.lat = d.lat; $("zone").value = d.zone_rule || ""; $("window").value = d.zoning.some(z => /일반상업|중심상업/.test(z)) ? "0" : d.zoning.some(z => /준주거|근린상업/.test(z)) ? "4" : "2";
-  if (d.poly) setSite(d.poly, d.edges.map(e => ({ road: e.road, setback: 1 })), d.parcels && d.parcels.length > 1 ? `지적도 윤곽, ${d.parcels.length}필지를 합침.` : "지적도 윤곽."); else { if (d.area_m2) { const s = Math.sqrt(d.area_m2) / 2; setSite([[-s, -s], [s, -s], [s, s], [-s, s]], null, `모양은 모르고 면적만 맞춘 정사각형.${d.shapeWhy ? " " + d.shapeWhy + "." : ""}`); } if (d.note) toast(d.note); }
+  if (d.poly) setSite(d.poly, d.edges.map(e => ({ road: e.road, setback: 1, ...(e.guess ? { guess: true } : {}) })), d.outline ? d.outline : d.parcels && d.parcels.length > 1 ? `지적도 윤곽, ${d.parcels.length}필지를 합침.` : "지적도 윤곽."); else { if (d.area_m2) { const s = Math.sqrt(d.area_m2) / 2; setSite([[-s, -s], [s, -s], [s, s], [-s, s]], null, `모양은 모르고 면적만 맞춘 정사각형.${d.shapeWhy ? " " + d.shapeWhy + "." : ""}`); } if (d.note) toast(d.note); }
   const e = d.existing.length > 1 && d.parcels ? { tot_area: d.existing.reduce((s, x) => s + (x.tot_area || 0), 0), far_area: d.existing.reduce((s, x) => s + (x.far_area || 0), 0), floors: String(d.facts.existing_floors || 1) } : d.existing.slice().sort((a, b) => (b.tot_area || 0) - (a.tot_area || 0))[0]; if (e) { const [up] = String(e.floors || "1").split("/"), n = Math.max(1, parseInt(up, 10) || 1); $("eFloors").value = n; if (e.far_area) { $("eFar").value = e.far_area; $("eFoot").value = Math.round(e.far_area / n); } }
-  st.facts = d.facts || {}; st.region = d.region || null; st.address = d.address || $("addr").value.trim(); st.blank = false; st.web = null; st.capped = []; $("planFar").value = $("planFloors").value = $("height").value = 0; $("sea").value = $("ground").value = ""; $("farSteps").value = ""; SC.length = 0; setMode("new"); st.answers = {}; st.found = st.log = st.est = null; st.by = {}; econUi(); st.parcels = d.parcels || null; lastSnap = null; D1 = D2 = null; st.biz = {}; $("parkM2").value = $("green").value = ""; applyCaps(); setTab("matrix"); st.hasExisting = !!e; st.landPrice = d.land_price || null; landAuto = true; landText();
+  st.facts = d.facts || {}; st.region = d.region || null; st.address = d.address || $("addr").value.trim(); st.blank = false; st.web = null; st.capped = []; $("planFar").value = $("planFloors").value = $("height").value = 0; $("sea").value = $("ground").value = ""; $("farSteps").value = ""; SC.length = 0; setMode("new"); st.answers = {}; st.found = st.log = st.est = null; st.by = {}; econUi(); st.parcels = d.parcels || null; lots = null; lotsUi(); lastSnap = null; D1 = D2 = null; st.biz = {}; $("parkM2").value = $("green").value = ""; applyCaps(); setTab("matrix"); st.hasExisting = !!e; st.landPrice = d.land_price || null; landAuto = true; landText();
 }
 /** 지금 화면의 부지·한도·안을 IM 만들기(massing_project.js)에 넘길 모양으로. 어림한 윤곽은 보내지 않아 IM 에도 '실제 윤곽 확인 필요'로 남는다 */
 function imArgs() {
@@ -1016,7 +1054,7 @@ if (st.blank) { $("ttl").textContent = "규모검토"; $("lead").textContent = "
 if (P.title) { $("ttl").textContent = P.title; if (P.address) $("addr").value = P.address; }
 
 // ── 아티팩트에서 열었을 때: 커넥터로 부지 조회, Claude 웹 검색으로 조사, 부지 저장 ──────────
-const CONNECTOR = "Im-agent-phi MCP", today = () => new Date(Date.now() + 324e5).toISOString().slice(0, 10); let sample = null, store = null, siteKey = "", jobNo = 0;
+const CONNECTOR = "Im-agent-phi MCP", today = () => new Date(Date.now() + 324e5).toISOString().slice(0, 10); let sample = null, store = null, parcels = null, siteKey = "", jobNo = 0;
 const whyNot = e => ({ server_not_connected: "Im-agent-phi 커넥터가 연결되어 있지 않습니다. Claude 설정의 커넥터에서 연결해 주세요", not_in_manifest: "이 화면에서 커넥터 사용이 허용되지 않았습니다", not_granted: "허용하지 않아 진행하지 못했습니다. 화면을 새로 열고 허용해 주세요", rate_limited: "Claude 사용 한도에 걸렸습니다. 잠시 뒤 다시 눌러 주세요", web_search_unavailable: "이 화면에서는 웹 검색을 쓸 수 없습니다", server_unavailable: "운영 서버가 답하지 않습니다. 잠시 뒤 다시 눌러 주세요", needs_reauth: "커넥터에 다시 로그인해야 합니다" }[e && e.code] || String(e && e.message || e).slice(0, 140));
 const NONE = " 이 조건으로 들어가는 배치가 없습니다. 대지가 작으면 복합자산 층수나 이격을 줄이거나 주자산을 바꿔 보세요.";
 /** 찾은 시세를 '근거 있는 추정'과 단가 칸에 넣는다. 사람이 넣은 단가와 토지비는 건드리지 않는다 */
@@ -1059,12 +1097,15 @@ async function startSite(mcp) {
   try {
     const ds = []; for (let i = 0; i < list.length; i += 3) ds.push(...await Promise.all(list.slice(i, i + 3).map(async address => { const res0 = await mcp.callTool(CONNECTOR, "lookup_site", { address }); let p = res0.payload; if (typeof p === "string") p = JSON.parse(p); const x = SITE.fromLookup(p, address); if (!x || !x.area_m2) throw new Error(`'${address}'의 토지를 찾지 못했습니다. 지번 주소가 맞는지 확인해 주세요`); return x; })));
     const same = ds.filter((x, i) => ds.findIndex(y => y.address === x.address) === i), d = SITE.merge(same, list);
+    if (!d.poly) { const q = await savedShape(d); if (q) Object.assign(d, q, { outline: LOT_NOTE(d.parcels.length) }); }
     const old = await oldSite(d.addresses); ++jobNo; siteKey = ""; const a = mixNow(), r = d.region; applySite(Object.assign({}, d, { region: r && r.sido !== "서울" ? { key: r.key, name: r.name, ready: false, links: [], problems: [] } : null, note: "" })); st.look = d; if (old) { st.log = old.log || null; lastSnap = (st.log && st.log.length && st.log[st.log.length - 1].snap) || null; if (!d.poly && old.poly) setSite(old.poly, old.edges, "전에 그린 윤곽."); }
     if (!d.far_pct) $("findNote").textContent = "용도지역을 읽지 못했습니다. 왼쪽 법규에 용적률과 건폐율을 넣어 주세요."; else $("findNote").textContent = `${d.address}, 합계 ${nf(d.area_m2)}㎡, ${d.zoning.join("·")}. ${d.region && d.region.sido === "서울" ? "서울 조례 한도" : "시행령 상한"}로 먼저 계산하고 자료를 더 찾습니다.`;
     await run(); if (!cur) $("findNote").textContent += NONE; setTab("matrix"); toResult(); research(d, a);
   } catch (e) { $("findNote").textContent = "진행하지 못했습니다: " + whyNot(e); } $("find").disabled = false;
 }
 const keyFor = list => "p" + [...list.slice().sort().join("|")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+/** 지적도에서 미리 뽑아 둔 윤곽이 있으면 쓴다 */
+async function savedShape(d) { const k = parcels && SITE.parcelKey(d.parcels || []); if (!k) return null; try { const x = await parcels.doc(k).get(); return x.exists ? SITE.fromParcel(x.data().site, d.area_m2) : null; } catch (e) { return null; } }
 /** 같은 필지를 전에 검토했으면 이력과 그려 둔 모양을 이어 쓴다 */
 async function oldSite(list) { if (!store) return null; try { const x = await store.doc(keyFor(list)).get(); if (!x.exists) return null; const v = x.data(), q = JSON.parse(v.state), i = JSON.parse(v.input); return { log: q.log, poly: /정사각형|예시/.test(q.note || "") ? null : i.poly, edges: i.edges }; } catch (e) { return null; } }
 /** 부지마다 한 문서로 저장한다. 본인만 읽을 수 있는 자리(data/users/…)에 둔다 */
@@ -1083,6 +1124,7 @@ $("sheet").addEventListener("click", e => { if (e.target.id === "webGo" && st.lo
 if (self.claude && !SERVER) (async () => {
   const [mcp, sm, db, user] = await Promise.all(["mcp", "sample", "db", "user"].map(n => claude.use(n).catch(() => null))); sample = sm;
   if (mcp) { online = true; $("tokRow").hidden = true; $("lookup").hidden = $("find").hidden = false; $("find").onclick = () => startSite(mcp); $("addr").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && (e.ctrlKey || e.metaKey)) $("find").click(); }; }
+  if (db) parcels = { doc: k => db.doc("parcels/" + k) };
   if (db && user) { const id = await Promise.resolve(user.id()).catch(() => null); if (id) { const c = db.collection("data/users/" + id); store = { doc: k => c.doc ? c.doc(k) : db.doc("data/users/" + id + "/" + k), get: () => c.get() }; listSites(); } }
   show();
 })();

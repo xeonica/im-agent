@@ -594,3 +594,18 @@ console.log(JSON.stringify({kinds,ok,hole:!!c&&Math.abs(A(M.partsOf(c.base)[0].h
     assert len(out["kinds"]) >= 5 and out["ok"] and out["hole"]
     assert out["only"] == ["u"]
     assert "court" not in out["small"] and out["skip"]
+
+
+@needs_node
+def test_outline_from_land_map_is_checked_and_scaled():
+    """지적도에서 읽은 윤곽: 토지대장 면적에 맞추고, 크게 다르거나 엇갈린 윤곽은 쓰지 않는다."""
+    r = subprocess.run(["node", "-e", """const S = require(process.argv[1]), sq = [[0,0],[20,0],[20,30],[0,30]], q = S.fromParcel(JSON.stringify({ poly: sq, edges: [{ road: 12, guess: true }, {}, {}, {}] }), 606);
+const A = p => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2);
+console.log(JSON.stringify([A(q.poly), q.edges[0], q.edges[1], S.fromParcel({ poly: sq }, 900), S.fromParcel({ poly: [[0,0],[20,30],[20,0],[0,30]] }, 600), S.fromParcel("x", 1), S.parcelKey([{ pnu: "2" }, { pnu: "1" }]), S.parcelKey([{ pnu: null }])]))""",
+                        str(ENGINE.with_name("massing_site.js"))], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    a, road, plain, off, cross, bad, key, none = json.loads(r.stdout)
+    assert a == pytest.approx(606) and road == {"road": 12, "setback": 1, "guess": True} and plain == {"road": 0, "setback": 1}
+    assert off is None and cross is None and bad is None and key == "1_2" and none == ""
+    page = (ENGINE.with_name("massing.html")).read_text(encoding="utf-8")
+    assert "/*PARCEL*/" in page and "토지이음" in page

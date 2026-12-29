@@ -179,3 +179,42 @@ def test_scale_review_tool(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         mcp_server.scale_review("서울특별시 중구 가상로 1", "op_office", collect=False)
     assert "height_limit_m" in mcp_server.assumption_fields("dev_office")["assumptions"]
+
+
+@pytest.mark.parametrize("step", ["envelope", "tables"])
+def test_broken_scale_review_does_not_stop_the_im(monkeypatch, step):
+    """규모검토에서 어떤 오류가 나도 IM 은 규모검토 장만 빼고 끝까지 만들어지고, 바꾸다 만 값이 남지 않는다."""
+    from imagent.estimate import estimator
+    from imagent.model import run_model
+    real = getattr(sr, step)
+
+    def boom(est):
+        real(est)                       # 값을 다 바꾼 뒤에 터지는 가장 나쁜 경우
+        raise RuntimeError("시험용 오류")
+    boom.__name__ = step
+    mk = lambda: deal("제3종일반주거지역", 40, 12)  # noqa: E731
+    ok, off, bad = mk(), mk(), mk()
+    estimator.run(ok)
+    with monkeypatch.context() as m:
+        m.setattr(sr, "envelope", lambda est: setattr(est, "scale", None))
+        estimator.run(off)              # 규모검토가 아예 없을 때의 값
+    monkeypatch.setattr(sr, step, boom)
+    estimator.run(bad)
+    run_model(bad)
+    assert ok.table("scale_limits") and not any(bad.table(t) for t in sr.TABLES) and "scale" not in bad.facts
+    notes = [r["reason"] for r in bad.review if r.get("kind") == "규모검토"]
+    assert len([n for n in notes if n.startswith(sr.FAILED)]) == 1 and "RuntimeError" in notes[-1]
+    if step == "envelope":
+        assert ok.val("estimates.far_pct") < off.val("estimates.far_pct") == bad.val("estimates.far_pct")
+        assert bad.val("estimates.floors_above") == off.val("estimates.floors_above")
+
+
+def test_scale_tool_says_why_when_it_breaks(monkeypatch):
+    monkeypatch.setattr(sr, "tables", lambda est: 1 / 0)
+    r = mcp_server.scale_review("서울특별시 강남구 역삼동 1", "dev_office", assumptions={"site_area_m2": 2000, "far_pct": 800, "bcr_pct": 60}, collect=False)
+    assert r["error"].startswith(sr.FAILED) and "ZeroDivisionError" in r["error"]
+
+
+def test_absurd_far_still_ends():
+    r = sr.stack(sr.square_strips(1000), 1000, 60, 1e9, 4, None, False, 0.5, 100)
+    assert r["floors"] == sr.MAX_FLOORS and "층" in r["stop"]

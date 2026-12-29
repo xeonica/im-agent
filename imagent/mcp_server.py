@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 import hmac
 import io
+import math
 import os
 import re
 import tempfile
@@ -25,7 +26,7 @@ import yaml
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
-from . import sectors, storage
+from . import guard, sectors, storage
 from .collect import apis_ext, leasing
 from .collect.http import KEYS, NOT_SECRET, Client, CollectError, load_dotenv
 from .deal import Deal
@@ -41,6 +42,7 @@ server = MCPServer(
     instructions=(
         "부동산 IM(투자설명서) 초안 생성기. 공개자료만 쓴다. 숫자를 지어내지 않으며, 출처가 없는 값은 빈칸, "
         "추정값은 '추정 — 확인 필요'로 표시된다. make_im 결과의 review(검토 메모)를 사용자에게 꼭 같이 보여 줄 것."),
+    subscriptions=False,          # 알림 연결(subscriptions/listen)은 쓰지 않는데, 열리면 Vercel 제한 시간(300초)까지 서버를 붙잡는다
 )
 
 WORK = Path(os.environ.get("IMAGENT_WORK_DIR") or Path(tempfile.gettempdir()) / "imagent")
@@ -317,8 +319,9 @@ def scale_review(address: str, sector: str, assumptions: dict | None = None, ext
     if not notice_registry.apply(d, address) and d.val("site.jibun_address"):
         notice_registry.apply(d, str(d.val("site.jibun_address")))
     estimator.run(d)
+    failed = next((r["reason"] for r in d.review if str(r.get("reason")).startswith(scale_mod.FAILED)), None)
     if not d.table("scale_limits"):
-        return {"error": "대지면적·용적률·건폐율(용도지역) 중 모르는 값이 있어 계산하지 못함 — assumptions 에 "
+        return {"error": failed or "대지면적·용적률·건폐율(용도지역) 중 모르는 값이 있어 계산하지 못함 — assumptions 에 "
                          "site_area_m2, far_pct, bcr_pct 를 넣으면 계산됩니다",
                 "status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in st.items()}}
     tb = {n: [{k: (v.value if isinstance(v, Fact) else v) for k, v in r.items()} for r in d.table(n)["rows"]]
@@ -480,7 +483,7 @@ def massing_site(address: str) -> dict:
     from .collect.orchestrator import collect as collect_site
     from .collect.site_shape import local_outline
     d = Deal({"meta": {"deal_id": "massing", "sector": "dev_office", "address": address}})
-    st = collect_site(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None, shape=True)
+    st = collect_site(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None, shape=True, site_only=True)
     estimator.run(d)
     v = lambda x: x.value if isinstance(x, Fact) else x  # noqa: E731
     rows = lambda t: [{k: v(x) for k, x in r.items()} for r in (d.table(t) or {}).get("rows") or []]  # noqa: E731
@@ -501,25 +504,32 @@ def massing_site(address: str) -> dict:
     return out
 
 
+SITE_GATE, FEAS_GATE, SITE_RECENT = guard.Gate(10, 40, 1), guard.Gate(120, 400, 2), guard.Recent()
+
+
 @server.custom_route("/massing/site", methods=["POST"])
+@guard.guarded
 async def massing_site_route(request):
     """주소로 대지 불러오기. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
-    from anyio import to_thread
-    from starlette.responses import JSONResponse, PlainTextResponse
-    try:
-        address = str((await request.json()).get("address") or "").strip()
-    except (ValueError, AttributeError):
-        return PlainTextResponse("JSON 본문이 필요합니다", status_code=400)
+    from starlette.responses import JSONResponse
+    address = " ".join(str((await guard.read_json(request)).get("address") or "").split())
     if not address:
-        return PlainTextResponse("주소를 넣어 주세요", status_code=400)
-    try:
-        return JSONResponse(await to_thread.run_sync(lambda: massing_site(address)))
-    except (SystemExit, ValueError, CollectError) as e:
-        return PlainTextResponse(str(e), status_code=422)
+        raise guard.Refused(400, "주소를 넣어 주세요")
+    if len(address) > 200:
+        raise guard.Refused(400, "주소가 너무 깁니다. 한 곳만 넣어 주세요")
+    out = SITE_RECENT.get(address)
+    if out is None:
+        out = await guard.run(SITE_GATE, request, lambda: massing_site(address))
+        if out.get("poly"):                       # 일부만 받은 결과는 다시 조회할 수 있게 기억하지 않는다
+            SITE_RECENT.put(address, out)
+    return JSONResponse(out)
 
 
 MASSING_SECTORS = {"officetel": "dev_officetel", "housing": "dev_residential", "office": "dev_office", "datacenter": "dev_datacenter",
                    "hotel": "dev_hotel", "senior": "dev_senior_housing"}
+
+
+INPUT_MAX = {"개월": 600, "년": 100, "년차": 100, "개월/년": 12, "회": 100, "%": 10000}       # 기간은 달마다 현금흐름을 만들므로 터무니없이 길면 서버가 멈춘다
 
 
 def massing_feasibility(use: str, address: str, assumptions: dict) -> dict:
@@ -531,6 +541,9 @@ def massing_feasibility(use: str, address: str, assumptions: dict) -> dict:
     sector = MASSING_SECTORS[use]
     spec = MODELS[sectors.get(sector).model].SPEC
     vals = {k: v for k, v in assumptions.items() if k in spec and isinstance(v, (int, float)) and not isinstance(v, bool)}
+    for k, v in vals.items():
+        if not math.isfinite(v) or abs(v) > INPUT_MAX.get(spec[k][1], 1e15):
+            raise ValueError(f"값이 너무 크거나 숫자가 아닙니다: {spec[k][2]}")
     vals.setdefault("sale_rate_pct", 100)            # 간이 계산과 같은 조건(전량 분양·입소, 준공 2개월 뒤 정산)
     vals.setdefault("move_in_pct", 100)
     vals.setdefault("months_after_completion", 2)
@@ -544,23 +557,20 @@ def massing_feasibility(use: str, address: str, assumptions: dict) -> dict:
     missing = (d.meta.get("model") or {}).get("missing_inputs") or []
     out = {k: d.val(p) for k, p in (("profit", "returns.profit"), ("margin_pct", "returns.margin_pct"), ("equity_irr_pct", "returns.equity_irr_pct"),
                                     ("project_irr_pct", "returns.project_irr_pct"), ("tdc", "cost.tdc"), ("land_breakeven", "cost.land_breakeven"))}
+    out = {k: v if isinstance(v, (int, float)) and math.isfinite(v) else None for k, v in out.items()}
     return {**out, "missing": [spec[n][2] if n in spec else n for n in missing], "inputs": vals}
 
 
 @server.custom_route("/massing/feasibility", methods=["POST"])
+@guard.guarded
 async def massing_feasibility_route(request):
     """시나리오 사업수지. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
-    from anyio import to_thread
-    from starlette.responses import JSONResponse, PlainTextResponse
-    try:
-        b = await request.json()
-        use, address, a = str(b.get("use") or ""), str(b.get("address") or "").strip(), dict(b.get("assumptions") or {})
-    except (ValueError, AttributeError, TypeError):
-        return PlainTextResponse("JSON 본문이 필요합니다", status_code=400)
-    try:
-        return JSONResponse(await to_thread.run_sync(lambda: massing_feasibility(use, address, a)))
-    except (SystemExit, ValueError, CollectError) as e:
-        return PlainTextResponse(str(e), status_code=422)
+    from starlette.responses import JSONResponse
+    b = await guard.read_json(request)
+    use, address, a = str(b.get("use") or ""), str(b.get("address") or "").strip()[:200], b.get("assumptions") or {}
+    if not isinstance(a, dict):
+        raise guard.Refused(400, "JSON 본문이 필요합니다")
+    return JSONResponse(await guard.run(FEAS_GATE, request, lambda: massing_feasibility(use, address, a)))
 
 
 OPEN_PATHS = ("/files", "/health", "/", "/studio", "/studio/options", "/massing")

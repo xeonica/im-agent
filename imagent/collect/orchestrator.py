@@ -144,7 +144,8 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
             notice_pdf: str | Path | None = None, notice_source: Source | None = None,
             rtms_kinds=("apt_trade",), rtms_months: int = 12, comps_filter: dict | None = None,
             land_comps: bool = False, extra_addresses: list[str] | None = None, shape: bool | None = None,
-            log=print) -> dict:
+            site_only: bool = False, log=print) -> dict:
+    """site_only: 필지(토지특성·토지이용계획·건축물대장·윤곽)까지만. 지도·역세권·실거래·금리·사진·뉴스 등 IM 용 자료는 받지 않는다."""
     c = client or Client(cache_dir=(deal.path.parent / "cache") if deal.path else None)
     status = {}
     deal.add_source(USER_SRC)
@@ -244,6 +245,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     if lon is not None:
         _api(deal, "site.lon", lon, src)
         _api(deal, "site.lat", lat, src)
+    if lon is not None and not site_only:
         try:
             png, msrc = apis.vworld_map(c, lon, lat)
             if deal.path:
@@ -256,7 +258,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
             status["map"] = str(e)
             _note(deal, "images.location_map", e, "위치도")
         _osm_panel(deal, c, lon, lat, status)
-    else:
+    elif lon is None:
         _blank(deal, "site.lon"), _blank(deal, "site.lat")
     _blank(deal, "images.location_map", note="VWORLD_KEY 로 위치도 자동 생성, 또는 사람이 이미지 지정")
     if not pnus and lon is not None:     # 주소 검색에 없는 지번(합필·지번 변경): 좌표가 놓인 지적도 필지로 대신
@@ -279,7 +281,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
             status["parcel_at"] = str(e)
 
     # 2-1) 주변 지하철역·배후 인구 ---------------------------------------------
-    if lon is not None:
+    if lon is not None and not site_only:
         _collect_access(deal, c, lon, lat, status)
         _collect_area_stats(deal, c, lon, lat, status)
 
@@ -332,6 +334,8 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
         except CollectError as e:
             status["building"] = str(e)
             _note(deal, "tables.existing_buildings", e, "건축물대장")
+        if site_only:
+            continue
         try:
             pm, psrc = apis.building_permits(c, pn)
             if pm:
@@ -366,13 +370,17 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
             status["site_shape"] = str(e)
     _green_to_deal(deal, green, blds)
     _permits_to_deal(deal, permits)
-    from . import pipeline
-    pipeline.build(deal, c, pnus[0] if pnus else None, status)
+    if not site_only:
+        from . import pipeline
+        pipeline.build(deal, c, pnus[0] if pnus else None, status)
     deal.set_table("existing_buildings", "기존 건축물(건축물대장)", [
         {"key": "name", "label": "건물"}, {"key": "use", "label": "주용도"},
         {"key": "tot_area", "label": "연면적(㎡)", "fmt": ",.1f"},
         {"key": "far_area", "label": "용적률산정 연면적(㎡)", "fmt": ",.1f"}, {"key": "floors", "label": "층수"},
         {"key": "approved", "label": "사용승인"}], blds)
+    if site_only:
+        flag_failures(deal, status)
+        return status
     if deal.meta.get("sector") == "op_mixed":          # 복합건물: 층별 용도로 용도별 면적
         from . import floors
         floors.collect(deal, c, pnus, status)

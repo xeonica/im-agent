@@ -72,6 +72,9 @@ def local_outline(shape, tol: float = 0.3) -> dict:
     kx, ky = 111320 * math.cos(math.radians(lat0)), 110540
     loc = lambda r: [((p[0] - lon0) * kx, (p[1] - lat0) * ky) for p in r]  # noqa: E731
     pts = _simplify(loc(ring), tol)
+    pts = [p for p, q in zip(pts, pts[1:] + pts[:1]) if math.dist(p, q) > 0.01]      # 겹친 꼭짓점은 길이 0 인 변이 된다
+    if len(pts) < 3:
+        raise ValueError("지적도 윤곽이 닫힌 모양이 아닙니다. 대지 경계 DXF 를 올려 주세요")
     if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1])) < 0:
         pts.reverse()
     opens = [(o["jimok"], loc(o["ring"])) for o in shape["open"]]

@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import logging
 import statistics
 from functools import lru_cache
 from pathlib import Path
@@ -21,6 +22,7 @@ from . import scale_review
 
 HERE = Path(__file__).resolve().parent
 NOTE = "추정 — 확인 필요: "
+log = logging.getLogger("imagent")
 
 # 섹터 → 공사비 산정 방식(사용자 템플릿 산출방식 1·2)
 COST_METHOD = {
@@ -193,6 +195,24 @@ class Estimator:
         return self.put(name, c["value"], c["unit"], c["source"], c["note"])
 
     # ---------------------------------------------------------------- 단계
+    def scale_step(self, step):
+        """규모검토 한 단계. 부속 계산이라 여기서 난 오류로 IM 을 멈추지 않는다 — 그 단계가 바꾼 값은 되돌리고 검토 메모에 남긴다."""
+        d = self.deal
+        had, rows, n = dict(d.facts.get("estimates") or {}), [dict(r) for r in self.rows], len(d.review)
+        try:
+            step(self)
+        except Exception as e:  # 어떤 오류든 IM 은 규모검토 없이 끝까지 만든다
+            log.warning("규모검토 %s 실패", getattr(step, "__name__", step), exc_info=True)
+            for k in ("estimates", "scale"):
+                d.facts.pop(k, None)
+            if had:
+                d.facts["estimates"] = had
+            for t in scale_review.TABLES:
+                d.tables.pop(t, None)
+            self.rows, self.scale = rows, None
+            d.review[n:] = [{"path": "tables.scale_limits", "kind": "규모검토", "reason":
+                             f"{scale_review.FAILED}({type(e).__name__}) — 용적률·층수가 대지에 들어가는지 따로 확인 필요"}]
+
     def run(self):
         addr = self.deal.meta.get("address") or self.deal.get("site.address_input").value
         rg = region_of(addr)
@@ -208,14 +228,14 @@ class Estimator:
         if self.deal.meta.get("sector") in self.RES_RENT:   # 임대주택: 아파트 월세 실거래
             self.residential_rent()
         self.far_legal()
-        scale_review.envelope(self)      # 용적률이 실제로 들어가는지 — 세대수·층수 추정보다 먼저
+        self.scale_step(scale_review.envelope)      # 용적률이 실제로 들어가는지 — 세대수·층수 추정보다 먼저
         self.design_defaults()
         if self.kind == "housing" and self.deal.meta.get("sector") == "dev_officetel":
             self.officetel_units()
         self.nonres_sale()
         self.rental_sale()
         self.floors()
-        scale_review.tables(self)
+        self.scale_step(scale_review.tables)
         self.schedule()
         self.cost()
         self.statutory_costs(rg)

@@ -24,7 +24,10 @@ NUMERIC_OPTIONS = {      # assumptions 에 넣을 수 있는 선택 입력(모�
 LIMITS_NOTE = ("공동주택 채광방향 높이제한·동간거리, 가로구역별 최고높이, 건축선 후퇴, 지구단위계획 지침, 북쪽 대지의 용도지역은 "
                "반영하지 않은 개략 검토 — 건축사 검토로 확정")
 COVERAGE = (("건폐율 최대", 1.0), ("중간", 0.75), ("타워형", 0.5))      # 대안: 건폐율 한도 중 쓰는 비율(분석 기본값)
+TABLES = ("scale_limits", "scale_options", "scale_floors")
+FAILED = "규모검토를 계산하지 못해 그 장을 뺌"
 COLUMNS = 400            # 필지를 남북 방향 띠로 나누는 수
+MAX_FLOORS = 150         # 용적률 입력이 터무니없이 커도 계산이 끝나게 하는 안전 한도
 EPS = 1e-6
 
 
@@ -104,6 +107,9 @@ def stack(st, site: float, bcr_pct: float, far_pct: float, fh: float, height: fl
     target, cap = site * far_pct / 100, site * bcr_pct / 100
     plates, gfa, stop = [], 0.0, "용적률"
     while gfa < target - EPS:
+        if len(plates) >= MAX_FLOORS:
+            stop = f"{MAX_FLOORS}층"
+            break
         z = (len(plates) + 1) * fh
         if height and z > height + EPS:
             stop = "최고높이"
@@ -159,7 +165,7 @@ def envelope(est):
     from .. import sectors
     d = est.deal
     est.scale = None
-    for t in ("scale_limits", "scale_options", "scale_floors"):
+    for t in TABLES:
         d.tables.pop(t, None)
     d.facts.pop("scale", None)
     if "far_pct" not in est.spec or sectors.get(d.meta.get("sector")).track != "development":
@@ -206,7 +212,7 @@ def envelope(est):
         est.scale["fed"] = (old.value, new)
         d.review.append({"path": "estimates.far_pct", "kind": "규모검토",
                          "reason": f"{best['stop']} 때문에 용적률 상한 {far:,.1f}% 대신 {new:,.1f}%를 사업수지에 씀 — "
-                                   "용적률을 직접 넣으면(assumptions.far_pct) 그 값이 우선"})
+                                   "용적률을 직접 넣으면 그 값이 우선"})
     elif short:
         d.review.append({"path": est._path("far_pct"), "kind": "규모검토",
                          "reason": f"적용 용적률 {far:,.1f}%는 개략 규모검토로 {best['far']:,.1f}%까지만 들어감(멈춘 이유: {best['stop']}) — "
@@ -325,7 +331,7 @@ def tables(est):
     if ok_park is False:
         d.review.append({"path": "tables.scale_limits", "kind": "규모검토",
                          "reason": f"법정 주차 {n_park:,}대에 필요한 면적 약 {park_m2:,.0f}㎡(대당 {c['parking_area_m2']['value']}㎡ 가정)가 "
-                                   f"모델의 지하·용적률 제외 면적 {below:,.0f}㎡보다 큼 — 지하 비율(below_ratio_pct)과 공사비가 적게 잡혔을 수 있음"})
+                                   f"모델의 지하·용적률 제외 면적 {below:,.0f}㎡보다 큼 — 지하 연면적 비율과 공사비가 적게 잡혔을 수 있음"})
     if s["seoul"]:
         pct = landscape_pct(s["site"], tot or best["gfa"], s["zones"])
         est._src("SEOUL_LANDSCAPE_ORDINANCE")

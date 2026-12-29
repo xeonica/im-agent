@@ -123,6 +123,13 @@ def test_page_has_engine_inlined():
     assert "function searchAll" in page and "/*ENGINE*/" not in page and "/massing" in mcp_server.OPEN_PATHS and "/massing/site" not in mcp_server.OPEN_PATHS
 
 
+def test_redraw_frees_instanced_boxes():
+    """three.js r128 의 InstancedMesh 는 geometry.dispose() 만으로 위치 버퍼가 비워지지 않는다. 끌 때마다 다시 그리므로 쌓인다."""
+    page = (Path(mcp_server.__file__).parent / "web" / "massing.html").read_text(encoding="utf-8")
+    wipe = page[page.index("function draw3d"):page.index("G.clear()")]
+    assert 'x.isInstancedMesh) x.dispatchEvent({ type: "dispose" })' in wipe
+
+
 @needs_node
 def test_one_by_one_placement_beats_few_towers():
     r = node("""const s = spec("housing", { poly: [[-70,-60],[70,-60],[70,60],[-70,60]] }), best = m => { s.law.aptSetback = 0; s.tower.maxCount = m; return Math.max(...M.searchAll(s, 200).options.map(o => o.farPct)); };

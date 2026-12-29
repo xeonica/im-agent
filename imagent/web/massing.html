@@ -325,7 +325,7 @@ function paint3d() {
 const v3 = (p, z) => new THREE.Vector3(p[0], z, -p[1]);
 function draw3d(fit) {
   if (!gl) return; const G = gl.g, S = res.S, o = cur;
-  G.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.material) x.material.dispose(); }); G.clear();
+  G.traverse(x => { if (x.isInstancedMesh) x.dispatchEvent({ type: "dispose" }); if (x.geometry) x.geometry.dispose(); if (x.material) x.material.dispose(); }); G.clear(); // 유닛 상자의 위치 버퍼는 따로 비워야 끌 때마다 쌓이지 않는다
   const line = (p, z, c) => { const g = new THREE.BufferGeometry().setFromPoints([...p, p[0]].map(q => v3(q, z))); G.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: c }))); };
   const prism = (p, z0, z1, c, op) => { const s = new THREE.Shape(p.map(q => new THREE.Vector2(q[0], q[1]))), g = new THREE.ExtrudeGeometry(s, { depth: z1 - z0, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, z0, 0); const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: c, transparent: op < 1, opacity: op, depthWrite: op >= 1 })); G.add(m); return m; };
   const boxes = (list, c) => { // [날개, 구획, z0, z1]

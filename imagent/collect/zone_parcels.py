@@ -71,7 +71,8 @@ def _jimok(jibun: str) -> str:
     return m.group(1) if m else ""
 
 
-def parcels_in(c, ring) -> tuple[list[dict], Source]:
+def parcels_in(c, ring, by_center: bool = True) -> tuple[list[dict], Source]:
+    """경계(ring)로 조회한 필지. by_center 면 중심점이 경계 안인 것만, 아니면 걸친 필지까지 모두(긴 도로 필지 등)."""
     pts = list(ring)
     if len(pts) > MAX_VERTS:                                    # 주소 길이 제한: 꼭짓점을 솎아 조회(중심점 판정은 원래 경계로)
         k = math.ceil(len(pts) / MAX_VERTS)
@@ -101,7 +102,7 @@ def parcels_in(c, ring) -> tuple[list[dict], Source]:
             if len(pts) < 3:
                 continue
             cx, cy = sum(q[0] for q in pts) / len(pts), sum(q[1] for q in pts) / len(pts)
-            if not _inside(cx, cy, ring):
+            if by_center and not _inside(cx, cy, ring):
                 continue
             jb = str(pr.get("jibun") or "")
             out.append({"pnu": str(pr.get("pnu") or ""), "jibun": jb, "jimok": _jimok(jb),

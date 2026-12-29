@@ -30,6 +30,7 @@ from .collect import apis_ext, leasing
 from .collect.http import KEYS, NOT_SECRET, Client, CollectError, load_dotenv
 from .deal import Deal
 from .facts import Fact
+from .estimate import estimator, scale_review as scale_mod
 from .estimate.estimator import bench
 from .render.themes import get_theme, list_themes as _list_themes
 
@@ -88,7 +89,8 @@ def assumption_fields(sector: str) -> dict:
     prof = sectors.get(sector)
     spec = MODELS[prof.model].SPEC
     return {"sector": prof.id, "model": prof.model,
-            "assumptions": {n: {"unit": u, "desc": d} for n, (_p, u, d) in spec.items()},
+            "assumptions": {n: {"unit": u, "desc": d} for n, (_p, u, d) in spec.items()}
+            | ({n: {"unit": u, "desc": d} for n, (u, d) in scale_mod.NUMERIC_OPTIONS.items()} if "far_pct" in spec else {}),
             "narrative": list(prof.narrative),
             "parties": ["contractor(시공사)", "developer(시행사)", "sponsor(스폰서)", "tenant(주요 임차인)"]}
 
@@ -286,6 +288,47 @@ def lookup_site(address: str) -> dict:
 
 
 @server.tool()
+def scale_review(address: str, sector: str, assumptions: dict | None = None, extra_addresses: list[str] | None = None,
+                 collect: bool = True) -> dict:
+    """개략 규모검토만 빠르게(PPT·엑셀 없음): 건폐율·용적률·높이·일조 사선으로 지을 수 있는 지상 연면적·층수,
+    배치 대안 3개, 법정 주차 대수, 조경·공개공지 면적. 개발 섹터(dev_*)만. make_im 에도 같은 계산이 들어간다.
+
+    assumptions: 알고 있는 값만. 예 {"far_pct": 400, "bcr_pct": 60, "height_limit_m": 50, "floor_height_m": 4.0, "site_area_m2": 2335}
+    결과의 basis 가 '정사각형 대지로 가정한 참고 계산'이면 필지 윤곽을 못 받은 것이라 일조 결과가 실제와 다를 수 있다.
+    limits_note 와 review 를 사용자에게 꼭 같이 보여 줄 것."""
+    from .cli import apply_inputs
+    from .collect import notice_registry
+    from .collect.orchestrator import collect as collect_site
+    from .model import MODELS
+    prof = sectors.get(sector)
+    if prof.track != "development" or "far_pct" not in MODELS[prof.model].SPEC:
+        raise ValueError(f"규모검토는 용적률로 규모를 정하는 개발 섹터만 됩니다: {prof.id}")
+    folder = WORK / f"scale-{_slug(address)}-{dt.datetime.now():%Y%m%d%H%M%S}"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "assumptions.yaml").write_text(yaml.safe_dump({"assumptions": assumptions or {}}, allow_unicode=True),
+                                             encoding="utf-8")
+    d = Deal({"meta": {"deal_id": "scale", "sector": prof.id, "address": address}}, path=folder / "deal.json")
+    apply_inputs(d, folder, log=lambda m: None)
+    st = {}
+    if collect:
+        st = collect_site(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None,
+                          extra_addresses=extra_addresses, shape=True)
+    if not notice_registry.apply(d, address) and d.val("site.jibun_address"):
+        notice_registry.apply(d, str(d.val("site.jibun_address")))
+    estimator.run(d)
+    if not d.table("scale_limits"):
+        return {"error": "대지면적·용적률·건폐율(용도지역) 중 모르는 값이 있어 계산하지 못함 — assumptions 에 "
+                         "site_area_m2, far_pct, bcr_pct 를 넣으면 계산됩니다",
+                "status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in st.items()}}
+    tb = {n: [{k: (v.value if isinstance(v, Fact) else v) for k, v in r.items()} for r in d.table(n)["rows"]]
+          for n in ("scale_limits", "scale_options", "scale_floors")}
+    return {"address": address, "sector": prof.id, "basis": d.val("scale.basis"),
+            "summary": _fact_list(d, "scale."), **tb, "limits_note": scale_mod.LIMITS_NOTE,
+            "review": [f"{r.get('path', '')}: {r.get('reason', '')}" for r in d.review
+                       if r.get("kind") == "규모검토" or "far_pct" in str(r.get("path"))]}
+
+
+@server.tool()
 def office_rents() -> dict:
     """리서치사 임대 안내문에서 모은 권역별 오피스 임대료 중위값(만원/평/월). 사용자 규칙상 시장조사 1순위 자료."""
     return {"source": f"리서치사·중개법인 임대 안내문({leasing.SOURCE['as_of']} 수집, 중개인 연락처 제거)",
@@ -420,7 +463,106 @@ async def studio_make(request):
     return JSONResponse(res)
 
 
-OPEN_PATHS = ("/files", "/health", "/", "/studio", "/studio/options")
+MASSING_HTML, MASSING_ENGINE = STUDIO_HTML.with_name("massing.html"), STUDIO_HTML.with_name("massing_engine.js")
+
+
+@server.custom_route("/massing", methods=["GET"])
+async def massing(request):
+    """3차원 규모검토 화면. 계산은 모두 브라우저에서 한다."""
+    from starlette.responses import HTMLResponse
+    page = MASSING_HTML.read_text(encoding="utf-8").replace("/*ENGINE*/", MASSING_ENGINE.read_text(encoding="utf-8"))
+    return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+
+
+def massing_site(address: str) -> dict:
+    """주소 → 3차원 규모검토 화면의 대지 입력(필지 윤곽·접한 도로 폭·용도지역 한도·기존 건물)."""
+    from .collect.orchestrator import collect as collect_site
+    from .collect.site_shape import local_outline
+    d = Deal({"meta": {"deal_id": "massing", "sector": "dev_office", "address": address}})
+    st = collect_site(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None, shape=True)
+    estimator.run(d)
+    v = lambda x: x.value if isinstance(x, Fact) else x  # noqa: E731
+    rows = lambda t: [{k: v(x) for k, x in r.items()} for r in (d.table(t) or {}).get("rows") or []]  # noqa: E731
+    out = {"address": address, "area_m2": d.val("site.parcels_area_m2"), "zoning": sorted({r["zoning"] for r in rows("parcels") if r.get("zoning")}),
+           "bcr_pct": d.val("scale.bcr_limit_pct"), "far_pct": d.val("scale.far_limit_pct"),
+           "zone_rule": "seoul-ind" if "서울" in address and any("준공업" in str(r.get("zoning") or "") for r in rows("parcels")) else "",
+           "plans": sorted({r["name"] for r in rows("land_use_plan") if r.get("name")}),
+           "existing": rows("existing_buildings"), "poly": None, "note": None}
+    pa = [(r["price"], r["area"]) for r in rows("parcels") if r.get("price") and r.get("area")]
+    out["land_price"] = round(sum(p * a for p, a in pa) / sum(a for _, a in pa)) if pa else None   # 개별공시지가(원/㎡) 면적 가중 평균
+    if d.meta.get("site_shape"):
+        try:
+            out.update(local_outline(d.meta["site_shape"]))
+        except ValueError as e:
+            out["note"] = str(e)
+    else:
+        out["note"] = "필지 윤곽을 받지 못했습니다(" + str(st.get("site_shape") or "지적도 조회 안 됨") + ")"
+    return out
+
+
+@server.custom_route("/massing/site", methods=["POST"])
+async def massing_site_route(request):
+    """주소로 대지 불러오기. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
+    from anyio import to_thread
+    from starlette.responses import JSONResponse, PlainTextResponse
+    try:
+        address = str((await request.json()).get("address") or "").strip()
+    except (ValueError, AttributeError):
+        return PlainTextResponse("JSON 본문이 필요합니다", status_code=400)
+    if not address:
+        return PlainTextResponse("주소를 넣어 주세요", status_code=400)
+    try:
+        return JSONResponse(await to_thread.run_sync(lambda: massing_site(address)))
+    except (SystemExit, ValueError, CollectError) as e:
+        return PlainTextResponse(str(e), status_code=422)
+
+
+MASSING_SECTORS = {"officetel": "dev_officetel", "housing": "dev_residential", "office": "dev_office", "datacenter": "dev_datacenter",
+                   "hotel": "dev_hotel", "senior": "dev_senior_housing"}
+
+
+def massing_feasibility(use: str, address: str, assumptions: dict) -> dict:
+    """3차원 규모검토 시나리오 하나를 사업수지 모델에 넣은 결과. PPT 없이 숫자만. 모자란 입력은 missing 에 이름으로 준다."""
+    from . import cli
+    from .model import MODELS, run_model
+    if use not in MASSING_SECTORS:
+        raise ValueError(f"사업수지 모델이 없는 용도입니다: {use}")
+    sector = MASSING_SECTORS[use]
+    spec = MODELS[sectors.get(sector).model].SPEC
+    vals = {k: v for k, v in assumptions.items() if k in spec and isinstance(v, (int, float)) and not isinstance(v, bool)}
+    vals.setdefault("sale_rate_pct", 100)            # 간이 계산과 같은 조건(전량 분양·입소, 준공 2개월 뒤 정산)
+    vals.setdefault("move_in_pct", 100)
+    vals.setdefault("months_after_completion", 2)
+    vals = {k: v for k, v in vals.items() if k in spec}
+    d = Deal({"meta": {"deal_id": "massing", "sector": sector, "address": address or None}})
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "assumptions.yaml").write_text(yaml.safe_dump({"assumptions": vals}), encoding="utf-8")
+        cli.apply_inputs(d, Path(tmp), log=lambda *_: None)
+    estimator.run(d)
+    run_model(d)
+    missing = (d.meta.get("model") or {}).get("missing_inputs") or []
+    out = {k: d.val(p) for k, p in (("profit", "returns.profit"), ("margin_pct", "returns.margin_pct"), ("equity_irr_pct", "returns.equity_irr_pct"),
+                                    ("project_irr_pct", "returns.project_irr_pct"), ("tdc", "cost.tdc"), ("land_breakeven", "cost.land_breakeven"))}
+    return {**out, "missing": [spec[n][2] if n in spec else n for n in missing], "inputs": vals}
+
+
+@server.custom_route("/massing/feasibility", methods=["POST"])
+async def massing_feasibility_route(request):
+    """시나리오 사업수지. /mcp 와 같은 토큰 검사를 받는다(OPEN_PATHS 아님)."""
+    from anyio import to_thread
+    from starlette.responses import JSONResponse, PlainTextResponse
+    try:
+        b = await request.json()
+        use, address, a = str(b.get("use") or ""), str(b.get("address") or "").strip(), dict(b.get("assumptions") or {})
+    except (ValueError, AttributeError, TypeError):
+        return PlainTextResponse("JSON 본문이 필요합니다", status_code=400)
+    try:
+        return JSONResponse(await to_thread.run_sync(lambda: massing_feasibility(use, address, a)))
+    except (SystemExit, ValueError, CollectError) as e:
+        return PlainTextResponse(str(e), status_code=422)
+
+
+OPEN_PATHS = ("/files", "/health", "/", "/studio", "/studio/options", "/massing")
 
 
 class BearerAuth:

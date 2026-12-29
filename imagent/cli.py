@@ -31,7 +31,7 @@ from .collect.http import KEYS, Client
 from .collect.orchestrator import collect
 from . import sectors
 from .model import run_model, spec_for, MODELS
-from .estimate import estimator
+from .estimate import estimator, scale_review
 from .collect import notice_registry
 from .render.pptx_builder import build_pptx
 from .render.themes import THEMES, get_theme
@@ -127,6 +127,15 @@ def apply_inputs(deal: Deal, folder: Path, log=print):
         val = raw.get("value") if isinstance(raw, dict) else raw
         if val not in (None, ""):
             deal.set(f"assumptions.{name}", Fact(value=str(val), source_id="USER_ASSUMPTION", method="human"))
+    for name, (unit, _desc) in scale_review.NUMERIC_OPTIONS.items():     # 규모검토 선택 입력(건폐율·최고높이·층고)
+        raw = (a.get("assumptions") or {}).get(name)
+        val, note = (raw.get("value"), raw.get("note")) if isinstance(raw, dict) else (raw, None)
+        deal.facts.get("assumptions", {}).pop(name, None)
+        if val in (None, ""):
+            continue
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or val <= 0:
+            raise SystemExit(f"{name} 은 0보다 큰 숫자여야 합니다: {val!r}")
+        deal.set(f"assumptions.{name}", Fact(value=val, unit=unit, source_id="USER_ASSUMPTION", method="human", note=note))
     for k in sectors.get(deal.meta.get("sector")).narrative:
         v = (a.get("narrative") or {}).get(k)
         deal.set(f"narrative.{k}", Fact(value=v, source_id="USER_NARRATIVE", method="human") if v

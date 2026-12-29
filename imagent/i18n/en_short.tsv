@@ -974,3 +974,8 @@ Cap 비교	Cap Rate Comparison
 누적 추가 출자 {funding.extra_equity}억원	Cumulative extra equity {funding.extra_equity} (KRW 100m)
 CapEx·보수 등	CapEx, Fees & Leasing
 기타 증감	Other Changes
+규모검토(개략)	Massing Study (Preliminary)
+규모검토	Massing Study
+규제별 검토	Regulatory Check
+배치 대안 비교	Massing Options
+지상 {scale.floors}층 · 높이 {scale.height_m}m · 지상 연면적 {scale.gfa_above_m2:,.0f}㎡ · 용적률 {scale.far_pct:,.1f}%(상한 {scale.far_limit_pct:,.1f}%)	{scale.floors}F above ground · Height {scale.height_m}m · Above-ground GFA {scale.gfa_above_m2:,.0f}㎡ · FAR {scale.far_pct:,.1f}% (limit {scale.far_limit_pct:,.1f}%)

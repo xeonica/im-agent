@@ -143,7 +143,7 @@ def _dist_m(lon1, lat1, lon2, lat2) -> float:
 def collect(deal, address: str, client: Client | None = None, pnus: list[str] | None = None,
             notice_pdf: str | Path | None = None, notice_source: Source | None = None,
             rtms_kinds=("apt_trade",), rtms_months: int = 12, comps_filter: dict | None = None,
-            land_comps: bool = False, extra_addresses: list[str] | None = None,
+            land_comps: bool = False, extra_addresses: list[str] | None = None, shape: bool | None = None,
             log=print) -> dict:
     c = client or Client(cache_dir=(deal.path.parent / "cache") if deal.path else None)
     status = {}
@@ -358,6 +358,12 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     deal.set_table("land_use_plan", "토지이용계획(용도지역·지구)", [
         {"key": "pnu", "label": "필지"}, {"key": "name", "label": "지역·지구", "w": 3},
         {"key": "relation", "label": "저촉"}], uses)
+    if (land_comps if shape is None else shape) and pnus and lon is not None:       # 개발: 규모검토(일조 사선)용 필지 윤곽
+        try:
+            from . import site_shape
+            site_shape.collect(deal, c, pnus, lon, lat, status)
+        except Exception as e:  # noqa: BLE001 — 부가 자료, 없으면 정사각형 대지로 참고 계산
+            status["site_shape"] = str(e)
     _green_to_deal(deal, green, blds)
     _permits_to_deal(deal, permits)
     from . import pipeline
@@ -510,6 +516,7 @@ STEP_NAMES = {
     "photos": "사례 사진", "nearby_plans": "주변 정비계획", "nearby_plans_map": "주변 정비계획 지도",
     "land_appraisal": "토지 감정평가 방식 추정", "news": "최근 뉴스", "stations": "역세권", "area_stats": "지역 통계",
     "rates": "금리", "dart_tenants": "임차인 재무", "zone_parcels": "정비구역 필지", "zone_flag_walk": "정비구역 필지",
+    "site_shape": "필지 윤곽",
 }
 
 

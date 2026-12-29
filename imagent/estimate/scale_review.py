@@ -162,6 +162,10 @@ def envelope(est):
     for t in ("scale_limits", "scale_options", "scale_floors"):
         d.tables.pop(t, None)
     d.facts.pop("scale", None)
+    for t in MASSING_TABLES:
+        d.tables.pop(t, None)
+    if d.meta.get("massing"):            # 사업 파일에서 고른 배치안이 있으면 개략 계산 대신 그 안을 쓴다
+        return
     if "far_pct" not in est.spec or sectors.get(d.meta.get("sector")).track != "development":
         return
     site = est.value("site_area_m2")
@@ -206,7 +210,7 @@ def envelope(est):
         est.scale["fed"] = (old.value, new)
         d.review.append({"path": "estimates.far_pct", "kind": "규모검토",
                          "reason": f"{best['stop']} 때문에 용적률 상한 {far:,.1f}% 대신 {new:,.1f}%를 사업수지에 씀 — "
-                                   "용적률을 직접 넣으면(assumptions.far_pct) 그 값이 우선"})
+                                   "용적률을 직접 넣으면 그 값이 우선"})
     elif short:
         d.review.append({"path": est._path("far_pct"), "kind": "규모검토",
                          "reason": f"적용 용적률 {far:,.1f}%는 개략 규모검토로 {best['far']:,.1f}%까지만 들어감(멈춘 이유: {best['stop']}) — "
@@ -271,6 +275,9 @@ def landscape_pct(site: float, gfa_total: float, zones) -> float:
 def tables(est):
     """규모검토 표·값(scale.*). 주차는 세대수 추정이 끝난 뒤라야 해서 envelope 와 나눠 부른다."""
     from .estimator import bench
+    if est.deal.meta.get("massing"):
+        massing_tables(est.deal)
+        return
     s = getattr(est, "scale", None)
     if not s:
         return
@@ -295,6 +302,7 @@ def tables(est):
     put("height_m", best["height"], "m")
     put("plate_m2", best["plate"], "㎡")
     put("parking_spaces", n_park, "대", 0, park_in or None, None if n_park is not None else park_why)
+    d.set("scale.limits_note", Fact.model(LIMITS_NOTE.replace("반영하지 않은", "미반영한"), None, ins))
     d.set("scale.binding", Fact.model(best["stop"], None, ins, "층을 더 쌓지 못한 이유"))
     d.set("scale.basis", Fact.model("필지 윤곽(지적도)" if s["real"] else "정사각형 대지로 가정한 참고 계산", None, ins))
 
@@ -364,3 +372,61 @@ def tables(est):
 
 
 MAX_FLOOR_ROWS = 10
+MASSING_TABLES = ("scale_uses", "scale_checks")
+FORM = {"bar": "일자형", "ell": "ㄱ자형", "tower": "타워형", "box": "큰 한 덩어리", "u": "ㄷ자형", "mix": "혼합형"}
+
+
+def massing_tables(d):
+    """사업 파일에서 고른 3차원 배치안(meta.massing) → 같은 규모검토 표와 값. 면적·층수·주차는 배치안 그대로다."""
+    from .asset_rules import M2_PER_PY, table
+    A, g, m = table()["assets"], d.meta["massing"], d.meta["massing"]["metrics"]
+
+    def fact(v, unit, nd=1, note=None):
+        if v is None:
+            return Fact.blank(unit=unit, note=note)
+        return Fact(value=round(v, nd) if nd else int(round(v)), unit=unit, source_id="SCALE_REVIEW", method="human", status="review", note=note)
+    put = lambda k, *a, **kw: d.set(f"scale.{k}", fact(*a, **kw))  # noqa: E731
+    lim = {k: (v or {}).get("value") or None for k, v in g["limits"].items()}
+    cap = lim["far"] or m["limit_far"]
+    full = m["far"] >= cap * 0.985
+    plate = (m["foot"] if not m.get("base_gfa") else m["tower_gfa"] / max(1, m["floors"] - m["base_floors"]))
+    for k, v, u, n in (("bcr_limit_pct", lim["bcr"] or m["limit_bcr"], "%", 2), ("far_limit_pct", cap, "%", 2), ("far_pct", m["far"], "%", 1), ("gfa_above_m2", m["gfa_above"], "㎡", 1), ("floors", m["floors"], "층", 0),
+                       ("height_m", m["height"], "m", 1), ("plate_m2", plate, "㎡", 1), ("parking_spaces", m["cars"], "대", 0), ("count", m["count"], "동", 0), ("bcr_pct", m["bcr"], "%", 1), ("floors_below", m["floors_below"], "층", 0), ("gfa_total_m2", m["gfa_total"], "㎡", 1)):
+        put(k, v, u, n)
+    text = lambda v, why=None: Fact(value=v, source_id="SCALE_REVIEW", method="human", status="review", note=why)  # noqa: E731
+    d.set("scale.binding", text("용적률" if full else "용적률을 다 쓰지 않은 안", "규모를 정한 제한"))
+    d.set("scale.basis", text("면적만 맞춘 대지(실제 윤곽 확인 필요)" if g.get("guess") else "대지 윤곽 기준 3차원 배치"))
+    d.set("scale.limits_note", text("가로구역별 최고높이와 지구단위계획 지침 중 사업 파일에 없는 내용은 반영하지 않은 개략 검토. 건축사 검토로 확정 필요"))
+    d.set("scale.scheme", text(f"{g['id']}안({FORM.get(m['form'], m['form'])} {m['count']}개 동)" + ("" if g["by"] == "person" else ", 검토자 선택 전")))
+    src = lambda k: ((g["limits"].get(k) or {}).get("source") or "용도지역 상한") + ("" if (g["limits"].get(k) or {}).get("status") == "confirmed" else " (원문 확인 전)")  # noqa: E731
+    rows = [{"item": "건폐율(%)", "limit": fact(lim["bcr"] or m["limit_bcr"], "%", 2), "plan": fact(m["bcr"], "%", 1), "verdict": "충족", "basis": src("bcr")},
+            {"item": "용적률(%)", "limit": fact(cap, "%", 2), "plan": fact(m["far"], "%", 1), "verdict": "상한까지 사용" if full else "여유 있음", "basis": src("far")},
+            {"item": "높이(m)", "limit": fact(lim["height"], "m", 1, "최고높이 제한을 받지 않음"), "plan": fact(m["height"], "m", 1), "verdict": "충족" if lim["height"] else "제한 없음" if (g["limits"].get("height") or {}).get("status") == "confirmed" else "확인 필요",
+             "basis": src("height") if g["limits"].get("height", {}).get("source") else "최고높이 제한을 찾지 못해 제한 없이 계산"},
+            {"item": "주차(대)", "limit": fact(m["cars"], "대", 0), "plan": fact((m.get("stalls") or 0) * m["floors_below"], "대", 0), "verdict": f"지하 {m['floors_below']}개 층", "basis": " · ".join(
+                f"{A.get(p['use'], {}).get('label', p['use'])} " + (f"{p['rate']:g}㎡당 1대" if p["unit"] == "㎡" else f"{p['unit']}당 {p['rate']:g}대") for p in g["parking"])}]
+    d.set_table("scale_limits", "규제별 검토", [
+        {"key": "item", "label": "항목", "w": 1.0}, {"key": "limit", "label": "기준", "w": 0.9}, {"key": "plan", "label": "검토안", "w": 0.9},
+        {"key": "verdict", "label": "판정", "w": 1.2}, {"key": "basis", "label": "근거", "w": 2.8}], rows, note="개략 검토. 건축사 검토로 확정", source_id="SCALE_REVIEW")
+    opts = [{"name": f"{o['id']}안" + (" (채택)" if o["id"] == g["id"] else ""), "form": f"{FORM.get(q['form'], q['form'])} {q['count']}동", "floors": fact(q["floors"], "층", 0), "gfa": fact(q["gfa_above"], "㎡", 0),
+             "far": fact(q["far"], "%", 1), "bcr": fact(q["bcr"], "%", 1), "cars": fact(q["cars"], "대", 0),
+             "margin": Fact.model(None if f["margin_pct"] is None else round(f["margin_pct"], 1), "%", ["deal.name"], "단가나 토지비를 몰라 계산하지 못함" if f["margin_pct"] is None else None)}
+            for o in g["options"] for q, f in [(o["metrics"], o["feas"])]]
+    d.set_table("scale_options", "배치 대안 비교", [
+        {"key": "name", "label": "대안", "w": 1.2}, {"key": "form", "label": "배치", "w": 1.3}, {"key": "floors", "label": "층수", "fmt": ",.0f"}, {"key": "gfa", "label": "지상 연면적(㎡)", "fmt": ",.0f", "w": 1.3},
+        {"key": "far", "label": "용적률(%)", "fmt": ",.1f"}, {"key": "bcr", "label": "건폐율(%)", "fmt": ",.1f"}, {"key": "cars", "label": "주차(대)", "fmt": ",.0f"}, {"key": "margin", "label": "이익률(%)", "fmt": ",.1f"}], opts, source_id="SCALE_REVIEW")
+    uses = [(A[s["asset"]]["label"], m["tower_gfa"] * s["share_pct"] / 100) for s in g["split"]] or [(A[m["use"]]["label"], m["tower_gfa"])]
+    if m.get("base_gfa"):
+        uses.insert(0, (A[m["base_use"]]["label"], m["base_gfa"]))
+    if m["basement"]:
+        uses.append(("지하 주차장(어림)", m["basement"]))
+    d.set_table("scale_uses", "용도별 면적", [{"key": "use", "label": "용도", "w": 1.4}, {"key": "m2", "label": "면적(㎡)", "fmt": ",.0f"}, {"key": "py", "label": "면적(평)", "fmt": ",.0f"}, {"key": "share", "label": "비율(%)", "fmt": ",.1f"}],
+                [{"use": n, "m2": fact(v, "㎡", 0), "py": fact(v / M2_PER_PY, "평", 0), "share": fact(v / m["gfa_total"] * 100, "%", 1)} for n, v in uses], source_id="SCALE_REVIEW")
+    level = {"need": "갖춰야 함", "bad": "고쳐야 함"}
+    checks = [{"item": c["name"], "state": level[c["level"]], "note": c["text"]} for c in sorted(g["checks"], key=lambda c: c["level"] != "bad") if c["level"] in level] + [{"item": n, "state": "확인 필요", "note": "법규·계획 원문 확인"} for n in g["asks"][:4]]
+    if checks:
+        d.set_table("scale_checks", "인허가·피난에서 챙길 것", [{"key": "item", "label": "항목", "w": 1.3}, {"key": "state", "label": "상태", "w": 0.8}, {"key": "note", "label": "내용", "w": 3.2}], checks[:6], source_id="SCALE_REVIEW")
+    for n in g["notes"]:
+        d.review.append({"path": "tables.scale_limits", "kind": "규모검토", "reason": n})
+    if g["by"] != "person":
+        d.review.append({"path": "scale.scheme", "kind": "규모검토", "reason": f"{g['id']}안은 이익률이 가장 높은 안을 프로그램이 임시로 고른 것임. 사람이 안을 정해야 함"})

@@ -1,0 +1,126 @@
+"""자산별 규칙표(asset_rules.yaml)를 읽고, 복합개발이면 조합한다. 계산만 하고 통신은 하지 않는다."""
+from __future__ import annotations
+
+import functools
+from pathlib import Path
+
+import yaml
+
+M2_PER_PY = 3.305785
+
+
+@functools.lru_cache(maxsize=1)
+def table() -> dict:
+    return yaml.safe_load((Path(__file__).parent / "asset_rules.yaml").read_text(encoding="utf-8"))
+
+
+def asset_key(name) -> str:
+    k = str(name or "").strip().replace(" ", "")
+    k = table()["aliases"].get(k, k)
+    if k not in table()["assets"]:
+        raise ValueError(f"모르는 자산유형입니다: {name}. 쓸 수 있는 값: {', '.join(table()['assets'])}")
+    return k
+
+
+def normalize(uses) -> list[dict]:
+    """'오피스텔+상업시설' · ['office', {asset, share_pct, floors}] → [{asset, share_pct?, floors?}]"""
+    if isinstance(uses, str):
+        uses = [u for u in uses.replace("·", "+").replace(",", "+").split("+") if u.strip()]
+    out = []
+    for u in uses or []:
+        u = dict(u) if isinstance(u, dict) else {"asset": u}
+        row = {"asset": asset_key(u.get("asset"))}
+        for k, hi in (("share_pct", 100), ("floors", 60)):
+            if u.get(k) not in (None, ""):
+                v = float(u[k])
+                if not 0 < v <= hi:
+                    raise ValueError(f"{k} 는 0보다 크고 {hi} 이하여야 합니다: {u[k]}")
+                row[k] = v
+        if any(r["asset"] == row["asset"] for r in out):
+            raise ValueError(f"같은 자산유형이 두 번 들어갔습니다: {row['asset']}")
+        out.append(row)
+    if not out:
+        raise ValueError("자산유형을 하나 이상 넣어 주세요")
+    return out
+
+
+def compose(uses) -> dict:
+    """자산 목록 → 배치·법규·사업수지에 쓸 하나의 구성.
+    tower 본 용도, podium 저층부, split 탑을 나눠 쓰는 다른 용도의 비율(%), sector, notes(조합하면서 단순화한 것)."""
+    t, uses = table(), normalize(uses)
+    A = t["assets"]
+    mains, bases = [u for u in uses if not A[u["asset"]].get("base")], [u for u in uses if A[u["asset"]].get("base")]
+    if not mains:                              # 상업시설만 짓는 경우
+        mains, bases = bases[:1], bases[1:]
+        if not A[mains[0]["asset"]].get("sector"):
+            raise ValueError(f"{A[mains[0]['asset']]['label']}만으로는 사업수지 모델이 없습니다")
+    if len(bases) > 1:
+        raise ValueError("저층부 용도는 하나만 넣을 수 있습니다")
+    notes, label = [], " + ".join(A[u["asset"]]["label"] for u in uses)
+    given = sum(u.get("share_pct", 0) for u in mains)
+    free = [u for u in mains if "share_pct" not in u]
+    if len(mains) > 1:
+        if given > 100 or (given == 100 and free) or (not free and abs(given - 100) > 0.5):
+            raise ValueError("탑을 나눠 쓰는 용도의 비율(share_pct) 합이 100이어야 합니다")
+        for u in free:
+            u["share_pct"] = (100 - given) / len(free)
+        if len(free) > 1:
+            notes.append("탑을 나눠 쓰는 비율을 받지 않아 고르게 나눔")
+        mains.sort(key=lambda u: -u["share_pct"])
+        notes.append("탑의 배치와 평면은 비율이 가장 큰 용도로 계산하고, 다른 용도는 연면적 비율로 나눔. 주차 대수도 본 용도 기준이라 확인 필요")
+        bad = [A[u["asset"]]["label"] for u in mains if u["asset"] in t["mixed"]["cannot"]]
+        if bad:
+            raise ValueError(f"{', '.join(bad)}는 다른 본 용도와 한 사업수지로 묶을 수 없습니다. 사업 파일을 나눠 주세요")
+    main = A[mains[0]["asset"]]
+    base = bases[0] if bases else ({"asset": main["podium"]} if main.get("podium") else None)
+    podium = {"use": base["asset"], "floors": int(base.get("floors") or A[base["asset"]]["floors"])} if base else None
+    split = [{"asset": u["asset"], "share_pct": u["share_pct"]} for u in mains] if len(mains) > 1 else []
+    sector = main["sector"]
+    if split or (podium and podium["use"] == "retail" and main.get("deal") == "lease" and mains[0]["asset"] != "retail"):
+        sector = t["mixed"]["sector"]
+    if podium and podium["use"] == "retail" and main.get("deal") == "mw":
+        notes.append("상업시설 매출은 데이터센터 사업수지에 들어가지 않음(면적과 공사비만 반영)")
+    if sector == t["mixed"]["sector"] and mains[0]["asset"] == "hotel":
+        notes.append("복합 수지는 오피스형 임대 구조라 호텔의 객실 매출 구조와 공사비가 다를 수 있음")
+    defaults = dict(main.get("defaults") or {})
+    if sector == t["mixed"]["sector"]:
+        defaults = {**A["officetel"]["defaults"], **defaults}
+    return {"label": label, "uses": uses, "main": mains[0]["asset"], "tower": main.get("tower"), "max_floors": main.get("max_floors"), "podium": podium,
+            "split": split, "sector": sector, "assets": [u["asset"] for u in mains] + ([podium["use"]] if podium else []), "defaults": defaults, "notes": notes}
+
+
+def model_inputs(plan: dict, m: dict) -> dict:
+    """배치안의 면적(metrics) → 사업수지 입력 {이름: (값, 근거)}. 화면과 서버, 어느 자산이든 이 함수 하나로 넘긴다."""
+    A, tot = table()["assets"], m["gfa_total"]
+    base_new = m["base_gfa"] if not m.get("existing") else 0
+    above = m["tower_gfa"] + base_new
+    gross = lambda x: x + m["basement"] * x / above if above else 0.0  # noqa: E731 — 지하를 지상 면적 비율로 나눈 계약면적
+    out = {"site_area_m2": (round(m["site"], 1), "배치에 쓴 대지면적"), "far_pct": (round(m["far"], 2), "배치안의 용적률"), "gfa_above_m2": (round(m["gfa_above"], 1), "배치안의 지상 연면적"),
+           "gfa_total_m2": (round(tot, 1), "배치안의 지상 연면적 + 지하 주차장 어림"), "floors_above": (m["floors"], "배치안의 지상 층수"), "floors_below": (m["floors_below"], "법정 주차를 담는 지하 층수")}
+    py = lambda x: round(x / M2_PER_PY, 1)  # noqa: E731
+    retail = base_new if m.get("base_use") == "retail" else 0
+    if plan["sector"] == table()["mixed"]["sector"]:
+        parts = [(s["asset"], gross(m["tower_gfa"]) * s["share_pct"] / 100) for s in plan["split"]] or [(plan["main"], gross(m["tower_gfa"]))]
+        if retail:
+            parts.append(("retail_sale", gross(retail)))
+        lease = sum(a for k, a in parts if k != "retail_sale" and A[k]["deal"] == "lease")
+        sale = sum(a for k, a in parts if k == "retail_sale" or A[k]["deal"] == "sale")
+        out["nla_py"] = (py(lease), "임대할 용도의 계약면적(지하 몫 포함)")
+        out["sale_area_py"] = (py(sale), "분양할 용도의 계약면적(지하 몫 포함)")
+        return out
+    main = plan["main"]
+    if retail:
+        out["comm_area_py"] = (py(gross(retail)), "저층 상업시설 계약면적(지하 몫 포함)")
+    if main == "officetel":
+        out["units_large"], out["area_large_m2"] = (m["units"], "배치안의 호실 수"), (m["unit_m2"], "배치에 쓴 호실당 전용면적")
+    elif main == "housing":
+        big = "large" if m["unit_m2"] > 85 else "small"
+        out[f"units_{big}"], out[f"area_{big}_m2"] = (m["units"], "배치안의 세대 수"), (round(m["unit_m2"] / 0.75, 1), "전용면적 ÷ 전용률 75%(공급면적, 분석 기본값)")
+        if big == "large":
+            out["units_small"] = (0, "배치안에 85㎡ 이하 세대 없음")
+            out["area_small_m2"] = (84.0, "세대가 없어 계산에 영향 없음")
+    elif main == "senior":
+        out["senior_units"], out["unit_excl_py"] = (m["units"], "배치안의 세대 수"), (py(m["unit_m2"]), "배치에 쓴 세대당 전용면적")
+    elif A[main]["deal"] == "lease":
+        out["nla_py"] = (py(gross(m["tower_gfa"])), "본 용도의 계약면적(지하 몫 포함)")
+    return out

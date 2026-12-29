@@ -44,6 +44,8 @@ from .slide_types import load_outline
 ROOT = Path(__file__).resolve().parent
 ASSUMPTION_SRC = Source(id="USER_ASSUMPTION", title="검토자 가정값", method="human",
                         note="사람이 입력한 가정. 근거는 각 값의 note 참조")
+SCALE_SRC = Source(id="SCALE_REVIEW", title="규모검토 배치안(사업 파일)", method="human",
+                   note="3차원 규모검토에서 고른 안의 면적·층수·주차. 개략 검토라 건축사 확인 필요")
 NARRATIVE_SRC = Source(id="USER_NARRATIVE", title="검토자 작성 문장", method="human")
 
 
@@ -113,11 +115,20 @@ def apply_inputs(deal: Deal, folder: Path, log=print):
     deal.add_source(NARRATIVE_SRC)
     spec = spec_for(deal)
     n = 0
+    deal.meta.pop("given_estimates", None)
     for name, (paths, unit, desc) in spec.items():
         raw = (a.get("assumptions") or {}).get(name)
         val, note = (raw.get("value"), raw.get("note")) if isinstance(raw, dict) else (raw, None)
         path = f"assumptions.{name}"
-        if val is None:
+        origin = raw.get("source") if isinstance(raw, dict) else None
+        if val is not None and origin in ("evidence", "default"):      # 사업 파일의 추정값: 사람이 넣은 값이 아니므로 '추정 — 확인 필요'로 간다
+            deal.meta.setdefault("given_estimates", {})[name] = {"value": val, "unit": unit, "note": note or ""}
+            deal.set(path, Fact.blank(unit=unit, note=f"가정 입력 필요: {desc}"))
+        elif val is not None and origin == "scale":                    # 규모검토에서 고른 안의 값
+            deal.add_source(SCALE_SRC)
+            deal.set(path, Fact(value=val, unit=unit, source_id="SCALE_REVIEW", method="human", status="review", note=note))
+            n += 1
+        elif val is None:
             deal.set(path, Fact.blank(unit=unit, note=f"가정 입력 필요: {desc}"))
         else:
             deal.set(path, Fact(value=val, unit=unit, source_id="USER_ASSUMPTION", method="human", note=note))

@@ -751,7 +751,15 @@ class Builder:
             if cand.exists():
                 p = cand
         if p:
-            s.shapes.add_picture(str(p), Emu(x), Emu(y), Emu(w), Emu(h - 228600))
+            ph = h - 228600
+            if img.get("contain"):                         # 도면은 늘이지 않고 비율대로 가운데에
+                from PIL import Image
+                with Image.open(p) as im:
+                    k = min(w / im.width, ph / im.height)
+                    pw, qh = round(im.width * k), round(im.height * k)
+                s.shapes.add_picture(str(p), Emu(x + (w - pw) // 2), Emu(y + (ph - qh) // 2), Emu(pw), Emu(qh))
+            else:
+                s.shapes.add_picture(str(p), Emu(x), Emu(y), Emu(w), Emu(ph))
             self._log_value(path_key, "", f, "image")      # 그림은 글자로 대조하지 않음(파일 경로)
         else:
             sh = self._box(s, x, y, w, h - 228600, fill=t.light2, line=t.rule)

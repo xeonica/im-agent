@@ -98,9 +98,7 @@ INPUTS = [
         ("notice_adj_cost", "고시 총지출 맞춤 감액(음수, 공사기간 균등)", "억원", False)]
         + [(nm_, lab_ + " 용역", "억원", False) for nm_, lab_ in pfv_dev.IMPACTS]
         + [("impact_deposit_pct", "영향평가 착수금 비율(비우면 인허가 전 균등)", "%", False),
-           ("cm_cost", "CM·사업관리 용역(착공~준공 균등)", "억원", False),
-           ("other_dev_cost", "기타 사업비(항목 미상, 착공~준공 균등 — 고시 총지출과의 차액)", "억원", False),
-           ("notice_adj_cost", "고시 총지출 맞춤 감액(음수, 착공~준공 균등)", "억원", False)]
+           ("cm_cost", "CM·사업관리 용역(착공~준공 균등)", "억원", False)]
         + [(nm_, lab_ + ("(준공 월)" if w_ == "comp" else "(토지 잔금월)"), "억원", False)
            for nm_, lab_, w_ in pfv_dev.LEVIES]),
     ("자금", [
@@ -575,10 +573,6 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
     line("c_nadj", "고시 총지출 맞춤 감액", during("notice_adj_cost"), C3)
     line("c_cm", "CM·사업관리 용역",
          lambda m, c: f"IF(AND({MM(c)}>=m_start,{MM(c)}<=m_comp),N(cm_cost)/(m_comp-m_start+1),0)", C3)
-    line("c_other", "기타 사업비(항목 미상)",
-         lambda m, c: f"IF(AND({MM(c)}>=m_start,{MM(c)}<=m_comp),N(other_dev_cost)/(m_comp-m_start+1),0)", C3)
-    line("c_notice", "고시 총지출 맞춤 감액(모델 추정 초과분)",
-         lambda m, c: f"IF(AND({MM(c)}>=m_start,{MM(c)}<=m_comp),N(notice_adj_cost)/(m_comp-m_start+1),0)", C3)
     line("c_adv", "사업타당성·법률 자문",
          lambda m, c: f"IF({MM(c)}=0,N(advisory_cost)/2,0)+IF({MM(c)}=m_start,N(advisory_cost)/2,0)", C3)
     line("c_appr", "감정평가", at0(f"{BR('land_cost*100', 't_appr')}/100"), C3)

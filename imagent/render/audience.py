@@ -32,7 +32,7 @@ LEAD = {
     "equity": ["tenancy", "stacking", "hotel_perf", "equity", "pref_waterfall", "hold_returns", "exit", "returns"],
     "lender": ["lender_terms", "pf_tranches", "sources_uses", "capital_stack", "phase_funding", "refi",
                "sale_downside", "exit_sens", "sensitivity"],
-    "forward": ["permits", "schedule", "progress", "notice", "building", "scale_review", "floor_program", "buildings", "site",
+    "forward": ["permits", "schedule", "progress", "notice", "building", "scale_review", "scale_massing", "scale_plans", "floor_program", "buildings", "site",
                 "cashflow", "exit"],
     "ic": ["risk_scores", "risk_matrix", "sensitivity"],
 }
@@ -40,7 +40,7 @@ LEAD = {
 LENDER_APPX = ["equity", "structure", "parties", "tenant_financials", "tic_detail", "cost_estimate", "land_comps",
                "acq_tax", "estimates", "fs_cf_is", "vat_schedule", "notice_candidates", "notice_detail", "comps_list", "rate_scenarios",
                "comps_map", "access", "nearby_plans", "opex_detail", "scenarios", "stacking", "rollover", "leasing_costs",
-               "hotel_perf", "uses", "lease_market", "scale_review"]
+               "hotel_perf", "uses", "lease_market", "scale_review", "scale_massing", "scale_plans"]
 TO_APPENDIX = {"lender": LENDER_APPX, "equity": ["lender_terms", "pf_tranches"], "forward": ["lender_terms", "pf_tranches"]}
 FROM_APPENDIX = {"ic": ["ic_qa"]}
 # 목적에 맞지 않아 빼는 장

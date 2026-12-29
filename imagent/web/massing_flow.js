@@ -209,6 +209,21 @@
     s.target = want; return { spec: s, held };
   }
 
-  const api = { test, judge, caps, incentiveFar, incentiveSteps, readXlsx, readCsv, extract, fromInputs, FIELDS, valuesOf, compare, selfCheck, develop };
+  /** 배치안 하나를 사업 파일에 저장할 모양으로(면적·주차·층 묶음의 대지 좌표). 서버와 화면이 같은 것을 쓴다 */
+  function pack(M, S, o) {
+    const r2 = p => p.map(q => [+q[0].toFixed(2), +q[1].toFixed(2)]), base = o.base, on = o.region === "on" && base ? base.floors : 0;
+    return {
+      metrics: { use: S.tower.use, mode: S.mode, form: o.form, count: o.count, site: S.siteArea, far: o.farPct, bcr: o.bcrPct, floors: o.floors, height: o.height, gfa_above: o.far, gfa_total: o.far + (o.bArea || 0), basement: o.bArea || 0, floors_below: o.bFloors, tower_gfa: o.towerGfa,
+        base_use: base ? base.use : null, base_gfa: base ? base.far : 0, base_floors: base ? base.floors : 0, existing: !!(base && base.existing), foot: o.foot, units: o.units, unit_m2: S.tower.unitArea, excl: o.excl, cars: o.cars, stalls: o.stalls, sun: o.sunAvg, view: o.viewPct, limit_far: S.law.far, limit_bcr: S.law.bcr, limit_height: S.law.height || null },
+      parking: (o.parkRows || []).map(p => ({ use: p.use, qty: p.qty, unit: p.unit, rate: p.rate, cars: p.cars })),
+      checks: M.checks(S, o, {}).map(c => ({ level: c.level, name: c.name, text: c.text })),
+      wings: o.wings, forms: o.towers.map(t => t.form), region: o.region,
+      geom: { poly: r2(S.site.poly), edges: S.site.edges, line: ((q) => q ? r2(q) : null)(M.inset(S.site.poly, S.clear)), below: on, floor_h: S.tower.fh, basement: S.basement && S.basement.poly ? r2(S.basement.poly) : null,
+        base: base ? { poly: r2(base.poly), floors: base.floors, fh: base.fh, top: base.top, use: base.use, existing: !!base.existing } : null,
+        towers: o.towers.map(t => ({ floors: t.floors, z0: t.z0, z: t.z, groups: t.groups.map(g => ({ poly: r2(M.corners(g.w)), z0: g.z0, z1: g.z1, f0: g.f0, n: g.n, w: g.w, cores: g.plan.cores.map(c => r2(M.localRect(g.w, c))), halls: g.plan.halls.map(c => r2(M.localRect(g.w, c))), units: g.plan.units.map(c => r2(M.localRect(g.w, c))) })) })) },
+    };
+  }
+
+  const api = { pack, test, judge, caps, incentiveFar, incentiveSteps, readXlsx, readCsv, extract, fromInputs, FIELDS, valuesOf, compare, selfCheck, develop };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MassingFlow = api;
 })(typeof self !== "undefined" ? self : this);

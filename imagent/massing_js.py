@@ -1,0 +1,65 @@
+"""3차원 배치 엔진(web/massing_engine.js, massing_flow.js)을 서버에서 돌린다. 화면과 서버가 같은 계산을 쓰게 하려고 옮겨 쓰지 않고 그대로 부른다.
+
+V8 을 담은 mini-racer 로 돌리고, 없으면 node 를 쓴다. 둘 다 없으면 MassingUnavailable.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+WEB = Path(__file__).parent / "web"
+TIMEOUT_S = 90
+DRIVER = """
+function scaleSearch(a) {
+  const R = Massing.searchAll(a.spec, a.budget || 500);
+  return { tried: R.tried, found: R.found, warn: R.S.warn, options: R.options.slice(0, a.keep || 5).map(o => MassingFlow.pack(Massing, R.S, o)) };
+}
+function rulesJudge(a) {
+  const rows = MassingFlow.judge(a.matrix, a.assets, a.facts);
+  return { caps: MassingFlow.caps(rows), rows: rows.filter(r => r.status !== "no").map(r => ({ id: r.id, kind: r.kind, status: r.status, name: r.name_ko, gives: r.gives_ko, asks: r.asks_ko, ask_person: r.ask_person_ko, blank: r.blank, source: r.source, effect: r.effect, confidence: r.confidence })) };
+}
+function businessRead(a) { const got = MassingFlow.extract(a.sheets); return { values: got, conflicts: MassingFlow.selfCheck(Object.fromEntries(Object.entries(got).filter(([, v]) => v.value != null).map(([k, v]) => [k, v.value]))) }; }
+function businessCompare(a) { return MassingFlow.compare(a.scale, a.business, a.limits); }
+function businessFit(a) { return MassingFlow.develop(a.spec, a.business, { site: a.site }); }
+"""
+
+
+class MassingUnavailable(RuntimeError):
+    pass
+
+
+def _source() -> str:
+    return "var self=globalThis;\n" + "\n".join((WEB / n).read_text(encoding="utf-8") for n in ("massing_engine.js", "massing_flow.js")) + DRIVER
+
+
+def call(fn: str, arg: dict) -> dict:
+    """DRIVER 의 함수 하나를 부른다. arg 와 결과는 JSON."""
+    if fn not in ("scaleSearch", "rulesJudge", "businessRead", "businessCompare", "businessFit"):
+        raise ValueError(f"모르는 함수: {fn}")
+    expr = f"JSON.stringify({fn}({json.dumps(arg, ensure_ascii=True)}))"
+    if os.environ.get("IMAGENT_JS") != "node":
+        try:
+            from py_mini_racer import MiniRacer
+        except ImportError:
+            pass
+        else:
+            ctx = MiniRacer()
+            try:
+                ctx.eval(_source() + ";0")
+                return json.loads(ctx.eval(expr, timeout_sec=TIMEOUT_S))
+            finally:
+                ctx.close()
+    node = shutil.which("node")
+    if not node:
+        raise MassingUnavailable("서버에 3차원 배치 엔진(mini-racer 또는 node)이 없습니다. /massing 화면에서 계산해 저장해 주세요")
+    with tempfile.TemporaryDirectory() as tmp:
+        p = Path(tmp) / "run.js"
+        p.write_text(f"{_source()}\nprocess.stdout.write({expr});", encoding="utf-8")
+        r = subprocess.run([node, str(p)], capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
+    if r.returncode:
+        raise RuntimeError("배치 계산 오류: " + r.stderr.strip()[-300:])
+    return json.loads(r.stdout)

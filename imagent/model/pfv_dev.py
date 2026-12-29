@@ -235,7 +235,8 @@ def _add_sale_part(p, T, S, comp, X, area, out):
     vat = krtax.RATES["vat"]
     gross = p["sale_area_py"] * p["sale_price_ppy"] / 1e4
     rate = (p["sale_rate_pct"] if p.get("sale_rate_pct") is not None else 100.0) / 100
-    net_full = gross - gross * vat * area["bldg_ratio"]
+    sale_vat = krtax.vat_in_price(gross, area["bldg_ratio"])      # 분양가는 VAT 포함가
+    net_full = gross - sale_vat
     sale_rev = net_full * rate
     s0 = int(p["sale_start_month"]) if p.get("sale_start_month") is not None else S
     n = max(int(p.get("sale_months") or 0) or (comp - s0 + 1), 1)
@@ -262,7 +263,7 @@ def _add_sale_part(p, T, S, comp, X, area, out):
         out["inflow"][m] += coll[m]
     lease_v = out["revenue"]
     out.update({"revenue": lease_v + sale_rev + unsold, "sale_rev": sale_rev, "unsold_rev": unsold,
-                "sale_gross": gross, "sale_vat": gross * vat * area["bldg_ratio"] * (rate if not unsold else 1.0),
+                "sale_gross": gross, "sale_vat": sale_vat * (rate if not unsold else 1.0),
                 "sale_inflow": coll, "contract": contract, "lease_value": lease_v,
                 "revenue_full": lease_v + net_full, "sale_start": s0, "sale_end": min(s0 + n - 1, T - 1)})
 

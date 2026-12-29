@@ -1,0 +1,590 @@
+"""사업 파일 — 부지 하나에 하나. 규모검토, 사업수지, IM 이 모두 이 파일을 읽고 쓴다.
+
+흐름
+  open_project  주소 + 자산유형 → 파일 생성, 알고 있는 것과 빠진 것
+  research      (사람이 '진행'이라고 한 뒤) 부지·조례·토지가 조사
+  update        사람이 준 값 반영. 사람이 준 값은 조사값이 덮어쓰지 않는다
+  scale         법규 한도 안에서 배치안을 만들고 안마다 사업수지를 돌려 견준다
+  choose        안을 고르면 그 면적이 사업수지로 넘어간다
+  business      사업수지 엑셀을 받아 고른 안과 차이를 낸다(→ scale(fit_business=True) 로 2차안)
+  make          고른 안 그대로 IM PPT·엑셀을 만든다
+
+실제 사업 자료이므로 공개 저장소에 두지 않는다. 서버에서는 비공개 Blob, 로컬에서는 IMAGENT_PROJECT_DIR(기본은 임시 폴더)에 판마다 새 파일로 남긴다.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+
+from . import massing_js, storage
+from .estimate import asset_inputs, asset_rules
+
+ROOT = "projects"
+WEB = Path(__file__).parent / "web"
+SITE_KEYS = {      # 사람이 고칠 수 있는 부지 값: 이름 → (단위, 설명)
+    "area_m2": ("㎡", "대지면적"), "poly": (None, "대지 윤곽 [[x, y], …] (m, x=동, y=북)"), "edges": (None, "변마다 {road: 도로 폭, setback: 이격}"),
+    "zones": (None, "용도지역 이름 목록"), "plans": (None, "토지이용계획 이름 목록"), "lat": ("도", "위도"),
+    "official_won_m2": ("원/㎡", "개별공시지가"), "station_name": (None, "가까운 역"), "station_dist_m": ("m", "역까지 거리"),
+    "existing_gfa_m2": ("㎡", "기존 건물 연면적"), "existing_floors": ("층", "기존 건물 층수"), "existing_year": ("년", "기존 건물 사용승인 연도")}
+LIMIT_KEYS = {"far": ("%", "용적률 한도"), "bcr": ("%", "건폐율 한도"), "height": ("m", "최고높이"), "floors": ("층", "층수 한도"), "grid_mw": ("MW", "한전에서 회신받은 공급 가능 용량"),
+              "parking_m2_per_car": ("㎡", "본 용도 주차 1대당 면적")}
+NEED = (("site", "area_m2"), ("site", "poly"), ("site", "zones"), ("limits", "far"), ("limits", "bcr"), ("limits", "height"))
+KEEP_ROUNDS = 3
+FAR_STEPS = (1.0, 0.8, 0.6)
+
+
+class ProjectError(ValueError):
+    pass
+
+
+def store() -> Path:
+    return Path(os.environ.get("IMAGENT_PROJECT_DIR") or os.environ.get("IMAGENT_WORK_DIR") or Path(tempfile.gettempdir()) / "imagent")
+
+
+def _now() -> str:
+    return (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=9)).strftime("%Y-%m-%d %H:%M")
+
+
+def project_id(address: str, name: str | None = None) -> str:
+    """같은 주소·이름이면 같은 id. 주소가 저장 경로에 그대로 드러나지 않게 해시만 쓴다."""
+    return "p" + hashlib.sha256(f"{re.sub(r'\s+', '', address)}|{(name or '').strip()}".encode()).hexdigest()[:12]
+
+
+# ------------------------------------------------------------------ IM
+def make(pid: str, collect: bool = True, **opts) -> dict:
+    """고른 배치안으로 IM PPT·엑셀. 숫자는 사업 파일에서만 오므로 규모가 바뀌면 다시 부르면 된다. opts 는 cli.run 의 theme·audience·lang·color 등."""
+    from .cli import run
+    from .deal import Deal
+    from .facts import Fact
+    from .cli import SCALE_SRC
+    from .render import massing_art
+    import yaml
+    rec = load(pid)
+    base, (a, m) = rec["rev"], im_inputs(rec)
+    folder = store() / "im" / f"{pid}-r{rec['rev']}-{dt.datetime.now():%Y%m%d%H%M%S}"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "assumptions.yaml").write_text(yaml.safe_dump({"assumptions": a}, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    d = Deal({"meta": {"deal_id": pid, "massing": m}}, path=folder / "deal.json")
+    d.add_source(SCALE_SRC)
+    for k, name in massing_art.render(m, folder / "assets").items():
+        d.set(f"images.massing_{k}", Fact(value=f"assets/{name}", source_id="SCALE_REVIEW", method="human", status="review"))
+    d.save(folder / "deal.json")
+    res = run(folder, rec["address"], rec["name"], rec["plan"]["sector"], collect_data=collect, log=opts.pop("log", lambda *_: None), extra_addresses=rec["extra_addresses"] or None, **opts)
+    files, err = storage.publish_safe([p for p in (res["pptx"], res["xlsx"], folder / "out" / "review.md", res.get("summary_pptx"), res.get("english_pptx")) if p], prefix="project-")
+    rec["im"] = {"at": _now(), "scheme": m["id"], "print": fingerprint(rec), "files": files}
+    save(rec, f"{m['id']}안으로 IM 생성", base)
+    return {"rec": rec, "files": files, "files_note": err, "check": res["check"], "folder": folder, "layout": res.get("layout_check")}
+
+
+# ------------------------------------------------------------------ 저장
+def load(pid: str) -> dict:
+    if not re.fullmatch(r"p[0-9a-f]{12}", str(pid or "")):
+        raise ProjectError(f"사업 파일 번호가 맞지 않습니다: {pid}")
+    rec = storage.get_latest(f"{ROOT}/{pid}", store())
+    if not rec:
+        raise ProjectError(f"사업 파일이 없습니다: {pid}")
+    return rec
+
+
+def save(rec: dict, what: str, base_rev: int | None = None) -> dict:
+    if base_rev is not None and base_rev != rec["rev"]:
+        raise storage.VersionConflict(rec["id"])
+    rec["rev"] += 1
+    rec["updated"] = _now()
+    rec["history"] = (rec["history"] + [{"rev": rec["rev"], "at": rec["updated"], "what": what}])[-200:]
+    storage.put_version(f"{ROOT}/{rec['id']}", rec["rev"], rec, store())
+    return rec
+
+
+def listing() -> list[dict]:
+    out = []
+    for pid in storage.list_folders(ROOT, store()):
+        r = storage.get_latest(f"{ROOT}/{pid}", store())
+        if r:
+            out.append({"id": pid, "name": r["name"], "address": r["address"], "uses": r["plan"]["label"], "updated": r["updated"], "chosen": r.get("chosen")})
+    return sorted(out, key=lambda r: r["updated"], reverse=True)
+
+
+# ------------------------------------------------------------------ 값
+def _put(rec, group, key, value, source, status="estimate", as_of=None, note=None) -> bool:
+    """status: confirmed 사람이 주거나 원문과 대조 | found 공공자료 조회 | estimate 추정. 사람이 준 값은 조사값으로 덮지 않는다."""
+    old = rec[group].get(key)
+    if value is None or value == [] or (old and old["status"] == "confirmed" and status != "confirmed"):
+        return False
+    rec[group][key] = {"value": value, "status": status, "source": source, "as_of": as_of or _now()[:10], **({"note": note} if note else {})}
+    return True
+
+
+def val(rec, group, key):
+    return (rec[group].get(key) or {}).get("value")
+
+
+def _number(key, v, lo=0.0, hi=1e13):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo < v <= hi:
+        raise ProjectError(f"{key} 값이 맞지 않습니다: {v!r}")
+    return v
+
+
+def _check_site(key, v):
+    if key == "poly":
+        if not (isinstance(v, list) and 3 <= len(v) <= 400 and all(isinstance(p, (list, tuple)) and len(p) == 2 and all(isinstance(q, (int, float)) for q in p) for p in v)):
+            raise ProjectError("대지 윤곽은 [x, y] 꼭짓점 3개 이상이어야 합니다")
+        return [[float(a), float(b)] for a, b in v]
+    if key == "edges":
+        if not (isinstance(v, list) and all(isinstance(e, dict) for e in v)):
+            raise ProjectError("edges 는 {road, setback} 목록이어야 합니다")
+        return [{"road": float(e.get("road") or 0), "setback": float(e.get("setback") if e.get("setback") is not None else 1)} for e in v]
+    if key in ("zones", "plans"):
+        return [str(x) for x in ([v] if isinstance(v, str) else v)]
+    if key == "station_name":
+        return str(v)
+    return _number(key, v)
+
+
+def open_project(address: str, uses, name: str | None = None, extra_addresses: list[str] | None = None) -> tuple[dict, bool]:
+    """(사업 파일, 새로 만들었는가). 같은 주소·이름이 있으면 그 파일을 열고, 자산유형이 바뀌었으면 고친다."""
+    address = " ".join(str(address or "").split())
+    if len(address) < 4:
+        raise ProjectError("주소를 넣어 주세요")
+    plan, pid = asset_rules.compose(uses), project_id(address, name)
+    old = storage.get_latest(f"{ROOT}/{pid}", store())
+    if old:
+        if old["plan"]["uses"] == plan["uses"]:
+            return old, False
+        old["plan"], old["rounds"], old["chosen"] = plan, [], None
+        return save(old, f"자산유형을 {plan['label']}(으)로 바꿈. 배치안은 다시 계산해야 함"), False
+    rec = {"v": 1, "id": pid, "rev": 0, "name": name or address, "address": address, "extra_addresses": extra_addresses or [], "created": _now(), "updated": _now(), "plan": plan,
+           "site": {}, "limits": {}, "inputs": {}, "answers": {}, "land": None, "evidence": [], "research": {}, "rules": [], "rounds": [], "chosen": None, "business": None, "im": None, "history": []}
+    return save(rec, "사업 파일 생성"), True
+
+
+def update(pid: str, site: dict | None = None, limits: dict | None = None, inputs: dict | None = None, answers: dict | None = None, note: str | None = None,
+           source: str | None = None, base_rev: int | None = None) -> dict:
+    """사람이 준 값. inputs 는 사업수지 가정 이름(assumption_fields), answers 는 검토 항목에 대한 답."""
+    from .model import MODELS
+    from . import sectors
+    rec, src = load(pid), source or "사용자 입력"
+    base = rec["rev"] if base_rev is None else base_rev
+    done = []
+    for k, v in (site or {}).items():
+        if k not in SITE_KEYS:
+            raise ProjectError(f"모르는 부지 항목: {k}. 쓸 수 있는 값: {', '.join(SITE_KEYS)}")
+        _put(rec, "site", k, _check_site(k, v), src, "confirmed", note=note)
+        done.append(SITE_KEYS[k][1])
+    for k, v in (limits or {}).items():
+        if k not in LIMIT_KEYS:
+            raise ProjectError(f"모르는 한도 항목: {k}. 쓸 수 있는 값: {', '.join(LIMIT_KEYS)}")
+        _put(rec, "limits", k, 0 if v == 0 and k in ("height", "floors") else _number(k, v), src, "confirmed", note=note)       # 높이·층수 0 = 제한 없음을 확인함
+        done.append(LIMIT_KEYS[k][1])
+    spec = MODELS[sectors.get(rec["plan"]["sector"]).model].SPEC
+    for k, v in (inputs or {}).items():
+        if k not in spec:
+            raise ProjectError(f"{rec['plan']['label']} 사업수지에 없는 입력: {k}")
+        if v is None:
+            rec["inputs"].pop(k, None)
+        else:
+            _put(rec, "inputs", k, v, src, "confirmed", note=note)
+        done.append(spec[k][2].split("(")[0])
+    rec["answers"].update(answers or {})
+    if answers:
+        done.append("검토 항목 답")
+    if not done:
+        raise ProjectError("고칠 값이 없습니다")
+    return save(rec, f"{', '.join(done)} 반영" + (f" ({note})" if note else ""), base)
+
+
+# ------------------------------------------------------------------ 조사
+def research(pid: str, fetch_site=None, fetch_region=None, fetch_land=None) -> dict:
+    """부지·지역 조례·토지가를 모은다. 하나가 실패해도 나머지는 남기고 이유를 research 에 적는다."""
+    from . import mcp_server as srv
+    rec = load(pid)
+    base, addr, log = rec["rev"], rec["address"], {}
+    fetch_site, fetch_region, fetch_land = fetch_site or srv.massing_site, fetch_region or srv.massing_region, fetch_land or srv.land_value
+
+    def step(key, fn):
+        try:
+            r = fn()
+            log[key] = {"ok": True, "at": _now()}
+            return r
+        except (SystemExit, Exception) as e:      # noqa: BLE001 — 한 자료의 실패로 조사 전체를 멈추지 않는다
+            log[key] = {"ok": False, "at": _now(), "why": str(e)[:200] or type(e).__name__}
+            return None
+    s = step("site", lambda: fetch_site(addr))
+    if s:
+        src, facts = "공공 API(토지특성·토지이용계획·건축물대장·지적도)", s.get("facts") or {}
+        for k, v in (("area_m2", s.get("area_m2")), ("zones", s.get("zoning")), ("plans", s.get("plans")), ("lat", s.get("lat")), ("official_won_m2", s.get("land_price")), ("station_name", facts.get("station_name")),
+                     ("station_dist_m", facts.get("station_dist_m")), ("existing_gfa_m2", facts.get("existing_gfa_m2")), ("existing_floors", facts.get("existing_floors")), ("existing_year", facts.get("existing_year"))):
+            _put(rec, "site", k, v, src, "found")
+        if s.get("poly") and _put(rec, "site", "poly", s["poly"], "연속지적도 윤곽", "found"):
+            _put(rec, "site", "edges", [{"road": e.get("road") or 0, "setback": 1} for e in s["edges"]], "연속지적도에서 잰 도로 폭, 이격 1m 는 기본값", "estimate")
+        for k, v in (("far", s.get("far_pct")), ("bcr", s.get("bcr_pct"))):
+            _put(rec, "limits", k, v, "용도지역의 조례·시행령 상한", "estimate", note="지구단위계획 값이 있으면 그 값이 우선")
+        if s.get("note"):
+            log["site"]["why"] = s["note"]
+        if not s.get("area_m2") and not s.get("zoning"):
+            log["site"]["ok"] = False
+            log["site"].setdefault("why", "토지 자료를 받지 못함(공공 API 키 또는 주소 확인)")
+    zones = val(rec, "site", "zones") or []
+    if "서울" not in addr.split()[0]:
+        r = step("region", lambda: fetch_region(addr, zones, "research"))
+        if r:
+            rec["region"] = r
+            for i in r.get("items") or []:
+                e = i.get("effect") or {}
+                for k, ek in (("far", "far_max_pct"), ("bcr", "bcr_max_pct")):
+                    if e.get(ek):
+                        _put(rec, "limits", k, e[ek], (i.get("source") or {}).get("title") or "시·군 도시계획 조례", "found", (i.get("source") or {}).get("effective"), "원문 대조 전. 지구단위계획 값이 있으면 그 값이 우선")
+    main = rec["plan"]["main"]
+    lv = step("land", lambda: fetch_land(addr, main))
+    if lv:
+        rec["land"] = lv["land"]
+        rec["evidence"] = lv["inputs"]
+    judge(rec)
+    rec["research"] = log
+    bad = [k for k, v in log.items() if not v["ok"]]
+    return save(rec, "공개자료 조사" + (f"(실패: {', '.join(bad)})" if bad else ""), base)
+
+
+def _facts(rec, metrics: dict | None = None) -> dict:
+    s = {k: v["value"] for k, v in rec["site"].items()}
+    from .collect import region_rules
+    sido = (region_rules.region_of(rec["address"]) or {}).get("sido") or rec["address"].split()[0][:2]
+    f = {"sido": sido, "zones": s.get("zones"), "plans": s.get("plans"), "site_area_m2": s.get("area_m2"), "station_name": s.get("station_name"), "station_dist_m": s.get("station_dist_m"), "mode": "new",
+         "existing_age_years": dt.date.today().year - int(s["existing_year"]) if s.get("existing_year") else None, "road_max_m": max([e.get("road") or 0 for e in s.get("edges") or []] or [0]) or None}
+    if metrics:
+        f.update(gfa_m2=metrics["gfa_total"], floors=metrics["floors"], height_m=metrics["height"], units=metrics["units"] or None, basement_floors=metrics["floors_below"], floors_total=metrics["floors"] + metrics["floors_below"])
+        f["mw"] = metrics.get("mw")
+    return {**f, **rec["answers"]}
+
+
+def judge(rec, metrics: dict | None = None) -> dict:
+    """검토 매트릭스 판정. 해당하는 항목과 확인이 필요한 항목을 rules 에, 법이 정한 한도를 돌려준다."""
+    matrix = json.loads((WEB / "site_matrix.json").read_text(encoding="utf-8"))
+    extra = ((rec.get("region") or {}).get("items")) or []
+    matrix["items"] = matrix["items"] + [i for i in extra if i["id"] not in {x["id"] for x in matrix["items"]}]
+    r = massing_js.call("rulesJudge", {"matrix": matrix, "assets": rec["plan"]["assets"], "facts": _facts(rec, metrics)})
+    rec["rules"] = r["rows"]
+    return r["caps"]
+
+
+def limits(rec, caps: dict) -> dict:
+    """배치에 쓸 한도. 용적률은 파일에 있는 값(계획·조례)과 자산에 걸리는 법정 한도 중 낮은 값, 건폐율·높이는 파일 값이 먼저다."""
+    far, bcr, h, why = val(rec, "limits", "far"), val(rec, "limits", "bcr"), val(rec, "limits", "height"), []
+    used = {u["k"]: u for u in caps.get("used", [])}
+    if caps.get("far") and (not far or caps["far"] < far):
+        if far:
+            why.append(f"용적률은 파일의 {far:g}%보다 낮은 {caps['far']:g}%를 씀({used['far']['name']})")
+        far = caps["far"]
+    if not bcr:
+        bcr = caps.get("bcr")
+    elif caps.get("bcr") and caps["bcr"] < bcr:
+        why.append(f"건폐율은 파일의 {bcr:g}%를 씀. 일반 기준은 {caps['bcr']:g}%라 계획 고시 확인 필요({used['bcr']['name']})")
+    if h is None:
+        h = caps.get("height")
+    return {"far": far, "bcr": bcr, "height": h or 0, "floors": val(rec, "limits", "floors") or 0, "why": why}
+
+
+def needs(rec) -> list[dict]:
+    """아직 모르는 것과 확인이 필요한 것."""
+    out = []
+    names = {**{("site", k): v[1] for k, v in SITE_KEYS.items()}, **{("limits", k): v[1] for k, v in LIMIT_KEYS.items()}}
+    for g, k in NEED:
+        f = rec[g].get(k)
+        if not f and k == "area_m2" and rec["site"].get("poly"):
+            continue                                       # 윤곽에서 면적을 잴 수 있다
+        if not f:
+            out.append({"key": f"{g}.{k}", "label": names[g, k], "state": "없음", "why": "조사하거나 값을 받아야 함" + (". 없으면 높이 제한 없이 계산" if k == "height" else ". 없으면 면적만 맞춘 정사각형으로 계산" if k == "poly" else "")})
+        elif f["status"] != "confirmed":
+            out.append({"key": f"{g}.{k}", "label": names[g, k], "state": "확인 필요", "why": f"{f['source']}. " + (f.get("note") or "원문과 대조하기 전")})
+    sm = (rec.get("land") or {}).get("summary") or {}
+    if not rec["inputs"].get("land_cost") and not (sm.get("total_100m") or {}).get("base"):
+        out.append({"key": "inputs.land_cost", "label": "토지비", "state": "없음", "why": "매매사례나 공시지가를 받지 못함"})
+    for e in rec["evidence"]:
+        if e.get("how") == "ask" or (e.get("base") is None and e.get("how") != "model"):
+            out.append({"key": f"evidence.{e['key']}", "label": e["label"], "state": "없음", "why": "; ".join(e.get("missing") or [])})
+    return out
+
+
+# ------------------------------------------------------------------ 배치
+def _site_poly(rec):
+    """(윤곽, 변, 면적, 가정 문구)."""
+    poly, edges, area = val(rec, "site", "poly"), val(rec, "site", "edges"), val(rec, "site", "area_m2")
+    if poly:
+        shape = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1]))) / 2
+        if not area or abs(shape / area - 1) <= 0.03:
+            return poly, edges, area or shape, None
+        return poly, edges, area, f"윤곽 면적 {shape:,.0f}㎡가 대지면적 {area:,.0f}㎡와 달라 확인 필요"
+    if not area:
+        raise ProjectError("대지면적이나 윤곽이 있어야 배치를 계산합니다")
+    h = area ** 0.5 / 2
+    return [[-h, -h], [h, -h], [h, h], [-h, h]], edges if edges and len(edges) == 4 else None, area, "실제 윤곽이 없어 면적만 맞춘 정사각형 대지로 계산"
+
+
+def spec(rec, lim: dict, far: float | None = None) -> tuple[dict, str | None]:
+    plan = rec["plan"]
+    if not plan["tower"]:
+        raise ProjectError(f"{plan['label']}은 아직 3차원 배치 계산이 없습니다. scale_review 도구로 규모를 보고 inputs 에 연면적을 넣어 주세요")
+    if not (lim["far"] and lim["bcr"]):
+        raise ProjectError("용적률과 건폐율 한도를 모릅니다. 조사를 진행하거나 limits 에 far, bcr 을 넣어 주세요")
+    poly, edges, area, note = _site_poly(rec)
+    zones = val(rec, "site", "zones") or []
+    has = lambda *w: any(x in str(z) for z in zones for x in w)  # noqa: E731
+    tower = {"use": plan["tower"], "maxCount": 8 if plan["tower"] == "housing" else 3}
+    top = min([x for x in (lim["floors"], plan.get("max_floors")) if x] or [0])
+    if top:
+        tower["maxFloors"] = top
+    car = val(rec, "limits", "parking_m2_per_car")
+    pod = plan["podium"]
+    s = {"site": {"poly": poly, "edges": edges or [], "area": area}, "mode": "new", "priority": "balance", "parkM2": {plan["tower"]: car} if car else {},
+         "law": {"far": far or lim["far"], "bcr": lim["bcr"], "height": lim["height"], "daylight": has("전용주거", "일반주거"), "lat": val(rec, "site", "lat") or 37.5,
+                 "window": 0 if plan["tower"] != "housing" or has("일반상업", "중심상업") else 4 if has("준주거", "근린상업") else 2},
+         "podium": {"use": pod["use"], "floors": pod["floors"], "fh": 4.5, "cover": lim["bcr"]} if pod else {"floors": 0, "fh": 4.5}, "tower": tower}
+    return s, note
+
+
+def scale(pid: str, fit_business: bool = False, far_steps: list[float] | None = None, keep: int = 4, budget: int = 400) -> dict:
+    """배치안 한 차수를 만들고 안마다 사업수지를 돌린다. 이익률이 가장 높은 안을 임시로 고르되, 사람이 고른 것은 아니라고 남긴다."""
+    rec = load(pid)
+    base, n = rec["rev"], (rec["rounds"][-1]["no"] if rec["rounds"] else 0) + 1
+    lim = limits(rec, judge(rec))
+    s0, note = spec(rec, lim)
+    notes, jobs = [*lim["why"], *([note] if note else []), *rec["plan"]["notes"]], []
+    if fit_business:
+        b = {k: v["value"] for k, v in ((rec.get("business") or {}).get("values") or {}).items() if v.get("value") is not None}
+        if not b:
+            raise ProjectError("견줄 사업수지가 없습니다. 먼저 사업수지 엑셀을 넣어 주세요")
+        d = massing_js.call("businessFit", {"spec": s0, "business": b, "site": s0["site"]["area"]})
+        jobs, notes = [("사업수지에 맞춤", d["spec"])], notes + d["held"]
+    else:
+        steps = [min(f, lim["far"]) for f in far_steps] if far_steps else [round(lim["far"] * k, 1) for k in FAR_STEPS]
+        jobs = [(f"용적률 {f:g}%", spec(rec, lim, f)[0]) for f in dict.fromkeys(steps)]
+    out = []
+    for j, (label, sp) in enumerate(jobs):
+        r = massing_js.call("scaleSearch", {"spec": sp, "budget": budget, "keep": keep if j == 0 else 2})
+        notes += [w for w in r["warn"] if w not in notes]
+        for i, o in enumerate(r["options"], 1):
+            out.append({**o, "id": f"{n}-{len(out) + 1}", "label": label, "rank": i})
+    if not out:
+        raise ProjectError("조건에 맞는 배치가 없습니다. " + " ".join(notes) + " 이격, 건폐율, 층수 한도를 확인해 주세요")
+    for x in out:
+        x["feas"] = feasibility(rec, x)
+    ok = [x for x in out if x["feas"].get("margin_pct") is not None]
+    best = max(ok, key=lambda x: x["feas"]["margin_pct"]) if ok else out[0]
+    rec["rounds"] = (rec["rounds"] + [{"no": n, "at": _now(), "why": "사업수지에 맞춘 안" if fit_business else "법규 한도 안의 배치", "limits": {k: lim[k] for k in ("far", "bcr", "height", "floors")}, "notes": notes, "schemes": out}])[-KEEP_ROUNDS:]
+    rec["chosen"] = {"id": best["id"], "by": "auto", "at": _now()}
+    _after_choice(rec, best)
+    return save(rec, f"{n}차 배치안 {len(out)}개 계산, {best['id']}안을 임시로 고름", base)
+
+
+def scheme(rec, sid: str | None = None) -> dict:
+    sid = sid or (rec.get("chosen") or {}).get("id")
+    for r in rec["rounds"]:
+        for x in r["schemes"]:
+            if x["id"] == sid:
+                return x
+    raise ProjectError(f"배치안이 없습니다: {sid}" if sid else "아직 고른 배치안이 없습니다. 먼저 배치안을 계산해 주세요")
+
+
+def choose(pid: str, sid: str | None = None, drawn: dict | None = None, base_rev: int | None = None) -> dict:
+    """안을 고른다. drawn 은 화면에서 옮기거나 새로 계산한 안(MassingFlow.pack 모양)으로, 새 안으로 더해 고른다."""
+    rec = load(pid)
+    base = rec["rev"] if base_rev is None else base_rev
+    if drawn is not None:
+        x = _clean(drawn)
+        if x["metrics"]["use"] != rec["plan"]["tower"]:
+            raise ProjectError("화면의 자산유형이 사업 파일과 다릅니다. 사업 파일의 자산유형을 먼저 바꿔 주세요")
+        if not rec["rounds"]:
+            rec["rounds"] = [{"no": 1, "at": _now(), "why": "화면에서 저장", "limits": {}, "notes": [], "schemes": []}]
+        rd = rec["rounds"][-1]
+        x.update(id=f"{rd['no']}-{max([int(s['id'].split('-')[1]) for s in rd['schemes']] or [0]) + 1}", label="화면에서 저장", rank=1)
+        rd["schemes"].append(x)
+        sid = x["id"]
+    x = scheme(rec, sid)
+    rec["chosen"] = {"id": x["id"], "by": "person", "at": _now()}
+    x["feas"] = feasibility(rec, x)
+    _after_choice(rec, x)
+    return save(rec, f"{x['id']}안 선택, 사업수지 다시 계산", base)
+
+
+def _clean(d: dict) -> dict:
+    """화면이 보낸 안에서 아는 항목만, 숫자는 숫자인지 보고 받는다."""
+    try:
+        m, g = d["metrics"], d["geom"]
+        for k in ("site", "far", "bcr", "floors", "height", "gfa_above", "gfa_total", "basement", "tower_gfa", "base_gfa", "cars", "floors_below", "units", "unit_m2", "excl", "foot"):
+            if isinstance(m[k], bool) or not isinstance(m[k], (int, float)) or not 0 <= m[k] < 1e8:
+                raise ValueError(k)
+        if m.get("existing"):
+            raise ProjectError("기존 건물 증축안은 아직 사업수지 모델이 없어 저장하지 않습니다")
+        if not g["towers"] or len(json.dumps(d)) > 3_000_000:
+            raise ValueError("geom")
+    except (KeyError, TypeError, ValueError) as e:
+        if isinstance(e, ProjectError):
+            raise
+        raise ProjectError(f"배치안 자료가 맞지 않습니다({e})") from e
+    return {k: d.get(k) for k in ("metrics", "parking", "checks", "wings", "forms", "region", "geom")}
+
+
+# ------------------------------------------------------------------ 사업수지
+def assumptions(rec, x: dict) -> dict:
+    """사업수지 가정 {이름: {value, note, source}}. 우선순위: 사람이 준 값 > 고른 배치안 > 근거 있는 추정 > 분석 기본값(나머지는 estimator 가 채움)."""
+    plan, m = rec["plan"], x["metrics"]
+    out = {k: {"value": v, "note": why, "source": "default"} for k, (v, _u, why) in plan["defaults"].items()}
+    land = (rec.get("land") or {}).get("summary") or {}
+    tot = land.get("total_100m") or {}
+    if tot.get("base"):
+        out["land_cost"] = {"value": round(tot["base"], 1), "note": f"토지 시세 추정 {tot['low']:,.0f}~{tot['high']:,.0f}억원의 가운데. {land.get('verdict') or ''}".strip(), "source": "evidence"}
+    if val(rec, "site", "official_won_m2"):
+        out["land_price_krw_m2"] = {"value": val(rec, "site", "official_won_m2"), "note": rec["site"]["official_won_m2"]["source"], "source": "evidence"}
+    if plan["main"] == "datacenter":
+        c, p = asset_inputs.dc_capacity(m["gfa_total"], rec["address"], val(rec, "limits", "grid_mw")), asset_inputs.dc_price(rec["address"])
+        out["capacity_mw"] = {"value": c["base"], "note": f"수전용량 기준. {c['method']}: {c['binding']}에서 멈춤", "source": "evidence"}
+        out["price_per_mw"] = {"value": p["base"], "note": f"수전 1MW당. {p['method']} {p['n']}건({p['low']:g}~{p['high']:g})", "source": "evidence"}
+    for e in rec["evidence"]:
+        if e.get("key") == "sale_price_ppy" and e.get("base"):
+            v = {"value": e["base"], "note": f"{e['method']} {e['n']}건, 전용평당", "source": "evidence"}
+            if plan["main"] == "officetel" and plan["sector"] == "dev_officetel":
+                out["price_large_ppy"] = v
+            elif plan["main"] == "housing" and plan["sector"] == "dev_residential":      # 이 모델의 단가는 공급면적 평당이다
+                out["price_large_ppy" if m["unit_m2"] > 85 else "price_small_ppy"] = {**v, "value": round(e["base"] * 0.75), "note": v["note"] + " × 전용률 75%"}
+    out.update({k: {"value": v, "note": f"규모검토 {x['id']}안: {why}", "source": "scale"} for k, (v, why) in asset_rules.model_inputs(plan, m).items()})
+    out.update({k: {"value": f["value"], "note": f.get("note") or f["source"], "source": "person"} for k, f in rec["inputs"].items()})
+    return out
+
+
+def _run_model(rec, a: dict) -> tuple[dict, list[str]]:
+    from . import cli, sectors
+    from .deal import Deal
+    from .estimate import estimator
+    from .model import MODELS, run_model
+    import yaml
+    sector = rec["plan"]["sector"]
+    spec_ = MODELS[sectors.get(sector).model].SPEC
+    d = Deal({"meta": {"deal_id": rec["id"], "sector": sector, "address": rec["address"]}})
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "assumptions.yaml").write_text(yaml.safe_dump({"assumptions": {k: v for k, v in a.items() if k in spec_}}, allow_unicode=True), encoding="utf-8")
+        cli.apply_inputs(d, Path(tmp), log=lambda *_: None)
+    estimator.run(d)
+    run_model(d)
+    miss = (d.meta.get("model") or {}).get("missing_inputs") or []
+    r = {k: d.val(p) for k, p in (("profit", "returns.profit"), ("margin_pct", "returns.margin_pct"), ("equity_irr_pct", "returns.equity_irr_pct"), ("project_irr_pct", "returns.project_irr_pct"),
+                                  ("tdc", "cost.tdc"), ("land", "cost.land"), ("construction", "cost.construction"), ("revenue", "revenue.total"), ("land_breakeven", "cost.land_breakeven"))}
+    return r, [spec_[n][2] if n in spec_ else n for n in miss]
+
+
+def equipment_gap(rec, a: dict) -> dict | None:
+    """데이터센터: 모델 공사비에는 전용설비·수전 공사가 없다. 공개 사례의 MW당 총사업비에 총사업비가 맞도록 차액을 기타 사업비로 넣는다."""
+    if rec["plan"]["main"] != "datacenter" or "other_dev_cost" in rec["inputs"] or not a.get("land_cost"):
+        return None
+    c = asset_inputs.dc_cost(rec["address"])
+    goal, x = a["capacity_mw"]["value"] * c["base"], 0.0
+    for _ in range(6):                    # 차액을 넣으면 금융비도 늘어 몇 번 맞춘다
+        r, miss = _run_model(rec, {**a, "other_dev_cost": {"value": round(x, 1)}} if x else a)
+        if miss or r["tdc"] is None:
+            return None
+        gap = goal - r["tdc"]
+        if abs(gap) < 1:
+            break
+        x += gap * 0.9
+        if x <= 0:
+            return None
+    return {"value": round(x, 1), "note": f"전용설비·수전 공사 몫. 공개 사례 {c['n']}건의 수전 1MW당 총사업비 {c['base']:g}억원에 총사업비를 맞춘 차액", "source": "evidence"}
+
+
+def feasibility(rec, x: dict) -> dict:
+    """안 하나의 사업수지 요약과 쓴 가정."""
+    a = assumptions(rec, x)
+    gap = equipment_gap(rec, a)
+    if gap:
+        a["other_dev_cost"] = gap
+    try:
+        r, miss = _run_model(rec, a)
+    except (SystemExit, ValueError, ZeroDivisionError) as e:
+        r, miss = {}, [str(e)[:200]]
+    return {**r, "missing": miss, "inputs": a}
+
+
+def business(pid: str, sheets: list[dict], name: str = "사업수지") -> dict:
+    """사업수지 엑셀(시트별 값)에서 면적·금액을 찾아 고른 안과 견준다. 단위를 모르는 금액은 비운다."""
+    rec = load(pid)
+    base, got = rec["rev"], massing_js.call("businessRead", {"sheets": sheets})
+    if not got["values"]:
+        raise ProjectError("엑셀에서 아는 이름의 항목을 찾지 못했습니다(연면적, 용적률, 토지비, 공사비, 매출 등)")
+    rec["business"] = {"name": name, "at": _now(), "values": got["values"], "conflicts": got["conflicts"]}
+    if rec.get("chosen"):
+        _after_choice(rec, scheme(rec))
+    return save(rec, f"{name}에서 {len(got['values'])}개 항목을 읽음", base)
+
+
+def read_xlsx(raw: bytes) -> list[dict]:
+    import io
+    from openpyxl import load_workbook
+    if len(raw) > 10_000_000:
+        raise ProjectError("엑셀 파일이 너무 큽니다(10MB 초과)")
+    wb = load_workbook(io.BytesIO(raw), data_only=True, read_only=True)
+    plain = lambda v: v if v is None or isinstance(v, (int, float, str)) and not isinstance(v, bool) else str(v)  # noqa: E731
+    return [{"name": ws.title, "rows": [[plain(c) for c in row[:120]] for row in ws.iter_rows(max_row=3000, values_only=True)]} for ws in wb if ws.sheet_state == "visible"]
+
+
+def gaps(rec, x: dict) -> list[dict]:
+    """고른 안과 받은 사업수지의 차이."""
+    b = {k: v["value"] for k, v in ((rec.get("business") or {}).get("values") or {}).items() if v.get("value") is not None}
+    if not b:
+        return []
+    m, f = x["metrics"], x.get("feas") or {}
+    a = {"site": m["site"], "gfaAbove": m["gfa_above"], "gfaTotal": m["gfa_total"], "far": m["far"], "bcr": m["bcr"], "floors": m["floors"], "below": m["floors_below"], "units": m["units"] or None, "excl": m["excl"], "cars": m["cars"],
+         "retail": m["base_gfa"] if m.get("base_use") == "retail" else None, "mw": ((f.get("inputs") or {}).get("capacity_mw") or {}).get("value"), "land": f.get("land"), "build": f.get("construction"), "revenue": f.get("revenue"), "cost": f.get("tdc"), "profit": f.get("profit")}
+    lim = rec["rounds"][-1]["limits"]
+    return massing_js.call("businessCompare", {"scale": a, "business": b, "limits": {k: lim[k] for k in ("far", "bcr", "floors") if lim.get(k)}})
+
+
+def _after_choice(rec, x):
+    m = dict(x["metrics"], mw=((x.get("feas") or {}).get("inputs", {}).get("capacity_mw") or {}).get("value"))
+    judge(rec, m)                              # 규모를 알아야 정해지는 항목(영향평가 등)까지 다시 판정
+    rec["gaps"] = gaps(rec, x)
+
+
+def fingerprint(rec) -> str:
+    """IM 숫자를 정하는 값들의 지문. 달라지면 예전 IM 은 낡은 것이다."""
+    x = scheme(rec)
+    return hashlib.sha256(json.dumps([x["id"], x["metrics"], assumptions(rec, x), rec["name"], rec["plan"]["sector"]], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def im_state(rec) -> str:
+    if not rec.get("im"):
+        return "아직 만들지 않음"
+    return "최신" if rec.get("chosen") and rec["im"]["print"] == fingerprint(rec) else "다시 만들어야 함(IM 을 만든 뒤 배치안이나 가정이 바뀜)"
+
+
+def im_inputs(rec) -> tuple[dict, dict]:
+    """(make_im 에 넣을 가정, deal.meta['massing'] 에 넣을 배치안)."""
+    x = scheme(rec)
+    a = {k: v for k, v in assumptions(rec, x).items()}
+    gap = equipment_gap(rec, a)
+    if gap:
+        a["other_dev_cost"] = gap
+    rd = next(r for r in rec["rounds"] if x in r["schemes"])
+    _p, _e, _a, guess = _site_poly(rec)
+    others = sorted((s for s in rd["schemes"] if s is not x), key=lambda s: -((s["feas"] or {}).get("margin_pct") if (s["feas"] or {}).get("margin_pct") is not None else -1e9))[:4]
+    row = lambda s: {"id": s["id"], "label": s["label"], "metrics": s["metrics"], "feas": {k: (s["feas"] or {}).get(k) for k in ("profit", "margin_pct", "equity_irr_pct")}}  # noqa: E731
+    return a, {"id": x["id"], "by": rec["chosen"]["by"], "uses": rec["plan"]["label"], "metrics": x["metrics"], "parking": x["parking"], "checks": x["checks"], "geom": x["geom"], "options": [row(x)] + [row(s) for s in others],
+               "limits": {k: {**(rec["limits"].get(k) or {}), "value": rd["limits"].get(k)} for k in ("far", "bcr", "height")}, "notes": rd["notes"], "guess": guess, "split": rec["plan"]["split"],
+               "asks": [r["name"] for r in rec["rules"] if r["status"] == "ask" and r["kind"] != "incentive"]}
+
+
+def summary(rec) -> dict:
+    """대화와 화면에 보여 줄 요약(좌표는 뺀다)."""
+    head = lambda s: {"id": s["id"], "label": s["label"], **{k: (round(v, 1) if isinstance(v, float) else v) for k, v in s["metrics"].items() if k in ("form", "count", "floors", "floors_below", "height", "far", "bcr", "gfa_above", "gfa_total", "units", "cars")},  # noqa: E731
+                      **{k: (s.get("feas") or {}).get(k) for k in ("revenue", "tdc", "profit", "margin_pct", "equity_irr_pct", "missing")}}
+    rd = rec["rounds"][-1] if rec["rounds"] else None
+    x = scheme(rec) if rec.get("chosen") else None
+    return {"id": rec["id"], "rev": rec["rev"], "name": rec["name"], "address": rec["address"], "uses": rec["plan"]["label"], "sector": rec["plan"]["sector"],
+            "site": {k: v for k, v in rec["site"].items() if k not in ("poly", "edges")} | ({"poly": {**rec["site"]["poly"], "value": f"꼭짓점 {len(rec['site']['poly']['value'])}개"}} if rec["site"].get("poly") else {}), "limits": rec["limits"],
+            "inputs": rec["inputs"], "research": rec["research"], "needs": needs(rec), "rules": [{k: r[k] for k in ("id", "status", "name", "gives", "kind")} for r in rec["rules"]],
+            "round": {"no": rd["no"], "limits": rd["limits"], "notes": rd["notes"], "schemes": [head(s) for s in rd["schemes"]]} if rd else None,
+            "chosen": {**rec["chosen"], **head(x), "inputs": x["feas"]["inputs"]} if x else None, "gaps": rec.get("gaps") or [], "business": {k: rec["business"][k] for k in ("name", "at", "conflicts")} if rec.get("business") else None,
+            "im": {**(rec["im"] or {}), "state": im_state(rec)}, "history": rec["history"][-15:]}

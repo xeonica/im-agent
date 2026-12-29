@@ -196,6 +196,8 @@ class Estimator:
     def run(self):
         addr = self.deal.meta.get("address") or self.deal.get("site.address_input").value
         rg = region_of(addr)
+        for n, g in (self.deal.meta.get("given_estimates") or {}).items():      # 사업 파일에서 근거와 함께 넘어온 추정값이 먼저
+            self.put(n, g["value"], g["unit"], "MODEL", g["note"], ["deal.name"])
         self.const("acq_tax_pct", "acq_tax_pct")
         if self.kind == "housing" and self.deal.meta.get("sector") == "dev_officetel":
             self.officetel_market()

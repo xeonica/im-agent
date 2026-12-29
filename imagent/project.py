@@ -553,6 +553,17 @@ PRICE = {"officetel": ("price_large_ppy", ("dev_officetel",)), "senior": ("depos
 NET_RENT = {"office": {"exit_cap_pct": 4.2, "occupancy_pct": 95.5}, "hotel": {"exit_cap_pct": 5.1, "occupancy_pct": 100}}      # 규모검토 화면(massing_engine.js ECON)과 같은 값
 
 
+BUILD = {"officetel": 732, "housing": 726, "office": 1212, "hotel": 1257, "senior": 738, "retail": 740, "community": 738}      # 만원/평. 화면(massing_engine.js ECON.build)과 같은 값
+
+
+def _mixed_build(plan: dict, m: dict) -> dict | None:
+    """섞은 개발의 공사비 단가. 모델은 건물 전체를 오피스로 보아 비싸게 잡으므로 자산별 단가를 면적으로 가중한다(지하는 주자산 단가)."""
+    rows = [(BUILD.get(q["use"]), q["gfa"]) for q in m.get("mix") or []] + ([(BUILD.get(plan["main"]), m["basement"])] if m["basement"] else [])
+    if plan["sector"] != "dev_mixed" or len(rows) < 2 or any(r is None for r, _ in rows):
+        return None
+    return {"value": round(sum(r * a for r, a in rows) / sum(a for _, a in rows)), "note": "자산별 신축 공사비 단가(추정 — 확인 필요)를 면적으로 가중", "source": "default"}
+
+
 def _mixed_sale_price(rec, m: dict) -> dict | None:
     """섞은 분양 자산의 단가를 계약면적 평당 하나로. 오피스텔은 전용평, 상업시설은 계약평 단가라 매출을 먼저 더한 뒤 면적으로 나눈다. 하나라도 모르면 None."""
     prices, sold, won, by = rec.get("prices") or {}, asset_rules.table()["assets"], 0.0, set()
@@ -620,6 +631,8 @@ def assumptions(rec, x: dict) -> dict:
         out["land_cost"] = {"value": round(tot["base"], 1), "note": f"토지 시세 추정 {tot['low']:,.0f}~{tot['high']:,.0f}억원의 가운데. {land.get('verdict') or ''}".strip(), "source": "evidence"}
     if val(rec, "site", "official_won_m2"):
         out["land_price_krw_m2"] = {"value": val(rec, "site", "official_won_m2"), "note": rec["site"]["official_won_m2"]["source"], "source": "evidence"}
+    if _mixed_build(plan, m):
+        out["construction_ppy"] = _mixed_build(plan, m)
     out.update(_screen_prices(rec, m, "web"))
     if plan["main"] == "datacenter":
         c, p = asset_inputs.dc_capacity(m["gfa_total"], rec["address"], val(rec, "limits", "grid_mw")), asset_inputs.dc_price(rec["address"])

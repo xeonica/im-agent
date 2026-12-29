@@ -380,3 +380,17 @@ console.log(JSON.stringify({ s: F.pack(M, r.S, o), f: M.feas(r.S, o, { land: 800
     f = P.scheme(rec)["feas"]
     assert not f["missing"]
     assert got["f"]["total"] == pytest.approx(f["revenue"], rel=0.02) and got["f"]["cost"] == pytest.approx(f["tdc"], rel=0.08)
+
+
+def test_mixed_building_cost_is_weighted():
+    """섞은 개발의 공사비는 건물 전체를 오피스로 보지 않고 자산별 단가를 면적으로 가중한다. 단가는 화면과 같다."""
+    import re
+    from pathlib import Path
+    uses = [{"asset": "office", "main": True}, {"asset": "officetel", "share_pct": 40}]
+    _, x = _screen_case(uses, {"office": {"price": 15.3}, "officetel": {"price": 3500}}, 5)
+    m, got = x["metrics"], x["feas"]["inputs"]["construction_ppy"]["value"]
+    part = {q["use"]: q["gfa"] for q in m["mix"]}
+    assert got == round((1212 * (part["office"] + m["basement"]) + 732 * part["officetel"]) / m["gfa_total"]) and not x["feas"]["missing"]
+    js = (Path(P.__file__).parent / "web" / "massing_engine.js").read_text(encoding="utf-8")
+    econ = js[js.index("const ECON = {"):js.index("const COST = {")]
+    assert {k: int(v) for k, v in re.findall(r"(\w+): \{ kind.*?build: (\d+)", econ) if k in P.BUILD} == P.BUILD

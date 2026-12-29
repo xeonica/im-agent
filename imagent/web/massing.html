@@ -355,6 +355,7 @@ const USECOL = { office: 0x5c86e6, hotel: 0xe07aa8, officetel: 0x35b38c, senior:
 let gl = null, glWait = !self.THREE && !self.noThree; // glWait: three.js 를 아직 받는 중. 늦거나 막혀도 배치도와 숫자는 먼저 나온다
 self.glUp = () => { glWait = false; if (!gl && self.THREE) initGl(); if (cur && gl) { draw3d(true); $("msg").style.display = "none"; } if (tab === "3d") show(); };
 if (glWait) setTimeout(() => { if (glWait) { glWait = false; if (tab === "3d") show(); } }, 20000);
+if (glWait) { const t = setInterval(() => { if (!glWait) clearInterval(t); else if (self.THREE) { clearInterval(t); glUp(); } }, 300); } // onload 속성이 막힌 화면에서도 3차원을 띄운다
 // 유닛 상자의 위치 버퍼는 geometry.dispose() 로 비워지지 않는다. 따로 비워야 끌 때마다 쌓이지 않는다
 const wipe = G => { G.traverse(x => { if (x.isInstancedMesh) x.dispatchEvent({ type: "dispose" }); if (x.geometry) x.geometry.dispose(); if (x.material) x.material.dispose(); }); G.clear(); };
 const COL = { unit: 0x25c3da, core: 0x8a55d6, sup: 0x8fa3ae, slab: 0xe9edf0, podium: 0xf0a93b, exist: 0x8d969f, site: 0xff5a4c, set: 0xf3d34a, env: 0x7fd08a, ground: 0x2d343b, road: 0x3c454e };

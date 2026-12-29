@@ -58,8 +58,15 @@ def as_of(r: dict, ts: str) -> str:
     return f"{m.group(1)}-{int(m.group(2)) * 3:02d}" if m else ts[:10]
 
 
+def _year(nm: str) -> int:
+    m = re.findall(r"(20\d{2})", nm)
+    return max(int(x) for x in m) if m else 0
+
+
 def find_tables(c) -> dict:
-    """통계표 목록에서 중대형상가 임대료·공실률(분기) 표를 찾는다 → {'rent': row, 'vac': row}."""
+    """통계표 목록에서 중대형상가 임대료·공실률(분기) 표 후보를 찾는다 → {'rent': [row…], 'vac': [row…]}.
+    R-ONE 은 같은 통계를 기준연도별 표('…(2021년)_중대형 상가' 등)로 나눠 두므로 후보를 여럿 돌려주고,
+    실제 값의 최근 시점으로 고른다(choose)."""
     data, _ = c.get(BASE + "SttsApiTbl.do", {"KEY": key("REB_KEY"), "Type": "json", "pIndex": 1, "pSize": 1000})
     rows, _ = _rows(data, "SttsApiTbl")
     if not rows:
@@ -71,15 +78,28 @@ def find_tables(c) -> dict:
             nm = _name(r)
             if "중대형" in nm and word in nm and "지수" not in nm and "변동" not in nm and "증감" not in nm:
                 cyc = str(r.get("DTACYCLE_CD") or "")
-                score = (0 if "분기" in nm or cyc == "QY" else 1, 0 if "지역" in nm or "상권" in nm else 1, len(nm))
+                score = (0 if "분기" in nm or cyc == "QY" else 1, -_year(nm), 0 if "지역" in nm or "상권" in nm else 1, len(nm))
                 cand.append((score, r))
         cand.sort(key=lambda x: x[0])
-        return cand[0][1] if cand else None
+        return [r for _, r in cand[:MAX_CAND]]
 
     out = {"rent": pick("임대료"), "vac": pick("공실률")}
     if not out["rent"] and not out["vac"]:
         raise ApiError(f"R-ONE 통계표 목록 {len(rows)}개 중 '중대형' 임대료·공실률 표 없음")
     return out
+
+
+MAX_CAND = 6      # 기준연도별로 나뉜 표 후보를 몇 개까지 읽어 볼지
+
+
+def _tkey(r: dict) -> str:
+    """시점 비교 키: 202503·20253 → '20253'(연도 + 분기). 표마다 표기가 달라도 비교되게."""
+    t = str(r.get("WRTTIME_IDTFR_ID") or r.get("WRTTIME_DESC") or "")
+    m = re.fullmatch(r"(\d{4})0?([1-4])", t)
+    if m:
+        return m.group(1) + m.group(2)
+    m = re.search(r"(\d{4})\D+([1-4])\s*분기", t)
+    return m.group(1) + m.group(2) if m else t
 
 
 def table_rows(c, row: dict) -> tuple[list[dict], str]:
@@ -97,10 +117,8 @@ def table_rows(c, row: dict) -> tuple[list[dict], str]:
     if not rows:
         raise ApiError(f"R-ONE {sid} 값 없음")
 
-    def t(r):
-        return str(r.get("WRTTIME_IDTFR_ID") or r.get("WRTTIME_DESC") or "")
-    latest = max(t(r) for r in rows)
-    return [r for r in rows if t(r) == latest], ts
+    latest = max(_tkey(r) for r in rows)
+    return [r for r in rows if _tkey(r) == latest], ts
 
 
 def _region_row(rows: list[dict], sido: str | None, sigungu: str | None, word: str):
@@ -139,21 +157,26 @@ def collect(deal, c, status: dict) -> dict | None:
         return None
     got, notes = {}, []
     for kind in ("rent", "vac"):
-        tr = tabs.get(kind)
-        if not tr:
+        best = None          # (시점, 표, 행들, ts) — 후보 표 중 가장 최근 값
+        for tr in tabs.get(kind) or []:
+            try:
+                rows, ts = table_rows(c, tr)
+            except (CollectError, ApiError) as e:
+                notes.append(f"{_name(tr)} 읽기 실패: {str(e)[:60]}")
+                continue
+            if best is None or _tkey(rows[0]) > best[0]:
+                best = (_tkey(rows[0]), tr, rows, ts)
+        if best is None:
             notes.append(f"{kind} 표 없음")
             continue
-        try:
-            rows, ts = table_rows(c, tr)
-        except (CollectError, ApiError) as e:
-            notes.append(f"{_name(tr)} 읽기 실패: {str(e)[:80]}")
-            continue
+        _, tr, rows, ts = best
         r, level = _region_row(rows, sido_short, sgg, "임대료" if kind == "rent" else "공실률")
         if r is None:
             notes.append(f"{_name(tr)}: {sido_short}{' ' + sgg if sgg else ''} 지역 행 없음(지역 예: "
                          + ", ".join(sorted({str(x.get('CLS_NM')) for x in rows})[:6]) + ")")
             continue
         v = _num(r.get("DTA_VAL"))
+        v = None if v is None else round(v, 2)
         if v is None:
             notes.append(f"{_name(tr)}: 값 빈칸")
             continue
@@ -179,7 +202,7 @@ def collect(deal, c, status: dict) -> dict | None:
             ppy = round(rent["value"] * mult * M2_PER_PY, 0)
             rent["ppy"] = ppy
             deal.set("market.reb_retail_rent_ppy", Fact(ppy, "원/평/월", rent["sid"], rent["as_of"], "api",
-                     note=(f"{rent['table']} {rent['region']} {rent['period']} {rent['value']:,}{rent['unit']} × "
+                     note=(f"{rent['table']} {rent['region']} {rent['period']} {rent['value']:,.2f}{rent['unit']} × "
                            f"{'1,000 × ' if mult == 1000 else ''}3.3058 — 1층 기준·임대가능면적(전용+공용)·보증금 전환 포함·관리비 제외")))
     vac = got.get("vac")
     if vac:

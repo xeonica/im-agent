@@ -584,7 +584,7 @@ class Estimator:
         where = lambda g: f"{g['region']}({'상권' if g['level'] == '상권' else '시도 평균 — 이 주소 상권 값 없음'})"  # noqa: E731
         if rent and rent.get("ppy"):
             put_api(n("rent_ppy"), rent["ppy"], "원/평/월", rent,
-                    f"{lab} 부분: 한국부동산원 {rent['table']} {where(rent)} {rent['period']} {rent['value']:,}{rent['unit']} × 3.3058 "
+                    f"{lab} 부분: 한국부동산원 {rent['table']} {where(rent)} {rent['period']} {rent['value']:,.2f}{rent['unit']} × 3.3058 "
                     "— 원문 정의: 1층 기준 계약임대료, 보증금은 전환율로 월세에 포함, 관리비 제외, 임대가능면적(전용 + 공용) 기준. "
                     "2층 이상·지하는 1층보다 낮아 과대일 수 있음(층별 효용비율 미반영)")
             put_api(n("deposit_ppy"), 0.0, "원/평", rent,

@@ -738,6 +738,23 @@ def _cleanup_common(slide, v):
         _drop(slide, "note")
 
 
+TEXT_GAP = 260000     # 표 끝과 그 아래 글 사이
+
+
+def _pull_text(slide):
+    """짧은 표 아래 글을 표 바로 밑으로 올린다(표와 글 사이가 비어 글이 떨어져 보이던 문제)."""
+    txt = tf._resolve(slide, "text")
+    tbs = tf._tables(slide)
+    if txt is None or not tbs:
+        return
+    for gf in tbs:
+        tf._sync_heights(gf.table, shrink=False)
+        tf._fit_height(gf, gf.table)
+    want = max(gf.top + gf.height for gf in tbs) + TEXT_GAP
+    if want < txt.top:
+        txt.height, txt.top = txt.height + (txt.top - want), want
+
+
 class Composer:
     def __init__(self, layout_prs, builder, deal):
         self.prs = layout_prs
@@ -975,10 +992,11 @@ class Composer:
         if charts:
             first_tab = tables[0] if tables else None
             out += self._chart_page(spec, h, charts[0], first_tab, text_lines(texts), tabs, act)
-            for c in charts[1:]:
-                out += self._chart_page(spec, h, c, None, [], tabs, act, cont=True)
-            for t_ in tables[1:]:
-                out += self._table_page(spec, h, t_, tabs, act, cont=True)
+            rest = tables[1:]
+            for c in charts[1:]:                # 남은 차트는 남은 표와 짝지어 반쪽이 빈 장을 만들지 않는다
+                pair = rest.pop(0) if rest and not _dense(rest[0]["v"]) else None
+                out += self._chart_page(spec, h, c, pair, [], tabs, act, cont=True)
+            out += self._rest_tables(spec, h, rest, tabs, act)
             self.method["차트+표"] += 1
             return out
 
@@ -990,24 +1008,8 @@ class Composer:
             return out
 
         if len(tables) >= 2:
-            s, g = self.new(TWO)
-            v = _common(h, tabs, act)
-            v["table"] = tables[0]["v"]
-            v["table#2"] = tables[1]["v"]
-            for i, t_ in enumerate(tables[:2], 1):
-                if t_.get("head"):
-                    v["subhead" + ("" if i == 1 else "#2")] = t_["head"]
-            lines = text_lines(texts)
-            if lines:
-                v["text"] = lines
-            tf.fill_slide(s, v, self.report, h["title"])
-            self._drop_heads(s, v, 2)
-            if "text" not in v:
-                _drop(s, "text")
-            _cleanup_common(s, v)
-            out.append((s, g, TWO))
-            for t_ in tables[2:]:
-                out += self._table_page(spec, h, t_, tabs, act, cont=True)
+            out += self._two_page(h, tables[0], tables[1], text_lines(texts), tabs, act)
+            out += self._rest_tables(spec, h, tables[2:], tabs, act)
             self.method["표 두 개"] += 1
             return out
 
@@ -1027,11 +1029,7 @@ class Composer:
                     t2._element.getparent().remove(t2._element)
                 tf.fill_slide(s, v, self.report, h["title"])
                 self._drop_heads(s, v, 2)
-                tb, txt = tf._resolve(s, "table"), tf._resolve(s, "text")
-                if tb is not None and txt is not None:     # 짧은 표면 글을 표 바로 아래로 올림
-                    want = tb.top + tb.height + 260000
-                    if want < txt.top:
-                        txt.height, txt.top = txt.height + (txt.top - want), want
+                _pull_text(s)
                 _cleanup_common(s, v)
                 out.append((s, g, TWO))
                 self.method["표+글"] += 1
@@ -1095,6 +1093,37 @@ class Composer:
                 if i < len(dots):
                     dots[i]._element.getparent().remove(dots[i]._element)
 
+    def _two_page(self, h, ta, tb, lines, tabs, act, cont=False):
+        s, g = self.new(TWO)
+        v = _common(h, tabs, act)
+        if cont:
+            v = {"tabs": tabs, "tab_active": act, "title": (h["title"] + " (계속)").strip()}
+        v["table"], v["table#2"] = ta["v"], tb["v"]
+        for key, t_ in (("subhead", ta), ("subhead#2", tb)):
+            if t_.get("head"):
+                v[key] = t_["head"]
+        if lines:
+            v["text"] = lines
+        tf.fill_slide(s, v, self.report, h["title"])
+        self._drop_heads(s, v, 2)
+        if "text" not in v:
+            _drop(s, "text")
+        _pull_text(s)
+        _cleanup_common(s, v)
+        return [(s, g, TWO)]
+
+    def _rest_tables(self, spec, h, rest, tabs, act):
+        """첫 장에 못 넣은 표: 둘씩 나란히 놓고, 하나 남거나 글이 긴 표는 전폭 장으로."""
+        out, i = [], 0
+        while i < len(rest):
+            if i + 1 < len(rest) and not _dense(rest[i]["v"]) and not _dense(rest[i + 1]["v"]):
+                out += self._two_page(h, rest[i], rest[i + 1], [], tabs, act, cont=True)
+                i += 2
+            else:
+                out += self._table_page(spec, h, rest[i], tabs, act, cont=True)
+                i += 1
+        return out
+
     def _table_page(self, spec, h, t_, tabs, act, cont=False):
         parts = _split_rows(t_["v"])
         if len(parts) > 1:
@@ -1130,6 +1159,10 @@ class Composer:
         if lines:
             v["text"] = lines
         tf.fill_slide(s, v, self.report, h["title"])
+        if t_ is None and not lines:            # 차트만 있는 장: 오른쪽 반이 비지 않게 전폭으로
+            ch, tb = tf._resolve(s, "chart"), tf._resolve(s, "table")
+            if ch is not None and tb is not None:
+                ch.width = tb.left + tb.width - ch.left
         _replace_with(s, "chart", c["sh"], self.k)
         _drop(s, "unit")
         if t_ is None:
@@ -1148,6 +1181,8 @@ class Composer:
                     dots[i]._element.getparent().remove(dots[i]._element)
         if "text" not in v:
             _drop(s, "text")
+        elif t_ is not None:
+            _pull_text(s)
         _cleanup_common(s, v)
         return [(s, g, CHART)]
 
@@ -1211,6 +1246,8 @@ def restyle(pptx_path, deal, builder, layout: str | Path | None = None) -> dict:
         if miss:
             s0 = made[0][0]
             note = tf._resolve(s0, "note")
+            if made[0][2] == COVER:             # 표지는 각주가 없어 설명 줄에 잇는다
+                note = tf._resolve(s0, "coverDesc")
             extra = "  ·  ".join(miss)
             if note is None:
                 box = s0.shapes.add_textbox(int(104 * 9144 * comp.k / 1.9027559), int(1278 * 9144),
@@ -1227,7 +1264,11 @@ def restyle(pptx_path, deal, builder, layout: str | Path | None = None) -> dict:
             comp.report.append({"where": f"{i}쪽", "kind": "값을 각주로 옮김", "values": miss})
         for s, _g, _no in made:
             fit_note(s)
-            if id(s) not in comp.copied:
+            if id(s) in comp.copied:            # 옮긴 표는 자리가 정해져 있어, 잘리는 칸이 있으면 행 높이·글자를 그 안에서 맞춘다
+                for gf in tf._tables(s):
+                    if any(n > r_.height for n, r_ in zip(tf._row_needs(gf.table), gf.table.rows)):
+                        tf.fit_table(gf, gf.top + gf.height, min_scale=0.7)
+            else:
                 fit_text(s)
                 fit_shrink(s)
             fit_labels(s)

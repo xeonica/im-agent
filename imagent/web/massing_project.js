@@ -45,7 +45,7 @@
   const ACTION = { project_save_screen: "save_screen", project_research: "research", project_make_im: "make", project_get: "open" };
   const httpCall = token => async (tool, args) => {
     const { project_id, ...rest } = args, r = await fetch("massing/project", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token() }, body: JSON.stringify({ action: ACTION[tool], ...(project_id ? { id: project_id } : {}), ...rest }) });
-    if (!r.ok) throw Object.assign(new Error((await r.text()).slice(0, 200) || "서버 오류 " + r.status), { code: r.status >= 502 ? "server_unavailable" : "tool_error" }); return r.json();
+    if (!r.ok) throw Object.assign(new Error((await r.text()).slice(0, 200) || "서버 오류 " + r.status), { code: r.status >= 502 || r.status === 429 && ACTION[tool] === "open" ? "server_unavailable" : "tool_error" }); return r.json();
   };
 
   const api = { make, payload, httpCall };

@@ -175,3 +175,11 @@ def test_notification_stream_is_off(monkeypatch):
     finally:
         srv.should_exit = True
         th.join(5)
+
+
+def test_reading_a_project_is_not_blocked_while_an_im_is_made(client, monkeypatch):
+    """IM 을 만드는 자리가 다 찼어도, 그 화면이 진행 상태를 묻는 읽기는 받는다."""
+    full = guard.Gate(60, 200, 0)
+    monkeypatch.setattr(mcp_server, "PROJECT_GATE", full)
+    go = lambda act: client.post("/massing/project", json={"action": act, "project_id": "p" + "0" * 12}, headers=SAME).status_code  # noqa: E731
+    assert go("make") == 429 and go("open") != 429 and go("assets") == 200

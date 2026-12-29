@@ -730,6 +730,7 @@ def massing_site(address: str, extra_addresses: list[str] | None = None) -> dict
 # 화면이 부르는 주소의 한도(10분에 이용자마다·모두 합쳐·동시에). 대지는 필지마다 한 번씩 부른다
 SITE_GATE, FEAS_GATE, SITE_RECENT = guard.Gate(30, 90, 2), guard.Gate(120, 400, 2), guard.Recent()
 REGION_GATE, PROJECT_GATE, PROJECT_BODY = guard.Gate(20, 60, 2), guard.Gate(60, 200, 2), 2 * 1024 * 1024
+READ_GATE = guard.Gate(200, 800, 8)      # 사업 파일 읽기. IM 을 만드는 몇 분 동안 화면이 10초마다 물어보므로 만드는 자리와 따로 센다
 
 
 @server.custom_route("/massing/site", methods=["POST"])
@@ -873,7 +874,7 @@ async def massing_project_route(request):
         return {**project_mod.summary(rec), "spec": spec}
     b = await guard.read_json(request, PROJECT_BODY)
     try:
-        return JSONResponse(await guard.run(PROJECT_GATE, request, lambda: work(b)))
+        return JSONResponse(await guard.run(READ_GATE if b.get("action") in ("assets", "list", "open") else PROJECT_GATE, request, lambda: work(b)))
     except storage.VersionConflict:
         raise guard.Refused(409, "다른 곳에서 먼저 고친 사업 파일입니다. 다시 불러온 뒤 저장해 주세요") from None
     except massing_js.MassingUnavailable as e:

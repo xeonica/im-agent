@@ -197,7 +197,8 @@ def collect(deal, c, status: dict) -> dict | None:
         got["flr"] = flr
     elif fnote:
         notes.append(fnote)
-    if not got:
+        got["flr_note"] = fnote[:240]
+    if not (got.get("rent") or got.get("vac") or got.get("flr")):
         status["reb_retail"] = "; ".join(notes)[:300] or "값 없음"
         return None
     rent = got.get("rent")

@@ -594,7 +594,7 @@ class Estimator:
             else:
                 put_api(n("rent_ppy"), rent["ppy"], "원/평/월", rent,
                         base + ". 2층 이상·지하는 1층보다 낮아 과대일 수 있음(층별 효용비율 "
-                        + ("값 없음" if not got.get("flr") else "을 층에 맞추지 못함") + ")")
+                        + (f"값 없음: {got.get('flr_note') or '표 없음'}" if not got.get("flr") else "을 층에 맞추지 못함") + ")")
             put_api(n("deposit_ppy"), 0.0, "원/평", rent,
                     f"{lab} 부분: 0 — 부동산원 임대료가 보증금을 전환율로 월세에 넣은 금액이라 보증금을 따로 넣으면 두 번 셈. "
                     "실제 보증금은 렌트롤로 바꿀 것")

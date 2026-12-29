@@ -17,6 +17,7 @@ import yaml
 from ..facts import Fact, Source
 from ..cost import costcalc
 from .. import sectors
+from . import scale_review
 
 HERE = Path(__file__).resolve().parent
 NOTE = "추정 — 확인 필요: "
@@ -207,12 +208,14 @@ class Estimator:
         if self.deal.meta.get("sector") in self.RES_RENT:   # 임대주택: 아파트 월세 실거래
             self.residential_rent()
         self.far_legal()
+        scale_review.envelope(self)      # 용적률이 실제로 들어가는지 — 세대수·층수 추정보다 먼저
         self.design_defaults()
         if self.kind == "housing" and self.deal.meta.get("sector") == "dev_officetel":
             self.officetel_units()
         self.nonres_sale()
         self.rental_sale()
         self.floors()
+        scale_review.tables(self)
         self.schedule()
         self.cost()
         self.statutory_costs(rg)
@@ -810,12 +813,16 @@ class Estimator:
                  ("근린상업", 900), ("유통상업", 1100), ("전용공업", 300), ("일반공업", 350), ("준공업", 400),
                  ("보전녹지", 80), ("생산녹지", 100), ("자연녹지", 100))
 
-    # 서울특별시 도시계획 조례 제55조(용도지역별 용적률). 역사도심(한양도성 안) 상업지역은 따로 낮은 상한.
+    # 서울특별시 도시계획 조례 제48조(용도지역별 용적률). 역사도심(한양도성 안) 상업지역은 따로 낮은 상한.
     SEOUL_FAR = (("제1종전용주거", 100), ("제2종전용주거", 120), ("제1종일반주거", 150), ("제2종일반주거", 200),
                  ("제3종일반주거", 250), ("준주거", 400), ("중심상업", 1000), ("일반상업", 800),
                  ("근린상업", 600), ("유통상업", 600), ("전용공업", 200), ("일반공업", 200), ("준공업", 400),
                  ("보전녹지", 50), ("생산녹지", 50), ("자연녹지", 50))
     SEOUL_FAR_HISTORIC = {"중심상업": 800, "일반상업": 600, "근린상업": 500, "유통상업": 500}
+    # 조례 제50조: 준공업지역의 공동주택·노인복지주택·오피스텔(다른 용도와의 복합 포함)은 250%.
+    # 공공시설 등을 제공하는 지구단위계획으로만 400%까지
+    SEOUL_IND_HOME_FAR = 250
+    HOME_SECTORS = ("dev_residential", "dev_officetel", "dev_rental_housing", "dev_senior_housing")
     HISTORIC_GU = ("종로구", "중구")
 
     @staticmethod
@@ -844,6 +851,8 @@ class Estimator:
                 continue
             if historic and k in self.SEOUL_FAR_HISTORIC:
                 lim = self.SEOUL_FAR_HISTORIC[k]
+            if seoul and k == "준공업" and self.deal.meta.get("sector") in self.HOME_SECTORS:
+                lim = self.SEOUL_IND_HOME_FAR
             tot += av
             acc += av * lim
             used.append(f"{zv} {lim}%")
@@ -859,7 +868,7 @@ class Estimator:
                                                   "— 고시 용적률(assumptions.far_pct)을 넣어야 함"})
         if seoul:
             self.put("far_pct", far, "%", "SEOUL_FAR_ORDINANCE",
-                     "고시문 용적률이 없어 서울시 도시계획 조례 제55조 용도지역별 용적률(면적 가중): " + ", ".join(dict.fromkeys(used))
+                     "고시문 용적률이 없어 서울시 도시계획 조례 제48조 용도지역별 용적률(면적 가중): " + ", ".join(dict.fromkeys(used))
                      + (" — 종로·중구는 역사도심(한양도성 안) 상업지역 상한 적용, 도성 밖이면 더 높음" if historic else "")
                      + " — 지구단위계획·정비(촉진)계획 고시의 기준·허용·상한 용적률이 우선(인센티브로 더 높을 수 있음)"
                      + (f" — 대상지가 {flag} 안이므로 이 값은 참고용(고시 용적률로 바꿔야 함)" if flag else ""))
@@ -895,10 +904,14 @@ class Estimator:
         above = site * far / 100
         return above * (1 + br / 100), above
 
-    # 서울시 도시계획 조례 제54조 건폐율(%) — 층수 추정용(지구단위계획·정비계획이 우선)
+    # 서울시 도시계획 조례 제44조 건폐율(%) — 층수 추정용(지구단위계획·정비계획이 우선)
     SEOUL_BCR = (("제1종전용주거", 50), ("제2종전용주거", 40), ("제1종일반주거", 60), ("제2종일반주거", 60),
                  ("제3종일반주거", 50), ("준주거", 60), ("중심상업", 60), ("일반상업", 60), ("근린상업", 60),
                  ("유통상업", 60), ("전용공업", 60), ("일반공업", 60), ("준공업", 60), ("녹지", 20))
+    # 국토계획법 시행령 제84조 용도지역별 건폐율 상한(%) — 서울 밖 규모검토용(시·군 조례가 더 낮을 수 있음)
+    LAW_BCR = (("제1종전용주거", 50), ("제2종전용주거", 50), ("제1종일반주거", 60), ("제2종일반주거", 60),
+               ("제3종일반주거", 50), ("준주거", 70), ("중심상업", 90), ("일반상업", 80), ("근린상업", 70),
+               ("유통상업", 80), ("전용공업", 70), ("일반공업", 70), ("준공업", 70), ("녹지", 20))
     BASEMENT_PLATE = 0.85      # 분석 기본값(공개 출처 없음) — 지하층 바닥면적 ÷ 대지면적
 
     def floors(self):

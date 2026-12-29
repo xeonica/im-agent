@@ -93,7 +93,7 @@ def test_far_estimate_from_parcel_zoning_area_weighted(tmp_path):
     e = Estimator(d, housing_pfv.SPEC, "housing")
     e.far_legal()
     f = d.get("estimates.far_pct")
-    assert f.value == pytest.approx((600 * 250 + 400 * 400) / 1000)      # 서울: 시 조례 제55조
+    assert f.value == pytest.approx((600 * 250 + 400 * 400) / 1000)      # 서울: 시 조례 제48조
     assert "조례" in f.note and f.status == "review" and f.source_id == "SEOUL_FAR_ORDINANCE"
     d2 = _deal(tmp_path, [("제3종일반주거지역", 600), ("준주거지역", 400)], address="경기도 수원시 팔달구 인계동 1")
     Estimator(d2, housing_pfv.SPEC, "housing").far_legal()

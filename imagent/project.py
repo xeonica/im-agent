@@ -550,26 +550,51 @@ PRICE = {"officetel": ("price_large_ppy", ("dev_officetel",)), "senior": ("depos
          "housing": ("price", ("dev_residential",)), "retail": ("comm_price_ppy", ("dev_officetel", "dev_residential"))}      # 화면의 단가 → 모델 입력. 단위가 같은 모델에만 넣는다
 
 
+NET_RENT = {"office": {"exit_cap_pct": 4.2, "occupancy_pct": 95.5}, "hotel": {"exit_cap_pct": 5.1, "occupancy_pct": 100}}      # 규모검토 화면(massing_engine.js ECON)과 같은 값
+
+
+def _mixed_sale_price(rec, m: dict) -> dict | None:
+    """섞은 분양 자산의 단가를 계약면적 평당 하나로. 오피스텔은 전용평, 상업시설은 계약평 단가라 매출을 먼저 더한 뒤 면적으로 나눈다. 하나라도 모르면 None."""
+    prices, sold, won, by = rec.get("prices") or {}, asset_rules.table()["assets"], 0.0, set()
+    above = m["tower_gfa"] + m["base_gfa"]
+    rows = [q for q in m.get("mix") or [] if sold[q["use"]].get("deal") == "sale" or (q["use"] == "retail" and q["at"] == "podium")]
+    area = sum(q["gfa"] for q in rows) * (1 + m["basement"] / above) if above else 0
+    for q in rows:
+        p = prices.get(q["use"])
+        if not p or not p.get("price") or q["use"] not in ("officetel", "retail"):
+            return None
+        won += p["price"] * (q["excl"] if q["use"] == "officetel" else q["gfa"] * (1 + m["basement"] / above))
+        by.add(p["by"])
+    return {"value": round(won / area, 1), "note": "자산별 단가로 낸 분양 매출 ÷ 분양 계약면적", "source": "person" if by == {"person"} else "evidence"} if area else None
+
+
 def _screen_prices(rec, m: dict, by: str) -> dict:
     """화면에서 온 단가를 이 사업의 모델 입력으로. by: web 웹에서 찾은 시세 | person 사람이 넣은 값."""
     from . import sectors
     from .model import MODELS
     plan, out = rec["plan"], {}
-    spec, sold = MODELS[sectors.get(plan["sector"]).model].SPEC, [u["asset"] for u in plan["uses"] if asset_rules.table()["assets"][u["asset"]].get("deal") == "sale"]
+    spec = MODELS[sectors.get(plan["sector"]).model].SPEC
     for a, q in (rec.get("prices") or {}).items():
         if q["by"] != by:
             continue
         key, only = PRICE[a]
         if a == "housing":
             key = "price_large_ppy" if m["unit_m2"] > 85 else "price_small_ppy"
-        if a == "retail" and plan["sector"] == "dev_mixed":      # 섞인 분양 자산의 단가는 하나뿐이라 상업시설만 분양할 때만 쓴다
-            key, only = "sale_price_ppy", None if sold in ([], ["retail"]) else ()
         rows = [(key, "price")] if only is None or plan["sector"] in only else []
         if a == plan["main"]:
             rows += [("exit_cap_pct", "cap"), ("occupancy_pct", "occ"), ("construction_ppy", "build")]
         for k, f in rows:
             if q.get(f) and k in spec:
                 out[k] = {"value": q[f], "note": q["source"] + (f" {q['url']}" if q.get("url") else ""), "source": "person" if by == "person" else "evidence"}
+        if a == plan["main"] and a in NET_RENT and q.get("price"):       # 화면의 임대료는 관리비와 운영비를 뺀 실질임대료다
+            net = {**NET_RENT[a], "mgmt_ppy": 0, "opex_ppy": 0}
+            for k, v in net.items():
+                if k in spec and k not in out:
+                    out[k] = {"value": v, "note": "규모검토 화면과 같은 기본값(서울 공개 통계). 다른 지역이면 바꿔야 함" if k in NET_RENT[a] else "실질임대료에 이미 반영한 것으로 봄", "source": "default"}
+    if plan["sector"] == "dev_mixed":
+        one = _mixed_sale_price(rec, m)
+        if one and (one["source"] == "person") == (by == "person"):
+            out["sale_price_ppy"] = one
     return out
 
 

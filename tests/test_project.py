@@ -307,7 +307,7 @@ def test_screen_prices_reach_the_model():
     assert (a["comm_price_ppy"]["value"], a["comm_price_ppy"]["source"], a["land_cost"]["value"]) == (2500, "person", 222)
     assert P.scheme(rec)["feas"]["margin_pct"] is not None
     rec["plan"] = asset_rules.compose([{"asset": "office", "main": True}, {"asset": "officetel", "share_pct": 40}, {"asset": "retail"}])
-    assert "sale_price_ppy" not in P._screen_prices(rec, rows[0]["metrics"], "person") and not P._screen_prices(rec, rows[0]["metrics"], "web")
+    assert "sale_price_ppy" not in P._screen_prices(rec, rows[0]["metrics"], "person") and list(P._screen_prices(rec, rows[0]["metrics"], "web")) == ["sale_price_ppy"]      # 하나라도 웹 시세면 근거 있는 추정으로 둔다
 
 
 def test_joined_outline_uses_screen_merge():
@@ -319,3 +319,40 @@ def test_joined_outline_uses_screen_merge():
     assert len(p) == 4 and abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(p, p[1:] + p[:1])) / 2 - 2400) < 15 and len(r["edges"]) == 4
     with pytest.raises(ValueError, match="붙어 있지"):
         joined_outline({"rings": [sq(0), sq(60)], "open": []})
+
+
+def _screen_case(uses, prices, n):
+    addr = f"서울특별시 가상구 시험동 9-{n}"
+    pid = P.open_project(addr, uses)[0]["id"]
+    P.update(pid, site={"area_m2": 2400, "poly": POLY, "zones": ["일반상업지역"]}, limits={"far": 600, "bcr": 60})
+    row = P.scale(pid, far_steps=[600], budget=60)["rounds"][-1]["schemes"][0]
+    rec = P.save_screen(addr, uses, row, prices=prices, land_100m=200)
+    return rec, P.scheme(rec)
+
+
+def test_model_revenue_uses_actual_unit_area():
+    """목표 전용면적이 아니라 배치안의 실제 평균 전용면적으로 매출을 낸다."""
+    _, x = _screen_case("오피스텔", {"officetel": {"price": 3500, "by": "person"}}, 1)
+    m, a = x["metrics"], x["feas"]["inputs"]
+    assert a["units_large"]["value"] * a["area_large_m2"]["value"] == pytest.approx(m["excl"], rel=0.002)
+    gross = m["excl"] / 3.305785 * 3500 / 1e4
+    assert gross * 0.9 < x["feas"]["revenue"] <= gross                      # 건물분 부가세만 빠진다
+
+
+def test_net_rent_gets_screen_defaults():
+    _, x = _screen_case("오피스", {"office": {"price": 15.3, "by": "person"}}, 2)
+    a = x["feas"]["inputs"]
+    assert not x["feas"]["missing"] and (a["exit_cap_pct"]["value"], a["opex_ppy"]["value"], a["exit_cap_pct"]["source"]) == (4.2, 0, "default")
+    _, y = _screen_case("오피스", {"office": {"price": 15.3, "cap": 5, "by": "person"}}, 3)
+    assert y["feas"]["inputs"]["exit_cap_pct"]["value"] == 5
+
+
+def test_mixed_sale_price_joins_units():
+    uses = [{"asset": "office", "main": True}, {"asset": "officetel", "share_pct": 40}, {"asset": "retail", "floors": 1}]
+    rec, x = _screen_case(uses, {"office": {"price": 15.3}, "officetel": {"price": 3500, "by": "person"}, "retail": {"price": 2500, "by": "person"}}, 4)
+    m, a = x["metrics"], x["feas"]["inputs"]
+    k = 1 + m["basement"] / m["gfa_above"]
+    want = sum(q["excl"] * 3500 if q["use"] == "officetel" else q["gfa"] * k * 2500 for q in m["mix"] if q["use"] != "office") / 3.305785
+    assert a["sale_price_ppy"]["value"] * a["sale_area_py"]["value"] == pytest.approx(want, rel=0.005)
+    rec["prices"].pop("retail")
+    assert P._mixed_sale_price(rec, m) is None

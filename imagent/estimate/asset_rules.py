@@ -129,10 +129,11 @@ def model_inputs(plan: dict, m: dict) -> dict:
         out["sale_area_py"] = (py(sale), "분양할 용도의 계약면적(지하 몫 포함)")
         return out
     main = plan["main"]
+    real = m["excl"] / m["units"] if m.get("units") and m.get("excl") else m["unit_m2"]      # 층을 호실로 나누고 남는 폭까지 든 실제 평균. 목표 면적을 쓰면 매출이 적게 나온다
     if retail:
         out["comm_area_py"] = (py(gross(retail)), "저층 상업시설 계약면적(지하 몫 포함)")
     if main == "officetel":
-        out["units_large"], out["area_large_m2"] = (m["units"], "배치안의 호실 수"), (m["unit_m2"], "배치에 쓴 호실당 전용면적")
+        out["units_large"], out["area_large_m2"] = (m["units"], "배치안의 호실 수"), (round(real, 2), "배치안의 호실당 평균 전용면적")
     elif main == "housing":
         big = "large" if m["unit_m2"] > 85 else "small"
         out[f"units_{big}"], out[f"area_{big}_m2"] = (m["units"], "배치안의 세대 수"), (round(m["unit_m2"] / 0.75, 1), "전용면적 ÷ 전용률 75%(공급면적, 분석 기본값)")
@@ -140,7 +141,7 @@ def model_inputs(plan: dict, m: dict) -> dict:
             out["units_small"] = (0, "배치안에 85㎡ 이하 세대 없음")
             out["area_small_m2"] = (84.0, "세대가 없어 계산에 영향 없음")
     elif main == "senior":
-        out["senior_units"], out["unit_excl_py"] = (m["units"], "배치안의 세대 수"), (py(m["unit_m2"]), "배치에 쓴 세대당 전용면적")
+        out["senior_units"], out["unit_excl_py"] = (m["units"], "배치안의 세대 수"), (round(real / M2_PER_PY, 2), "배치안의 세대당 평균 전용면적")
     elif A[main]["deal"] == "lease":
         out["nla_py"] = (py(gross(m["tower_gfa"])), "본 용도의 계약면적(지하 몫 포함)")
     return out

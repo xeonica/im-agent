@@ -244,21 +244,34 @@ def floor_token(text: str):
     return None
 
 
+def _row_floor_region(r: dict):
+    """한 행의 (층 토큰, 지역 이름). 표마다 배치가 다르다:
+    ① 층이 항목(ITM)에 있고 지역이 분류(CLS)에 ② 층이 분류(CLS)에 있고 지역(상권)이 그룹(GRP)에 ③ 분류 경로 끝이 층."""
+    itm = " ".join(str(r.get(k) or "") for k in ("ITM_FULLNM", "ITM_NM"))
+    cls_full = str(r.get("CLS_FULLNM") or r.get("CLS_NM") or "")
+    cls_nm = str(r.get("CLS_NM") or re.split(r"[>/]", cls_full)[-1])
+    grp = str(r.get("GRP_FULLNM") or r.get("GRP_NM") or "")
+    tok = floor_token(itm)
+    if tok:
+        return tok, " > ".join(x for x in (grp, cls_full) if x) if grp else cls_full
+    tok = floor_token(cls_nm)
+    if tok:
+        parts = re.split(r"[>/]", cls_full)
+        rest = ">".join(parts[:-1]) if len(parts) > 1 and floor_token(parts[-1]) else ""
+        return tok, grp or rest or "전국"
+    return None, None
+
+
 def _ratio_sets(rows: list[dict]) -> dict:
-    """행들 → {지역 이름: {층 토큰: 비율(1층=100)}}."""
+    """행들 → {지역 이름: {층 토큰: 비율(1층=100)}}. 효용비율 항목이 없으면 층별 임대료 ÷ 1층 임대료."""
     by: dict[str, dict] = {}
     for r in rows:
-        itm = " ".join(str(r.get(k) or "") for k in ("ITM_FULLNM", "ITM_NM", "GRP_NM"))
-        cls = str(r.get("CLS_FULLNM") or r.get("CLS_NM") or "")
-        tok, region = floor_token(itm), cls
-        if tok is None:                         # 층이 분류(CLS) 끝에 있는 표
-            parts = re.split(r"[>/]", cls)
-            tok = floor_token(parts[-1]) if parts else None
-            region = ">".join(parts[:-1]) if tok else cls
+        tok, region = _row_floor_region(r)
         v = _num(r.get("DTA_VAL"))
         if tok is None or v is None:
             continue
-        kind = "eff" if "효용" in itm or "효용" in cls else "rent"
+        txt = " ".join(str(r.get(k) or "") for k in ("ITM_NM", "ITM_FULLNM", "UI_NM", "CLS_NM"))
+        kind = "eff" if "효용" in txt else "rent"
         by.setdefault(region, {}).setdefault(kind, {})[tok] = v
     out = {}
     for region, d in by.items():
@@ -272,21 +285,22 @@ def _ratio_sets(rows: list[dict]) -> dict:
 
 
 def _pick_region(sets: dict, sido: str | None, sigungu: str | None):
-    """시군구 이름이 든 상권(2층 이상 값이 둘 이상) → 시도 → 전국."""
+    """시군구 이름이 든 상권(2층 이상 값이 둘 이상) → 시도 → 전국. 지역 이름에 시도가 없는 표(상권 이름만)도 받는다."""
     sd = (sido or "")[:2]
-    useful = {r: v for r, v in sets.items() if sum(1 for k in v if k != ("F", 1, 1)) >= 1}
+    useful = {r: v for r, v in sets.items() if any(k != ("F", 1, 1) for k in v)}
     stem = re.sub(r"(구|시|군)$", "", sigungu or "")
-    last = lambda r: re.split(r"[>/]", r)[-1]  # noqa: E731
+    last = lambda r: re.split(r"[>/]", r)[-1].strip()  # noqa: E731
+    named_sido = any(sd and sd in r and re.search(r"[>/]", r) for r in useful)   # 지역이 '서울>도심>종로' 같은 경로인 표
     if len(stem) >= 2:
         for r, v in useful.items():
-            if sd in r and stem in last(r) and sum(1 for k in v if k[0] == "F" and k[1] >= 2) >= 2:
+            if (sd in r or not named_sido) and stem in last(r) and sum(1 for k in v if k[0] == "F" and k[1] >= 2) >= 2:
                 return r, "상권"
     for r in useful:
-        nm = last(r).strip()
+        nm = last(r)
         if sd and (nm == sd or nm.startswith(sd) and len(nm) <= 5):
             return r, "시도"
     for r in useful:
-        if last(r).strip() in ("전국", "전체", "합계"):
+        if last(r) in ("전국", "전체", "합계"):
             return r, "전국"
     return None, None
 
@@ -310,8 +324,10 @@ def floor_ratios(c, cands: list[dict], sido: str | None, sigungu: str | None):
     region, level = _pick_region(sets, sido, sigungu)
     if region is None:
         r0 = rows[0]
-        sample = ", ".join(f"{k}={str(r0.get(k))[:20]}" for k in ("CLS_NM", "CLS_FULLNM", "ITM_NM", "GRP_NM", "UI_NM") if r0.get(k))
-        return None, f"{_name(tr)}: 층별 값 해석 못 함(행 {len(rows)}개, 예: {sample})"
+        sample = ", ".join(f"{k}={str(r0.get(k))[:20]}" for k in ("CLS_NM", "CLS_FULLNM", "ITM_NM", "GRP_NM", "GRP_FULLNM", "UI_NM")
+                           if r0.get(k))
+        regs = ", ".join(sorted(sets)[:5])
+        return None, f"{_name(tr)}: 층별 값 해석 못 함(행 {len(rows)}개, 지역 {len(sets)}곳: {regs}; 예: {sample})"
     rr = sets[region]
     period = str(rows[0].get("WRTTIME_DESC") or rows[0].get("WRTTIME_IDTFR_ID"))
     return {"ratios": [{"kind": k[0], "lo": k[1], "hi": k[2], "pct": round(v, 1)} for k, v in sorted(rr.items())],

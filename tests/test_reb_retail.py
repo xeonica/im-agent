@@ -49,3 +49,17 @@ def test_floor_ratios_from_rents_when_no_utility_item():
     sets = R._ratio_sets(rows)
     assert sets["서울"] == {("F", 1, 1): 100.0, ("F", 2, 2): 50.0, ("F", 6, 10): 37.5}
     assert R.floor_pct([{"kind": "F", "lo": 2, "hi": 2, "pct": 50.0}], "5F") == (50.0, "2층(위층 값 없음)")
+
+
+def test_floor_ratios_floor_in_cls_region_in_grp():
+    """서버 표 배치: CLS_NM = 층, GRP_NM = 상권, ITM_NM = 임대료·효용비율."""
+    from imagent.collect import reb_retail as R
+    rows = []
+    for g, base in (("서울", 60.0), ("종로", 80.0), ("가흥택지개발지구", 20.0)):
+        for f, k in (("지하1층", .4), ("1층", 1.0), ("2층", .5), ("3층", .45), ("4층 이상", .4)):
+            rows.append({"CLS_NM": f, "CLS_FULLNM": f, "GRP_NM": g, "ITM_NM": "임대료", "UI_NM": "천원/㎡", "DTA_VAL": str(base * k)})
+            rows.append({"CLS_NM": f, "CLS_FULLNM": f, "GRP_NM": g, "ITM_NM": "효용비율", "UI_NM": "%", "DTA_VAL": str(k * 100)})
+    sets = R._ratio_sets(rows)
+    assert sets["종로"][("F", 2, 2)] == 50.0 and sets["종로"][("B", 1, 99)] == 40.0
+    assert R._pick_region(sets, "서울", "종로구") == ("종로", "상권")
+    assert R._pick_region(sets, "서울", "강남구") == ("서울", "시도")

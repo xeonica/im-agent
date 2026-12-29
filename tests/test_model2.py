@@ -159,4 +159,4 @@ def test_new_items_in_other_kinds(deal_dir, kind):
     assert sum(_row(r, "제세공과금|개발부담금")) == pytest.approx(3)
     assert r["checks"]["자금원천 = 자금사용(청산까지)"] == pytest.approx(0, abs=1e-6)
     assert r["loan_bep_pct"] is None or kind == "housing"
-    assert r["tdc"] > base["tdc"]
+    assert r["tic_ex_finance"] > base["tic_ex_finance"]      # 금융비는 Tr.B 한도를 넣으면 출자로 대체돼 줄 수 있어 뺀다

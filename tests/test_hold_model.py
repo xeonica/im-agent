@@ -93,7 +93,17 @@ def test_builds_without_soffice():
 @pytest.mark.parametrize("extra,rr", [({}, False), ({"amort_years": 20, "io_years": 2, "hold_years": 7}, False),
                                       ({"ltv_pct": 0, "other_income": None, "am_fee_pct": None}, False),
                                       ({"amort_years": 25, "io_years": 1}, True),
-                                      ({"rent_step_years": 2}, False), ({"rent_step_years": 3}, True)])
+                                      ({"rent_step_years": 2}, False), ({"rent_step_years": 3}, True),
+                                      # 부가세(건물분 비율은 자동 추정됨)·보수·재임대 비용 — PPT 와 엑셀이 갈라지던 항목
+                                      ({"bldg_ratio_pct": 40, "acq_fee_pct": 0.5, "setup_fee": 1, "trustee_fee_pct": 0.05,
+                                        "admin_fee_pct": 0.03, "sales_fee_pct": 0.02}, False),
+                                      ({"lc_months": 1, "ti_ppy": 200000, "downtime_months": 3, "renewal_pct": 40,
+                                        "lease_term_years": 3}, True),
+                                      ({"lc_months": 1, "bldg_ratio_pct": 40}, True),
+                                      ({"lc_months": 1, "downtime_months": 2, "wale_yr": 2.6, "lease_term_years": 4,
+                                        "rent_step_years": 2}, False),
+                                      ({"lc_months": 1, "ti_ppy": 100000, "wale_yr": 3}, False),
+                                      ({"lc_months": 1, "lease_term_years": 5}, False)])
 def test_formulas_match_engine(tmp_path, extra, rr):
     p = {**OP, **extra}
     leases = LEASES if rr else None
@@ -131,3 +141,19 @@ def test_rollover_rows_sum_to_model_rent():
     for y in range(1, 7):
         per, vac = rr_rent_by_lease(OP, y, LEASES)
         assert sum(per) + vac == pytest.approx(rr_revenue(OP, y, LEASES)["rent"])
+
+
+def test_every_hold_input_is_in_workbook_or_warned():
+    """엔진 입력이 엑셀 수식에도 없고 경고 목록에도 없으면, 엑셀과 PPT 가 말없이 갈라진다."""
+    from imagent.render.xlsx_hold import ENGINE_ONLY, INPUTS
+    have = {nm for _, items in INPUTS for nm, _ in items}
+    # 앞의 것이 켜져야만 쓰이는 보조 입력 · 수익률 표 밖의 성과보수
+    tied = {"refi_rate_pct", "refi_fee_pct", "mezz_rate_pct", "mezz_fee_pct", "hedge_ratio_pct", "deposit_yield_pct",
+            "sales_growth_pct", "hurdle_pct", "carry_pct"}
+    assert set(O.SPEC) - have - set(ENGINE_ONLY) - tied == set()
+    p = {**OP, "mezz_ltv_pct": 10, "mezz_rate_pct": 8}
+    wb = Workbook()
+    wb.remove(wb.active)
+    add_hold_model(wb, p, O.compute(p), "합성")
+    text = " ".join(str(c.value) for r in wb["Results"].iter_rows(max_row=8) for c in r if c.value)
+    assert "엑셀 수식에 없는 입력" in text and "중순위 대출" in text

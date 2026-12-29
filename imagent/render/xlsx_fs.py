@@ -82,7 +82,7 @@ def add_fs_sheets(wb, res: dict, start: str | None = None) -> list[str]:
     bldg = [sum(a[m] for k, a in rows.items() if FS.treatment(k) == FS.BLDG) for m in range(T)]
     exp = [sum(a[m] for k, a in rows.items() if FS.treatment(k) == FS.EXP) for m in range(T)]
     fin = [led["bridge_int"][m] + led["trust"][m] + led["pf_fee"][m] + led["int_a"][m] + led["int_b"][m]
-           + led["int_s"][m] for m in range(T)]
+           + led["int_s"][m] + led["int_c"][m] + led["undrawn"][m] for m in range(T)]
     put("land", "토지 자산화 사업비", vals=land, kind="입력")
     put("bldg", "건물 자산화 사업비", vals=bldg, kind="입력")
     put("exp", "비용 처리 사업비(판관비·토지 보유세)", vals=exp, kind="입력")
@@ -93,8 +93,8 @@ def add_fs_sheets(wb, res: dict, start: str | None = None) -> list[str]:
     put("relief", "시공사 분양불(미지급 발생)", vals=list(led["own_constr_relief"]), kind="입력")
     put("defer", "분양불 지급", vals=list(led["deferred_pay"]), kind="입력")
     put("tax", "법인세", vals=list(led["tax"]), kind="입력")
-    put("borrow", "차입", vals=[led["bridge_in"][m] + led["pf_a_in"][m] + led["pf_b_in"][m] + led["senior_in"][m]
-                              for m in range(T)], kind="입력")
+    put("borrow", "차입", vals=[led["bridge_in"][m] + led["pf_a_in"][m] + led["pf_b_in"][m] + led["pf_c_in"][m]
+                              + led["senior_in"][m] for m in range(T)], kind="입력")
     put("repay", "차입 상환", vals=[led["bridge_out"][m] + led["pf_out"][m] + led["senior_out"][m] for m in range(T)],
         kind="입력")
     put("eq_in", "출자", vals=list(led["equity_in"]), kind="입력")

@@ -12,7 +12,7 @@ ALIASES = {"reits": "reits", "리츠": "reits", "reit": "reits", "fund": "fund",
            "부동산펀드": "fund", "pfv": "pfv", "PFV": "pfv"}
 
 VEHICLES = {
-    "pfv": {"label": "PFV(프로젝트금융투자회사)", "law": "법인세법 제51조의2 명목회사",
+    "pfv": {"label": "PFV(프로젝트금융투자회사)", "law": "조세특례제한법 제104조의31 명목회사",
             "investor": "출자자", "services": [
                 ("자산관리회사(AMC)", "PFV 업무 위탁", "위탁"),
                 ("자금관리 사무수탁", "자금 집행·관리", "자금관리"),

@@ -232,3 +232,25 @@ def test_op_mixed_retail_from_reb(tmp_path):
     assert e("seg_retail_opex_ppy").value == 0.0
     assert res["model"]["missing"] == [] and res["check"]["pass"]
     assert deal.val("estimates.purchase_price")
+
+
+def test_op_mixed_retail_rent_by_floor_utility(tmp_path):
+    """1층 기준 부동산원 임대료 × 근생 층별 면적 가중 효용비율(1층 = 100)."""
+    from imagent.facts import Source
+
+    def extra(deal):
+        for sid in ("API_REB_T2", "API_REB_T3", "API_REB_F"):
+            deal.add_source(Source(id=sid, title="한국부동산원 R-ONE 시험", publisher="한국부동산원", method="api"))
+        deal.meta["floor_uses"]["floor_m2"] = {"retail": {"B1": 1000.0, "1F": 1000.0, "2F": 2000.0}}
+        deal.meta["reb_retail"] = {
+            "rent": {"value": 52.3, "unit": "천원/㎡", "region": "서울>도심>종로", "level": "상권", "period": "2025년 3분기",
+                     "as_of": "2025-09", "sid": "API_REB_T2", "table": "중대형상가 임대료", "item": "", "ppy": 172893.0},
+            "flr": {"ratios": [{"kind": "B", "lo": 1, "hi": 99, "pct": 40.0}, {"kind": "F", "lo": 1, "hi": 1, "pct": 100.0},
+                               {"kind": "F", "lo": 2, "hi": 2, "pct": 60.0}],
+                    "region": "서울>도심>종로", "level": "상권", "period": "2025년 3분기", "as_of": "2025-09",
+                    "sid": "API_REB_F", "table": "층별 효용비율", "ts": "2026-12-29"}}
+    res, deal = _mixed_deal(tmp_path, extra=extra)
+    f = deal.get("estimates.seg_retail_rent_ppy")
+    assert f.value == round(172893.0 * 65.0 / 100, 0) and "65.0%" in f.note
+    assert any("층별 보정 65.0%" in r["reason"] for r in deal.review)
+    assert res["check"]["pass"]

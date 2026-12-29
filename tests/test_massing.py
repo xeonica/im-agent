@@ -49,7 +49,7 @@ def test_options_obey_limits(use, opt):
     r = node(f"""const r = M.searchAll(spec("{use}", {json.dumps(opt)}), 200), S = r.S;
     console.log(JSON.stringify(r.options.map(o => ({{ far: o.far, foot: o.foot, h: o.height, floors: o.floors, units: o.units, cars: o.cars, stalls: o.stalls, b: o.bFloors, region: o.region,
       gfa: (o.base ? o.base.far : 0) + wings(o).reduce((s, [, g]) => s + g.w.L * g.w.D * g.n, 0), counted: wings(o).reduce((s, [, g]) => s + g.plan.units.length * g.n, 0),
-      inside: wings(o).every(([, g]) => M.fits(M.corners(g.w), o.region === "on" ? S.base.poly : S.site.poly, o.region === "on" ? null : S.clear)),
+      inside: wings(o).every(([, g]) => o.region === "on" ? M.onBase(M.corners(g.w), o.base) : M.fits(M.corners(g.w), S.site.poly, S.clear)),
       gap: Math.min(1e9, ...o.towers.flatMap((a, i) => o.towers.slice(i + 1).map(b => Math.min(...a.groups.flatMap(p => b.groups.map(q => M.polyDist(M.corners(p.w), M.corners(q.w))))) - (use === "housing" ? 4 : S.tower.minGap)))),
       face: use !== "housing" ? 0 : Math.min(1e9, ...o.towers.flatMap((a, i) => o.towers.flatMap((b, j) => i === j ? [] : a.groups.flatMap(g => rays(g.w, b)).map(d => d - Math.max(10, 0.5 * (a.z - a.z0)))))),
       sunOk: !S.law.daylight || wings(o).every(([, g]) => M.northOk(g.w, g.z1, S.site, true)),
@@ -578,3 +578,19 @@ def test_seoul_commercial_housing_follows_annex_16():
 const a = p(2), lv = (S, o, n) => (M.checks(S, o).find(c => c.name === n) || {}).level, area = Math.abs(M.area(a.S.site.poly)), b = p(0);
 console.log(JSON.stringify([Math.max(...a.options.map(o => o.towerGfa / area * 100)), a.options.every(o => lv(a.S, o, "주거 아닌 용도 비율") === "ok"), lv(b.S, b.options[0], "용도 허용"), M.zoneRules("seoul-com", ["housing", "officetel"]).ban, M.zoneRules("seoul-com", ["housing", "retail"]).ban, M.zoneRules("seoul-com", ["hotel", "retail"]).ban]));""")
     assert 300 < r[0] <= 400.1 and r[1:] == [True, "bad", "housing", "", ""]
+
+
+@needs_node
+def test_podium_types_differ_and_fit():
+    """저층부 유형: 대지에 맞는 것만, 비운 자리는 건물과 겹치지 않고 면적이 맞다."""
+    out = node("""
+const run=(w,d,types)=>M.searchAll({site:{poly:[[0,0],[w,0],[w,d],[0,d]],edges:[{road:20,setback:2},{setback:1},{setback:1},{setback:1}]},law:{bcr:60,far:600,window:0,lat:37.5},mode:'new',
+ podium:{use:'retail',floors:2,fh:4.5,cover:60,types},tower:{use:'officetel',maxCount:2},priority:'balance'},120);
+const A=p=>Math.abs(M.area(p)),r=run(80,55),kinds=[...new Set(r.options.map(o=>o.base.type))];
+const ok=r.options.every(o=>Math.abs(M.partsOf(o.base).reduce((s,q)=>s+A(q.outer)-(q.hole?A(q.hole):0),0)-o.base.area)<.5&&o.farPct<=600.1&&o.bcrPct<=60.1&&(!o.openArea||(o.openFar>600&&o.openFar<=720.01)));
+const c=r.options.find(o=>o.base.type==='court'),small=run(28,24);
+console.log(JSON.stringify({kinds,ok,hole:!!c&&Math.abs(A(M.partsOf(c.base)[0].hole)-c.base.open[0].area)<.5,only:[...new Set(run(80,55,['u']).options.map(o=>o.base.type))],small:[...new Set(small.options.map(o=>o.base.type))],skip:small.S.podSkip.every(x=>x.why)}));
+""")
+    assert len(out["kinds"]) >= 5 and out["ok"] and out["hole"]
+    assert out["only"] == ["u"]
+    assert "court" not in out["small"] and out["skip"]

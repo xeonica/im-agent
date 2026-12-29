@@ -75,6 +75,57 @@
     return area(best) <= target * 1.001 ? best : null;
   }
   /** 건물을 한쪽(N·S·E·W)에 붙이려면 반대쪽 변을 주로 민다 */
+  /** 반평면(점 p 에서 n 쪽)으로 자른 다각형 */
+  function clip(poly, p, n) {
+    const h = q => (q[0] - p[0]) * n[0] + (q[1] - p[1]) * n[1], out = [];
+    poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length], x = h(a), y = h(b); if (x >= 0) out.push(a); if ((x > EPS && y < -EPS) || (x < -EPS && y > EPS)) { const t = x / (x - y); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } });
+    return out.length > 2 && Math.abs(area(out)) > 1 ? out : null;
+  }
+  /** 저층부 한 덩어리: 바깥선과 가운데 빈 자리. poly 는 둘을 한 줄로 이은 윤곽(넓이·칠하기용), loops 는 선 긋기용 */
+  function part(outer, hole) {
+    if (!hole) return { poly: outer, outer, hole: null, loops: [outer] };
+    const h = hole.slice().reverse(); let bi = 0, bj = 0, m = Infinity; outer.forEach((a, i) => h.forEach((b, j) => { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d < m) { m = d; bi = i; bj = j; } }));
+    return { poly: [...outer.slice(0, bi + 1), ...h.slice(bj), ...h.slice(0, bj + 1), ...outer.slice(bi)], outer, hole, loops: [outer, h] };
+  }
+  const partsOf = b => b.parts || [part(b.poly)];
+  /** 사각형 c 가 저층부(기존 건물) 위에 온전히 얹히는가 */
+  const onBase = (c, b) => partsOf(b).some(q => fits(c, q.outer) && (!q.hole || polyDist(c, q.hole) > EPS));
+  const baseDist = (c, b) => Math.min(...partsOf(b).map(q => polyDist(c, q.outer)));
+  const outN = (p, i) => { const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; };
+  const edgeL = (p, i) => { const a = p[i], b = p[(i + 1) % p.length]; return Math.hypot(b[0] - a[0], b[1] - a[1]); };
+  const PODS = { full: "넓은 저층부", court: "가운데 정원", u: "길로 열린 마당", split: "가운데 보행길", plaza: "앞마당 광장", slim: "작은 저층부", apart: "길가 저층동과 타워" };
+  const SHOP = 11, PLAZA_W = 9, PLAZA_A = 90, WALK = 10; // 점포 깊이(추정 — 확인 필요), 공개공지 최소 폭·넓이(서울 건축 조례 제26조), 보행길 폭
+  /** 대지에 맞는 저층부 유형들. ds: 변마다 띄울 거리, cap: 바닥 한도(㎡). 안 되는 유형은 까닭과 함께 skip 에 남긴다 */
+  function podiums(S, ds, cap) {
+    const { poly, edges } = S.site, out = [], skip = [], want = S.podium.types, t = S.tower, wide = p => q => !!(q && inset(q, q.map(() => p / 2)));
+    const bars = shapes(Object.assign({}, t, { forms: ["bar"] }), Object.assign({ base: null }, S)).map(x => Math.min(x.wings[0].L, x.wings[0].D)), DT = (bars.length ? Math.min(...bars) : 18) + 1; // 타워가 얹힐 깊이
+    const roads = edges.map(e => e.road || 0), top = Math.max(...roads), len = poly.map((_, i) => edgeL(poly, i)); let fi = 0; poly.forEach((_, i) => { const v = k => (roads[k] === top ? 1e6 : 0) + len[k] + (outN(poly, k)[1] < -0.5 ? 0.5 : 0); if (v(i) > v(fi)) fi = i; });
+    const F = outN(poly, fi), into = [-F[0], -F[1]]; S.front = { edge: fi, known: top > 0 };
+    const face = q => { let b = -1; q.forEach((_, i) => { const n = outN(q, i); if (n[0] * F[0] + n[1] * F[1] > 0.9 && (b < 0 || edgeL(q, i) > edgeL(q, b))) b = i; }); return b; };
+    const at0 = k => inset(poly, ds.map(d => d + k)), all = Math.sqrt(area(poly)), scan = f => { for (let k = 0; k < all * 0.3; k += 0.5) { const q = at0(k); if (!q) return null; const x = f(q); if (x && x.parts.reduce((m, v) => m + area(v.poly), 0) <= cap * 1.0005) return x; } return null; };
+    const put = (type, x, why) => { if (want && want.length && !want.includes(type)) return; if (!x) return skip.push({ type, name: PODS[type], why }); const a = x.parts.reduce((m, v) => m + area(v.poly), 0); out.push({ type, name: PODS[type], parts: x.parts, poly: x.parts[0].poly, area: a, region: x.region || "on", open: (x.open || []).filter(o => o.poly).map(o => Object.assign(o, { area: Math.abs(area(o.poly)) })) }); };
+    const full = insetTo(poly, ds, cap); put("full", full && { parts: [part(full)] }, "저층부가 대지에 들어가지 않음");
+    if (S.siteArea < 600) return { list: out, skip }; // 작은 대지는 비울 자리가 없다
+    // 가운데 정원: 타워가 설 한쪽은 깊게, 나머지는 점포 깊이로 두르고 가운데를 비운다
+    put("court", scan(q => { let best = null, deep = 0; const v = i => { const n = outN(q, i); return edgeL(q, i) - (S.law.daylight && n[1] > 0.5 ? 1e4 : 0) - (n[0] * F[0] + n[1] * F[1] > 0.9 ? 1e3 : 0); }; q.forEach((_, i) => { if (v(i) > v(deep)) deep = i; });
+      for (let w = SHOP; w <= 30; w += 1) { const h = inset(q, q.map((_, i) => i === deep ? Math.max(DT, w) : w)); if (!h || area(h) < Math.max(120, S.siteArea * 0.04) || !wide(PLAZA_W)(h)) break; const g = { parts: [part(q, h)], open: [{ kind: "정원", poly: h, w: PLAZA_W, note: "1층에 길에서 들어오는 통로를 내야 공개공지로 인정받을 수 있음" }] }; if (area(q) - area(h) > cap && best) break; best = g; } return best; }), `타워 깊이 ${Math.round(DT)}m와 점포를 두르면 가운데에 폭 ${PLAZA_W}m가 남지 않음`);
+    // 길로 열린 마당(ㄷ자)
+    put("u", scan(q => { const i = face(q); if (i < 0) return null; const a = q[i], L = edgeL(q, i), d = [(q[(i + 1) % q.length][0] - a[0]) / L, (q[(i + 1) % q.length][1] - a[1]) / L], P = (u, v) => [a[0] + d[0] * u + into[0] * v, a[1] + d[1] * u + into[1] * v], need = area(q) - cap;
+      for (const k of [0.4, 0.5, 0.6]) { const w = Math.min(L - 2 * SHOP, Math.max(12, L * k)); if (w < 12) return null; const u0 = (L - w) / 2, dep = Math.min(...[u0, L / 2, u0 + w].map(u => rayOut(P(u, 0.1), into, q))), dp = Math.min(dep - DT, Math.max(10, dep * 0.35, need / w)); if (dp < 10) return null; if (w * dp < need - 1) continue;
+        const N = [P(u0, 0), P(u0, dp), P(u0 + w, dp), P(u0 + w, 0)]; if (!N.slice(1, 3).every(p => inside(p, q))) return null; return { parts: [part([...q.slice(0, i + 1), ...N, ...q.slice(i + 1)])], open: [{ kind: "마당", poly: ccw([N[0], N[3], N[2], N[1]]), w: Math.min(w, dp) }] }; } return null; }), "길에 닿은 변이 짧거나 대지가 얕아 마당을 낼 수 없음");
+    // 둘로 나누고 가운데 보행길
+    put("split", scan(q => { const i = face(q); if (i < 0) return null; const a = q[i], b = q[(i + 1) % q.length], L = edgeL(q, i), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+      for (const k of [0.5, 0.6]) { const m = u => [a[0] + d[0] * u, a[1] + d[1] * u], x = clip(q, m(L * k - WALK / 2), [-d[0], -d[1]]), y = clip(q, m(L * k + WALK / 2), d); if (![x, y].every(z => z && area(z) > 150 && wide(SHOP)(z)) || ![x, y].some(wide(DT))) continue;
+        const g = clip(clip(q, m(L * k - WALK / 2), d) || [], m(L * k + WALK / 2), [-d[0], -d[1]]); return { parts: [part(x), part(y)], open: [{ kind: "보행길", poly: g, w: WALK }] }; } return null; }), "길에 닿은 변이 짧아 둘로 나누면 타워가 설 자리가 없음");
+    // 앞마당 광장: 길 쪽만 물러난다
+    put("plaza", scan(q => { const i = face(q); if (i < 0) return null; const a = q[i], dep = Math.max(...q.map(p => (p[0] - a[0]) * into[0] + (p[1] - a[1]) * into[1])); for (let e = PLAZA_W; e <= Math.max(PLAZA_W, dep * 0.4); e += 1) { const c = [a[0] + into[0] * e, a[1] + into[1] * e], z = clip(q, c, into); if (!z || !wide(DT)(z)) return null; if (area(z) <= cap || e + 1 > dep * 0.4) return { parts: [part(z)], open: [{ kind: "앞마당", poly: clip(q, c, F), w: e }] }; } return null; }), `길 쪽으로 ${PLAZA_W}m를 비우면 타워가 설 깊이가 모자람`);
+    // 작은 저층부: 바닥을 절반만 쓰고 둘레를 비운다
+    const sm = insetTo(poly, ds, cap * 0.55); put("slim", sm && wide(DT)(sm) ? { parts: [part(sm)] } : null, "저층부를 줄이면 타워가 설 자리가 없음");
+    // 길가 저층동과 뒤쪽 타워
+    const q0 = at0(0), i0 = q0 ? face(q0) : -1; let ap = null; if (i0 >= 0) { const a = q0[i0], dep = Math.max(...q0.map(p => (p[0] - a[0]) * into[0] + (p[1] - a[1]) * into[1])); if (dep >= SHOP + 3 + 6 + DT) { let z = clip(q0, [a[0] + into[0] * (SHOP + 3), a[1] + into[1] * (SHOP + 3)], F); if (z && area(z) > cap * 0.5) { const L = edgeL(q0, i0), d = [(q0[(i0 + 1) % q0.length][0] - a[0]) / L, (q0[(i0 + 1) % q0.length][1] - a[1]) / L], k = L * cap * 0.5 / area(z); z = clip(z, [a[0] + d[0] * k, a[1] + d[1] * k], [-d[0], -d[1]]); } if (z && area(z) > 120) ap = { parts: [part(z)], region: "off" }; } }
+    put("apart", ap, "대지가 얕아 저층동 뒤에 타워를 따로 세울 수 없음");
+    return { list: out, skip };
+  }
   function sideWeights(p, side) {
     const d = { N: [0, 1], S: [0, -1], E: [1, 0], W: [-1, 0] }[side]; if (!d) return null;
     return p.map((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return ((b[1] - a[1]) * d[0] - (b[0] - a[0]) * d[1]) / l < -0.5 ? 1 : 0.08; });
@@ -330,9 +381,9 @@
   }
   const box = (w, u, v, s) => localRect(w, { u0: u - s / 2, u1: u + s / 2, v0: v - s / 2, v1: v + s / 2 });
   /** 저층부·지하처럼 모양이 자유로운 판의 기둥: 가장 긴 변에 나란한 격자에서 안쪽에 들고 동 밖인 점 */
-  function gridCols(poly, span, s, skip) {
+  function gridCols(poly, span, s, skip, hole) {
     const a = longest(poly), c = centroid(poly), f = { x: c[0], y: c[1], a, L: 1, D: 1 }, n = Math.ceil(Math.sqrt(area(poly)) * 1.6 / span), out = [], q = inset(poly, poly.map(() => 0.2)) || poly;
-    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const b = box(f, i * span, j * span, s); if (b.every(p => inside(p, q)) && !skip.some(k => inside(at(f, i * span, j * span), k))) out.push(b); } return out;
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const b = box(f, i * span, j * span, s); if (b.every(p => inside(p, q)) && (!hole || polyDist(b, hole) > 0.2) && !skip.some(k => inside(at(f, i * span, j * span), k))) out.push(b); } return out;
   }
   /** 안 하나의 기둥 모두: 동(층 묶음마다 g.st), 저층부 o.baseCols. 위에서 깎인 층은 아래 기둥 가운데 남는 것만 쓴다 */
   function frame(S, o) {
@@ -350,7 +401,7 @@
   /** 저층부 기둥. 기존 건물의 기둥은 알 수 없어 비운다 */
   function baseColumns(S, o) {
     if (!o.base || o.base.existing) return []; const feet = o.region === "on" ? o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0).map(g => corners(g.w))) : [];
-    return gridCols(o.base.poly, +S.tower.span || SPAN.open, 0.7, feet);
+    return partsOf(o.base).flatMap(q => gridCols(q.outer, +S.tower.span || SPAN.open, 0.7, feet, q.hole));
   }
 
   // ── 해 ────────────────────────────────────────────────
@@ -465,8 +516,9 @@
         return law.daylight && ny > 0.02 ? Math.max(S.clear[i], daylightSetback(z) * ny - bonus[i]) : S.clear[i];
       });
       const cap = Math.min(S.maxFoot, S.siteArea * (S.podium.cover || law.bcr) / 100, S.maxFar / S.podium.floors);
-      const p = insetTo(poly, ds, cap);
-      if (p) S.base = { poly: p, area: area(p), floors: S.podium.floors, fh: S.podium.fh, use: S.podium.use, mix: S.podium.mix };
+      const pod = podiums(S, ds, cap), k = { floors: S.podium.floors, fh: S.podium.fh, use: S.podium.use, mix: S.podium.mix, top: z };
+      S.bases = pod.list.map(b => Object.assign(b, k, { far: b.area * k.floors })); S.podSkip = pod.skip;
+      if (S.bases.length) S.base = S.bases[0];
       else S.warn.push("상업 저층부가 대지에 들어가지 않습니다.");
     }
     if (S.base) { S.base.top = S.base.floors * S.base.fh; if (S.base.far == null) S.base.far = S.base.area * S.base.floors; }
@@ -492,7 +544,7 @@
   function stack(S, wingsList, form, region, why) {
     const fail = t => { if (why) why.push(t); return null; };
     const { site, law, tower: t } = S, half = isHousing(t.use), on = region === "on", z0 = on && S.base ? S.base.top : 0;
-    let foot = S.base ? S.base.area : 0, far = S.baseFar, res = 0; const resMax = half && ZONES[law.zone] && ZONES[law.zone].resFar ? S.siteArea * ZONES[law.zone].resFar / 100 : 0; // 상업지역 주거복합의 주거 몫 한도
+    let foot = S.base ? S.base.area : 0, far = S.baseFar, res = 0; const resMax = half && ZONES[law.zone] && ZONES[law.zone].resFar ? Math.min(S.siteArea * ZONES[law.zone].resFar / 100, S.baseFar ? S.baseFar * 9 : 1e9) : 0; // 주거 아닌 용도 10% 이상이 되게
     if (!on) for (const ws of wingsList) for (const w of ws) foot += wingArea(w);
     if (foot > S.maxFoot * 1.001 && !(S.base && S.base.existing && on)) return fail("건폐율을 넘습니다");
     const polys = wingsList.map(ws => ws.map(corners)), cap = wingsList.map(ws => Math.min(law.height || 1e9, z0 + SLENDER * Math.min(ws[0].L, ws[0].D)));
@@ -542,7 +594,7 @@
     o.mix = [{ use: t.use, at: "tower", gfa: o.towerGfa, units: o.units, excl: o.excl, floors: Math.max(...ok.map(x => x.floors - Object.values(x.sub).reduce((s, q) => s + q.floors, 0))) }];
     for (const { use } of t.mix || []) { const a = ok.map(x => x.sub[use]).filter(Boolean), sum = k => a.reduce((s, q) => s + q[k], 0); if (a.length && !o.mix.some(q => q.at === "tower" && q.use === use)) o.mix.push({ use, at: "tower", gfa: sum("gfa"), units: USES[use].unitWord ? sum("units") : 0, excl: sum("excl"), floors: Math.max(...a.map(q => q.floors)) }); }
     if (S.base && !S.base.existing) for (const q of baseParts(S.base)) o.mix.push({ use: q.use, at: "podium", gfa: q.far, units: 0, excl: 0, floors: q.floors });
-    parking(S, o); return o;
+    openSpace(S, o); parking(S, o); return o;
   }
 
   /** 배치가 하나도 안 나올 때, 조건을 하나씩 풀어 보고 무엇이 막는지 말해 준다 */
@@ -559,13 +611,19 @@
     return { key: "대지", text: `대지 ${Math.round(Math.abs(area(spec.site.poly))).toLocaleString("ko-KR")}㎡에는 ${USES[T.use].name}의 가장 작은 평면이 들어가지 않습니다. 옆 필지를 함께 넣거나 다른 자산을 골라 보세요.` };
   }
 
+  /** 비운 자리 가운데 공개공지로 쓸 만한 것(폭 9m, 90㎡ 이상, 2곳까지)과 그만큼 받을 수 있는 용적률(서울 건축 조례 제26조, 건축법 시행령 제27조의2) */
+  function openSpace(S, o) {
+    const q = ((o.base || {}).open || []).filter(x => x.w >= PLAZA_W - EPS && x.area >= PLAZA_A).sort((a, b) => b.area - a.area).slice(0, 2);
+    o.open = q; o.openArea = q.reduce((s, x) => s + x.area, 0); o.openPct = o.openArea / S.siteArea * 100; o.openFar = S.law.far * (1 + Math.min(20, o.openPct) / 100);
+  }
+
   /** 손으로 옮긴 배치를 다시 계산한다. { opt } 또는 { why: 안 되는 이유 } */
-  function replan(S, wingsList, forms, region) {
-    const why = [], host = region === "on" ? S.base.poly : S.site.poly, clear = region === "on" ? null : S.clear;
+  function replan(S, wingsList, forms, region, base) {
+    if (base && base !== S.base) S = Object.assign({}, S, { base, baseFar: base.far }); const why = [], on = region === "on";
     for (const ws of wingsList) for (const w of ws) {
       const c = corners(w);
-      if (!fits(c, host, clear)) why.push(region === "on" ? "아래층 건물 밖으로 나갑니다" : "건축 가능선을 벗어납니다");
-      else if (region === "off" && polyDist(c, S.base.poly) < 6) why.push("기존 건물과 6m 안으로 붙습니다");
+      if (on ? !onBase(c, S.base) : !fits(c, S.site.poly, S.clear)) why.push(region === "on" ? "아래층 건물 밖으로 나갑니다" : "건축 가능선을 벗어납니다");
+      else if (region === "off" && baseDist(c, S.base) < 6) why.push("저층 건물과 6m 안으로 붙습니다");
     }
     if (why.length) return { why: why[0] };
     const o = evaluate(S, wingsList, forms, region, why);
@@ -612,23 +670,27 @@
 
   function* search(spec, budget) {
     const S = prepare(spec), t = S.tower, rand = rng(7), list = []; let tried = 0;
-    const regions = S.mode === "extend" ? (!S.base ? [] : { vertical: ["on"], horizontal: ["off"], both: ["on", "off"] }[S.existing.how || "both"]) : S.podium && S.podium.floors > 0 && !S.base ? [] : [S.base ? "on" : "ground"]; // 저층부가 안 들어가면 저층부 없는 안으로 바꿔치지 않는다
+    const hosts = S.mode !== "extend" && S.base ? S.bases.map((b, i) => ({ rg: b.region, id: b.type + ":", i, S: i ? Object.assign({}, S, { base: b, baseFar: b.far }) : S })) : (S.mode === "extend" ? (!S.base ? [] : { vertical: ["on"], horizontal: ["off"], both: ["on", "off"] }[S.existing.how || "both"]) : S.podium && S.podium.floors > 0 && !S.base ? [] : ["ground"]).map((rg, i) => ({ rg, id: rg, i, S })); // 저층부가 안 들어가면 저층부 없는 안으로 바꿔치지 않는다
     const angs = []; S.site.poly.map((a, i) => { const b = S.site.poly[(i + 1) % S.site.poly.length]; return [Math.hypot(b[0] - a[0], b[1] - a[1]), Math.atan2(b[1] - a[1], b[0] - a[0])]; })
       .sort((p, q) => q[0] - p[0]).forEach(([, a]) => { const m = ((a / DEG) % 90 + 90) % 90; if (angs.length < 3 && !angs.some(x => { const d = Math.abs(x - m); return Math.min(d, 90 - d) < 6; })) angs.push(m); });
     const shp = shapes(t, S), step = Math.max(3, Math.sqrt(S.siteArea) / 26), jobs = [];
-    for (const rg of regions) for (const a of angs) for (const s of shp) for (let m = 1; m <= Math.min(t.maxCount, 4); m++) if (m === 1 || m * s.wings.reduce((x, w) => x + w.L * w.D, 0) <= S.maxFoot) jobs.push([rg, a, s, m]);
+    for (const h of hosts) for (const a of h.i ? angs.slice(0, 1) : angs) for (const s of shp) for (let m = 1; m <= Math.min(t.maxCount, 4); m++) if (m === 1 || m * s.wings.reduce((x, w) => x + w.L * w.D, 0) <= S.maxFoot) jobs.push([h, a, s, m]);
     const seeds = Math.max(2, Math.min(10, Math.round((budget || 500) / Math.max(1, jobs.length)))), cache = new Map();
     for (let q = 0; q < jobs.length; q++) {
-      const [rg, a, s, m] = jobs[q], key = rg + a + "/" + shp.indexOf(s);
+      const [h, a, s, m] = jobs[q], { rg } = h, S = h.S, key = h.id + a + "/" + shp.indexOf(s);
       if (!cache.has(key)) {
-        const host = rg === "on" ? S.base.poly : S.site.poly, clear = rg === "on" ? null : S.clear, c = centroid(host), R = Math.sqrt(area(host)) * 1.6, spots = [], f = { x: c[0], y: c[1], a: a * DEG, L: 1, D: 1 };
-        for (const r of s.wings.length > 1 ? [0, 90, 180, 270] : s.form === "tower" ? [0] : [0, 90]) for (let u = -R; u <= R; u += step) for (let v = -R; v <= R; v += step) {
-          const p = at(f, u, v); if (!inside(p, S.site.poly)) continue;
-          const ws = place(s, p[0], p[1], (a + r) * DEG), ps = ws.map(corners);
-          if (!ps.every(k => fits(k, host, clear))) continue;
-          if (rg === "off" && ps.some(k => polyDist(k, S.base.poly) < 6)) continue;
-          if (S.law.daylight && !ws.every(w => northOk(w, Math.min(10, t.fh * 2), S.site, isHousing(t.use)))) continue;
+        const host = S.site.poly, c = centroid(host), R = Math.sqrt(area(host)) * 1.6, spots = [], f = { x: c[0], y: c[1], a: a * DEG, L: 1, D: 1 }, tryAt = (p, ang) => {
+          if (!inside(p, S.site.poly)) return;
+          const ws = place(s, p[0], p[1], ang), ps = ws.map(corners);
+          if (!ps.every(k => rg === "on" ? onBase(k, S.base) : fits(k, host, S.clear))) return;
+          if (rg === "off" && ps.some(k => baseDist(k, S.base) < 6)) return;
+          if (S.law.daylight && !ws.every(w => northOk(w, Math.min(10, t.fh * 2), S.site, isHousing(t.use)))) return;
           spots.push({ ws, ps, form: s.form, plate: ws.reduce((x, w) => x + wingArea(w), 0) });
+        };
+        // 저층부 외벽에 0.5m 안쪽으로 나란히 붙인 자리: 폭이 빠듯한 유형은 격자로는 놓이지 않는다
+        if (rg === "on" && s.wings.length === 1) for (const q of partsOf(S.base)) q.outer.forEach((A, i) => { const B = q.outer[(i + 1) % q.outer.length], L = edgeL(q.outer, i), d = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], n = [-d[1], d[0]], e = Math.atan2(d[1], d[0]), w = s.wings[0], turn = (((e / DEG - a) % 90) + 90) % 90; if (Math.min(turn, 90 - turn) > 1) return; for (const [along, dep, r] of w.L === w.D ? [[w.L, w.D, 0]] : [[w.L, w.D, 0], [w.D, w.L, Math.PI / 2]]) for (const k of [0, 0.25, 0.5, 0.75, 1]) { const u = along / 2 + 0.5 + (L - along - 1) * k, v = dep / 2 + 0.5; if (L >= along + 1) tryAt([A[0] + d[0] * u + n[0] * v, A[1] + d[1] * u + n[1] * v], e + r); } });
+        for (const r of s.wings.length > 1 ? [0, 90, 180, 270] : s.form === "tower" ? [0] : [0, 90]) for (let u = -R; u <= R; u += step) for (let v = -R; v <= R; v += step) {
+          tryAt(at(f, u, v), (a + r) * DEG);
         }
         cache.set(key, spots);
       }
@@ -641,16 +703,17 @@
         }
         tried++; if (pick.length < m) continue;
         const o = evaluate(S, pick.map(x => x.ws), s.form, rg);
-        if (o) { o.src = { key, pick }; const e = exposure(o, S.law.lat || 37.5, 12, 18, 1); o.sunAvg = e.sunAvg; o.sunPct = e.sunPct; o.viewPct = e.viewPct; list.push(o); }
+        if (o) { o.src = { key, pick, S }; const e = exposure(o, S.law.lat || 37.5, 12, 18, 1); o.sunAvg = e.sunAvg; o.sunPct = e.sunPct; o.viewPct = e.viewPct; list.push(o); }
         if (m === 1 && spots.length <= k) break;
       }
       if (q % 6 === 5) yield { done: 0.6 * (q + 1) / jobs.length, tried, found: list.length };
     }
     // 한 동씩 놓기: 한쪽 끝부터 놓고, 놓을 때마다 동간거리에 걸리는 자리를 지운다
-    const ORDER = { N: p => -p[1], S: p => p[1], W: p => p[0], E: p => -p[0] }, top0 = t.maxFloors * t.fh, room = S.maxFar - S.baseFar;
-    if (t.maxCount > 1) for (const rg of regions) for (let ai = 0; ai < angs.length; ai++) {
-      const keys = shp.map((s, i) => ({ key: rg + angs[ai] + "/" + i, s, plate: s.wings.reduce((x, w) => x + w.L * w.D, 0) })), z0 = rg === "on" ? S.base.top : 0;
-      for (const mix of [...keys.map(k => [k]), keys.slice().sort((p, q) => q.plate - p.plate)]) for (const hk of [0.35, 0.5, 0.65, 0.8, 1]) {
+    const ORDER = { N: p => -p[1], S: p => p[1], W: p => p[0], E: p => -p[0] }, top0 = t.maxFloors * t.fh;
+    if (t.maxCount > 1) for (const hs of hosts) for (let ai = 0; ai < (hs.i ? 1 : angs.length); ai++) {
+      const { rg } = hs, S = hs.S, room = S.maxFar - S.baseFar;
+      const keys = shp.map((s, i) => ({ key: hs.id + angs[ai] + "/" + i, s, plate: s.wings.reduce((x, w) => x + w.L * w.D, 0) })), z0 = rg === "on" ? S.base.top : 0;
+      for (const mix of [...keys.map(k => [k]), keys.slice().sort((p, q) => q.plate - p.plate)]) for (const hk of hs.i ? [0.5, 0.8] : [0.35, 0.5, 0.65, 0.8, 1]) {
         const H = Math.max(t.fh * 3, Math.min(top0 * hk, (S.law.height || 1e9) - z0)), dir = "NSWE"[(ai + Math.round(hk * 20) + list.length) % 4];
         for (const o of new Set(["N", dir])) {
           const got = []; let foot = 0;
@@ -665,7 +728,7 @@
           }
           if (!got.length) continue;
           const opt = evaluate(S, got.map(x => x.ws), got.map(x => x.form), rg);
-          if (opt) { opt.src = { key: mix[0].key, pick: got, mix: mix.length > 1 }; const e = exposure(opt, S.law.lat || 37.5, 12, 18, 1); opt.sunAvg = e.sunAvg; opt.sunPct = e.sunPct; opt.viewPct = e.viewPct; list.push(opt); }
+          if (opt) { opt.src = { key: mix[0].key, pick: got, mix: mix.length > 1, S }; const e = exposure(opt, S.law.lat || 37.5, 12, 18, 1); opt.sunAvg = e.sunAvg; opt.sunPct = e.sunPct; opt.viewPct = e.viewPct; list.push(opt); }
         }
       }
       yield { done: 0.6 + 0.3 * (ai + 1) / angs.length, tried, found: list.length };
@@ -673,14 +736,14 @@
     // 좋은 안 몇 개를 골라 동 하나씩 옮겨 보며 다듬는다
     const measure = o => { const e = exposure(o, S.law.lat || 37.5, 12, 18, 1); o.sunAvg = e.sunAvg; o.sunPct = e.sunPct; o.viewPct = e.viewPct; return o; };
     const tops = {}; list.filter(o => !o.src.mix).forEach(o => { const k = o.src.key + "/" + o.count; if (!tops[k] || o.far > tops[k].far) tops[k] = o; });
-    const starts = Object.values(tops).sort((a, b) => b.far - a.far).slice(0, 24), rounds = Math.round((budget || 500) / 12);
+    const starts = Object.values(tops).sort((a, b) => b.far - a.far).slice(0, 24 + 4 * (hosts.length - 1)), rounds = Math.round((budget || 500) / 12);
     for (let q = 0; q < starts.length; q++) {
       let best = starts[q]; if (best.far > S.maxFar * 0.985) continue;
       const spots = cache.get(best.src.key);
       for (let k = 0; k < rounds; k++) {
         const pick = best.src.pick.slice(); pick[Math.floor(rand() * pick.length)] = spots[Math.floor(rand() * spots.length)];
-        const o = evaluate(S, pick.map(x => x.ws), best.form, best.region); tried++;
-        if (o && o.far > best.far + 1) { o.src = { key: best.src.key, pick }; best = o; }
+        const o = evaluate(best.src.S, pick.map(x => x.ws), best.form, best.region); tried++;
+        if (o && o.far > best.far + 1) { o.src = { key: best.src.key, pick, S: best.src.S }; best = o; }
       }
       if (best !== starts[q]) list.push(measure(best));
       yield { done: 0.9 + 0.1 * (q + 1) / starts.length, tried, found: list.length };
@@ -713,16 +776,17 @@
     list.sort((a, b) => b.score - a.score); const seen = {}, out = [];
     // 비슷한 안은 종류마다 하나씩 먼저 올리고, 자리가 남으면 4개까지 채운다
     // 먼저 동수마다, 형식마다 가장 좋은 안을 하나씩 올려 서로 다른 안이 빠지지 않게 한다
-    const add = o => { const k = keyOf(o); seen[k[1]] = 1; seen[k[0]] = (seen[k[0]] || 0) + 1; out.push(o); }, keyOf = o => { const k = [o.region, o.form, o.count, Math.round(o.towerGfa / o.count / 50)].join("/"); return [k, k + "/" + Math.round(o.sunAvg * 5) + "/" + Math.round(o.viewPct / 5)]; };
-    if (!target) for (const kind of [o => "n" + o.count, o => (o.count === 1 ? "one-" : "many-") + o.form]) { const got = new Set(out.map(kind)); for (const o of list) if (out.length < 12 && !got.has(kind(o))) { got.add(kind(o)); if (!out.includes(o)) add(o); } }
+    const add = o => { const k = keyOf(o); seen[k[1]] = 1; seen[k[0]] = (seen[k[0]] || 0) + 1; out.push(o); }, keyOf = o => { const k = [podOf(o), o.region, o.form, o.count, Math.round(o.towerGfa / o.count / 50)].join("/"); return [k, k + "/" + Math.round(o.sunAvg * 5) + "/" + Math.round(o.viewPct / 5)]; };
+    if (!target) for (const kind of [podOf, o => podOf(o) + (o.count > 1), o => "n" + o.count, o => (o.count === 1 ? "one-" : "many-") + o.form]) { const got = new Set(out.map(kind)); for (const o of list) if (out.length < 14 && !got.has(kind(o))) { got.add(kind(o)); if (!out.includes(o)) add(o); } }
     for (const max of [1, 2, 4]) for (const o of list) {
       const [k, one] = keyOf(o);
-      if (out.length >= 15 || seen[one] || (seen[k] || 0) >= max) continue;
+      if (out.length >= 18 || seen[one] || (seen[k] || 0) >= max) continue;
       add(o);
     }
     out.sort((a, b) => b.score - a.score);
     out.forEach((o, i) => { o.rank = i + 1; }); return out;
   }
+  const podOf = o => o.base && o.base.type || "";
   function searchAll(spec, budget) { const g = search(spec, budget); let r = g.next(); while (!r.done) r = g.next(); return r.value; }
 
   // ── 간이 사업성 ────────────────────────────────────────
@@ -826,7 +890,7 @@
     if (TRAFFIC[u] && tot >= TRAFFIC[u]) add("need", "교통영향평가", `${USES[u].name} 연면적 ${nf(tot)}㎡, 기준 ${nf(TRAFFIC[u])}㎡`); else if (ret >= TRAFFIC.retail) add("need", "교통영향평가", `상업시설 연면적 ${nf(ret)}㎡, 기준 ${nf(TRAFFIC.retail)}㎡`);
     if (o.far + (o.bArea || 0) >= 100000) add("need", "환경영향평가(서울)", `연면적 ${nf(o.far + (o.bArea || 0))}㎡, 기준 100,000㎡`);
     if (["office", "officetel"].includes(u) && tot >= 25000 || ret >= 15000) add("need", "과밀부담금(서울)", u === "officetel" && ret < 15000 ? "업무시설 25,000㎡ 이상. 오피스텔에 붙는지는 확인 필요" : "업무 25,000㎡ 또는 판매 15,000㎡ 이상");
-    if (["office", "officetel", "hotel"].includes(u) || ret) if (o.far >= 5000) add("need", "공개공지", "업무·판매·숙박 5,000㎡ 이상. 대지의 10% 이내에서 조례로 정함");
+    if (["office", "officetel", "hotel"].includes(u) || ret) if (o.far >= 5000) add("need", "공개공지", `업무·판매·숙박 5,000㎡ 이상이라 둬야 함. 서울은 대지의 10%, 폭 ${PLAZA_W}m 이상. ${o.openArea ? `이 안은 ${o.open.map(x => x.kind).join(", ")} ${nf(o.openArea)}㎡(대지의 ${o.openPct.toFixed(1)}%)${o.openPct < 10 ? "로 모자랄 수 있음" : ""}` : "이 안에는 따로 잡아 둔 자리가 없음"}`);
     if (u === "datacenter") { const q = powerOf(tot, Object.assign({}, ECON.datacenter, ((e || {}).by || {}).datacenter)); o.mw = q.mw; if (q.mw >= 10) add("need", "전력계통영향평가", `수전 약 ${nf(q.mw)}MW, 기준 10MW. ${q.cap && q.cap < q.area ? `면적으로는 약 ${nf(q.area)}MW까지 담지만 전력 한도 ${nf(q.cap)}MW에서 멈춤` : "면적보다 전력이 먼저 한도가 될 수 있음"}`); }
     if (u === "senior") { add(o.units >= 30 ? "ok" : "bad", "노인복지주택 세대수", `${nf(o.units)}세대, 기준 30세대 이상`); add(S.tower.unitArea >= 20 ? "need" : "bad", "노인복지주택 시설", "침실 20㎡ 이상, 식당·의료·체력단련실 등 공용시설을 갖춰야 함"); add("need", "주차 기준 확인", `면적 기준(200㎡당 1대)으로 ${nf(o.cars)}대. 세대당 ${S.tower.unitArea <= 60 ? 0.2 : 0.3}대를 적용하면 본 용도는 ${nf(Math.ceil(o.units * (S.tower.unitArea <= 60 ? 0.2 : 0.3)))}대. 구청 확인 필요`); }
     if (S.mode !== "extend" && o.mech) add("need", "주차 방식", `대지가 작아 자주식만으로는 지하 ${SELF_MAX}층을 넘으므로 기계식으로 봄(지하 바닥 ${MECH_M2}㎡에 1대, 추정). 조례가 기계식 비율이나 용도를 제한하는지 확인해야 함${o.bFloors > SELF_MAX ? `. 그래도 지하 ${o.bFloors}층이라 규모를 줄이거나 주차 완화를 검토해야 함` : ""}`);
@@ -838,7 +902,7 @@
   function elevation(o, n) {
     const r = [-n[1], n[0]], X = p => p[0] * r[0] + p[1] * r[1], Z = p => p[0] * n[0] + p[1] * n[1], out = [];
     const add = (p, z0, z1, extra) => p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = ((b[1] - a[1]) * n[0] - (b[0] - a[0]) * n[1]) / l; if (k > 0.05) out.push(Object.assign({ x0: Math.min(X(a), X(b)), x1: Math.max(X(a), X(b)), z0, z1, len: l, k, depth: (Z(a) + Z(b)) / 2 }, extra)); });
-    if (o.base) add(o.base.poly, 0, o.base.top, { base: true, floors: o.base.floors });
+    if (o.base) partsOf(o.base).forEach(q => q.loops.forEach(l => add(l, 0, o.base.top, { base: true, floors: o.base.floors })));
     o.towers.forEach((t, i) => t.groups.forEach(g => add(corners(g.w), g.z0, g.z1, { tower: i, floors: g.n })));
     return out.sort((a, b) => a.depth - b.depth);
   }
@@ -881,7 +945,7 @@
     const face = (lay, q) => { g(0, "3DFACE"); g(8, lay); q.forEach((v, i) => { g(10 + i, n(v[0])); g(20 + i, n(v[1])); g(30 + i, n(v[2])); }); };
     const walls = (lay, p, z0, z1) => p.forEach((a, i) => { const b = p[(i + 1) % p.length]; face(lay, [[...a, z0], [...b, z0], [...b, z1], [...a, z1]]); });
     poly("SITE", S.site.poly, 0); const sb = inset(S.site.poly, S.clear); if (sb) poly("SETBACK", sb, 0);
-    if (o.base) { const lay = o.base.existing ? "EXISTING" : "PODIUM"; for (let i = 0; i <= o.base.floors; i++) poly(lay, o.base.poly, i * o.base.fh); walls(lay, o.base.poly, 0, o.base.top); }
+    if (o.base) { const lay = o.base.existing ? "EXISTING" : "PODIUM"; for (const l of partsOf(o.base).flatMap(q => q.loops)) { for (let i = 0; i <= o.base.floors; i++) poly(lay, l, i * o.base.fh); walls(lay, l, 0, o.base.top); } for (const q of o.base.open || []) poly("OPEN_SPACE", q.poly, 0); }
     o.towers.forEach(t => t.groups.forEach(q => {
       const c = corners(q.w); walls("MASS", c, q.z0, q.z1); face("MASS", c.map(v => [...v, q.z1]));
       for (let i = 0; i <= q.n; i++) poly("SLAB", c, q.z0 + i * q.fh);
@@ -906,7 +970,7 @@
   function stl(S, o) {
     const L = ["solid massing"], n = x => x.toFixed(3), tri = (a, b, c) => { const u = [0, 1, 2].map(i => b[i] - a[i]), v = [0, 1, 2].map(i => c[i] - a[i]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m) || 1; L.push("facet normal " + m.map(x => n(x / l)).join(" "), "outer loop"); for (const q of [a, b, c]) L.push("vertex " + q.map(n).join(" ")); L.push("endloop", "endfacet"); };
     const prism = (p, z0, z1) => { p.forEach((a, i) => { const b = p[(i + 1) % p.length]; tri([...a, z0], [...b, z0], [...b, z1]); tri([...a, z0], [...b, z1], [...a, z1]); }); for (const [a, b, c] of triangles(p)) { tri([...a, z1], [...b, z1], [...c, z1]); tri([...a, z0], [...c, z0], [...b, z0]); } };
-    prism(S.site.poly, -0.5, 0); if (o.base) prism(o.base.poly, 0, o.base.top);
+    prism(S.site.poly, -0.5, 0); if (o.base) partsOf(o.base).forEach(q => prism(q.poly, 0, o.base.top));
     o.towers.forEach(t => t.groups.forEach(g => { prism(corners(g.w), g.z0, g.z1); if (g.z1 >= t.z) g.plan.cores.forEach(c => prism(localRect(g.w, c), g.z1, g.z1 + 3)); }));
     L.push("endsolid massing"); return L.join("\n") + "\n";
   }
@@ -929,6 +993,6 @@
     return ccw(best.map(p => [(p[0] - cx) * k, (p[1] - cy) * k]));
   }
 
-  const api = { whyNone, USES, ECON, COST, feas, checks, zoneRule, grossOf, shareOf, areaOf, baseParts, baseUse, zoneRules, powerOf, structure, frame, baseColumns, basementColumns, towerColumns, columnsAt, colBox: box, SPAN, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
+  const api = { PODS, partsOf, podiums, clip, onBase, whyNone, USES, ECON, COST, feas, checks, zoneRule, grossOf, shareOf, areaOf, baseParts, baseUse, zoneRules, powerOf, structure, frame, baseColumns, basementColumns, towerColumns, columnsAt, colBox: box, SPAN, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Massing = api;
 })(typeof self !== "undefined" ? self : this);

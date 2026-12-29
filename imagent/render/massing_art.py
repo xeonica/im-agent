@@ -112,7 +112,8 @@ def _solids(g, use):
     if b:
         i = 0
         for q in b.get("mix") or [{"use": b["use"], "floors": b["floors"]}]:      # 저층부도 층마다 용도가 다를 수 있다
-            out.append((b["poly"], i * b["fh"], (i + q["floors"]) * b["fh"], b["fh"], q["use"]))
+            for p in b.get("parts") or [b["poly"]]:      # 둘로 나눈 저층부
+                out.append((p, i * b["fh"], (i + q["floors"]) * b["fh"], b["fh"], q["use"]))
             i += q["floors"]
     for t in g["towers"]:
         for q in t["groups"]:

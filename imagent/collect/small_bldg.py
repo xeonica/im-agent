@@ -25,7 +25,7 @@ from .http import CollectError
 
 M2_PER_PY = 3.305785
 SMALL_GFA_M2 = 3000.0      # 분석 기본값(공개 출처 없음) — 대상 연면적이 이보다 작으면 소형 건물로 봄
-SMALL_SECTORS = ("op_retail", "op_office")
+SMALL_SECTORS = ("op_retail", "op_office", "op_mixed")
 MIN_STEP = 5               # 분석 기본값 — 거르기 단계마다 이 건수 이상 남을 때만 좁힘
 MIN_USE = 3                # 분석 기본값 — 이보다 적으면 매입가 추정에 쓰지 않음
 BANDS = ((0.5, 2.0), (1 / 3, 3.0))

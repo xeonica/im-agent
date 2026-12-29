@@ -159,7 +159,7 @@ def compute(p: dict, res: dict, leases: list[dict] | None) -> dict | None:
                           + z["year_end_other"])
     fwd_rows = rows[M:M + 12]
     noi_fwd = sum(z["noi"] + z["downtime"] for z in fwd_rows)
-    ev = noi_fwd / (p["exit_cap_pct"] / 100)
+    ev = noi_fwd / (O.cap_at(p, N + 1) / 100)
     net = ev * (1 - p["exit_cost_pct"] / 100)
     basis = (res["price"] + res["acq"] + (res.get("acq_fee") or 0.0) + (res.get("setup") or 0.0)
              + (res.get("vat") or 0.0))

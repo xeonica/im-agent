@@ -221,8 +221,50 @@ def _office_revenue(p, T, S, comp, X, area):
     value = fwd_noi / (p["exit_cap_pct"] / 100)
     inflow = [0.0] * T
     inflow[X] = value
-    return {"revenue": value, "inflow": inflow, "op_income": op, "sale_value": value, "noi_fwd": fwd_noi,
-            "completion_value": fwd_noi / (p["exit_cap_pct"] / 100), "sale_start": X, "sale_end": X}
+    out = {"revenue": value, "inflow": inflow, "op_income": op, "sale_value": value, "noi_fwd": fwd_noi,
+           "completion_value": fwd_noi / (p["exit_cap_pct"] / 100), "sale_start": X, "sale_end": X}
+    if p.get("sale_area_py"):
+        _add_sale_part(p, T, S, comp, X, area, out)
+    return out
+
+
+def _add_sale_part(p, T, S, comp, X, area, out):
+    """복합개발: 일부 면적은 분양(오피스텔·근생 등), 나머지는 준공 후 임대 → 매각.
+    분양수입 = 분양 면적 × 분양가(VAT 포함) × 분양률 − 건물분 VAT. 계약은 분양기간에 균등, 계약금은 계약 월,
+    나머지(잔금)는 준공 월(준공 뒤 계약분은 계약 월). 미분양분은 할인율이 있을 때만 청산월에 할인 매각."""
+    vat = krtax.RATES["vat"]
+    gross = p["sale_area_py"] * p["sale_price_ppy"] / 1e4
+    rate = (p["sale_rate_pct"] if p.get("sale_rate_pct") is not None else 100.0) / 100
+    net_full = gross - gross * vat * area["bldg_ratio"]
+    sale_rev = net_full * rate
+    s0 = int(p["sale_start_month"]) if p.get("sale_start_month") is not None else S
+    n = max(int(p.get("sale_months") or 0) or (comp - s0 + 1), 1)
+    s0 = min(max(s0, 0), T - 1)
+    dep = (p.get("sale_deposit_pct") or 0) / 100
+    contract = [0.0] * T
+    for m in range(s0, min(s0 + n, T)):
+        contract[m] = sale_rev / n
+    contract[min(s0 + n, T) - 1] += sale_rev - sum(contract)
+    coll = [0.0] * T
+    for m in range(T):
+        if not contract[m]:
+            continue
+        if m < comp:
+            coll[m] += contract[m] * dep
+            coll[comp] += contract[m] * (1 - dep)
+        else:
+            coll[m] += contract[m]
+    unsold = 0.0
+    if p.get("unsold_discount_pct") is not None and rate < 1:
+        unsold = net_full * (1 - rate) * (1 - p["unsold_discount_pct"] / 100)
+        coll[X] += unsold
+    for m in range(T):
+        out["inflow"][m] += coll[m]
+    lease_v = out["revenue"]
+    out.update({"revenue": lease_v + sale_rev + unsold, "sale_rev": sale_rev, "unsold_rev": unsold,
+                "sale_gross": gross, "sale_vat": gross * vat * area["bldg_ratio"] * (rate if not unsold else 1.0),
+                "sale_inflow": coll, "contract": contract, "lease_value": lease_v,
+                "revenue_full": lease_v + net_full, "sale_start": s0, "sale_end": min(s0 + n - 1, T - 1)})
 
 
 def _senior_revenue(p, T, S, comp, X, area):
@@ -452,7 +494,14 @@ def compute(p: dict, kind: str) -> dict:
                 bal_mid += sum(r[3][m] for r in mids)
                 a[m] += (opening + bal_mid) / 2 * p["mid_loan_rate_pct"] / 100 / 12
     else:
-        a = line("판매비 및 관리비", "매각 수수료"); a[X] += revenue * (p.get("sale_cost_pct") or 0) / 100
+        a = line("판매비 및 관리비", "매각 수수료")
+        a[X] += (rv["lease_value"] if "sale_rev" in rv else revenue) * (p.get("sale_cost_pct") or 0) / 100
+        if "sale_rev" in rv:          # 복합개발 분양분: 광고(분양기간 균등)·분양대행(계약 월)
+            a = line("판매비 및 관리비", "광고선전비")
+            _spread(a, rv["sale_rev"] * (p.get("ad_pct") or 0) / 100, _months_between(rv["sale_start"], rv["sale_end"]))
+            a = line("판매비 및 관리비", "분양대행 수수료")
+            for m in range(T):
+                a[m] = rv["contract"][m] * (p.get("agency_pct") or 0) / 100
     a = line("판매비 및 관리비", "관리운영비"); _spread(a, (p.get("admin_monthly") or 0) * T, _months_between(0, X))
     # 관리형·책임준공형 토지신탁 수수료(선택): 매출 × 요율, 착공~청산 균등
     a = line("판매비 및 관리비", "관리형토지신탁 수수료")

@@ -147,6 +147,21 @@ def rent_factor(p: dict, y: int) -> float:
     return (1 + p["rent_growth_pct"] / 100) ** ((y - 1) // rent_step(p))
 
 
+def cap_at(p: dict, y: int) -> float:
+    """y년차 NOI 를 자본화하는 Cap(%). 단일 용도면 매각 Cap 그대로.
+    복합건물(cap_mix): 용도별 NOI ÷ 용도별 Cap 의 합 = 건물 가치가 되도록 y년차 용도 NOI 비중으로 가중한 Cap
+    (임대료 부분은 임대료 상승률, 관리비 − 운영비 부분은 운영비 상승률로 커짐).
+    exit_cap_pct 를 바꾸면(민감도) 그만큼 평행 이동한다."""
+    m = p.get("cap_mix")
+    if not m:
+        return p["exit_cap_pct"]
+    gr, go = rent_factor(p, y), (1 + p["opex_growth_pct"] / 100) ** (y - 1)
+    den = gr * m["va"] + go * m["vb"]
+    if den <= 0:
+        return p["exit_cap_pct"]
+    return (gr * m["sa"] + go * m["sb"]) / den * 100 + p["exit_cap_pct"] - m["base"]
+
+
 def pct_rent_on(p: dict) -> bool:
     return bool(p.get("sales_ppy")) and bool(p.get("pct_rent_pct"))
 
@@ -364,7 +379,7 @@ def _project(p, rev, deposits_fn, leases):
         if refi and y == refi["year"]:
             x2 = rev_fn(p, y + 1)
             refi_value = (x2["rent"] + x2["mgmt"] + x2["other"] - x2["opex"]
-                          - (_g(p, "holding_tax") + _g(p, "insurance")) * (1 + go) ** y) / (p["exit_cap_pct"] / 100)
+                          - (_g(p, "holding_tax") + _g(p, "insurance")) * (1 + go) ** y) / (cap_at(p, y + 1) / 100)
             new_loan = refi_value * refi["ltv"]
             refi_in, refi_fee = new_loan - bal, new_loan * refi["fee"] + bal * prepay
             bal, r, A, pay, refied = new_loan, refi["rate"], 0, 0.0, True          # 차환 뒤는 새 금리·만기 일시상환
@@ -380,12 +395,12 @@ def _project(p, rev, deposits_fn, leases):
         if (dcov or lcov) and cash > 0:
             nxt = rev_fn(p, y + 1)
             val = (nxt["rent"] + nxt["mgmt"] + nxt["other"] - nxt["opex"]
-                   - (_g(p, "holding_tax") + _g(p, "insurance")) * (1 + go) ** y) / (p["exit_cap_pct"] / 100)
+                   - (_g(p, "holding_tax") + _g(p, "insurance")) * (1 + go) ** y) / (cap_at(p, y + 1) / 100)
             breach = (dcov and ds and noi / ds < dcov) or (lcov and val > 0 and (bal + mezz) / val * 100 > lcov)
             if breach:
                 trap = cash
         years.append({"dep_beg": dep_beg, "dep_end": dep_end, "dep_in": dep_end - dep_beg, "year": y, "rent": rent, "mgmt": mgmt, "other": other, "egi": egi, "opex": opex,
-                      "noi": noi, "noi_exit": noi + lc["downtime"], "capex": capex, "am_fee": am, "fund_fee": fund_fee,
+                      "noi": noi, "noi_exit": noi + lc["downtime"], "cap_pct": cap_at(p, y), "capex": capex, "am_fee": am, "fund_fee": fund_fee,
                       "hold_cost": hold_cost,
                       "pct_rent": x.get("pct", 0.0), "incentive": x.get("incentive", 0.0), "gop": x.get("gop"),
                       "base_fee": x.get("base_fee"), "agop": x.get("agop"), "priority": x.get("priority"),
@@ -431,7 +446,7 @@ def _exit(P, p, n):
     """n년 말 매각 시 (매각가, 매각비용, 무차입 CF, 자기자본 CF)."""
     yrs = P["years"]
     fwd = yrs[n].get("noi_exit", yrs[n]["noi"])          # 매수자는 재임대 공실 손실을 뺀 안정화 NOI 로 평가
-    ev = fwd / (p["exit_cap_pct"] / 100)
+    ev = fwd / (yrs[n].get("cap_pct", p["exit_cap_pct"]) / 100)
     ec = ev * p["exit_cost_pct"] / 100
     net = ev - ec
     basis = P["price"] + P["acq"] + P.get("acq_fee", 0.0) + P.get("setup", 0.0) + P.get("vat", 0.0)
@@ -550,7 +565,7 @@ def compute(p: dict, rev=lease_revenue, deposits_fn=lease_deposits, leases: list
         "price_cagr_pct": ((exit_value / price) ** (1 / N) - 1) * 100 if price > 0 and exit_value > 0 else None,
         "debt_yield_pct": y1["noi"] / loan * 100 if loan else None,
         "debt_constant_pct": constant if loan else None,
-        "exit_spread_pct": p["exit_cap_pct"] - going_in,
+        "exit_spread_pct": fwd.get("cap_pct", p["exit_cap_pct"]) - going_in,
         "breakeven_exit_cap_pct": be_cap, "breakeven_vacancy_pct": be_vac,
         "equity_share_pct": equity / price * 100 if price else None,
         "loan_balance_exit": hold[-1]["bal_end"],
@@ -747,12 +762,14 @@ _OWN_REVIEW = {"model_flags", "tables.expiry_profile", "tenancy.top_tenant_share
 
 
 def run(deal, name="operating_hold", spec=None, optional=None, rev=lease_revenue, deposits_fn=lease_deposits,
-        structure=None, extra=None, post=None, opex_fixed=True, use_rent_roll=True) -> dict:
+        structure=None, extra=None, post=None, opex_fixed=True, use_rent_roll=True, prep=None) -> dict:
     """extra: [(키, 경로, 단위, 자리수)] 추가 출력, post(res, p): 결과에 섹터별 지표를 더하는 함수.
     use_rent_roll: 임대형만 렌트롤(임차인별 임대료·만기)로 현금흐름을 짠다."""
     from . import rent_roll as RR
     spec, optional = spec or SPEC, OPTIONAL if optional is None else optional
     p, ins = read_inputs_for(deal, spec, optional)
+    if prep:                              # 복합건물: 용도별 입력 → 건물 전체 입력(가중평균)과 용도별 Cap 가중치
+        prep(p, ins)
     deal.review = [r for r in deal.review if not (isinstance(r, dict) and r.get("path") in _OWN_REVIEW)]
     rr = RR.read(deal) if use_rent_roll else None
     leases = rr["leases"] if rr and rr["cash_ready"] else None

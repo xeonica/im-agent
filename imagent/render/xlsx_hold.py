@@ -34,6 +34,81 @@ INPUTS = [
 ]
 
 
+# 복합건물: 엔진에 넣는 건물 전체 값 = 용도별 값의 가중평균(mixed_hold.mix 와 같은 식)
+SEG_DERIVED = {
+    "nla_py": "SUM(seg_area)",
+    "occupancy_pct": "SUMPRODUCT(seg_area,seg_occ)/SUM(seg_area)",
+    "rent_ppy": "SUMPRODUCT(seg_area,seg_occ,seg_rent)/SUMPRODUCT(seg_area,seg_occ)",
+    "mgmt_ppy": "SUMPRODUCT(seg_area,seg_occ,seg_mgmt)/SUMPRODUCT(seg_area,seg_occ)",
+    "deposit_ppy": "SUMPRODUCT(seg_area,seg_occ,seg_dep)/SUMPRODUCT(seg_area,seg_occ)",
+    "opex_ppy": "SUMPRODUCT(seg_area,seg_opex)/SUM(seg_area)",
+    "exit_cap_pct": "cap_base+N(cap_adj)",
+}
+SEG_COLS = [("area_py", "임대면적(평)", "seg_area"), ("rent_ppy", "임대료(원/평/월)", "seg_rent"),
+            ("mgmt_ppy", "관리비(원/평/월)", "seg_mgmt"), ("deposit_ppy", "보증금(원/평)", "seg_dep"),
+            ("occupancy_pct", "임대율(%)", "seg_occ"), ("opex_ppy", "운영비(원/평/월)", "seg_opex"),
+            ("exit_cap_pct", "Cap(%)", "seg_cap")]
+
+
+def _cap_engine(E, n):
+    ya = (E or {}).get("years_all") or []
+    return ya[n].get("cap_pct") if len(ya) > n else None
+
+
+def _segments_sheet(wb, bk, segs: list[dict], p: dict) -> None:
+    """용도별 입력과 용도별 NOI ÷ Cap. 이름: seg_area… seg_cap(입력), seg_val(가치), mix_sa·mix_sb·mix_va·mix_vb, cap_base."""
+    ws = wb.create_sheet("Segments", 2)
+    ws.sheet_properties.tabColor = GOLD
+    ws["A1"] = "용도별 가정·가치 — 복합건물(층별 용도로 면적을 나눔)"
+    ws["A1"].font = Font(bold=True, size=13)
+    ws["A2"] = ("파란 글씨가 입력. 가치 = 1년차 용도별 NOI ÷ 용도별 Cap. 임대료 부분(A)은 임대료 상승률, 관리비 − 운영비(B)는 "
+                "비용 상승률로 커지고, 매각가는 매각 다음 해 A·B 를 용도별 Cap 으로 나눠 더한 값입니다.")
+    ws["A2"].font = F_NOTE
+    hdr = ["용도"] + [h for _, h, _ in SEG_COLS] + ["임대료 부분 A(억)", "관리비−운영비 B(억)", "1년차 NOI(억)",
+                                                  "가치(억)", "A ÷ Cap", "B ÷ Cap", "빈 입력"]
+    _head(ws, 3, hdr, [14] + [13] * len(SEG_COLS) + [14, 15, 12, 12, 11, 11, 8])
+    top = 4
+    bot = top + len(segs) - 1
+    for i, sg in enumerate(segs):
+        r = top + i
+        ws.cell(r, 1, sg.get("label") or sg.get("key"))
+        for j, (f, _, _) in enumerate(SEG_COLS, 2):
+            c = ws.cell(r, j, sg.get(f))
+            c.font, c.fill, c.number_format = F_IN, INFILL, "#,##0.###"
+        a, rent, mg, occ, ox, cap = (f"B{r}", f"C{r}", f"D{r}", f"F{r}", f"G{r}", f"H{r}")
+        ws.cell(r, 9, f"={a}*{occ}/100*{rent}*12/1E8*(1-rent_free_months/12)").number_format = NUM
+        ws.cell(r, 10, f"={a}*({occ}/100*{mg}-{ox})*12/1E8").number_format = NUM
+        ws.cell(r, 11, f"=I{r}+J{r}").number_format = NUM
+        ws.cell(r, 12, f"=IF(N({cap})>0,K{r}/({cap}/100),0)").number_format = NUM
+        ws.cell(r, 13, f"=IF(N({cap})>0,I{r}/({cap}/100),0)").number_format = NUM
+        ws.cell(r, 14, f"=IF(N({cap})>0,J{r}/({cap}/100),0)").number_format = NUM
+        ws.cell(r, 15, f"=COUNTBLANK(B{r}:H{r})")
+    for j, (_, _, nm) in enumerate(SEG_COLS, 2):
+        bk.name(nm, "Segments", f"${CL(j)}${top}:${CL(j)}${bot}")
+    bk.name("seg_val", "Segments", f"$L${top}:$L${bot}")
+    t = bot + 1
+    ws.cell(t, 1, "합계").font = F_BOLD
+    for j in (2, 9, 10, 11, 12, 13, 14, 15):
+        ws.cell(t, j, f"=SUM({CL(j)}{top}:{CL(j)}{bot})").number_format = NUM if j > 2 else "#,##0.###"
+    bk.name("mix_sa", "Segments", f"$I${t}")
+    bk.name("mix_sb", "Segments", f"$J${t}")
+    bk.name("mix_va", "Segments", f"$M${t}")
+    bk.name("mix_vb", "Segments", f"$N${t}")
+    bk.name("seg_missing", "Segments", f"$O${t}")
+    r = t + 2
+    ws.cell(r, 1, "가중 Cap(%)").font = F_BOLD
+    ws.cell(r, 2, f"=IF((M{t}+N{t})>0,(I{t}+J{t})/(M{t}+N{t})*100,\"\")").number_format = "0.0000"
+    ws.cell(r, 3, "Σ 용도별 NOI ÷ Σ(용도별 NOI ÷ Cap)")
+    bk.name("cap_base", "Segments", f"$B${r}")
+    r += 1
+    ws.cell(r, 1, "매각 Cap 조정(%p)")
+    c = ws.cell(r, 2, None)
+    c.font, c.number_format = F_IN, "0.00"
+    ws.cell(r, 3, "비우면 0 — 넣으면 해마다 가중 Cap 을 그만큼 올리거나 내림(민감도)")
+    bk.name("cap_adj", "Segments", f"$B${r}")
+    ws.freeze_panes = "B4"
+
+
 def _date(s):
     t = ym(s)
     return dt.date(t[0], t[1], 1) if t else None
@@ -56,6 +131,7 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
     wi["A2"] = "파란 글씨 칸만 바꾸세요. 빈칸은 숫자를 지어 넣지 않은 자리입니다. 노란 칸은 필수 입력."
     wi["A2"].font = F_NOTE
     _head(wi, 3, ["이름", "항목", "값", "단위", "필수", "빈 필수"], [22, 48, 16, 10, 7, 8])
+    segs = p.get("segments") or []
     r = 4
     for sec, items in INPUTS:
         _section(wi, r, sec, 6)
@@ -64,6 +140,14 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
             _, unit, desc = O.SPEC[nm]
             wi.cell(r, 1, nm)
             wi.cell(r, 2, desc)
+            if segs and nm in SEG_DERIVED:       # 복합건물: 용도별 값(Segments 시트)으로 계산
+                c = wi.cell(r, 3, "=" + SEG_DERIVED[nm])
+                c.number_format = "#,##0.###"
+                wi.cell(r, 2, f"{desc} — 용도 합산(Segments 시트 수식)")
+                wi.cell(r, 4, unit)
+                bk.name(nm, "Inputs", f"$C${r}")
+                r += 1
+                continue
             c = wi.cell(r, 3, p.get(nm))
             c.font = F_IN
             c.number_format = "#,##0.###"
@@ -101,9 +185,11 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
         r += 1
     r += 1
     wi.cell(r, 1, "빈 필수 입력 수").font = F_BOLD
-    wi.cell(r, 6, f"=SUM(F4:F{r - 1})").font = F_BOLD
+    wi.cell(r, 6, f"=SUM(F4:F{r - 1})" + ("+seg_missing" if segs else "")).font = F_BOLD
     bk.name("n_missing", "Inputs", f"$F${r}")
     wi.freeze_panes = "A4"
+    if segs:
+        _segments_sheet(wb, bk, segs, p)
 
     # ───────────────────────── RentRoll (임차인별 연도 수입)
     if leases is not None:
@@ -244,6 +330,13 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
     line("egi", "총수입(EGI)", lambda y, c: f"{ref('rent', c)}+{ref('mgmt', c)}+{ref('other', c)}", bold=True)
     line("opex", "운영비용", lambda y, c: f"(nla_py*opex_ppy*12/1E8+N(holding_tax)+N(insurance))*(1+opex_growth_pct/100)^({ref('year', c)}-1)")
     line("noi", "NOI", lambda y, c: f"{ref('egi', c)}-{ref('opex', c)}", bold=True)
+    if segs:        # 복합건물: 해마다 용도별 NOI 비중으로 가중한 Cap(용도별 NOI ÷ 용도별 Cap 의 합 = NOI ÷ 이 Cap)
+        line("cap", "자본화 Cap(용도별 가중)", lambda y, c: (
+            f"((1+rent_growth_pct/100)^INT(({ref('year', c)}-1)/MAX(1,ROUND(N(rent_step_years),0)))*mix_sa"
+            f"+(1+opex_growth_pct/100)^({ref('year', c)}-1)*mix_sb)/"
+            f"((1+rent_growth_pct/100)^INT(({ref('year', c)}-1)/MAX(1,ROUND(N(rent_step_years),0)))*mix_va"
+            f"+(1+opex_growth_pct/100)^({ref('year', c)}-1)*mix_vb)*100+exit_cap_pct-cap_base"), unit="%", fmt="0.0000")
+    capf = (lambda col: f"{col}{R['cap']}") if segs else (lambda col: "exit_cap_pct")     # noqa: E731
     line("capex", "자본적지출", lambda y, c: f"{ref('egi', c)}*capex_pct/100")
     line("am", "운용보수", lambda y, c: "am_amt")
     line("cfbd", "대출 전 현금흐름", lambda y, c: f"{ref('noi', c)}-{ref('capex', c)}-{ref('am', c)}", bold=True)
@@ -270,7 +363,7 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
     line("eqop", "자기자본 운용 현금흐름", lambda y, c: f"{ref('cfbd', c)}-{ref('ds', c)}+{ref('dep_in', c)}", bold=True)
     sec("매각(보유기간 말)")
     line("exit_v", "매각가", lambda y, c: None if y == Y else
-         f"IF({ref('year', c)}=hold_years,{yc(y + 1)}{R['noi']}/(exit_cap_pct/100),0)")
+         f"IF({ref('year', c)}=hold_years,{yc(y + 1)}{R['noi']}/({capf(yc(y + 1))}/100),0)")
     line("exit_c", "매각비용", lambda y, c: None if y == Y else f"{ref('exit_v', c)}*exit_cost_pct/100")
     line("exit_n", "순매각대금", lambda y, c: None if y == Y else f"{ref('exit_v', c)}-{ref('exit_c', c)}")
     line("payoff", "대출 상환(잔액)", lambda y, c: f"IF({ref('year', c)}=hold_years,{ref('bal1', c)},0)")
@@ -326,7 +419,8 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
     for i, n in enumerate(O.A_R_YEARS):
         rw = 4 + i
         wa.cell(rw, 1, n)
-        wa.cell(rw, 2, f"=INDEX(cf_noi,A{rw}+1)/(exit_cap_pct/100)").number_format = NUM
+        cap_n = f"INDEX(cf_cap,A{rw}+1)" if segs else "exit_cap_pct"
+        wa.cell(rw, 2, f"=INDEX(cf_noi,A{rw}+1)/({cap_n}/100)").number_format = NUM
         for j in range(Y + 1):
             lc, uc = AR_CF + j, AR_CF + Y + 2 + j
             if j == 0:
@@ -334,7 +428,8 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
                 wa.cell(rw, uc, "=-(purchase_price+acq_amt)")
             else:
                 cc = yc(j)
-                ex = (f"CashFlow!{yc(j + 1)}{R['noi']}/(exit_cap_pct/100)*(1-exit_cost_pct/100)" if j < Y else "0")
+                ex = (f"CashFlow!{yc(j + 1)}{R['noi']}/({('CashFlow!' + capf(yc(j + 1))) if segs else 'exit_cap_pct'}/100)"
+                      f"*(1-exit_cost_pct/100)" if j < Y else "0")
                 wa.cell(rw, lc, f"=IF({j}<$A{rw},CashFlow!{cc}{R['eqop']},IF({j}=$A{rw},CashFlow!{cc}{R['eqop']}+{ex}"
                                 f"-CashFlow!{cc}{R['bal1']}-CashFlow!{cc}{R['dep_bal']},0))")
                 wa.cell(rw, uc, f"=IF({j}<$A{rw},CashFlow!{cc}{R['cfbd']},IF({j}=$A{rw},CashFlow!{cc}{R['cfbd']}+{ex},0))")
@@ -407,6 +502,11 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
     out("매입 Cap(1년차 NOI ÷ 매입가)", "o_noi1/purchase_price*100", "%", E.get("going_in_cap_pct"), PCT, name="o_gic")
     out("매각 기준 NOI(보유기간 다음 해)", "INDEX(cf_noi,hold_years+1)", engine=E.get("noi_fwd"), name="o_fwd")
     out("평당 매입가", "purchase_price*1E4/nla_py", "만원/평", E.get("price_ppy"), "#,##0")
+    if segs:
+        out("용도별 가치 합(1년차 용도별 NOI ÷ 용도별 Cap)", "SUM(seg_val)-(N(holding_tax)+N(insurance))/(cap_base/100)",
+            engine=E.get("sotp_value"))
+        out("매각 Cap(용도별 가중, 매각 다음 해)", "INDEX(cf_cap,hold_years+1)", "%",
+            _cap_engine(E, N), PCT)
     rsec("자금")
     out("매입가", "purchase_price", engine=E.get("price"))
     out("취득부대비용", "acq_amt", engine=E.get("acq"))
@@ -431,7 +531,8 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
         "0.00", name="o_dscr")
     out("Debt yield(1년차 NOI ÷ 최초 대출)", "IF(loan_amt=0,\"\",o_noi1/loan_amt*100)", "%", E.get("debt_yield_pct"), PCT)
     rsec("판정 지표")
-    out("매각 Cap − 매입 Cap", "exit_cap_pct-o_gic", "%p", E.get("exit_spread_pct"), PCT, name="o_spread")
+    out("매각 Cap − 매입 Cap", ("INDEX(cf_cap,hold_years+1)" if segs else "exit_cap_pct") + "-o_gic", "%p",
+        E.get("exit_spread_pct"), PCT, name="o_spread")
     s0 = "(SUM(cf_lcf0)-SUM(cf_exit_n))"
     out("손익분기 매각 Cap(자기자본 IRR 0%)", f"IF({s0}<0,o_fwd*(1-exit_cost_pct/100)/-{s0}*100,\"\")", "%",
         E.get("breakeven_exit_cap_pct"), PCT)
@@ -473,7 +574,8 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
         out("렌트롤 면적 ≤ 임대면적(0 = 정상)", "IF(SUM(rr_area)<=nla_py+1E-9,0,1)", "", 0.0, "0")
     ws.freeze_panes = "A4"
 
-    order = ["Results", "Inputs"] + (["RentRoll"] if leases is not None else []) + ["CashFlow", "A&R", "Sensitivity"]
+    order = (["Results", "Inputs"] + (["Segments"] if segs else []) + (["RentRoll"] if leases is not None else [])
+             + ["CashFlow", "A&R", "Sensitivity"])
     for i, nm in enumerate(order):
         wb.move_sheet(nm, offset=i - wb.sheetnames.index(nm))
     wb.active = 0

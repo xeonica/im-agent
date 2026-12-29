@@ -315,7 +315,8 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
     gfa_py = (res["gfa_total_m2"] / 3.305785) if res and res.get("gfa_total_m2") else None
     has_op = bool(res and abs(res.get("op_income") or 0) > 1e-9)
     if has_op:       # 매각수입과 운영 NOI를 나눠 적고 합계를 총수입으로(사업이익 계산과 같은 정의)
-        rev_rows = [("매각수입", mf(g("revenue")), "억원", "VAT 차감 매각가"),
+        rev_rows = [("매각수입", mf(g("revenue")), "억원",
+                     "분양수입(VAT 차감) + 임대분 매각가" if res and "sale_rev" in res["rv"] else "VAT 차감 매각가"),
                     ("운영 NOI(준공~청산)", mf(g("op_income")), "억원", "준공 후 임대 운영 순수입 합계"),
                     ("총수입", mf(g("revenue_total")), "억원", "매각수입 + 운영 NOI")]
     else:
@@ -477,6 +478,16 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
                     ("준공 후 운영 NOI 합계(억원)", mf(res and res["op_income"]),
                      "준공~청산, 렌트프리" + (f"·임대 안정화 {int(p['leaseup_months'])}개월" if p.get("leaseup_months") else "")
                      + " 반영")]
+        if "sale_rev" in rv:          # 복합개발: 분양분
+            rev_rows[5] = ("임대분 매각가(억원)", mf(rv.get("sale_value")), "임대 부분 안정화 NOI ÷ 매각 Cap, 청산월")
+            rev_rows += [("분양 면적(평)", I("sale_area_py"), "가정"), ("분양가(만원/평, VAT 포함)", I("sale_price_ppy"), "가정"),
+                         ("분양률(%)", I("sale_rate_pct"), "가정"),
+                         ("분양수입(VAT 차감, 억원)", mf(rv.get("sale_rev")), "분양 면적 × 분양가 × 분양률 − 건물분 VAT"),
+                         ("건물분 VAT 차감액(억원)", mf(rv.get("sale_vat")), "분양가 × 10% × 건물 비율"),
+                         *([("미분양분 할인 매각(억원)", mf(rv.get("unsold_rev")),
+                             f"분양률 밖 몫 × (1 − 할인율 {p.get('unsold_discount_pct')}%), 청산월")] if rv.get("unsold_rev") else []),
+                         ("대출금 BEP(%)", mf(res and res.get("loan_bep_pct"), "%", 1),
+                          "본PF 합계 ÷ (100% 분양수입 + 임대분 매각가)")]
     deal.set_table("revenue_summary", "수익 구조", [
         {"key": "item", "label": "항목", "w": 2.2}, {"key": "value", "label": "값", "fmt": ",.2f"},
         {"key": "basis", "label": "산정", "w": 2.6}],

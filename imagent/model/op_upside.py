@@ -33,7 +33,7 @@ def upside(deal, base) -> None:
     rows = []
     if res:
         cap = p["exit_cap_pct"] / 100
-        if kind == "lease" and p.get("nla_py"):
+        if kind == "lease" and p.get("nla_py") and not p.get("segments"):     # 복합건물은 용도별로 시장값이 달라 건물 평균과 비교 안 함
             m = _mk(deal, "market.lease_rent_median", "원/평/월")
             if m is not None and p.get("rent_ppy"):
                 dn = (m - p["rent_ppy"]) * p["nla_py"] * 12 * p["occupancy_pct"] / 100 / 1e8

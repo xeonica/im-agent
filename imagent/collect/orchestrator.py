@@ -367,6 +367,9 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
         {"key": "tot_area", "label": "연면적(㎡)", "fmt": ",.1f"},
         {"key": "far_area", "label": "용적률산정 연면적(㎡)", "fmt": ",.1f"}, {"key": "floors", "label": "층수"},
         {"key": "approved", "label": "사용승인"}], blds)
+    if deal.meta.get("sector") == "op_mixed":          # 복합건물: 층별 용도로 용도별 면적
+        from . import floors
+        floors.collect(deal, c, pnus, status)
 
     # 4) 실거래 비교사례 ---------------------------------------------------------
     lawd = (deal.val("site.legal_dong_code") or (pnus[0] if pnus else "") or "")[:5]

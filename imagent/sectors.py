@@ -47,6 +47,10 @@ PROFILES: dict[str, Profile] = {p.id: p for p in [
     Profile("dev_office", "development", "오피스(개발 후 임대·매각)", "office_dev", "development", "ready",
             ("nrg_trade",), {"use_keywords": ["업무"], "area_label": "연면적"}, DEV_NARR,
             "성수 오피스 엑셀 구조: 준공 후 NOI÷Cap 매각, 준공 시 선순위 차환"),
+    Profile("dev_mixed", "development", "복합개발(분양 + 임대 후 매각)", "mixed_dev", "development", "ready",
+            ("nrg_trade", "offi_trade"), {"use_keywords": ["업무", "판매", "근린"], "area_label": "연면적"}, DEV_NARR,
+            "오피스 개발 월별 엔진에 분양분을 더함: 분양 면적 × 분양가 × 분양률(계약금·잔금 일정) + 임대분 안정화 NOI ÷ Cap 매각. "
+            "공사비·대출·IRR 은 건물 전체로 한 번. 분양 면적·분양가·분양률·임대면적은 설계안·분양 계획 필요"),
     Profile("dev_datacenter", "development", "데이터센터(개발 후 매각)", "datacenter_dev", "development", "ready",
             ("nrg_trade",), {"area_label": "연면적"}, DEV_NARR, "데이터센터 엑셀 구조: 수전용량(MW)×MW당 매각가"),
     Profile("dev_logistics", "development", "물류센터(개발 후 임대·매각)", "logistics_dev", "development", "ready",
@@ -80,6 +84,10 @@ PROFILES: dict[str, Profile] = {p.id: p for p in [
     Profile("op_retail", "operating", "리테일", "operating_hold", "operating", "ready",
             ("nrg_trade",), {"use_keywords": ["판매", "근린"], "area_label": "연면적"}, OP_NARR,
             "매출 연동 임대료(선택): 임차인 매출 × 요율이 기본 임대료를 넘는 몫을 초과 임대료로"),
+    Profile("op_mixed", "operating", "복합(층별 용도별)", "mixed_hold", "operating", "ready",
+            ("nrg_trade",), {"use_keywords": ["업무", "판매", "근린"], "area_label": "연면적"}, OP_NARR,
+            "오피스·근생·주거 등이 섞인 건물: 건축물대장 층별 용도로 면적을 나누고 용도별 임대료·임대율·Cap으로 "
+            "NOI ÷ Cap을 더해 가치를 냄. 대출·세금·IRR은 건물 전체로 한 번"),
     Profile("op_hotel", "operating", "호텔", "hotel_hold", "operating_hotel", "ready",
             ("nrg_trade",), {"use_keywords": ["숙박"], "area_label": "연면적"}, OP_NARR,
             "위탁운영형: 객실 수×ADR×점유율, GOP 마진, 운영사 기본보수·인센티브 보수(선택). 임차형 호텔은 op_hotel_lease"),

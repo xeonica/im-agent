@@ -17,6 +17,7 @@ VW_DATA = "https://api.vworld.kr/ned/data/"
 VW_IMAGE_URL = "https://api.vworld.kr/req/image"
 BLD_TITLE_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo"
 BLD_RECAP_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrRecapTitleInfo"   # 총괄표제부(여러 동 단지)
+BLD_FLOOR_URL = "https://apis.data.go.kr/1613000/BldRgstHubService/getBrFlrOulnInfo"      # 층별개요(층마다 용도·면적)
 ARCH_PMS_URL = "https://apis.data.go.kr/1613000/ArchPmsHubService/getApBasisOulnInfo"     # 건축인허가 기본개요
 # 공공데이터포털 일시 장애 코드(서비스 지연·접속 초과·시스템 오류) — 잠깐 뒤 다시 부르면 되는 경우
 TRANSIENT_CODES = ("01", "02", "04", "05", "22", "99")
@@ -255,6 +256,52 @@ def _building_titles(c: Client, pnu: str, url: str) -> tuple[list[dict], Source]
             "smart_score": _pos(i.get("itgBldCert"))} for i in items]
     src = Source(id="API_BLD_TITLE", title="건축HUB 건축물대장 표제부", publisher="국토교통부",
                  url=url, retrieved_at=ts, as_of=ts[:10], method="api")
+    return out, src
+
+
+def _building_floors_page(c: Client, pnu: str, page: int):
+    sigungu, bjdong = pnu[:5], pnu[5:10]
+    plat = "1" if pnu[10] == "2" else "0"
+    data, ts = c.get(BLD_FLOOR_URL, {"serviceKey": key("DATA_GO_KR_KEY"), "sigunguCd": sigungu, "bjdongCd": bjdong,
+                                     "platGbCd": plat, "bun": pnu[11:15], "ji": pnu[15:19], "numOfRows": 100,
+                                     "pageNo": page, "_type": "json"})
+    header = (data.get("response") or {}).get("header") or {}
+    if header.get("resultCode") not in (None, "00"):
+        raise ApiError(f"건축물대장 층별개요: {header.get('resultCode')} {header.get('resultMsg')}")
+    body = (data.get("response") or {}).get("body") or {}
+    items = body.get("items") or {}
+    items = items.get("item") if isinstance(items, dict) else items
+    items = items or []
+    if isinstance(items, dict):
+        items = [items]
+    return items, int(to_num(body.get("totalCount")) or len(items)), ts
+
+
+def building_floors(c: Client, pnu: str, max_pages: int = 10) -> tuple[list[dict], Source]:
+    """건축물대장 층별개요: 동·층마다 주용도·기타용도·면적. 면적제외(areaExctYn=1) 행은 뺀다."""
+    items, total, ts = with_retry(_building_floors_page, c, pnu, 1)
+    page = 1
+    while len(items) < total and page < max_pages:
+        page += 1
+        more, _, _ = with_retry(_building_floors_page, c, pnu, page)
+        if not more:
+            break
+        items += more
+    out, seen = [], set()
+    for i in items:
+        if str(i.get("areaExctYn") or "0").strip() in ("1", "Y"):
+            continue
+        k = (i.get("mgmBldrgstPk"), i.get("flrGbCd"), i.get("flrNo"), i.get("mainPurpsCd"), i.get("etcPurps"), i.get("area"))
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append({"pnu": pnu, "bld_pk": i.get("mgmBldrgstPk") or "", "dong": (i.get("dongNm") or "").strip(),
+                    "kind": (i.get("flrGbCdNm") or "").strip(), "kind_cd": str(i.get("flrGbCd") or "").strip(),
+                    "floor_no": to_num(i.get("flrNo")), "floor_name": (i.get("flrNoNm") or "").strip(),
+                    "use": (i.get("mainPurpsCdNm") or "").strip(), "etc_use": (i.get("etcPurps") or "").strip(),
+                    "main_attached": (i.get("mainAtchGbCdNm") or "").strip(), "area": to_num(i.get("area"))})
+    src = Source(id="API_BLD_FLOOR", title="건축HUB 건축물대장 층별개요", publisher="국토교통부",
+                 url=BLD_FLOOR_URL, retrieved_at=ts, as_of=ts[:10], method="api")
     return out, src
 
 

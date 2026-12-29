@@ -6,3 +6,4 @@ PyYAML>=6.0
 mcp>=2.3,<3
 vercel>=0.13
 uvicorn>=0.30
+boto3>=1.36,<2

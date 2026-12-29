@@ -16,4 +16,9 @@ http._ENV_LOADED = True
 def _no_real_keys(monkeypatch):
     for k in http.KEYS:
         monkeypatch.delenv(k, raising=False)
+    for k in ("BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "IMAGENT_STORAGE_BACKEND",
+              "IMAGENT_SIGN_KEY", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY",
+              "R2_BUCKET", "GOOGLE_DRIVE_CLIENT_ID", "GOOGLE_DRIVE_CLIENT_SECRET",
+              "GOOGLE_DRIVE_REFRESH_TOKEN", "GOOGLE_DRIVE_FOLDER_ID"):
+        monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("IMAGENT_SHARED_CACHE", "off")     # 딜끼리 같이 쓰는 실거래 보관본은 테스트에서 끔

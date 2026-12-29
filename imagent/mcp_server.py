@@ -9,7 +9,7 @@
   - HTTP 로 열 때는 IMAGENT_TOKEN 이 반드시 있어야 한다(없으면 503). 요청 헤더 `Authorization: Bearer <토큰>`.
     헤더를 넣을 수 없는 클라이언트용으로 `/mcp?token=<토큰>` 도 받지만, 주소에 토큰이 남으니 헤더를 우선 쓴다.
   - 공공 API 키는 모두 환경변수(.env.example 참고). 도구 결과·오류에는 키 값이 나가지 않는다.
-  - 만든 파일은 비공개 Blob 저장소에 두고, 서명·만료가 붙은 /files 링크로만 내려받는다(storage.py).
+  - 만든 파일은 비공개 저장소에 두고, 서명·만료가 붙은 /files 링크로만 내려받는다(storage.py).
 """
 from __future__ import annotations
 
@@ -185,8 +185,7 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
         "deal": deal.meta.get("name") or address,
         "files": links,
         **({"assumptions_from_xlsx": xlsx_changes} if xlsx_changes is not None else {}),
-        "files_note": pub_err or (f"링크는 {storage.LINK_DAYS:g}일 뒤 만료" if storage.blob_enabled()
-                                  else "Blob 저장소가 없어 서버 로컬 경로로 저장됨"),
+        "files_note": pub_err or storage.success_note(),
         "check": {"pass": rep["pass"] and (nfc or {}).get("pass", True), "values_checked": rep["values_checked"],
                   "lost": len(rep["lost"]), "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"]),
                   **({"notice_fit": nfc["pass"], "notice_fit_err": nfc["items"]} if nfc else {})},
@@ -262,7 +261,7 @@ def compare_deals(deals: list[dict], name: str | None = None, collect: bool = Tr
     rows = [{c["key"]: (v.value if isinstance(v, Fact) else v) for c in tb["columns"] for v in [row.get(c["key"])]}
             for row in tb["rows"]]
     files, pub_err = storage.publish_safe([r["pptx"]], prefix="compare-")
-    return {"files": files, **({"files_note": pub_err} if pub_err else {}),
+    return {"files": files, "files_note": pub_err or storage.success_note(),
             "check": {"pass": rep["pass"], "values_checked": rep["values_checked"], "lost": len(rep["lost"]),
                       "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"])},
             "columns": [c["label"] for c in tb["columns"]], "rows": rows}
@@ -346,7 +345,8 @@ def api_keys_status(check_kosis: bool = True) -> dict:
     check_kosis(기본 켜짐): KOSIS 키 모양(길이·글자 종류)과 서버에서 실제 호출한 결과 코드도 돌려준다."""
     out = {k: {"set": bool(os.environ.get(k)), "desc": d,
                **({"value": os.environ.get(k)} if k in NOT_SECRET and os.environ.get(k) else {})}
-           for k, d in KEYS.items()} | {"BLOB 저장소": {"set": storage.blob_enabled()}}
+           for k, d in KEYS.items()} | {"BLOB 저장소": {"set": storage.blob_enabled()},
+                              "R2·Drive 저장소": {"set": storage.r2_enabled(), "backend": storage.backend()}}
     if check_kosis:
         from .collect import apis_ext
         from .collect.http import Client
@@ -357,12 +357,24 @@ def api_keys_status(check_kosis: bool = True) -> dict:
 # ------------------------------------------------------------------ HTTP 앱
 @server.custom_route("/files", methods=["GET"])
 async def files(request):
-    from starlette.responses import PlainTextResponse, Response
+    from starlette.responses import PlainTextResponse, RedirectResponse, Response
     q = request.query_params
     p = q.get("p", "")
     if not storage.verify(p, q.get("e"), q.get("s")):
         return PlainTextResponse("링크가 맞지 않거나 만료됐습니다", status_code=403)
-    body, ctype = await storage.fetch(p)
+    # R2 downloads are direct, short-lived presigned GETs: large slide decks do
+    # not pass through Vercel's response-body size limit. Keep legacy Blob routes.
+    if storage.is_r2_path(p):
+        try:
+            url = storage.r2_download_url(p, q.get("e"))
+        except Exception:
+            return PlainTextResponse("파일 저장소에 연결할 수 없습니다", status_code=503)
+        return RedirectResponse(url, status_code=302, headers={"Cache-Control": "private, no-store",
+                                                               "Referrer-Policy": "no-referrer"})
+    try:
+        body, ctype = await storage.fetch(p)
+    except Exception:
+        return PlainTextResponse("파일을 읽을 수 없습니다", status_code=503)
     fname = re.sub(r"-[A-Za-z0-9]{20,}(?=\.)", "", Path(p).name)
     return Response(body, media_type=ctype, headers={
         "Content-Disposition": f"attachment; filename*=UTF-8''{__import__('urllib.parse').parse.quote(fname)}",

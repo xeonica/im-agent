@@ -43,11 +43,14 @@ SEG_DERIVED = {
     "deposit_ppy": "SUMPRODUCT(seg_area,seg_occ,seg_dep)/SUMPRODUCT(seg_area,seg_occ)",
     "opex_ppy": "SUMPRODUCT(seg_area,seg_opex)/SUM(seg_area)",
     "exit_cap_pct": "cap_base+N(cap_adj)",
+    "rent_free_months": "IF(SUMPRODUCT(seg_area,seg_occ,seg_rent)>0,12-12*SUMPRODUCT(seg_area,seg_occ,seg_rent,1-seg_rf/12)"
+                        "/SUMPRODUCT(seg_area,seg_occ,seg_rent),0)",
 }
 SEG_COLS = [("area_py", "임대면적(평)", "seg_area"), ("rent_ppy", "임대료(원/평/월)", "seg_rent"),
             ("mgmt_ppy", "관리비(원/평/월)", "seg_mgmt"), ("deposit_ppy", "보증금(원/평)", "seg_dep"),
             ("occupancy_pct", "임대율(%)", "seg_occ"), ("opex_ppy", "운영비(원/평/월)", "seg_opex"),
-            ("exit_cap_pct", "Cap(%)", "seg_cap")]
+            ("exit_cap_pct", "Cap(%)", "seg_cap"), ("rent_free_months", "렌트프리(개월/년)", "seg_rf")]
+NREQ = 7        # 필수 입력 열 수(B..H). 렌트프리(I)는 비우면 0
 
 
 def _cap_engine(E, n):
@@ -75,29 +78,29 @@ def _segments_sheet(wb, bk, segs: list[dict], p: dict) -> None:
         for j, (f, _, _) in enumerate(SEG_COLS, 2):
             c = ws.cell(r, j, sg.get(f))
             c.font, c.fill, c.number_format = F_IN, INFILL, "#,##0.###"
-        a, rent, mg, occ, ox, cap = (f"B{r}", f"C{r}", f"D{r}", f"F{r}", f"G{r}", f"H{r}")
-        ws.cell(r, 9, f"={a}*{occ}/100*{rent}*12/1E8*(1-rent_free_months/12)").number_format = NUM
-        ws.cell(r, 10, f"={a}*({occ}/100*{mg}-{ox})*12/1E8").number_format = NUM
-        ws.cell(r, 11, f"=I{r}+J{r}").number_format = NUM
-        ws.cell(r, 12, f"=IF(N({cap})>0,K{r}/({cap}/100),0)").number_format = NUM
-        ws.cell(r, 13, f"=IF(N({cap})>0,I{r}/({cap}/100),0)").number_format = NUM
+        a, rent, mg, occ, ox, cap, rf = (f"B{r}", f"C{r}", f"D{r}", f"F{r}", f"G{r}", f"H{r}", f"I{r}")
+        ws.cell(r, 10, f"={a}*{occ}/100*{rent}*12/1E8*(1-N({rf})/12)").number_format = NUM
+        ws.cell(r, 11, f"={a}*({occ}/100*{mg}-{ox})*12/1E8").number_format = NUM
+        ws.cell(r, 12, f"=J{r}+K{r}").number_format = NUM
+        ws.cell(r, 13, f"=IF(N({cap})>0,L{r}/({cap}/100),0)").number_format = NUM
         ws.cell(r, 14, f"=IF(N({cap})>0,J{r}/({cap}/100),0)").number_format = NUM
-        ws.cell(r, 15, f"=COUNTBLANK(B{r}:H{r})")
+        ws.cell(r, 15, f"=IF(N({cap})>0,K{r}/({cap}/100),0)").number_format = NUM
+        ws.cell(r, 16, f"=COUNTBLANK(B{r}:{CL(1 + NREQ)}{r})")
     for j, (_, _, nm) in enumerate(SEG_COLS, 2):
         bk.name(nm, "Segments", f"${CL(j)}${top}:${CL(j)}${bot}")
-    bk.name("seg_val", "Segments", f"$L${top}:$L${bot}")
+    bk.name("seg_val", "Segments", f"$M${top}:$M${bot}")
     t = bot + 1
     ws.cell(t, 1, "합계").font = F_BOLD
-    for j in (2, 9, 10, 11, 12, 13, 14, 15):
+    for j in (2, 10, 11, 12, 13, 14, 15, 16):
         ws.cell(t, j, f"=SUM({CL(j)}{top}:{CL(j)}{bot})").number_format = NUM if j > 2 else "#,##0.###"
-    bk.name("mix_sa", "Segments", f"$I${t}")
-    bk.name("mix_sb", "Segments", f"$J${t}")
-    bk.name("mix_va", "Segments", f"$M${t}")
-    bk.name("mix_vb", "Segments", f"$N${t}")
-    bk.name("seg_missing", "Segments", f"$O${t}")
+    bk.name("mix_sa", "Segments", f"$J${t}")
+    bk.name("mix_sb", "Segments", f"$K${t}")
+    bk.name("mix_va", "Segments", f"$N${t}")
+    bk.name("mix_vb", "Segments", f"$O${t}")
+    bk.name("seg_missing", "Segments", f"$P${t}")
     r = t + 2
     ws.cell(r, 1, "가중 Cap(%)").font = F_BOLD
-    ws.cell(r, 2, f"=IF((M{t}+N{t})>0,(I{t}+J{t})/(M{t}+N{t})*100,\"\")").number_format = "0.0000"
+    ws.cell(r, 2, f"=IF((N{t}+O{t})>0,(J{t}+K{t})/(N{t}+O{t})*100,\"\")").number_format = "0.0000"
     ws.cell(r, 3, "Σ 용도별 NOI ÷ Σ(용도별 NOI ÷ Cap)")
     bk.name("cap_base", "Segments", f"$B${r}")
     r += 1

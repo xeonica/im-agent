@@ -542,6 +542,13 @@ class Estimator:
                              f"오피스 부분: {pub} {zone} Grade A 공실률 {vac}%({label}) → 임대율 = 100 − 공실률")
                 else:
                     self.blank_reason(n("occupancy_pct"), "오피스 임대율: 이 권역 리서치사 공실률 없음 — 임대 현황 필요")
+                if self.known("rent_free_months") is None:      # 렌트프리는 오피스 면적에만(사용자 결정 2026-12-29)
+                    rf = round((1 - self.CBRE_EFFECTIVE / self.CBRE_NOMINAL) * 12, 1)
+                    self.put(n("rent_free_months"), rf, "개월/년", "CBRE_SEOUL_FIGURES_2026_Q2",
+                             f"오피스 부분만: CBRE 서울 A급 실질임대료 {self.CBRE_EFFECTIVE:,}원 ÷ 명목 {self.CBRE_NOMINAL:,}원"
+                             f"(㎡당 월, 2026년 2분기) → (1 − 비율) × 12 = 연 {rf}개월 상당. 근생 등 다른 용도는 0")
+            elif k == "retail" and self._reb_retail(n, lab):
+                pass
             else:
                 why = {"retail": "근생·판매 임대료·관리비·보증금·임대율: 리서치사 공개 자료 없음(층·면적·입지 차이가 커서 권역 평균도 없음) — 렌트롤·임대 조건 필요",
                        "residential": "주거 임대료: 주거 실거래 월세는 전용면적 기준이라 연면적 기준 임대면적과 맞지 않음 — 세대별 전용면적·임대 조건 필요",
@@ -561,13 +568,50 @@ class Estimator:
         if "office" in segs:
             self._lease_market(zone, stats, src, ob, 1e4, "원/평/월")
 
+    def _reb_retail(self, n, lab) -> bool:
+        """근생·판매 부분: 리서치사 공개 자료가 없어(사용자 결정 2026-12-29) 한국부동산원 상업용부동산 임대동향(중대형상가).
+        임대료·임대율 중 하나라도 있으면 True(없는 칸은 빈칸 사유)."""
+        got = self.deal.meta.get("reb_retail") or {}
+        rent, vac = got.get("rent"), got.get("vac")
+        if not rent and not vac:
+            return False
+
+        def put_api(name, value, unit, g, basis, inputs=()):
+            self.sources_added.add(g["sid"])
+            if self.put(name, value, unit, g["sid"], basis, inputs):
+                f = self.deal.get(f"estimates.{name}")
+                f.method, f.as_of = "api", g["as_of"]
+        where = lambda g: f"{g['region']}({'상권' if g['level'] == '상권' else '시도 평균 — 이 주소 상권 값 없음'})"  # noqa: E731
+        if rent and rent.get("ppy"):
+            put_api(n("rent_ppy"), rent["ppy"], "원/평/월", rent,
+                    f"{lab} 부분: 한국부동산원 {rent['table']} {where(rent)} {rent['period']} {rent['value']:,}{rent['unit']} × 3.3058 "
+                    "— 원문 정의: 1층 기준 계약임대료, 보증금은 전환율로 월세에 포함, 관리비 제외, 임대가능면적(전용 + 공용) 기준. "
+                    "2층 이상·지하는 1층보다 낮아 과대일 수 있음(층별 효용비율 미반영)")
+            put_api(n("deposit_ppy"), 0.0, "원/평", rent,
+                    f"{lab} 부분: 0 — 부동산원 임대료가 보증금을 전환율로 월세에 넣은 금액이라 보증금을 따로 넣으면 두 번 셈. "
+                    "실제 보증금은 렌트롤로 바꿀 것")
+            put_api(n("mgmt_ppy"), 0.0, "원/평/월", rent,
+                    f"{lab} 부분: 0 — 부동산원 임대료는 관리비 제외 금액이고 근생 관리비 공개 통계가 없음. "
+                    "관리비 수입과 운영비를 같게 보는 오피스 부분 가정과 같게, 관리비·운영비 둘 다 0(NOI = 임대료 순수입). "
+                    "관리비 밖 운영비가 있으면 넣을 것")
+        else:
+            for f in ("rent_ppy", "mgmt_ppy", "deposit_ppy"):
+                self.blank_reason(n(f), f"{lab} 임대료: 한국부동산원 임대동향 임대료 값 없음 — 렌트롤·임대 조건 필요")
+        if vac:
+            put_api(n("occupancy_pct"), round(100 - vac["value"], 1), "%", vac,
+                    f"{lab} 부분: 한국부동산원 {vac['table']} {where(vac)} {vac['period']} 공실률 {vac['value']}% → 임대율 = 100 − 공실률 "
+                    "(원문 공실률 = 상권 공실 면적 ÷ 연면적)")
+        else:
+            self.blank_reason(n("occupancy_pct"), f"{lab} 임대율: 한국부동산원 임대동향 공실률 값 없음 — 임대 현황 필요")
+        return True
+
     def mixed_price(self):
         """복합건물 매입가: 소형이면 실거래가(small_purchase_price), 아니면 Σ 용도별 1년차 NOI ÷ 용도별 Cap(sum of the parts)."""
         if self.small_purchase_price():
             return
         from ..model import mixed_hold as MH
         segs = MH.segments(self.deal)
-        p = {MH.seg_name(k, f): self.value(MH.seg_name(k, f)) for k in segs for f in MH.FIELDS}
+        p = {MH.seg_name(k, f): self.value(MH.seg_name(k, f)) for k in segs for f in {**MH.FIELDS, **MH.OPT_FIELDS}}
         p["rent_free_months"] = self.value("rent_free_months") or 0.0
         m = MH.mix(p, segs) if segs else None
         if m is None:
@@ -582,6 +626,7 @@ class Estimator:
                           for r in m["rows"])
         extra = f" − 보유세·보험료 {hold:,.1f}억원 ÷ 가중 Cap {m['cap_mix']['base']:.2f}%" if hold else ""
         ins = [self._path(MH.seg_name(k, f)) for k in segs for f in MH.FIELDS]
+        ins += [self._path(MH.seg_name(k, f)) for k in segs for f in MH.OPT_FIELDS if self.value(MH.seg_name(k, f)) is not None]
         ins += [self._path(n) for n in ("rent_free_months", "holding_tax", "insurance") if self.value(n)]
         self.put("purchase_price", price, "억원", "MODEL",
                  f"용도별 1년차 안정화 NOI ÷ 용도별 Cap 의 합({parts}){extra} — 시장 Cap 기준 가치(매도 호가·감정가 확인 필요)", ins)

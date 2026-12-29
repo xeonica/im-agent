@@ -26,8 +26,11 @@ FIELDS = {
     "opex_ppy": ("원/평/월", "운영비용(임대면적 기준)"),
     "exit_cap_pct": ("%", "Cap rate"),
 }
+# 용도마다 넣을 수 있는 선택 값(비우면 건물 전체 값 rent_free_months, 그것도 비면 0)
+OPT_FIELDS = {"rent_free_months": ("개월/년", "렌트프리(연간)")}
 # 용도별 값으로 계산해 엔진에 넣는 건물 전체 값(가정 입력 대상이 아님)
 DERIVED = ("nla_py", "rent_ppy", "mgmt_ppy", "deposit_ppy", "occupancy_pct", "opex_ppy", "exit_cap_pct")
+# 엔진의 rent_free_months 도 용도별 렌트프리로 다시 계산(임대료 합이 용도별 합과 같게). 입력 칸은 남긴다(용도별 빈칸의 기본값).
 
 
 def seg_name(k: str, f: str) -> str:
@@ -36,7 +39,7 @@ def seg_name(k: str, f: str) -> str:
 
 def _seg_spec(k: str) -> dict:
     out = {}
-    for f, (unit, desc) in FIELDS.items():
+    for f, (unit, desc) in {**FIELDS, **OPT_FIELDS}.items():
         paths = [f"assumptions.{seg_name(k, f)}"] + ([f"building.{seg_name(k, f)}"] if f == "area_py" else [])
         out[seg_name(k, f)] = (paths, unit, f"{SEGS[k]} {desc}")
     return out
@@ -49,7 +52,7 @@ SPEC = dict(BASE)
 for _k in ORDER:
     SPEC.update(_seg_spec(_k))
 SPEC.update(NO_SEG)
-OPTIONAL = set(O.OPTIONAL)
+OPTIONAL = set(O.OPTIONAL) | {seg_name(k, f) for k in ORDER for f in OPT_FIELDS}
 
 
 def segments(deal) -> list[str]:
@@ -81,7 +84,9 @@ def mix(p: dict, segs: list[str]) -> dict | None:
         if any(x is None for x in v.values()) or not v["exit_cap_pct"]:
             return None
         a, o = v["area_py"], v["occupancy_pct"] / 100
-        A = a * o * v["rent_ppy"] * 12 / 1e8 * (1 - rf / 12)          # 임대료 부분(임대료 상승률로 커짐)
+        rk = p.get(seg_name(k, "rent_free_months"))
+        v["rent_free_months"] = rf if rk is None else rk               # 용도별 렌트프리(비우면 건물 전체 값)
+        A = a * o * v["rent_ppy"] * 12 / 1e8 * (1 - v["rent_free_months"] / 12)   # 임대료 부분(임대료 상승률로 커짐)
         B = a * (o * v["mgmt_ppy"] - v["opex_ppy"]) * 12 / 1e8        # 관리비 − 운영비(비용 상승률로 커짐)
         c = v["exit_cap_pct"] / 100
         rows.append({"key": k, "label": SEGS[k], **v, "A": A, "B": B, "noi": A + B, "value": (A + B) / c})
@@ -97,7 +102,10 @@ def mix(p: dict, segs: list[str]) -> dict | None:
     if va + vb <= 0:
         return None
     base = (sa + sb) / (va + vb) * 100
-    agg = {"nla_py": a, "occupancy_pct": ao / a,
+    gross = sum(r["area_py"] * r["occupancy_pct"] * r["rent_ppy"] for r in rows)
+    rf_eq = 12 - 12 * sum(r["area_py"] * r["occupancy_pct"] * r["rent_ppy"] * (1 - r["rent_free_months"] / 12)
+                          for r in rows) / gross if gross > 0 else rf
+    agg = {"rent_free_months": rf_eq, "nla_py": a, "occupancy_pct": ao / a,
            "rent_ppy": sum(r["area_py"] * r["occupancy_pct"] * r["rent_ppy"] for r in rows) / ao,
            "mgmt_ppy": sum(r["area_py"] * r["occupancy_pct"] * r["mgmt_ppy"] for r in rows) / ao,
            "deposit_ppy": sum(r["area_py"] * r["occupancy_pct"] * r["deposit_ppy"] for r in rows) / ao,
@@ -123,13 +131,14 @@ def run(deal) -> dict:
             for k in DERIVED:
                 p.setdefault(k, None)
             # 엑셀 Segments 시트에 빈칸째 싣는다 — 빈 용도 값을 엑셀에서 채우면 바로 계산됨
-            p["segments"] = [{"key": k, "label": SEGS[k], **{f: p.get(seg_name(k, f)) for f in FIELDS}} for k in segs]
+            p["segments"] = [{"key": k, "label": SEGS[k], **{f: p.get(seg_name(k, f)) for f in {**FIELDS, **OPT_FIELDS}}}
+                             for k in segs]
             if not ins.missing:              # 빈칸은 없는데 면적·임대율·Cap 이 0 이라 계산할 수 없을 때
                 ins.missing.append(seg_name(segs[0], "area_py") if segs else "seg_areas")
             return
         p.update(m["agg"])
         p["cap_mix"] = m["cap_mix"]
-        p["segments"] = [{k: r[k] for k in ("key", "label", *FIELDS)} for r in m["rows"]]
+        p["segments"] = [{k: r[k] for k in ("key", "label", *FIELDS, *OPT_FIELDS)} for r in m["rows"]]
 
     base = O.run(deal, NAME, sp, OPTIONAL, prep=prep)
     base["kind"] = "lease"
@@ -162,18 +171,20 @@ def _derived_inputs(deal, sp, base, m) -> None:
              "deposit_ppy": "용도별 보증금의 임대 면적 가중평균", "opex_ppy": "용도별 운영비의 면적 가중평균",
              "exit_cap_pct": "용도별 Cap 가중값 = Σ 용도별 NOI ÷ Σ(용도별 NOI ÷ 용도별 Cap) — 매각 때는 매각 다음 해 용도별 NOI 비중으로 다시 가중"}
     rows = []
-    for k in DERIVED:
+    notes["rent_free_months"] = "용도별 렌트프리를 임대료 수입(면적 × 임대율 × 임대료) 비중으로 가중한 값"
+    for k in DERIVED + ("rent_free_months",):
         unit, desc = O.SPEC[k][1], O.SPEC[k][2]
         v = None if m is None else p.get(k)
-        nd = 2 if k in ("exit_cap_pct", "occupancy_pct") else 1 if k == "nla_py" else 0
+        nd = 2 if k in ("exit_cap_pct", "occupancy_pct", "rent_free_months") else 1 if k == "nla_py" else 0
         f = Fact.model(None if v is None else round(v, nd), unit, used,
                        f"복합건물: {notes[k]}" if v is not None else "용도별 값 중 빈칸이 있어 계산 안 함")
         deal.set(f"model_inputs.{k}", f)
         rows.append({"desc": f"{desc} — 용도 합산", "value": deal.get(f"model_inputs.{k}"), "unit": unit or "",
                      "src": "용도별 값으로 계산"})
     t = deal.table("inputs")
-    if t:
-        t["rows"] = rows + t["rows"]
+    if t:       # 건물 전체 렌트프리 입력 줄은 용도 합산 줄로 바꾼다(엔진은 용도별 가중값을 씀)
+        rf_desc = O.SPEC["rent_free_months"][2]
+        t["rows"] = rows + [r for r in t["rows"] if r.get("desc") != rf_desc]
 
 
 def _value_table(deal, base, m, segs) -> None:

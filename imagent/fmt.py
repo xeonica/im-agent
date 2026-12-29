@@ -35,7 +35,8 @@ def format_value(value, unit: str | None = None, spec: str | None = None) -> str
             # 정수 값은 소수점 없이(1086.00% → 1,086%, 180.0m → 180m)
             sp = ("," if "," in (DEFAULT_SPEC.get(unit or "") or "") or abs(value) >= 1000 else "") + ".0f"
         if sp is None:
-            sp = ",d" if isinstance(value, int) or float(value).is_integer() and abs(value) >= 1000 else ",.2f"
+            # 0.0 도 0 으로(엑셀 왕복 때 정수 0 이 되어 대조가 틀어지지 않게)
+            sp = ",d" if isinstance(value, int) or float(value).is_integer() and (abs(value) >= 1000 or value == 0) else ",.2f"
         try:
             if sp.endswith("d"):
                 out = format(int(round(value)), sp)

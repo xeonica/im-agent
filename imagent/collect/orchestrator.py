@@ -370,6 +370,12 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     if deal.meta.get("sector") == "op_mixed":          # 복합건물: 층별 용도로 용도별 면적
         from . import floors
         floors.collect(deal, c, pnus, status)
+        if "retail" in ((deal.meta.get("floor_uses") or {}).get("segments") or []):
+            from . import reb_retail      # 근생·판매 부분: 한국부동산원 상업용부동산 임대동향(리서치사 공개 자료 없음)
+            try:
+                reb_retail.collect(deal, c, status)
+            except Exception as e:      # noqa: BLE001 — 통계 수집 실패는 빈칸 사유로 남기고 계속
+                status["reb_retail"] = f"실패: {type(e).__name__}: {str(e)[:160]}"
 
     # 4) 실거래 비교사례 ---------------------------------------------------------
     lawd = (deal.val("site.legal_dong_code") or (pnus[0] if pnus else "") or "")[:5]

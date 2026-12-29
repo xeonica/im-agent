@@ -38,7 +38,7 @@ def _params(segp=SEGP):
     m = MH.mix(p, list(segp))
     p.update(m["agg"])
     p["cap_mix"] = m["cap_mix"]
-    p["segments"] = [{k: r[k] for k in ("key", "label", *MH.FIELDS)} for r in m["rows"]]
+    p["segments"] = [{k: r[k] for k in ("key", "label", *MH.FIELDS, *MH.OPT_FIELDS)} for r in m["rows"]]
     return p, m
 
 
@@ -155,8 +155,12 @@ def test_op_mixed_with_retail_inputs_prices_by_parts(tmp_path):
     assert res["model"]["missing"] == [] and res["check"]["pass"]
     sp = MH.spec(deal)
     p = {n: deal.val(f"model_inputs.{n}") for n in sp if n.startswith("seg_")}
-    p["rent_free_months"] = deal.val("model_inputs.rent_free_months")
+    p["rent_free_months"] = deal.val("estimates.rent_free_months") or 0.0      # 건물 전체 렌트프리(용도별 빈칸의 기본값)
     m = MH.mix(p, ["office", "retail"])
+    # 렌트프리는 오피스 면적에만(CBRE 연 0.7개월), 근생은 0
+    assert deal.val("model_inputs.seg_office_rent_free_months") == 0.7
+    assert deal.get("model_inputs.seg_retail_rent_free_months").is_blank
+    assert [r["rent_free_months"] for r in m["rows"]] == [0.7, 0.0]
     hold = (deal.val("model_inputs.holding_tax") or 0.0) + (deal.val("model_inputs.insurance") or 0.0)
     assert deal.val("estimates.purchase_price") == round(MH.value_of(m, hold), 0)
     assert deal.val("model_inputs.nla_py") == 5000.0
@@ -191,3 +195,40 @@ def test_mixed_excel_formulas_match_engine(tmp_path):
         assert wa.cell(r, 4).value == pytest.approx(wa.cell(r, 6).value, abs=1e-6)
     sg = out["Segments"]
     assert sg is not None
+
+
+def test_segment_rent_free_only_office():
+    """용도별 렌트프리: 엔진 렌트프리(가중값)로 계산한 임대료 = 용도별 렌트프리로 따로 계산한 임대료 합."""
+    p, _ = _params()
+    p[MH.seg_name("office", "rent_free_months")] = 0.7
+    p["rent_free_months"] = 0.0
+    m = MH.mix(p, ["office", "retail"])
+    p.update(m["agg"])
+    want = sum(v["area_py"] * v["occupancy_pct"] / 100 * v["rent_ppy"] * 12 / 1e8 * (1 - (0.7 if k == "office" else 0) / 12)
+               for k, v in SEGP.items())
+    assert sum(r["A"] for r in m["rows"]) == pytest.approx(want, rel=1e-12)
+    rev = O.lease_revenue(p, 1)
+    assert rev["rent"] == pytest.approx(want, rel=1e-12)
+    assert 0 < p["rent_free_months"] < 0.7
+
+
+def test_op_mixed_retail_from_reb(tmp_path):
+    """근생 임대료·공실률이 한국부동산원 임대동향으로 들어오면 매입가까지 계산(보증금·관리비·운영비는 0과 근거)."""
+    from imagent.facts import Source
+
+    def extra(deal):
+        for sid in ("API_REB_T2", "API_REB_T3"):
+            deal.add_source(Source(id=sid, title="한국부동산원 R-ONE 시험", publisher="한국부동산원", method="api"))
+        deal.meta["reb_retail"] = {
+            "rent": {"value": 52.3, "unit": "천원/㎡", "region": "서울>도심>종로", "level": "상권", "period": "2025년 3분기",
+                     "as_of": "2025-09", "sid": "API_REB_T2", "table": "중대형상가 임대료", "item": "", "ppy": 172893.0},
+            "vac": {"value": 9.8, "unit": "%", "region": "서울>도심>종로", "level": "상권", "period": "2025년 3분기",
+                    "as_of": "2025-09", "sid": "API_REB_T3", "table": "중대형상가 공실률", "item": ""}}
+    res, deal = _mixed_deal(tmp_path, extra=extra)
+    e = lambda k: deal.get(f"estimates.{k}")  # noqa: E731
+    assert e("seg_retail_rent_ppy").value == 172893.0 and e("seg_retail_rent_ppy").source_id == "API_REB_T2"
+    assert e("seg_retail_occupancy_pct").value == 90.2
+    assert e("seg_retail_deposit_ppy").value == 0.0 and e("seg_retail_mgmt_ppy").value == 0.0
+    assert e("seg_retail_opex_ppy").value == 0.0
+    assert res["model"]["missing"] == [] and res["check"]["pass"]
+    assert deal.val("estimates.purchase_price")

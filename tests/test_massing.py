@@ -397,3 +397,28 @@ console.log(JSON.stringify(q.options.map(o => [o.count, o.form, Math.max(...o.to
 @needs_node
 def test_small_office_site_has_options():
     assert node("""const s = spec(use, { poly: [[-15,-12],[15,-12],[15,12],[-15,12]] }); console.log(M.searchAll(s, 200).options.length);""", "office") > 0
+
+
+@needs_node
+@pytest.mark.parametrize("use", ["officetel", "hotel", "senior", "housing", "office", "datacenter"])
+def test_columns_fit_the_plan(use):
+    """기둥은 외벽 안, 코어·복도 밖에 있고 위층 기둥은 아래층 기둥 위에 선다. 공동주택은 내력벽만."""
+    r = node("""const r = M.searchAll(spec(use, { podium: use === "officetel" ? 2 : 0 }), 200), S = r.S;
+    console.log(JSON.stringify(r.options.slice(0, 8).map(o => ({ n: wings(o).map(([, g]) => g.st.cols.length), walls: wings(o).map(([, g]) => g.st.walls.length),
+      ok: wings(o).every(([, g]) => { const e = g.st.size / 2 - 1e-6; return g.st.cols.every(c => Math.abs(c.u) + e <= g.w.L / 2 && Math.abs(c.v) + e <= g.w.D / 2 && ![...g.plan.cores, ...(M.USES[use].plan === "corridor" ? g.plan.halls : [])].some(q => c.u + e > q.u0 + 1e-3 && c.u - e < q.u1 - 1e-3 && c.v + e > q.v0 + 1e-3 && c.v - e < q.v1 - 1e-3)); }),
+      span: Math.max(0, ...wings(o).flatMap(([, g]) => [g.st.us, g.st.vs].flatMap(a => { const s = [...a].sort((x, y) => x - y); return s.slice(1).map((x, i) => x - s[i]); }))),
+      stacked: o.towers.every(t => { const low = t.groups.filter(g => g.f0 === 0).flatMap(g => g.st.cols.map(c => M.at(g.w, c.u, c.v))); return t.groups.every(g => g.st.cols.every(c => { const p = M.at(g.w, c.u, c.v); return low.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-3); })); }),
+      api: M.columnsAt(S, o, (o.region === "on" && o.base ? o.base.floors : 0) + 1).columns.length, b1: M.columnsAt(S, o, "B1").columns.length, dxf: M.dxf(S, o).includes("COLUMN") }))))""", use)
+    assert r
+    for o in r:
+        assert o["ok"] and o["stacked"] and o["span"] <= 12 and o["b1"] and o["dxf"]
+        assert (all(o["walls"]) and not o["api"]) if use == "housing" else (all(o["n"]) and o["api"])
+
+
+@needs_node
+def test_stalls_clear_of_columns_and_existing_columns_not_invented():
+    r = node("""const r = M.searchAll(spec("office"), 200), o = r.options[0], cols = M.columnsAt(r.S, o, "B1").columns;
+    const e = M.searchAll(spec("office", { mode: "extend" }), 200), x = e.options.find(q => q.base && q.region === "on") || e.options[0];
+    console.log(JSON.stringify({ hit: o.stallPolys.filter(s => cols.some(c => M.polyDist(s, M.colBox({ x: c.x, y: c.y, a: c.angle, L: 1, D: 1 }, 0, 0, c.size)) === 0)).length, n: o.stallPolys.length, old: M.columnsAt(e.S, x, 1).columns.length, on: x.region }))""")
+    assert r["n"] and r["hit"] == 0
+    assert r["on"] != "on" or r["old"] == 0

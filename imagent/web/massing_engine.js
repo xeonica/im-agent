@@ -289,6 +289,60 @@
     return out;
   }
 
+  // ── 기둥과 내력벽(개략) ─────────────────────────────────
+  /** 용도별 목표 기둥 간격(m). 데이터센터는 공개 자료의 8.4·9.6·10.8·12m 가운데 9.6, 나머지는 주차 3대(2.5m × 3)와 기둥이 들어가는 8.4(추정 — 확인 필요) */
+  const SPAN = { hall: 9.6, open: 8.4, corridor: 8.4 }, SPAN_MAX = 12;
+  /** a~b 를 span 에 가깝게 나눈 선. 고정점(코어 면, 복도 면)은 지킨다 */
+  function lines(a, b, span, fixed) {
+    const p = [a]; for (const x of [...(fixed || [])].sort((q, r) => q - r)) if (x - p[p.length - 1] > 3 && b - x > 3) p.push(x); p.push(b);
+    const out = [a]; for (let i = 0; i + 1 < p.length; i++) { const l = p[i + 1] - p[i], n = Math.max(1, Math.round(l / span), Math.ceil(l / SPAN_MAX - EPS)); for (let k = 1; k <= n; k++) out.push(p[i] + l * k / n); } return out;
+  }
+  /** 기둥 한 변(m): 받는 바닥 × 층수 × 하중 ÷ 13MPa 를 0.1m 로 올림. 구조계산이 아니라 자리를 잡기 위한 어림값 */
+  const colSize = (trib, floors, hall) => Math.max(0.6, Math.min(1.5, Math.ceil(Math.sqrt(trib * floors * (hall ? 20 : 13) / 13000) * 10 - EPS) / 10));
+  /** 날개 하나의 구조: cols [{u, v}], walls [{u0, u1, v0, v1}], us·vs 는 기둥 열. 공동주택은 벽식으로 보고 세대 경계에 내력벽을 세운다 */
+  function structure(w, plan, t, floors) {
+    const p = USES[t.use].plan, h = w.L / 2, d = w.D / 2, out = { cols: [], walls: [], us: [], vs: [], size: 0 };
+    if (p === "apt") {
+      const seen = new Set(); for (const r of plan.units) for (const u of [r.u0, r.u1]) { const x = Math.max(-h + 0.1, Math.min(h - 0.1, u)), k = Math.round(x * 5) + "/" + Math.round(r.v0 * 5); if (!seen.has(k)) { seen.add(k); out.walls.push({ u0: x - 0.1, u1: x + 0.1, v0: r.v0, v1: r.v1 }); } }
+      return out;
+    }
+    const span = +t.span || SPAN[p], c = w.kind === "ring" ? plan.cores[0] : null, g = COR / 2, H = p === "corridor";
+    const s = out.size = colSize(Math.min(span, w.L) * Math.min(span, w.D), floors, p === "hall"), e = s / 2, gap = H ? COR + e : 0;
+    if (H && !c) { // 복도형: 세대 경계에 맞춘 열 × 외벽과 복도 벽
+      const low = Math.min(...plan.units.map(r => r.v0)), row = plan.units.filter(r => r.v0 < low + EPS && r.u1 - r.u0 < w.L - EPS), high = plan.units.filter(r => r.v0 > low + EPS), full = row.length >= high.length ? row : high, xs = [...new Set(full.flatMap(r => [r.u0, r.u1]).map(x => Math.round(x * 100) / 100))].sort((a, b) => a - b), k = Math.max(1, Math.round(span / Math.max(1, (xs[xs.length - 1] - xs[0]) / Math.max(1, full.length))));
+      out.us = xs.filter((x, i) => i % k === 0); const end = xs[xs.length - 1]; if (end - out.us[out.us.length - 1] > EPS) { if (end - out.us[out.us.length - 1] < span * 0.45 && out.us.length > 1) out.us.pop(); out.us.push(end); }
+      out.us = out.us.map(x => Math.max(-h + e, Math.min(h - e, x))); out.vs = [-d + e, -g - e, g + e, d - e];
+    } else {
+      out.us = lines(-h + e, h - e, span, c ? [c.u0 - gap, c.u1 + gap] : []); out.vs = lines(-d + e, d - e, span, c ? [c.v0 - gap, c.v1 + gap] : []);
+    }
+    for (const u of out.us) for (const v of out.vs) if (![...plan.cores, ...(H ? plan.halls : [])].some(r => u > r.u0 - e + EPS && u < r.u1 + e - EPS && v > r.v0 - e + EPS && v < r.v1 + e - EPS)) out.cols.push({ u, v }); // 코어 벽이 받는 자리와 ㄱ자 꺾임 통로는 뺀다
+    return out;
+  }
+  const box = (w, u, v, s) => localRect(w, { u0: u - s / 2, u1: u + s / 2, v0: v - s / 2, v1: v + s / 2 });
+  /** 저층부·지하처럼 모양이 자유로운 판의 기둥: 가장 긴 변에 나란한 격자에서 안쪽에 들고 동 밖인 점 */
+  function gridCols(poly, span, s, skip) {
+    const a = longest(poly), c = centroid(poly), f = { x: c[0], y: c[1], a, L: 1, D: 1 }, n = Math.ceil(Math.sqrt(area(poly)) * 1.6 / span), out = [], q = inset(poly, poly.map(() => 0.2)) || poly;
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const b = box(f, i * span, j * span, s); if (b.every(p => inside(p, q)) && !skip.some(k => inside(at(f, i * span, j * span), k))) out.push(b); } return out;
+  }
+  /** 안 하나의 기둥 모두: 동(층 묶음마다 g.st), 저층부 o.baseCols. 위에서 깎인 층은 아래 기둥 가운데 남는 것만 쓴다 */
+  function frame(S, o) {
+    const t = S.tower;
+    for (const x of o.towers) {
+      const low = x.groups.filter(g => g.f0 === 0); low.forEach(g => { g.st = structure(g.w, g.plan, t, x.floors); });
+      for (const g of x.groups) if (!g.st) {
+        const b = low[x.groups.filter(q => q.f0 === g.f0).indexOf(g)] || low[0], [U, V] = axes(g.w), st = structure(g.w, g.plan, t, x.floors); if (b.st.walls.length) { g.st = st; continue; }
+        const loc = ({ u, v }) => { const p = at(b.w, u, v), dx = p[0] - g.w.x, dy = p[1] - g.w.y; return { u: dx * U[0] + dy * U[1], v: dx * V[0] + dy * V[1] }; }, e = b.st.size / 2 - EPS;
+        g.st = Object.assign(st, { size: b.st.size, us: b.st.us.map(u => loc({ u, v: 0 }).u).filter(u => Math.abs(u) <= g.w.L / 2 - e), vs: b.st.vs.map(v => loc({ u: 0, v }).v).filter(v => Math.abs(v) <= g.w.D / 2 - e), cols: b.st.cols.map(loc).filter(c => Math.abs(c.u) <= g.w.L / 2 - e && Math.abs(c.v) <= g.w.D / 2 - e && !g.plan.cores.some(r => c.u > r.u0 && c.u < r.u1 && c.v > r.v0 && c.v < r.v1)) });
+      }
+    }
+    o.colSize = Math.max(0, ...o.towers.map(x => x.groups[0].st.size));
+  }
+  /** 저층부 기둥. 기존 건물의 기둥은 알 수 없어 비운다 */
+  function baseColumns(S, o) {
+    if (!o.base || o.base.existing) return []; const feet = o.region === "on" ? o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0).map(g => corners(g.w))) : [];
+    return gridCols(o.base.poly, +S.tower.span || SPAN.open, 0.7, feet);
+  }
+
   // ── 해 ────────────────────────────────────────────────
   /** 동지 9~15시(진태양시) 태양 방향 벡터(동, 북, 위). step 시간 간격 */
   function sunDirs(lat, step) {
@@ -338,16 +392,27 @@
   }
 
   // ── 지하주차 ──────────────────────────────────────────
+  const MOD = 8.4;
+  /** 동의 기둥·벽이 내려와 못 쓰는 주차칸의 이름들 */
+  function blocked(S, o) {
+    const { f } = S.basement, bad = new Set(); if (!f) return bad; const [U, V] = axes(f);
+    const hit = p => { const dx = p[0] - f.x, dy = p[1] - f.y, u = dx * U[0] + dy * U[1], v = dx * V[0] + dy * V[1], i = Math.floor(u / MOD), k = Math.floor(v / 16), a = u - i * MOD - 0.45, b = v - k * 16; if (a > 0 && a < 7.5 && (b < 5 || b > 11)) bad.add([i, k, b > 11 ? 1 : 0, Math.floor(a / 2.5)].join()); };
+    for (const x of o.towers) for (const g of x.groups) if (g.f0 === 0) {
+      for (const c of g.st.cols) box(g.w, c.u, c.v, g.st.size).forEach(hit);
+      for (const r of g.st.walls) for (let v = r.v0; v < r.v1; v += 1) hit(at(g.w, (r.u0 + r.u1) / 2, v));
+    }
+    return bad;
+  }
   function basementGrid(site, clear) {
     const p = inset(site.poly, site.edges.map(() => clear)); if (!p) return { poly: null, stalls: [] };
     const a = longest(p), c = centroid(p), f = { x: c[0], y: c[1], a, L: 1, D: 1 }, R = Math.sqrt(area(p)) * 2, stalls = [];
-    for (let k = Math.floor(-R / 16); k <= R / 16; k++) for (const v of [k * 16, k * 16 + 11])
-      for (let i = Math.floor(-R / 2.5); i <= R / 2.5; i++) {
-        if (((i % 23) + 23) % 23 >= 20) continue; // 20칸마다 7.5m 가로 통로
-        const r = localRect(f, { u0: i * 2.5, u1: i * 2.5 + 2.5, v0: v, v1: v + 5 });
-        if (fits(r, p)) stalls.push(r);
-      }
-    return { poly: p, stalls, area: area(p), a };
+    // 주차 3대(7.5m)마다 기둥 자리 0.9m: 8.4m 모듈. 7모듈마다 한 칸은 가로 통로. 기둥은 칸 앞쪽에서 1m 물러난 줄(간격 8m)
+    const n = Math.ceil(R / MOD), at7 = i => ((i % 7) + 7) % 7 === 6, cols = [];
+    for (let k = Math.floor(-R / 16); k <= R / 16; k++) for (const top of [0, 1]) for (let i = -n; i <= n; i++) {
+      const v = k * 16 + top * 11, c = box(f, i * MOD, k * 16 + (top ? 12 : 4), 0.7); if (fits(c, p)) cols.push(c);
+      if (!at7(i)) for (const j of [0, 1, 2]) { const u = i * MOD + 0.45 + j * 2.5, r = localRect(f, { u0: u, u1: u + 2.5, v0: v, v1: v + 5 }); if (fits(r, p)) { r.key = [i, k, top, j].join(); stalls.push(r); } }
+    }
+    return { poly: p, stalls, cols, f, area: area(p), a };
   }
   function longest(p) { let m = 0, a = 0; for (let i = 0; i < p.length; i++) { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - p[i][0], b[1] - p[i][1]); if (l > m) { m = l; a = Math.atan2(b[1] - p[i][1], b[0] - p[i][0]); } } return a; }
 
@@ -475,6 +540,7 @@
   }
 
   function parking(S, o) {
+    frame(S, o);
     const t = S.tower, P = Object.assign({}, PARK_M2, S.parkM2 || {});
     const rows = [];
     if (S.base && !S.base.existing) rows.push({ use: S.base.use, qty: S.base.far, unit: "㎡", rate: P[S.base.use] || 134, cars: S.base.far / (P[S.base.use] || 134) });
@@ -483,7 +549,7 @@
     o.parkRows = rows; o.cars = Math.ceil(rows.reduce((s, r) => s + r.cars, 0) - 1e-9);
     if (S.mode === "extend") { o.stalls = 0; o.bFloors = S.existing.basements || 0; o.bArea = 0; return; } // 기존 주차장 사정은 모른다
     const cores = []; o.towers.forEach(x => { const g = x.groups; g.forEach(q => { if (q.f0 === 0) q.plan.cores.forEach(c => cores.push(localRect(q.w, c))); }); });
-    o.bCores = cores; o.stallPolys = S.basement.stalls.filter(s => !cores.some(c => polyDist(s, c) < 0.3));
+    o.bCores = cores; const lost = blocked(S, o); o.stallPolys = S.basement.stalls.filter(s => !lost.has(s.key) && !cores.some(c => polyDist(s, c) < 0.3));
     const ramp = Math.ceil(o.stallPolys.length * 0.06); // 경사로·기계실 몫
     o.stallPolys = o.stallPolys.slice(ramp); o.stalls = o.stallPolys.length;
     o.bFloors = o.stalls ? Math.ceil(o.cars / o.stalls) : 0; o.bArea = o.bFloors * (S.basement.area || 0);
@@ -708,8 +774,27 @@
     ts.sort((a, b) => a - b); const out = []; for (let i = 0; i + 1 < ts.length; i += 2) out.push([ts[i], ts[i + 1]]); return out;
   }
 
+  /** 맨 아래층 동의 기둥(벽식이면 내력벽)의 윤곽 */
+  const towerColumns = o => o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0).flatMap(g => [...g.st.cols.map(c => box(g.w, c.u, c.v, g.st.size)), ...g.st.walls.map(r => localRect(g.w, r))]));
+  /** 지하 기둥: 동 아래는 동의 기둥이 그대로 내려오고, 나머지는 주차 모듈에 맞춘 기둥 */
+  function basementColumns(S, o) {
+    if (!S.basement.cols || S.mode === "extend") return []; const feet = o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0).map(g => corners(g.w)));
+    return [...S.basement.cols.filter(c => !feet.some(q => inside(centroid(c), q)) && !(o.bCores || []).some(q => polyDist(c, q) < 0.1)), ...towerColumns(o)];
+  }
+
+  /** 한 층의 기둥과 내력벽(대지 좌표, m). floor: 1, 2, … 또는 "B1". 반환 { columns: [{ x, y, size, angle }], walls: [[[x, y] × 4]] } */
+  function columnsAt(S, o, floor) {
+    const out = { columns: [], walls: [] }, quad = q => { const c = centroid(q), l = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]); out.columns.push({ x: c[0], y: c[1], size: l, angle: Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]) }); };
+    const wing = g => { for (const c of g.st.cols) { const p = at(g.w, c.u, c.v); out.columns.push({ x: p[0], y: p[1], size: g.st.size, angle: g.w.a }); } for (const r of g.st.walls) out.walls.push(localRect(g.w, r)); }, low = o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0));
+    if (String(floor)[0] === "B") { if (S.mode === "extend") return out; const n = low.reduce((s, g) => s + g.st.cols.length + g.st.walls.length, 0), all = basementColumns(S, o); all.slice(0, all.length - n).forEach(quad); low.forEach(wing); return out; }
+    const up = o.region === "on" && o.base ? o.base.floors : 0, f = +floor;
+    if (o.base && f <= o.base.floors) { baseColumns(S, o).forEach(quad); if (up && !o.base.existing) low.forEach(wing); if (up) return out; }
+    for (const x of o.towers) for (const g of x.groups) if (f > up + g.f0 && f <= up + g.f0 + g.n) wing(g);
+    return out;
+  }
+
   // ── DXF ───────────────────────────────────────────────
-  const LAYERS = { SITE: 1, SETBACK: 2, PODIUM: 3, EXISTING: 8, SLAB: 9, UNIT: 4, CORE: 6, HALL: 253, PARKING: 5, BASEMENT: 252, MASS: 4 };
+  const LAYERS = { SITE: 1, SETBACK: 2, PODIUM: 3, EXISTING: 8, SLAB: 9, UNIT: 4, CORE: 6, HALL: 253, COLUMN: 7, PARKING: 5, BASEMENT: 252, MASS: 4 };
   function dxf(S, o) {
     const L = []; const g = (c, v) => L.push(c, v), n = x => (Math.round(x * 1000) / 1000).toString();
     g(0, "SECTION"); g(2, "HEADER"); g(9, "$ACADVER"); g(1, "AC1009"); g(9, "$INSUNITS"); g(70, 6); g(0, "ENDSEC");
@@ -725,9 +810,11 @@
       const c = corners(q.w); walls("MASS", c, q.z0, q.z1); face("MASS", c.map(v => [...v, q.z1]));
       for (let i = 0; i <= q.n; i++) poly("SLAB", c, q.z0 + i * S.tower.fh);
       for (let i = 0; i < q.n; i++) for (const [lay, rs] of [["UNIT", q.plan.units], ["CORE", q.plan.cores], ["HALL", q.plan.halls]]) for (const r of rs) poly(lay, localRect(q.w, r), q.z0 + i * S.tower.fh);
+      for (let i = 0; i < q.n; i++) { for (const c of q.st.cols) poly("COLUMN", box(q.w, c.u, c.v, q.st.size), q.z0 + i * S.tower.fh); for (const r of q.st.walls) poly("COLUMN", localRect(q.w, r), q.z0 + i * S.tower.fh); }
       for (const r of q.plan.cores) walls("CORE", localRect(q.w, r), 0, q.z1 + 3);
     }));
-    if (o.bFloors && S.basement.poly && o.stallPolys) for (let i = 1; i <= o.bFloors; i++) { poly("BASEMENT", S.basement.poly, -i * 3.6); for (const s of o.stallPolys) poly("PARKING", s, -i * 3.6); }
+    if (o.bFloors && S.basement.poly && o.stallPolys) for (let i = 1; i <= o.bFloors; i++) { poly("BASEMENT", S.basement.poly, -i * 3.6); for (const s of o.stallPolys) poly("PARKING", s, -i * 3.6); for (const c of basementColumns(S, o)) poly("COLUMN", c, -i * 3.6); }
+    if (o.base && !o.base.existing) for (let i = 0; i < o.base.floors; i++) { for (const c of baseColumns(S, o)) poly("COLUMN", c, i * o.base.fh); if (o.region === "on") for (const c of towerColumns(o)) poly("COLUMN", c, i * o.base.fh); }
     g(0, "ENDSEC"); g(0, "EOF"); return L.join("\r\n") + "\r\n";
   }
   /** 오목한 다각형도 되는 귀 자르기 삼각 분할(반시계) */
@@ -764,6 +851,6 @@
     return ccw(best.map(p => [(p[0] - cx) * k, (p[1] - cy) * k]));
   }
 
-  const api = { USES, ECON, COST, feas, checks, zoneRule, grossOf, powerOf, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
+  const api = { USES, ECON, COST, feas, checks, zoneRule, grossOf, powerOf, structure, frame, baseColumns, basementColumns, towerColumns, columnsAt, colBox: box, SPAN, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Massing = api;
 })(typeof self !== "undefined" ? self : this);

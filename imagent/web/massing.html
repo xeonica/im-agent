@@ -129,6 +129,7 @@ main>.steps{grid-row:1}#stats{grid-row:2}main>.bar{grid-row:3}#stage{grid-row:4}
   <label>층고 (m)<input type="number" id="fh" min="2.6" step="0.1"></label>
   <label id="gapRow">창 있는 벽 동간거리 (높이의 배수)<input type="number" id="gapK" min="0" max="1.5" step="0.05"></label>
   <label>최고 층수 상한<input type="number" id="maxFloors" min="1" max="120"></label>
+  <label>기둥 간격 (m, 비우면 용도별)<input type="number" id="span" min="5" max="12" step="0.1"></label>
   <label>최대 동수<input type="number" id="maxCount" min="1" max="12"></label>
   <div class="checks" id="forms"><label><input type="checkbox" value="bar" checked>일자형</label><label><input type="checkbox" value="ell" checked>ㄱ자형</label><label><input type="checkbox" value="tower" checked>타워형</label><label><input type="checkbox" value="box" checked>큰 한 덩어리</label><label><input type="checkbox" value="u" checked>ㄷ자형</label></div>
   <label>순위 기준<select id="priority"><option value="profit">면적 우선</option><option value="balance">균형</option><option value="light">일조·조망 우선</option></select></label>
@@ -221,11 +222,11 @@ function spec() {
   return { site: { poly: st.poly, edges: st.edges }, law: { bcr: num("bcr"), far: num("far"), height: topLimit(), planFar: num("planFar"), planFloors: num("planFloors"), zone: $("zone").value, daylight: $("daylight").checked, window: s[2] === "housing" ? +$("window").value : 0, lat: st.lat }, mode: st.mode, parkM2: $("parkM2").value && num("parkM2") ? { [s[2]]: num("parkM2") } : {},
     podium: { use: s[4] || "retail", floors: Math.round(num("pFloors")), fh: num("pFh"), cover: num("pCover") },
     existing: { foot_m2: num("eFoot"), poly: st.ePoly, floors: num("eFloors"), fh: num("eFh"), far_m2: num("eFar"), use: $("eUse").value, how: $("eHow").value, side: $("eSide").value, maxAdd: num("eMax") },
-    tower: { use: s[2], fh: num("fh"), unitArea: M.USES[s[2]].unit ? num("unit") : 0, forms: forms.length ? forms : ["bar"], combo: +$("combo").value, maxCount: num("maxCount"), maxFloors: Math.round(num("maxFloors")), gapK: s[2] === "housing" ? num("gapK") : 0 }, priority: $("priority").value };
+    tower: { use: s[2], fh: num("fh"), unitArea: M.USES[s[2]].unit ? num("unit") : 0, forms: forms.length ? forms : ["bar"], combo: +$("combo").value, span: $("span").value ? num("span") : 0, maxCount: num("maxCount"), maxFloors: Math.round(num("maxFloors")), gapK: s[2] === "housing" ? num("gapK") : 0 }, priority: $("priority").value };
 }
 function fill() {
   for (const k of ["bcr", "far", "height", "window", "pFh", "pCover", "combo", "maxCount", "priority", "eFoot", "eFloors", "eFh", "eFar", "eUse", "eHow", "eSide", "eMax", "scn"]) $(k).value = st[k];
-  $("planFar").value = st.planFar || 0; $("green").value = st.green ?? ""; $("planFloors").value = st.planFloors || 0; $("zone").value = st.zone || ""; $("sea").value = st.sea || ""; $("ground").value = st.ground ?? ""; $("farSteps").value = st.farSteps || ""; $("seaBox").open = !!st.sea; topLimit();
+  $("planFar").value = st.planFar || 0; $("green").value = st.green ?? ""; $("span").value = st.span ?? ""; $("planFloors").value = st.planFloors || 0; $("zone").value = st.zone || ""; $("sea").value = st.sea || ""; $("ground").value = st.ground ?? ""; $("farSteps").value = st.farSteps || ""; $("seaBox").open = !!st.sea; topLimit();
   $("daylight").checked = st.daylight; setSite(st.poly, st.edges, st.note); useDefaults(); for (const k of ["pFloors", "unit", "fh", "gapK", "parkM2"]) if (P[k] != null) $(k).value = P[k];
   for (const b of $("mode").children) b.setAttribute("aria-pressed", b.dataset.v === st.mode); vis();
 }
@@ -396,10 +397,10 @@ $("env").addEventListener("change", () => { if (!cur) return; draw3d(); if (gl &
 const SERVER = /\/massing\/?$/.test(location.pathname);
 const self_cut = () => cutdir;
 // ── 도면 ─────────────────────────────────────────────
-function sheet(x0, y0, x1, y1, body, title, sub) {
-  const w = x1 - x0, h = y1 - y0, k = Math.max(w / 900, h / 560), pad = 46 * k;
-  const bx = [x0 - pad, -y1 - pad, w + 2 * pad, h + 2 * pad + 40 * k], scale = [10, 20, 50].find(s => s > w / 6) || 50;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bx.map(v => v.toFixed(2)).join(" ")}" font-family="IBM Plex Sans KR,Malgun Gothic,sans-serif" fill="none" stroke="#111" stroke-width="${k}" stroke-linejoin="round"><rect x="${bx[0]}" y="${bx[1]}" width="${bx[2]}" height="${bx[3]}" fill="#fff" stroke="none"/>${body(k)}<rect x="${bx[0]}" y="${bx[1] + bx[3] - 46 * k}" width="${bx[2]}" height="${46 * k}" fill="#fff" stroke="none"/>${txt(bx[0] + 14 * k, -(bx[1] + bx[3] - 32 * k), title, 17 * k, "start", 700)}${txt(bx[0] + 14 * k, -(bx[1] + bx[3] - 13 * k), sub, 11.5 * k, "start")}<g transform="translate(${bx[0] + bx[2] - 20 * k - scale},${bx[1] + bx[3] - 26 * k})"><path d="M0 0H${scale}M0 ${-4 * k}V${4 * k}M${scale} ${-4 * k}V${4 * k}"/>${txt(scale / 2, -17 * k, scale + "m", 11.5 * k)}</g></svg>`;
+function sheet(x0, y0, x1, y1, body, title, sub, sub2 = "") {
+  const w = x1 - x0, h = y1 - y0, k = Math.max(w / 900, h / 560), pad = 46 * k, e = sub2 ? 18 : 0;
+  const bx = [x0 - pad, -y1 - pad, w + 2 * pad, h + 2 * pad + (40 + e) * k], scale = [10, 20, 50].find(s => s > w / 6) || 50;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bx.map(v => v.toFixed(2)).join(" ")}" font-family="IBM Plex Sans KR,Malgun Gothic,sans-serif" fill="none" stroke="#111" stroke-width="${k}" stroke-linejoin="round"><rect x="${bx[0]}" y="${bx[1]}" width="${bx[2]}" height="${bx[3]}" fill="#fff" stroke="none"/>${body(k)}<rect x="${bx[0]}" y="${bx[1] + bx[3] - (46 + e) * k}" width="${bx[2]}" height="${(46 + e) * k}" fill="#fff" stroke="none"/>${txt(bx[0] + 14 * k, -(bx[1] + bx[3] - (32 + e) * k), title, 17 * k, "start", 700)}${txt(bx[0] + 14 * k, -(bx[1] + bx[3] - (13 + e) * k), sub, 11.5 * k, "start")}${sub2 ? txt(bx[0] + 14 * k, -(bx[1] + bx[3] - 13 * k), sub2, 11.5 * k, "start", 400, "#555") : ""}<g transform="translate(${bx[0] + bx[2] - 20 * k - scale},${bx[1] + bx[3] - (26 + e) * k})"><path d="M0 0H${scale}M0 ${-4 * k}V${4 * k}M${scale} ${-4 * k}V${4 * k}"/>${txt(scale / 2, -17 * k, scale + "m", 11.5 * k)}</g></svg>`;
 }
 const txt = (x, y, t, s, an = "middle", wt = 400, c = "#111", rot = 0) => `<text x="${x.toFixed(2)}" y="${(-y).toFixed(2)}" font-size="${s.toFixed(2)}" text-anchor="${an}" dominant-baseline="middle" font-weight="${wt}" fill="${c}" stroke="none"${rot ? ` transform="rotate(${rot.toFixed(1)} ${x.toFixed(2)} ${(-y).toFixed(2)})"` : ""}>${esc(t)}</text>`;
 const pl = (p, a = "") => `<polygon points="${p.map(q => q[0].toFixed(2) + "," + (-q[1]).toFixed(2)).join(" ")}" ${a}/>`;
@@ -425,9 +426,22 @@ function floors() {
   $("floor").innerHTML = ""; for (const [v, t] of F) $("floor").add(new Option(t, v)); $("floor").value = F.some(f => f[0] === old) ? old : typical;
 }
 const floorName = f => f[0] === "B" ? `지하 ${f.slice(1)}층` : f + "층";
+/** 한 층의 기둥(검은 네모)과 내력벽 */
+const drawCols = (S, o, f, k) => { const q = M.columnsAt(S, o, f); return q.walls.map(p => pl(p, `fill="#111" stroke="none"`)).join("") + q.columns.map(c => pl(M.colBox({ x: c.x, y: c.y, a: c.angle, L: 1, D: 1 }, 0, 0, c.size), `fill="#111" stroke="#111" stroke-width="${0.4 * k}"`)).join(""); };
+/** 동의 기둥 열 중심선과 번호(X1…, Y1…) */
+function drawGrid(g, k) {
+  const w = g.w, t = g.st; if (!t.cols.length || w.tail) return ""; const o1 = 20 * k, R = 7 * k, st0 = `stroke="#c22b1d" stroke-width="${0.5 * k}" stroke-dasharray="${8 * k} ${2 * k} ${1.5 * k} ${2 * k}"`;
+  const tag = (p, s) => `<circle cx="${p[0]}" cy="${-p[1]}" r="${R}" fill="#fff" stroke="#c22b1d" stroke-width="${0.7 * k}"/>` + txt(p[0], p[1], s, 7 * k, "middle", 600, "#c22b1d");
+  let h = ""; const us = t.us.slice().sort((a, b) => a - b), vs = t.vs.slice().sort((a, b) => a - b), gap = a => Math.min(...a.slice(1).map((x, i) => x - a[i]));
+  us.forEach((u, i) => { const a = M.at(w, u, -w.D / 2), b = M.at(w, u, w.D / 2 + o1); h += ln(a, b, st0); if (gap(us) > 2 * R || i % 2 === 0) h += tag(M.at(w, u, w.D / 2 + o1 + R), "X" + (i + 1)); });
+  vs.forEach((v, i) => { const a = M.at(w, w.L / 2, v), b = M.at(w, -w.L / 2 - o1, v); h += ln(a, b, st0); if (gap(vs) > 2 * R || i % 2 === 0) h += tag(M.at(w, -w.L / 2 - o1 - R, v), "Y" + (i + 1)); });
+  return h;
+}
+const spans = a => { const q = a.slice().sort((x, y) => x - y).slice(1).map((x, i) => +(x - a.slice().sort((m, n) => m - n)[i]).toFixed(1)), lo = Math.min(...q), hi = Math.max(...q); return lo === hi ? nf(lo, 1) : `${nf(lo, 1)}~${nf(hi, 1)}`; };
+const frameNote = g => g.st.walls.length ? "벽식 구조로 보고 세대 경계에 내력벽을 둠(기둥 없음)" : `기둥 간격 ${spans(g.st.us)} × ${spans(g.st.vs)}m, 기둥 ${nf(g.st.size, 1)}m 각(어림값)`;
 function drawPlan(f = $("floor").value) {
-  const S = res.S, o = cur, u = M.USES[S.tower.use]; let A = 0, sub = "", body, box = S.site.poly;
-  if (f[0] === "B") { body = k => { let h = siteBase(k, 1) + pl(S.basement.poly, `stroke-width="${2 * k}"`); for (const s of o.stallPolys) h += pl(s, `stroke="#2a62b8" stroke-width="${0.6 * k}"`); for (const c of o.bCores) h += pl(c, `fill="#d8c7f2"`); return h + north(bounds(box)[2] + 26 * k, bounds(box)[3] - 10 * k, k); }; sub = `주차 ${nf(o.stalls)}대(2.5×5.0m) · 바닥 ${nf(S.basement.area)}㎡ · 비운 칸은 경사로·기계실 몫`; }
+  const S = res.S, o = cur, u = M.USES[S.tower.use]; let A = 0, sub = "", note = "", body, box = S.site.poly;
+  if (f[0] === "B") { body = k => { let h = siteBase(k, 1) + pl(S.basement.poly, `stroke-width="${2 * k}"`); for (const s of o.stallPolys) h += pl(s, `stroke="#2a62b8" stroke-width="${0.6 * k}"`); for (const c of o.bCores) h += pl(c, `fill="#d8c7f2"`); h += drawCols(S, o, f, k); return h + north(bounds(box)[2] + 26 * k, bounds(box)[3] - 10 * k, k); }; sub = `주차 ${nf(o.stalls)}대(2.5×5.0m) · 바닥 ${nf(S.basement.area)}㎡ · 단위 m`; note = "비운 칸은 경사로·기계실 몫과 동의 기둥·벽이 내려온 자리. 통로에 걸린 기둥은 전이보나 배치 조정이 필요함"; }
   else {
     const n = +f, base = o.base && n <= o.base.floors, shift = o.region === "on" && o.base ? o.base.floors : 0, act = [];
     o.towers.forEach((t, i) => t.groups.forEach(g => { if (n > shift + g.f0 && n <= shift + g.f0 + g.n) act.push([g, i]); }));
@@ -447,11 +461,12 @@ function drawPlan(f = $("floor").value) {
         for (const r of g.plan.cores) { const c = M.at(w, (r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2), q = M.localRect(w, r); h += pl(q, `fill="#d8c7f2" stroke-width="${1.6 * k}"`) + ln(q[0], q[2], `stroke-width="${0.5 * k}"`) + ln(q[1], q[3], `stroke-width="${0.5 * k}"`) + txt(c[0], c[1], "코어", 10 * k, "middle", 600); }
         const cs = M.corners(w); h += dim(cs[0], cs[1], 9 * k, k) + dim(cs[1], cs[2], 9 * k, k) + (g.w.tail ? "" : txt(...M.at(w, 0, w.D / 2 + 9 * k), `${i + 1}동`, 12 * k, "middle", 700));
       }
+      for (const [g] of act) h += drawGrid(g, k); h += drawCols(S, o, f, k);
       return h + north(bounds(box)[2] + 26 * k, bounds(box)[3] - 10 * k, k);
     };
-    sub = `바닥 ${nf(A, 1)}㎡(${py(A)}평)` + (units && u.unitWord ? ` · ${units}${u.unitWord}` : "") + " · 단위 m";
+    sub = `바닥 ${nf(A, 1)}㎡(${py(A)}평)` + (units && u.unitWord ? ` · ${units}${u.unitWord}` : "") + " · 단위 m"; note = act.length ? frameNote(act[0][0]) : !base ? "" : o.base.existing ? "기존 건물의 기둥은 현황 도면이 있어야 그릴 수 있음" : `저층부 기둥 간격 ${nf(+S.tower.span || M.SPAN.open, 1)}m(어림값)` + (o.region === "on" ? ". 큰 네모는 위층 동에서 내려온 기둥·벽" : "");
   }
-  const [a, b, c, d] = bounds(box); return sheet(a - 6, b - 6, c + 6, d + 6, body, floorName(f) + " 평면도", sub);
+  const [a, b, c, d] = bounds(box); return sheet(a - 6, b - 6, c + 6, d + 6, body, floorName(f) + " 평면도", sub, note);
 }
 function shops(k) { // 바깥쪽 점포 띠와 통로
   const p = cur.base.poly, q = M.inset(p, p.map(() => 11)), q2 = M.inset(p, p.map(() => 14)); if (!q || !q2 || q.length !== p.length) return ""; let h = pl(q, `fill="#f1f1f1" stroke-width="${0.8 * k}"`) + pl(q2, `fill="#fff8ea" stroke-width="${0.8 * k}"`);
@@ -461,10 +476,11 @@ function drawSection(cutdir = self_cut()) {
   const S = res.S, o = cur, w = o.towers[0].groups[0].w, long = (w.L >= w.D) === (cutdir === "long"), d = M.axes(w)[long ? 0 : 1], p = [w.x, w.y], T = poly => M.cut(poly, p, d), s = T(S.site.poly), bh = 3.6, deep = S.mode === "extend" ? 0 : o.bFloors * bh;
   const x0 = s[0][0], x1 = s[s.length - 1][1], fh = S.tower.fh, top = o.height;
   return sheet(x0 - 22, -deep - 3, x1 + 22, Math.max(top + 6, S.law.height ? S.law.height + 3 : 0), k => {
+    const cutCols = g => [...new Set(g.st.cols.map(c => M.at(g.w, c.u, c.v)).filter(q => Math.abs((q[0] - p[0]) * d[1] - (q[1] - p[1]) * d[0]) < 6).map(q => +((q[0] - p[0]) * d[0] + (q[1] - p[1]) * d[1]).toFixed(1)))];
     const R = (a, b, z0, z1, f, sw = 1) => pl([[a, z0], [b, z0], [b, z1], [a, z1]], `fill="${f}" stroke-width="${sw * k}"`); let h = "";
     if (deep) for (const [a, b] of T(S.basement.poly)) for (let i = 1; i <= o.bFloors; i++) h += R(a, b, -i * bh, -(i - 1) * bh, "#e8eef8") + txt((a + b) / 2, -(i - 0.5) * bh, `지하 ${i}층 주차장`, Math.min(10.5 * k, bh * 0.6));
     if (o.base) for (const [a, b] of T(o.base.poly)) for (let i = 0; i < o.base.floors; i++) h += R(a, b, i * o.base.fh, (i + 1) * o.base.fh, o.base.existing ? "#d9dde0" : "#fbe5c1") + txt((a + b) / 2, (i + 0.5) * o.base.fh, `${i + 1}층 ${o.base.existing ? "기존" : baseName(o)}`, Math.min(10.5 * k, o.base.fh * 0.6));
-    for (const t of o.towers) for (const g of t.groups) { for (const [a, b] of T(M.corners(g.w))) for (let i = 0; i < g.n; i++) h += R(a, b, g.z0 + i * fh, g.z0 + (i + 1) * fh, "#e6f8fb", 0.8); for (const r of g.plan.cores) for (const [a, b] of T(M.localRect(g.w, r))) h += R(a, b, g.z0, g.z1, "#d8c7f2"); }
+    for (const t of o.towers) for (const g of t.groups) { for (const [a, b] of T(M.corners(g.w))) for (let i = 0; i < g.n; i++) h += R(a, b, g.z0 + i * fh, g.z0 + (i + 1) * fh, "#e6f8fb", 0.8); for (const r of g.plan.cores) for (const [a, b] of T(M.localRect(g.w, r))) h += R(a, b, g.z0, g.z1, "#d8c7f2"); for (const x of cutCols(g)) h += R(x - g.st.size / 2, x + g.st.size / 2, g.z0, g.z1, "#444", 0.3); }
     h += ln([x0 - 20, 0], [x1 + 20, 0], `stroke-width="${2.6 * k}"`); const H = Math.max(top, S.law.height || 0) + 4;
     for (const x of [x0, x1]) h += ln([x, -deep], [x, H], `stroke="#c22b1d" stroke-width="${k}" stroke-dasharray="${10 * k} ${3 * k} ${2 * k} ${3 * k}"`); h += txt(x0 + 4 * k, H - 5 * k, "대지경계선", 10.5 * k, "start", 400, "#c22b1d");
     if (S.law.height) h += ln([x0 - 14, S.law.height], [x1 + 14, S.law.height], `stroke="#c22b1d" stroke-width="${k}" stroke-dasharray="${5 * k} ${4 * k}"`) + txt(x1 - 4 * k, S.law.height - 9 * k, `최대높이 ${nf(S.law.height)}m`, 10.5 * k, "end", 400, "#c22b1d");
@@ -527,7 +543,7 @@ function drawBiz() {
 }
 
 // ── 시나리오 ─────────────────────────────────────────────
-const SNAP = ["sw", "sh", "bcr", "far", "height", "planFar", "planFloors", "zone", "sea", "ground", "window", "eFoot", "eSide", "eFloors", "eFh", "eFar", "eUse", "eHow", "eMax", "scn", "pFloors", "pFh", "pCover", "unit", "combo", "fh", "gapK", "maxFloors", "maxCount", "priority", "parkM2", "green"];
+const SNAP = ["sw", "sh", "bcr", "far", "height", "planFar", "planFloors", "zone", "sea", "ground", "window", "eFoot", "eSide", "eFloors", "eFh", "eFar", "eUse", "eHow", "eMax", "scn", "pFloors", "pFh", "pCover", "unit", "combo", "fh", "gapK", "maxFloors", "maxCount", "priority", "parkM2", "green", "span"];
 const snap = () => ({ v: SNAP.map(k => $(k).value), day: $("daylight").checked, forms: [...$("forms").querySelectorAll("input")].map(x => x.checked), mode: st.mode, poly: st.poly, edges: st.edges.map(e => Object.assign({}, e)), note: st.note });
 function restore(q) { setSite(q.poly, q.edges.map(e => Object.assign({}, e)), q.note); SNAP.forEach((k, i) => { $(k).value = q.v[i]; }); $("daylight").checked = q.day; [...$("forms").querySelectorAll("input")].forEach((x, i) => { x.checked = q.forms[i]; }); setMode(q.mode); }
 function setMode(m) { st.mode = m; for (const b of $("mode").children) b.setAttribute("aria-pressed", b.dataset.v === m); vis(); }
@@ -744,6 +760,7 @@ function drawArea() {
   return `<div class="tbl"><h3>용도별 지상 면적</h3><table><tr><th>용도</th><th>㎡</th><th>평</th><th>비율</th></tr>${rows.map(([n, v]) => r(n, m(v), py(v), pc(v))).join("")}${r("<b>용적률 산정 연면적</b>", m(o.far), py(o.far), "100%")}${ext ? "" : r("지하(주차장 어림)", m(o.bArea), py(o.bArea), "")}</table>
   <h3>동별</h3><table><tr><th>동</th><th>${u.name} 층수</th><th>연면적 ㎡</th><th>${u.unitWord || "전용 ㎡"}</th></tr>${o.towers.map((t, i) => r(`${i + 1}동 ${FORM[t.form]}`, t.floors, m(t.gfa), u.unitWord ? nf(t.units) : m(t.excl))).join("")}</table><p class="note">전용률 ${nf(o.eff, 1)}%(${u.name} 부분, 평면을 어림해 센 값)</p>
   <h3>법정 주차</h3><table><tr><th>용도</th><th>수량</th><th>기준</th><th>대수</th></tr>${o.parkRows.map(p => r(M.USES[p.use].name, nf(p.qty) + p.unit, p.unit === "㎡" ? `${p.rate}㎡당 1대` : `${p.unit}당 ${p.rate}대`, nf(p.cars, 1))).join("")}${r("<b>합계</b>", "", "", nf(o.cars))}</table><p class="note">${ext ? "늘어난 부분만 셌습니다(서울시 주차장 조례 별표 2 비고). 기존 주차장이 줄지 않는지 확인해야 합니다." : `지하 한 층에 ${nf(o.stalls)}대가 들어가 ${o.bFloors}개 층이 필요합니다.`}</p>
+  <h3>구조(어림)</h3><p class="note">${frameNote(o.towers[0].groups[0])}. 기둥은 층수와 바닥 하중으로 어림한 크기이며 구조계산이 아닙니다. 구조기술사 검토가 필요합니다.</p>
   <h3>피난 · 인허가 점검</h3><table>${M.checks(S, o, { by: st.by }).map(c => `<tr><td>${c.name}</td><td style="text-align:left;color:${c.level === "bad" ? "#c22b1d" : "#111"}">${c.level === "ok" ? "맞음. " : c.level === "bad" ? "고쳐야 함. " : ""}${esc(c.text)}</td></tr>`).join("")}</table>
   <h3>외부 공간</h3><p class="note">건물이 덮지 않는 땅은 ${nf(left)}㎡입니다. 조경 ${land}%(${nf(S.siteArea * land / 100)}㎡)와, 연면적 5,000㎡ 이상 업무·판매·숙박시설의 공개공지 10% 이내(최대 ${nf(S.siteArea * 0.1)}㎡)를 여기에 넣어야 합니다.</p>
   <h3>사업수지에 넣을 값</h3><table>${Object.entries(feed()).map(([k, v]) => `<tr><td>${k}</td><td>${nf(v, Number.isInteger(v) ? 0 : 1)}</td></tr>`).join("")}</table><p style="margin-top:10px"><button id="copy">값 복사</button></p>

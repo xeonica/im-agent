@@ -173,7 +173,7 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
               lang=lang, extra_addresses=extra_addresses, company=company, company_en=company_en,
               design=design, color=color, accent_color=accent_color)
     deal = Deal.load(folder / "deal.json")
-    links = storage.publish([res["pptx"], res["xlsx"], folder / "out" / "review.md"]
+    links, pub_err = storage.publish_safe([res["pptx"], res["xlsx"], folder / "out" / "review.md"]
                             + ([res["summary_pptx"]] if res.get("summary_pptx") else [])
                             + ([res["english_pptx"]] if res.get("english_pptx") else []),
                             prefix=f"{_slug(name or 'deal')}-")
@@ -185,8 +185,8 @@ def make_im(address: str, sector: str, name: str | None = None, assumptions: dic
         "deal": deal.meta.get("name") or address,
         "files": links,
         **({"assumptions_from_xlsx": xlsx_changes} if xlsx_changes is not None else {}),
-        "files_note": (f"링크는 {storage.LINK_DAYS:g}일 뒤 만료" if storage.blob_enabled()
-                       else "Blob 저장소가 없어 서버 로컬 경로로 저장됨"),
+        "files_note": pub_err or (f"링크는 {storage.LINK_DAYS:g}일 뒤 만료" if storage.blob_enabled()
+                                  else "Blob 저장소가 없어 서버 로컬 경로로 저장됨"),
         "check": {"pass": rep["pass"] and (nfc or {}).get("pass", True), "values_checked": rep["values_checked"],
                   "lost": len(rep["lost"]), "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"]),
                   **({"notice_fit": nfc["pass"], "notice_fit_err": nfc["items"]} if nfc else {})},
@@ -260,7 +260,8 @@ def compare_deals(deals: list[dict], name: str | None = None, collect: bool = Tr
     tb = r["deal"].table("deal_compare")
     rows = [{c["key"]: (v.value if isinstance(v, Fact) else v) for c in tb["columns"] for v in [row.get(c["key"])]}
             for row in tb["rows"]]
-    return {"files": storage.publish([r["pptx"]], prefix="compare-"),
+    files, pub_err = storage.publish_safe([r["pptx"]], prefix="compare-")
+    return {"files": files, **({"files_note": pub_err} if pub_err else {}),
             "check": {"pass": rep["pass"], "values_checked": rep["values_checked"], "lost": len(rep["lost"]),
                       "mismatch": len(rep["mismatch"]), "unexplained": len(rep["unexplained"])},
             "columns": [c["label"] for c in tb["columns"]], "rows": rows}

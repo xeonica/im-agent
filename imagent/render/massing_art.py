@@ -110,10 +110,13 @@ def _solids(g, use):
     """[(윤곽, 아래 높이, 위 높이, 층고, 용도)]"""
     b, out = g.get("base"), []
     if b:
-        out.append((b["poly"], 0.0, b["top"], b["fh"], b["use"]))
+        i = 0
+        for q in b.get("mix") or [{"use": b["use"], "floors": b["floors"]}]:      # 저층부도 층마다 용도가 다를 수 있다
+            out.append((b["poly"], i * b["fh"], (i + q["floors"]) * b["fh"], b["fh"], q["use"]))
+            i += q["floors"]
     for t in g["towers"]:
         for q in t["groups"]:
-            out.append((q["poly"], q["z0"], q["z1"], g["floor_h"], use))
+            out.append((q["poly"], q["z0"], q["z1"], q.get("fh") or g["floor_h"], q.get("use") or use))
     return out
 
 
@@ -211,6 +214,13 @@ def _turn(pts, a):
     return [(q[0] * k - q[1] * s, q[0] * s + q[1] * k) for q in pts]
 
 
+def _typical(t, use):
+    """주자산이 처음 나오는 층의 덩어리들. 복합 탑의 아래층은 다른 자산이라 기준층으로 쓰지 않는다."""
+    own = [q for q in t["groups"] if (q.get("use") or use) == use] or t["groups"]
+    first = min(q["f0"] for q in own)
+    return [q for q in own if q["f0"] == first]
+
+
 def _main_tower(g):
     return max(g["towers"], key=lambda t: sum(abs(_area(q["poly"])) for q in t["groups"] if q["f0"] == 0))
 
@@ -218,7 +228,7 @@ def _main_tower(g):
 def draw_plan(g, use, path):
     """바닥이 가장 큰 동의 기준층."""
     c, t = _Canvas(SIZES["plan"]), _main_tower(g)
-    gs = [q for q in t["groups"] if q["f0"] == 0]
+    gs = _typical(t, use)
     a = -math.atan2(gs[0]["poly"][1][1] - gs[0]["poly"][0][1], gs[0]["poly"][1][0] - gs[0]["poly"][0][0])     # 긴 변을 가로로
     if math.cos(a) < -1e-6:                             # 북쪽이 아래로 가지 않게
         a += math.pi
@@ -312,7 +322,9 @@ def draw_section(g, use, path, floors_below=0):
     b = g.get("base")
     for i in range(g.get("below", 0) + t["floors"]):       # 층 번호는 두 층 걸러
         if i % 2 == 0:
-            z = (i + 0.5) * b["fh"] if b and i < g["below"] else t["z0"] + (i - g.get("below", 0) + 0.5) * g["floor_h"]
+            up = i - g.get("below", 0)
+            q = next((q for q in t["groups"] if q["f0"] <= up < q["f0"] + q["n"]), None)
+            z = (i + 0.5) * b["fh"] if b and up < 0 else q["z0"] + (up - q["f0"] + 0.5) * (q.get("fh") or g["floor_h"]) if q else t["z0"] + (up + 0.5) * g["floor_h"]
             c.text((_spans(p, o, d)[0][0], z), f"{i + 1}F", 17, anchor="rm", px=(-8, 0))
     _levels(c, x, top)
     c.save(path)

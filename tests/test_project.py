@@ -53,6 +53,14 @@ def test_mixed_tower_reaches_model():
     x = P.scheme(P.scale(pid, far_steps=[400], budget=40))
     a = x["feas"]["inputs"]
     assert a["nla_py"]["value"] > 0 and a["sale_area_py"]["value"] > 0
+    m = x["metrics"]
+    assert sum(q["gfa"] for q in m["mix"]) == pytest.approx(m["gfa_above"], abs=1) and [q["use"] for q in m["mix"]] == ["office", "officetel", "retail"]
+    by = {q["use"]: q["gfa"] for q in m["mix"]}
+    scale = (m["gfa_total"] / m["gfa_above"]) / asset_rules.M2_PER_PY
+    assert a["nla_py"]["value"] == pytest.approx(by["office"] * scale, abs=1) and a["sale_area_py"]["value"] == pytest.approx((by["officetel"] + by["retail"]) * scale, abs=1)
+    from imagent.render import massing_art
+    assert {s[4] for s in massing_art._solids(x["geom"], "office")} == {"office", "officetel", "retail"}
+    assert all(q["use"] == "office" for q in massing_art._typical(x["geom"]["towers"][0], "office"))
 
 
 def test_same_address_opens_same_file_and_hides_address():

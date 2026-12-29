@@ -346,7 +346,7 @@ def spec(rec, lim: dict, far: float | None = None) -> tuple[dict, str | None]:
     if top:
         tower["maxFloors"] = top
     if plan["split"]:
-        tower["mix"] = [{"use": s["asset"], "pct": s["share_pct"]} for s in plan["split"]]
+        tower["mix"] = [{"use": s["asset"], **({"floors": s["floors"]} if s.get("floors") else {"pct": s["share_pct"]})} for s in plan["split"] if s["asset"] != plan["main"]]
     car = val(rec, "limits", "parking_m2_per_car")
     pod = plan["podium"]
     s = {"site": {"poly": poly, "edges": edges or [], "area": area}, "mode": "new", "priority": "balance", "parkM2": {plan["tower"]: car} if car else {},

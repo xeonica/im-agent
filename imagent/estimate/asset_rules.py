@@ -65,10 +65,10 @@ def compose(uses) -> dict:
             raise ValueError("탑을 나눠 쓰는 용도의 비율(share_pct) 합이 100이어야 합니다")
         for u in free:
             u["share_pct"] = (100 - given) / len(free)
-        if len(free) > 1:
+        if len([u for u in free if "floors" not in u]) > 1:
             notes.append("탑을 나눠 쓰는 비율을 받지 않아 고르게 나눔")
         mains.sort(key=lambda u: (not u.get("main"), -u["share_pct"]))
-        notes.append("탑의 배치와 평면은 주자산(정하지 않으면 비율이 가장 큰 용도)으로 계산하고, 다른 용도는 연면적 비율로 나눔. 주차 대수도 본 용도 기준이라 확인 필요")
+        notes.append("탑 모양은 주자산(정하지 않으면 비율이 가장 큰 용도) 기준이고, 다른 용도는 탑의 아래층부터 층 단위로 둠. 층을 반올림해 비율이 조금 다를 수 있음")
         bad = [A[u["asset"]]["label"] for u in mains if u["asset"] in t["mixed"]["cannot"]]
         if bad:
             raise ValueError(f"{', '.join(bad)}는 다른 본 용도와 한 사업수지로 묶을 수 없습니다. 사업 파일을 나눠 주세요")
@@ -77,7 +77,7 @@ def compose(uses) -> dict:
     mix = [{"use": b["asset"], "floors": int(b.get("floors") or A[b["asset"]]["floors"])} for b in bases]
     mix.sort(key=lambda b: b["use"] != "retail")            # 상업시설이 아래층
     podium = {"use": mix[0]["use"], "floors": sum(b["floors"] for b in mix), "mix": mix} if mix else None
-    split = [{"asset": u["asset"], "share_pct": u["share_pct"]} for u in mains] if len(mains) > 1 else []
+    split = [{"asset": u["asset"], "share_pct": u["share_pct"], **({"floors": int(u["floors"])} if u.get("floors") else {})} for u in mains] if len(mains) > 1 else []
     sector = main["sector"]
     if split or (podium and podium["use"] == "retail" and main.get("deal") == "lease" and mains[0]["asset"] != "retail"):
         sector = t["mixed"]["sector"]

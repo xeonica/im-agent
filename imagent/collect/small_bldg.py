@@ -124,7 +124,7 @@ def collect(deal, c, lawd: str, months: int, comps: list[dict], status: dict):
     zone, _ = site_zoning(deal)
     dong = str(deal.val("site.dong") or "")
     diag: dict = {}
-    use, steps = select(rows, gfa, zone, dong, mixed, diag)
+    use, steps = select(rows, gfa, zone, dong, mixed and bool(sh), diag)   # 단독/다가구 거래는 용도지역이 없어 섞일 때만 용도지역 거르기 생략
     use.sort(key=lambda r: r["date"], reverse=True)
     use = use[:40]
     tbl = []
@@ -148,7 +148,7 @@ def collect(deal, c, lawd: str, months: int, comps: list[dict], status: dict):
         {"key": "plot", "label": "대지(㎡)", "fmt": ",.0f"}, {"key": "amount", "label": "거래금액(억원)", "fmt": ",.1f"},
         {"key": "land_ppy", "label": "대지 평당(만원)", "fmt": ",.0f"}, {"key": "built", "label": "준공"}], tbl,
         note=f"국토부 {src_txt} 매매 실거래, 최근 {months}개월, 같은 시군구. 거른 기준: {basis}")
-    deal.meta["small_bldg"] = {"gfa": gfa, "mixed": mixed, "zone": zone, "used": len(tbl), "steps": steps, **diag}
+    deal.meta["small_bldg"] = {"gfa": gfa, "mixed": mixed, "site_zone": zone, "sh_count": len(sh), "used": len(tbl), "steps": steps, **diag}
     if len(tbl) < MIN_USE:
         deal.review.append({"path": "market.small_land_ppy_median", "kind": "소형 건물 실거래 부족",
                             "reason": f"대상 연면적 {gfa:,.0f}㎡ 소형 건물이라 비슷한 규모 동 전체 거래로 매입가를 보려 했으나 "

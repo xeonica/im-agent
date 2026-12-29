@@ -66,3 +66,12 @@ def test_rural_trades_dropped_for_town_target():
     diag = {}
     use, steps = small_bldg.select(rows, 329.3, "", "명서동", False, diag)
     assert len(use) == 5 and "읍·면 제외" in steps and diag["pool"] == 10
+
+
+def test_mixed_without_sh_still_filters_zone(monkeypatch):
+    d = _deal(use="단독주택", gfa=329.3)
+    monkeypatch.setattr("imagent.collect.orchestrator.site_zoning", lambda deal: ("제1종일반주거지역", "토지특성"))
+    monkeypatch.setattr("imagent.collect.apis.rtms", lambda *a: (_ for _ in ()).throw(small_bldg.CollectError("403")))
+    comps = [_c(300, 200, 40000, zone="제1종일반주거") for _ in range(5)] + [_c(300, 200, 90000, zone="일반상업") for _ in range(5)]
+    small_bldg.collect(d, None, "48121", 1, comps, {})
+    assert d.meta["small_bldg"]["zone"] == 5 and d.meta["small_bldg"]["sh_count"] == 0

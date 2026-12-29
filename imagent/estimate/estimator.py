@@ -681,6 +681,9 @@ class Estimator:
         cnt = ", ".join(f"{k} {v}" for k, v in (("같은 시군구", sb.get("pool")), ("읍·면 뺀 시내", sb.get("town")),
                                                   ("같은 용도지역", sb.get("zone")), ("같은 법정동", sb.get("dong")))
                         if v is not None)
+        if sb.get("mixed"):
+            cnt += (f"; 대상에 주택 용도가 있어 단독/다가구 매매 {sb.get('sh_count')}건 포함" if sb.get("sh_count")
+                    else "; 대상에 주택 용도(상가주택)가 있으나 단독/다가구 매매를 못 받아 상업업무용 거래만 씀")
         d.review.append({"path": "estimates.purchase_price", "kind": "주의" if low else "매입가 대조",
                          "reason": f"실거래 기준 {price:,.1f}억원 — 대조: " + ("; ".join(notes) if notes else "대조할 값 없음")
                                    + (f". 후보 거래 수: {cnt}" if cnt else "")

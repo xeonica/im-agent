@@ -210,14 +210,14 @@ class Estimator:
         if self.deal.meta.get("sector") in self.RES_RENT:   # 임대주택: 아파트 월세 실거래
             self.residential_rent()
         self.far_legal()
-        scale_review.envelope(self)      # 용적률이 실제로 들어가는지 — 세대수·층수 추정보다 먼저
+        scale_review.guarded(self, scale_review.envelope)      # 규모검토가 실패해도 IM 은 만든다. 용적률이 실제로 들어가는지 — 세대수·층수 추정보다 먼저
         self.design_defaults()
         if self.kind == "housing" and self.deal.meta.get("sector") == "dev_officetel":
             self.officetel_units()
         self.nonres_sale()
         self.rental_sale()
         self.floors()
-        scale_review.tables(self)
+        scale_review.guarded(self, scale_review.tables)
         self.schedule()
         self.cost()
         self.statutory_costs(rg)
@@ -1118,6 +1118,7 @@ class Estimator:
         seoul = region_of(addr)["sido"] == "서울"
         historic = seoul and any(g in addr for g in self.HISTORIC_GU)
         tot = acc = 0.0
+        ind_home = False
         used = []
         for r in rows:
             z, a = r.get("zoning"), r.get("area")
@@ -1131,7 +1132,7 @@ class Estimator:
             if historic and k in self.SEOUL_FAR_HISTORIC:
                 lim = self.SEOUL_FAR_HISTORIC[k]
             if seoul and k == "준공업" and self.deal.meta.get("sector") in self.HOME_SECTORS:
-                lim = self.SEOUL_IND_HOME_FAR
+                lim, ind_home = self.SEOUL_IND_HOME_FAR, True
             tot += av
             acc += av * lim
             used.append(f"{zv} {lim}%")
@@ -1145,6 +1146,13 @@ class Estimator:
                                         "reason": f"대상지가 {flag} 안 — 용적률은 정비(촉진)계획 고시의 기준·허용·상한 용적률을 "
                                                   f"따름. 지금 값 {far:,.0f}%는 조례 상한이라 연면적·분양수입·사업성이 크게 다를 수 있음 "
                                                   "— 고시 용적률을 가정 입력 '적용 용적률'에 넣어야 함"})
+        if seoul and self.deal.meta.get("sector") == "dev_mixed" and any("준공업" in u for u in used):
+            self.deal.review.append({"path": "estimates.far_pct", "kind": "용적률 확인(중요)",
+                                     "reason": "준공업지역에서 오피스텔이나 주택을 함께 지으면 조례 제50조에 따라 전체가 250% 이하. 지금 값은 400%이니 섞는 용도를 확인할 것"})
+        if ind_home:                                            # 예전 판은 400%로 계산했으므로 달라진 까닭과 예외를 검토 메모에 남긴다
+            self.deal.review.append({"path": "estimates.far_pct", "kind": "용적률 확인(중요)",
+                                     "reason": "준공업지역의 공동주택·노인복지주택·오피스텔은 조례 제50조에 따라 250%로 계산. 공공시설 등을 제공하는 지구단위계획이나 "
+                                               "임대주택 제도로 최대 400%까지 가능하니, 해당하면 고시 용적률을 가정 입력 '적용 용적률'에 넣을 것"})
         if seoul:
             self.put("far_pct", far, "%", "SEOUL_FAR_ORDINANCE",
                      "고시문 용적률이 없어 서울시 도시계획 조례 제48조 용도지역별 용적률(면적 가중): " + ", ".join(dict.fromkeys(used))

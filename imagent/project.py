@@ -72,7 +72,12 @@ def make(pid: str, collect: bool = True, **opts) -> dict:
     (folder / "assumptions.yaml").write_text(yaml.safe_dump({"assumptions": a}, allow_unicode=True, sort_keys=False), encoding="utf-8")
     d = Deal({"meta": {"deal_id": pid, "massing": m}}, path=folder / "deal.json")
     d.add_source(SCALE_SRC)
-    for k, name in massing_art.render(m, folder / "assets").items():
+    try:
+        art = massing_art.render(m, folder / "assets")
+    except Exception as e:      # noqa: BLE001 — 그림이 안 그려져도 숫자로 IM 은 만든다
+        art = {}
+        d.review.append({"path": "images.massing_3d", "kind": "규모검토", "reason": f"배치 그림을 그리지 못해 뺌({type(e).__name__})"})
+    for k, name in art.items():
         d.set(f"images.massing_{k}", Fact(value=f"assets/{name}", source_id="SCALE_REVIEW", method="human", status="review"))
     d.save(folder / "deal.json")
     res = run(folder, rec["address"], rec["name"], rec["plan"]["sector"], collect_data=collect, log=opts.pop("log", lambda *_: None), extra_addresses=rec["extra_addresses"] or None, **opts)

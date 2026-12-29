@@ -394,3 +394,18 @@ def test_mixed_building_cost_is_weighted():
     js = (Path(P.__file__).parent / "web" / "massing_engine.js").read_text(encoding="utf-8")
     econ = js[js.index("const ECON = {"):js.index("const COST = {")]
     assert {k: int(v) for k, v in re.findall(r"(\w+): \{ kind.*?build: (\d+)", econ) if k in P.BUILD} == P.BUILD
+
+
+def test_light_js_runs_without_v8(monkeypatch):
+    """운영 서버에는 V8 이 없다. 규정 판정과 필지 합치기는 되고, 배치 찾기는 화면으로 안내한다."""
+    import sys
+    from imagent import massing_js as J
+    row = P.scale(make("오피스", land_cost=100), far_steps=[400], budget=40)["rounds"][-1]["schemes"][0]
+    monkeypatch.setitem(sys.modules, "py_mini_racer", None)
+    monkeypatch.setattr(J.shutil, "which", lambda *_: None)
+    sq = {"poly": [[0, 0], [10, 0], [10, 10], [0, 10]], "edges": [], "origin": [127, 37.5]}
+    assert J.call("sitesMerge", {"shapes": [sq]})["poly"] == sq["poly"]
+    with pytest.raises(J.MassingUnavailable, match="규모검토 화면"):
+        J.call("scaleSearch", {})
+    rows = P.save_screen("서울특별시 가상구 시험동 11-1", "오피스", row)      # 화면에서 저장하는 길은 V8 없이 끝까지 된다
+    assert rows["chosen"] and rows["rules"]

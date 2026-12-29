@@ -12,6 +12,8 @@
 """
 from __future__ import annotations
 
+import copy
+import logging
 import math
 
 from ..facts import Fact
@@ -151,6 +153,27 @@ def _bcr(est, zones, seoul):
     est._src("SEOUL_BCR_ORDINANCE" if seoul else "LAW_BCR_LIMIT")
     v = sum(a * b for a, b in hit) / sum(a for a, _ in hit)
     return round(v, 2), ("서울시 조례 제44조" if seoul else "국토계획법 시행령 제84조 상한(시·군 조례가 더 낮을 수 있음)"), ["tables.parcels"]
+
+
+def guarded(est, step) -> bool:
+    """규모검토는 부가 기능이다. 계산이 실패하면 고치던 추정값과 표를 되돌리고 검토 메모에 남긴 뒤 IM 제작을 계속한다."""
+    d = est.deal
+    facts = {k: copy.deepcopy(d.facts[k]) for k in ("estimates", "scale") if k in d.facts}
+    tables_, n, scale = dict(d.tables), len(d.review), getattr(est, "scale", None)
+    try:
+        step(est)
+        return True
+    except Exception as e:      # noqa: BLE001 — 무엇이 틀렸든 IM 을 멈추지 않는다
+        for k in ("estimates", "scale"):
+            d.facts.pop(k, None)
+        d.facts.update(facts)
+        d.tables.clear()
+        d.tables.update(tables_)
+        del d.review[n:]
+        est.scale = scale if step is not envelope else None
+        logging.getLogger(__name__).warning("규모검토 실패", exc_info=True)
+        d.review.append({"path": "scale", "kind": "규모검토", "reason": f"규모검토 계산이 실패해 빼고 만듦({type(e).__name__}). 연면적과 층수는 용도지역 상한으로 추정한 값이라 확인 필요"})
+        return False
 
 
 def envelope(est):

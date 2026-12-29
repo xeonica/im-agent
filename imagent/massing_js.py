@@ -1,6 +1,7 @@
 """3차원 배치 엔진(web/massing_engine.js, massing_flow.js)을 서버에서 돌린다. 화면과 서버가 같은 계산을 쓰게 하려고 옮겨 쓰지 않고 그대로 부른다.
 
-V8 을 담은 mini-racer 로 돌리고, 없으면 node 를 쓴다. 둘 다 없으면 MassingUnavailable.
+가벼운 함수(규정 판정·사업수지 대조·필지 합치기)는 QuickJS(약 2.5MB)로 0.1초 안에 돈다. 건물 배치 찾기(HEAVY)는 수 초가 걸려
+IM 제작과 서버를 나눠 쓰지 않도록 브라우저(/massing 화면)에 맡긴다. 개발 PC 에 mini-racer 나 node 가 있을 때만 여기서도 돈다.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from pathlib import Path
 
 WEB = Path(__file__).parent / "web"
 TIMEOUT_S = 90
+HEAVY = ("scaleSearch", "businessFit")
 DRIVER = """
 function scaleSearch(a) {
   const R = Massing.searchAll(a.spec, a.budget || 500), seen = new Set(); // 방향만 다르고 숫자가 같은 안은 하나만
@@ -42,6 +44,16 @@ def call(fn: str, arg: dict) -> dict:
     if fn not in ("scaleSearch", "rulesJudge", "businessRead", "businessCompare", "businessFit", "sitesMerge"):
         raise ValueError(f"모르는 함수: {fn}")
     expr = f"JSON.stringify({fn}({json.dumps(arg, ensure_ascii=True)}))"
+    if fn not in HEAVY and not os.environ.get("IMAGENT_JS"):
+        try:
+            import quickjs
+        except ImportError:
+            pass
+        else:
+            js = quickjs.Context()
+            js.set_time_limit(20)
+            js.eval(_source() + ";0")
+            return json.loads(js.eval(expr))
     if os.environ.get("IMAGENT_JS") != "node":
         try:
             from py_mini_racer import MiniRacer
@@ -56,7 +68,7 @@ def call(fn: str, arg: dict) -> dict:
                 ctx.close()
     node = shutil.which("node")
     if not node:
-        raise MassingUnavailable("서버에 3차원 배치 엔진(mini-racer 또는 node)이 없습니다. /massing 화면에서 계산해 저장해 주세요")
+        raise MassingUnavailable("건물 배치는 서버에서 계산하지 않습니다. 규모검토 화면(/massing)에서 배치를 고른 뒤 사업 파일에 저장해 주세요" if fn in HEAVY else "서버에 자바스크립트 실행기(quickjs-ng)가 없습니다")
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp) / "run.js"
         p.write_text(f"var module = undefined; // node 모듈로 내보내지 않고 전역에 둔다\n{_source()}\nprocess.stdout.write({expr});", encoding="utf-8")

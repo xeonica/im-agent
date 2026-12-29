@@ -557,6 +557,7 @@ def project_update(project_id: str, site: dict | None = None, limits: dict | Non
 @server.tool()
 def project_scale(project_id: str, fit_business: bool = False, far_steps: list[float] | None = None) -> dict:
     """법규 한도 안에서 배치안을 여러 개 만들고 안마다 사업수지를 돌려 견준다(부지에 따라 수십 초).
+    배포한 서버에서는 돌지 않는다. 규모검토 화면(/massing)에서 배치를 고르고 저장하도록 안내할 것.
     fit_business=True 면 project_business 로 넣은 사업수지의 면적·층수에 맞춘 2차안을 찾는다(한도는 넘지 않음).
     chosen.by 가 auto 면 프로그램이 임시로 고른 것이니 사용자에게 고르게 할 것."""
     return project_mod.summary(project_mod.scale(project_id, fit_business, far_steps))

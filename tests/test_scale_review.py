@@ -179,3 +179,44 @@ def test_scale_review_tool(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         mcp_server.scale_review("서울특별시 중구 가상로 1", "op_office", collect=False)
     assert "height_limit_m" in mcp_server.assumption_fields("dev_office")["assumptions"]
+
+
+@pytest.mark.parametrize("step", ["envelope", "tables", "_floors_broken"])
+def test_scale_failure_does_not_stop_the_im(tmp_path, monkeypatch, step):
+    """규모검토가 무엇으로 실패하든 IM 은 만들어지고 검토 메모에 남는다."""
+    monkeypatch.setattr(mcp_server, "WORK", tmp_path)
+
+    def boom(*_a, **_k):
+        raise KeyError("고장")
+    monkeypatch.setattr(sr, step if hasattr(sr, step) else "parking", boom)
+    a = {"site_area_m2": 2000, "far_pct": 400, "bcr_pct": 60, "land_cost": 500}
+    r = mcp_server.make_im("서울특별시 중구 가상로 1", "dev_office", name="가상 개발", assumptions=a, collect=False, design="layout")
+    assert r["check"]["pass"], r["check_detail"]
+    from imagent.render.versions import slide_texts
+    assert "IM.pptx" in r["files"] and "배치 대안 비교" not in " ".join(t for s in slide_texts(r["files"]["IM.pptx"]) for t in s["texts"])
+
+
+def test_failed_step_rolls_back_estimates():
+    d = deal("제3종일반주거지역", 40, 50)
+    e = Estimator(d, office_dev.SPEC, "office")
+    e.far_legal()
+    before, n = d.val("estimates.far_pct"), len(d.review)
+
+    def half(est):
+        est.put("far_pct", 1.0, "%", "MODEL", "반쯤 고친 값", ["deal.name"])
+        d.tables["scale_limits"] = {}
+        raise ZeroDivisionError
+    assert not sr.guarded(e, half)
+    assert d.val("estimates.far_pct") == before and "scale_limits" not in d.tables and len(d.review) == n + 1
+
+
+def test_seoul_industrial_home_far_explains_exception():
+    d = deal("준공업지역", 40, 50, sector="dev_officetel")
+    Estimator(d, housing_pfv.SPEC, "housing").far_legal()
+    assert d.val("estimates.far_pct") == 250 and any("400%" in r["reason"] for r in d.review)
+    d = deal("준공업지역", 40, 50)
+    Estimator(d, office_dev.SPEC, "office").far_legal()
+    assert d.val("estimates.far_pct") == 400
+    d = deal("준공업지역", 40, 50, sector="dev_mixed")
+    Estimator(d, office_dev.SPEC, "office").far_legal()
+    assert any("250%" in r["reason"] for r in d.review)

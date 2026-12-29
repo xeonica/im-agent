@@ -75,3 +75,16 @@ def test_mixed_without_sh_still_filters_zone(monkeypatch):
     comps = [_c(300, 200, 40000, zone="제1종일반주거") for _ in range(5)] + [_c(300, 200, 90000, zone="일반상업") for _ in range(5)]
     small_bldg.collect(d, None, "48121", 1, comps, {})
     assert d.meta["small_bldg"]["zone"] == 5 and d.meta["small_bldg"]["sh_count"] == 0
+
+
+def test_given_price_compared_with_trade_estimate(monkeypatch):
+    d = _deal()
+    d.add_source(Source(id="USER_ASSUMPTION", title="사용자 가정", method="human"))
+    d.set("assumptions.purchase_price", Fact(9.0, "억원", "USER_ASSUMPTION", "2026-12", "human"))
+    monkeypatch.setattr("imagent.collect.orchestrator.site_zoning", lambda deal: ("", ""))
+    small_bldg.collect(d, None, "48121", 12, [_c(300, 200, 40000 + i * 1000) for i in range(6)], {})
+    est = estimator.Estimator(d, {"purchase_price": (["assumptions.purchase_price"], "억원", "매입가")}, "operating")
+    assert est.small_purchase_price()
+    assert d.get("estimates.purchase_price").is_blank                 # 넣은 값 그대로
+    r = [x for x in d.review if "넣은 매입가 9.0억원" in x["reason"]]
+    assert r and "% 높음" in r[0]["reason"] and "실거래 기준 추정" in r[0]["reason"]

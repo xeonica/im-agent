@@ -658,9 +658,10 @@ class Estimator:
         rng = d.get("market.small_land_ppy_range")
         basis = (f"비슷한 규모 건물 한 동 전체 실거래 {n.note or ''}의 대지 평당 중앙값 {lp.value:,.0f}만원 × 대상 대지 "
                  f"{site_py:,.1f}평({site.value:,.1f}㎡) — 소형 건물은 실거래가 기준(매도 호가·감정가 확인 필요)")
-        if not self.put("purchase_price", price, "억원", "MODEL", basis,
-                        ["market.small_land_ppy_median", "site.parcels_area_m2", "market.small_comps_used"]):
-            return True                                   # 사용자 값이 있으면 그대로 둠
+        given = self.known("purchase_price")            # 사용자가 넣은 매입가(호가·감정가 등 — 무엇인지는 알 수 없음)
+        if given is None and not self.put("purchase_price", price, "억원", "MODEL", basis,
+                                          ["market.small_land_ppy_median", "site.parcels_area_m2", "market.small_comps_used"]):
+            return True
         notes = []
         g = self.value("nla_py")
         if not gp.is_blank and g:
@@ -674,7 +675,7 @@ class Estimator:
             noi = v["nla_py"] * 12 * ((v["rent_ppy"] * (1 - rf / 12) + v["mgmt_ppy"]) * v["occupancy_pct"] / 100 - v["opex_ppy"]) / 1e8 - hold
             notes.append(f"직접환원(NOI {noi:,.1f}억원 ÷ Cap {v['exit_cap_pct']}%) {noi / (v['exit_cap_pct'] / 100):,.1f}억원")
         land_pub = self._land_official_100m()
-        low = land_pub and price < land_pub
+        low = given is None and land_pub and price < land_pub
         if land_pub:
             notes.append(f"토지 공시가격 {land_pub:,.1f}억원")
         sb = d.meta.get("small_bldg") or {}
@@ -684,6 +685,19 @@ class Estimator:
         if sb.get("mixed"):
             cnt += (f"; 대상에 주택 용도가 있어 단독/다가구 매매 {sb.get('sh_count')}건 포함" if sb.get("sh_count")
                     else "; 대상에 주택 용도(상가주택)가 있으나 단독/다가구 매매를 못 받아 상업업무용 거래만 씀")
+        if given is not None:                           # 넣은 값을 쓰고, 실거래 추정은 비교값으로만
+            gap = (given / price - 1) * 100 if price else None
+            far = gap is not None and (given / price > PRICE_CHECK_RATIO or price / given > PRICE_CHECK_RATIO)
+            word = "" if gap is None else (f"{abs(gap):,.1f}% 높음" if gap > 0.05 else f"{abs(gap):,.1f}% 낮음" if gap < -0.05 else "같음")
+            if land_pub:
+                notes.append(f"넣은 매입가는 토지 공시가격의 {given / land_pub:,.2f}배")
+            d.review.append({"path": self._path("purchase_price"), "kind": "주의" if far else "매입가 대조",
+                             "reason": f"넣은 매입가 {given:,.1f}억원은 실거래 기준 추정 {price:,.1f}억원({basis.split(' — ')[0]})보다 {word}"
+                                       + " — 대조: " + "; ".join(notes)
+                                       + (f". 후보 거래 수: {cnt}" if cnt else "")
+                                       + (f" — {PRICE_CHECK_RATIO:g}배 넘게 차이, 넣은 값과 비교 거래 확인" if far else "")
+                                       + ". 연식·도로 조건·임차 현황 차이는 반영 안 됨"})
+            return True
         d.review.append({"path": "estimates.purchase_price", "kind": "주의" if low else "매입가 대조",
                          "reason": f"실거래 기준 {price:,.1f}억원 — 대조: " + ("; ".join(notes) if notes else "대조할 값 없음")
                                    + (f". 후보 거래 수: {cnt}" if cnt else "")

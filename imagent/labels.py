@@ -241,3 +241,50 @@ def path(deal, p: str) -> str:
     if area in ("assumptions", "model_inputs", "estimates") and leaf in _spec_labels():
         return f"{AREA.get(area, area)} · {_spec_labels()[leaf]}"
     return f"{AREA.get(area, area)} · {_words(leaf.replace('.', '_'))}"
+
+
+_ENV_RE = re.compile(r"환경변수\s+([A-Z][A-Z0-9_]+)\s*가 없습니다\s*(?:\(([^()]*(?:\([^()]*\)[^()]*)*)\))?")
+_KEYNAME_RE = re.compile(r"\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:KEY|SECRET|DOMAIN))\b(\s*(?:가|이)?\s*없음)?")
+_PATH_RE = re.compile(r"\b([a-z_]+)\.([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*)(?:\[\d+\](?:\.[a-z0-9_]+)?)?")
+_IDENT_RE = re.compile(r"(?<![\w.])'?([a-z][a-z0-9]*(?:_[a-z0-9]+)+)'?(?![\w.(])")
+
+
+def _key_desc(env: str, desc: str | None = None) -> str:
+    """API 키 이름 → '브이월드 자료 필요(토지이용계획·…)' 같은 말. 키 이름은 쓰지 않는다."""
+    if not desc:
+        try:
+            from .collect.http import KEYS
+            desc = KEYS.get(env, "")
+        except Exception:
+            desc = ""
+    desc = re.sub(r"\s*(REST\s+)?API\s*(키)?|\s*인증키|\s*공유서비스|\(Decoding\)", "", desc or "").strip()
+    if not desc:
+        return "공공자료 연결 필요"
+    name, _, what = desc.partition(" — ")
+    return f"{name.strip()} 자료 필요" + (f"({what.strip()})" if what.strip() else "")
+
+
+def plain_note(deal, text: str) -> str:
+    """검토 표에 싣는 안내 문장에서 내부 항목 이름(assumptions.bldg_ratio_pct·bldg_ratio_pct)과
+    공공 API 키 이름(VWORLD_KEY 등)을 한글 항목명·'○○ 자료 필요' 로 바꾼다."""
+    s = str(text or "")
+    if not s:
+        return s
+    s = _ENV_RE.sub(lambda m: _key_desc(m.group(1), m.group(2)), s)
+    s = _KEYNAME_RE.sub(lambda m: _key_desc(m.group(1)), s)
+
+    def _p(m):
+        if m.group(1) not in AREA and m.group(1) != "tables":
+            return m.group(0)
+        return path(deal, m.group(0))
+    s = _PATH_RE.sub(_p, s)
+    spec = _spec_labels()
+
+    def _i(m):
+        w = m.group(1)
+        if w in spec:
+            return spec[w]
+        if any(t in WORDS for t in w.split("_")):
+            return _words(w)
+        return m.group(0)
+    return _IDENT_RE.sub(_i, s)

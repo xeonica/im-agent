@@ -57,6 +57,10 @@ def test_seun641_follows_notice_and_kpi(tmp_path):
     assert v("model_inputs.land_cost") == 3986.22
     assert v("model_inputs.resi_sale_rev") == 16831.7
     assert v("revenue.total") == pytest.approx(26982.12, abs=0.05)
+    # 분양률 100% 는 고시 분양수입(전량 분양) 준용 — 출처도 고시(12-30 점검: HUG 로 적혀 있던 것)
+    sr, notice = deal.get("estimates.sale_rate_pct"), deal.get("planning.rev_resi_sale_100m")
+    if not sr.is_blank:
+        assert sr.value == 100.0 and sr.source_id == notice.source_id and "HUG" not in sr.source_id
     assert v("cost.tdc") - v("cost.land") == pytest.approx(22826.09, abs=pfv_runner.NOTICE_FIT_TOL + 0.05)
     assert v("cost.other_dev_notice") > 0
     assert v("building.gfa_above_m2") == pytest.approx(18423.7 * 10.86, abs=1)

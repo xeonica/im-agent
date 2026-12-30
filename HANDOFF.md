@@ -30,6 +30,8 @@ xeonica/im-agent 공동 개발을 시작해. 최신 main의 AGENTS.md와 HANDOFF
 
 - [공동 개발 체계 도입 PR](https://github.com/xeonica/im-agent/pull/1)에서 문서와 테스트 실행 환경을 구성했다. 기존 사업수지 모델과 MCP 도구의 입력 형식은 유지했다.
 - 현재 운영 도구를 변경할 때는 [서버](imagent/mcp_server.py), [저장 방식](imagent/storage.py), [MCP 테스트](tests/test_mcp_server.py)를 함께 확인한다. 공개 저장소에는 합성 사례만 추가한다.
+- Drive 단독 다운로드는 `IMAGENT_STORAGE_BACKEND=drive` + Google Drive OAuth 4개 값. Google 권한을 유지한 브라우저에서 내려받으며 원본 자동 삭제 없음.
+- R2 + Drive 저장소의 전환은 private bucket의 1일 lifecycle 및 사용자 OAuth backup 폴더를 확인한 후 [저장소 문서](docs/storage.md)에 따라 활성화한다. 코드 준비와 실제 공급자 연결 검증은 별개다.
 - 기능별 진행 상황은 해당 PR 본문에 기록한다. 여러 PR에 공통으로 영향을 주는 변경이나 해결되지 않은 제약이 생기면 이 절을 갱신한다.
 
 ## PR에 남길 인수인계 양식

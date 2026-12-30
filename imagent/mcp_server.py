@@ -365,7 +365,8 @@ def api_keys_status(check_kosis: bool = True) -> dict:
     out = {k: {"set": bool(os.environ.get(k)), "desc": d,
                **({"value": os.environ.get(k)} if k in NOT_SECRET and os.environ.get(k) else {})}
            for k, d in KEYS.items()} | {"BLOB 저장소": {"set": storage.blob_enabled()},
-                              "R2·Drive 저장소": {"set": storage.r2_enabled(), "backend": storage.backend()}}
+                              "R2·Drive 저장소": {"set": storage.r2_enabled(), "backend": storage.backend()},
+                              "Google Drive 직접 다운로드": {"set": storage.drive_enabled(), "backend": storage.backend()}}
     if check_kosis:
         from .collect import apis_ext
         from .collect.http import Client

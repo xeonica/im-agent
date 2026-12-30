@@ -1,5 +1,6 @@
 """만든 파일(IM PPT·엑셀·검토 메모)을 내려받을 수 있게 내놓는다.
 
+- IMAGENT_STORAGE_BACKEND=drive: 비공개 Google Drive 원본 저장 및 로그인 계정용 직접 다운로드.
 - IMAGENT_STORAGE_BACKEND=r2: 비공개 Google Drive 원본 백업을 검증한 뒤 R2에 임시 저장(24시간 링크).
 - 기존 Vercel Blob 연결 및 서명된 링크는 그대로 지원한다. 없으면 로컬 실행 경로를 돌려준다.
 
@@ -31,7 +32,7 @@ def blob_enabled() -> bool:
 def backend() -> str:
     selected = os.environ.get("IMAGENT_STORAGE_BACKEND", "").strip().lower()
     if selected:
-        if selected not in {"r2", "blob", "local"}:
+        if selected not in {"r2", "drive", "blob", "local"}:
             raise storage_r2.StorageError("IMAGENT_STORAGE_BACKEND 설정 오류")
         return selected
     return "blob" if blob_enabled() else "local"
@@ -43,8 +44,14 @@ def r2_enabled() -> bool:
             and bool(os.environ.get("IMAGENT_TOKEN") or os.environ.get("IMAGENT_SIGN_KEY")))
 
 
+def drive_enabled() -> bool:
+    return backend() == "drive" and storage_r2.configured(storage_r2.DRIVE_KEYS)
+
+
 def success_note() -> str:
     mode = backend()
+    if mode == "drive":
+        return "Google Drive 원본 저장 완료 · 권한 있는 Google 계정으로 로그인해 내려받기 (자동 삭제 없음)"
     if mode == "r2":
         return "Google Drive 원본 백업 완료 · 다운로드 링크는 24시간 후 만료"
     if mode == "blob":
@@ -95,19 +102,30 @@ def verify(pathname: str, exp: str, sig: str) -> bool:
         return False
 
 
+def _snapshot(paths: list[Path], prefix: str | None):
+    if not paths or any(not p.is_file() for p in paths):
+        raise storage_r2.StorageError("생성 결과물이 누락되어 저장·다운로드를 중단했습니다")
+    if len({p.name for p in paths}) != len(paths):
+        raise storage_r2.StorageError("생성 결과물의 파일명이 중복됩니다")
+    job = re.sub(r"[^\w.-]", "-", (prefix or "deal-"))[:80] + uuid.uuid4().hex
+    payload = {p.name: (p.read_bytes(), CONTENT_TYPES.get(p.suffix, "application/octet-stream")) for p in paths}
+    return job, payload
+
+
+def _drive_publish(paths: list[Path], prefix: str | None) -> dict:
+    storage_r2._require(storage_r2.DRIVE_KEYS)
+    job, payload = _snapshot(paths, prefix)
+    return storage_r2.backup_job(time.strftime("%Y%m%d", time.gmtime()) + "-" + job,
+                                 payload, download_links=True)
+
+
 def _r2_publish(paths: list[Path], prefix: str | None) -> dict:
     # Validate both providers and the signing secret before creating any objects.
     storage_r2._require(storage_r2.R2_KEYS + storage_r2.DRIVE_KEYS)
     _sign_key(storage_r2.R2_PREFIX)
-    if not paths or any(not p.is_file() for p in paths):
-        raise storage_r2.StorageError("생성 결과물이 누락되어 백업·다운로드를 중단했습니다")
-    if len({p.name for p in paths}) != len(paths):
-        raise storage_r2.StorageError("생성 결과물의 파일명이 중복됩니다")
-    job = re.sub(r"[^\w.-]", "-", (prefix or "deal-"))[:80] + uuid.uuid4().hex
-    folder = storage_r2.R2_PREFIX + job
     # Use the very same bytes for both stores even if the local file later changes.
-    payload = {p.name: (p.read_bytes(), CONTENT_TYPES.get(p.suffix, "application/octet-stream"))
-               for p in paths}
+    job, payload = _snapshot(paths, prefix)
+    folder = storage_r2.R2_PREFIX + job
     storage_r2.backup_job(time.strftime("%Y%m%d", time.gmtime()) + "-" + job, payload)
     # Sign an exact 24-hour lifetime before uploading the first temporary file;
     # no issued link can outlive a full day from the R2 write.
@@ -121,10 +139,11 @@ def _r2_publish(paths: list[Path], prefix: str | None) -> dict:
 def publish(paths: list[Path], prefix: str | None = None) -> dict:
     """Returns {filename: private signed download link or local path}."""
     mode = backend()
-    if mode == "r2":
+    if mode in {"r2", "drive"}:
         if not paths or any(not p for p in paths):
             raise storage_r2.StorageError("생성 결과물이 누락되어 백업·다운로드를 중단했습니다")
-        return _r2_publish([Path(p) for p in paths], prefix)
+        publisher = _drive_publish if mode == "drive" else _r2_publish
+        return publisher([Path(p) for p in paths], prefix)
     paths = [Path(p) for p in paths if p and Path(p).exists()]
     if mode == "local":
         return {p.name: str(p) for p in paths}
@@ -149,7 +168,7 @@ def publish_safe(paths: list[Path], prefix: str | None = None) -> tuple[dict, st
     except Exception as e:  # noqa: BLE001
         # R2 is intentionally fail-closed. No unbacked temporary copies or unusable
         # absolute paths get returned, and no provider response can expose secrets.
-        if os.environ.get("IMAGENT_STORAGE_BACKEND", "").strip().lower() == "r2":
+        if os.environ.get("IMAGENT_STORAGE_BACKEND", "").strip().lower() in {"r2", "drive"}:
             detail = str(e) if isinstance(e, storage_r2.StorageError) else "백업·저장 완료 여부를 확인할 수 없음"
             return {}, "파일 저장 실패 — " + detail
         if os.environ.get("VERCEL") or os.environ.get("VERCEL_URL"):

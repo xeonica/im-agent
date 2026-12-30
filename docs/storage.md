@@ -1,9 +1,10 @@
-# IM 파일: Cloudflare R2 임시 저장 + Google Drive 백업
+# IM 파일: Google Drive 직접 다운로드 또는 R2 임시 저장 + Drive 백업
 
 ## 동작과 보존 기간
 
 - 기본 동작은 바뀌지 않는다. 별도 설정 없이 기존 Blob이 연결되어 있으면 Blob을, 로컬 실행이면 로컬 경로를 사용한다.
-- `IMAGENT_STORAGE_BACKEND=r2`를 명시해야 새 저장 방식을 사용한다.
+- `IMAGENT_STORAGE_BACKEND=r2`는 R2 임시 링크 + Google Drive 백업, `IMAGENT_STORAGE_BACKEND=drive`는 Drive에서 직접 내려받기를 사용한다.
+- **Drive 단독 방식:** 아래 Google Drive 설정 4개와 backend=`drive`만 등록한다. R2, Blob, 서명 비밀값 없이 생성 결과물의 크기·MD5와 비공개 다운로드 권한을 확인한 뒤 Drive API가 반환한 `webContentLink`를 MCP·웹의 다운로드 버튼에 제공한다. [Google 공식 브라우저 다운로드 안내](https://developers.google.com/workspace/drive/api/guides/manage-downloads#download_blob_file_content_in_a_browser). 다운로드할 때 저장소 소유 계정으로 로그인한다. 공개 공유는 하지 않으며 Drive 원본과 원본 링크는 24시간 삭제 대상이 아니다. 일부 저장/검증 실패 시 다운로드 링크를 반환하지 않고 이미 생성된 Drive 파일은 보존한다.
 - 생성된 IM.pptx, model.xlsx, review.md 및 선택한 요약·영문 PPTX(딜 비교 PPTX 포함)를 읽어 같은 바이트를 두 저장소에 저장한다.
 - 지정된 비공개 Google Drive 폴더 아래 UTC 날짜·작업 식별자별 비공개 폴더를 만들고 원본 확장자를 유지해 백업한다. 각 파일의 Drive 응답 크기·MD5를 로컬 바이트와 대조한다. 일부 백업이 실패하거나 체크섬 불일치이면 임시 R2 파일 및 다운로드 링크를 만들지 않는다. 이미 완료된 백업은 보존한다.
 - 백업 완료 후 비공개 R2의 `im/r2/` 접두사에 저장한다. R2 전송은 MD5를 사용하며 성공을 확인한다. R2가 실패하면 오류가 명시되고 Drive의 모든 검증된 백업은 남는다. 실패한 작업의 링크나 Vercel 내부 파일 경로는 반환하지 않는다.
@@ -31,11 +32,11 @@
 
 Production에서 비밀 변수 값은 Secret으로 넣고 GitHub·PR·채팅·브라우저 JS에 저장하지 않는다. Preview의 검증에는 별도 시험 계정/버킷을 사용하거나 local 모드를 사용한다. 실제 업무 결과를 preview에 무단 복제하지 않는다.
 
-**운영 보안:** 이 변경은 기존 MCP 인증 정책을 바꾸지 않는다. `IMAGENT_ALLOW_NO_TOKEN=1`이면 외부 호출자도 결과를 생성하여 개인 Drive 및 R2 저장·요청 할당량을 소진하거나 불필요한 파일을 쌓을 수 있다. 운영 전 쓰기 요청에 승인된 사용자 인증 또는 별도 검증된 횟수·크기 제한을 적용하고, 조직 자료를 개인 Drive에 무단 저장하지 않도록 한다. Public bucket/Drive 공유를 켜서 문제를 우회하지 않는다. 토큰 없는 서버는 별도 `IMAGENT_SIGN_KEY`가 필수다. 관리를 위해 임의의 API 토큰이나 broad Drive scope를 쓰지 않는다.
+**운영 보안:** 이 변경은 기존 MCP 인증 정책을 바꾸지 않는다. `IMAGENT_ALLOW_NO_TOKEN=1`이면 외부 호출자도 결과를 생성하여 개인 Drive 및 R2 저장·요청 할당량을 소진하거나 불필요한 파일을 쌓을 수 있다. 운영 전 쓰기 요청에 승인된 사용자 인증 또는 별도 검증된 횟수·크기 제한을 적용하고, 조직 자료를 개인 Drive에 무단 저장하지 않도록 한다. Public bucket/Drive 공유를 켜서 문제를 우회하지 않는다. R2로 발행하는 토큰 없는 서버는 별도 `IMAGENT_SIGN_KEY`가 필수다. Drive 직접 다운로드는 Google 권한으로 접근을 검사한다. 관리를 위해 임의의 API 토큰이나 broad Drive scope를 쓰지 않는다.
 
 | 이름 | 설명 |
 |---|---|
-| IMAGENT_STORAGE_BACKEND | `r2` (두 저장소 준비 완료 후에만); `blob` 또는 `local`도 지원 |
+| IMAGENT_STORAGE_BACKEND | `drive` (Drive 인증 완료 후) 또는 `r2` (두 저장소 준비 완료 후); `blob`, `local`도 지원 |
 | R2_ACCOUNT_ID | Cloudflare account ID |
 | R2_BUCKET | private Standard bucket 이름 |
 | R2_ACCESS_KEY_ID | 해당 bucket Object Read & Write S3 key ID |
@@ -47,11 +48,12 @@ Production에서 비밀 변수 값은 Secret으로 넣고 GitHub·PR·채팅·�
 | IMAGENT_TOKEN 또는 IMAGENT_SIGN_KEY | 기존 토큰을 유지하거나 별도 강한 서버용 서명 비밀값(서명키 변경 시 링크 무효) |
 | IMAGENT_PUBLIC_URL | 기존 운영 주소(필요 시만) |
 
-기존 Blob 연결값은 삭제하지 않아도 된다. 새 R2 링크는 별도 서명키가 필수이며 Blob에 의존하지 않는다. 기존 Blob 링크 검증에서는 이전 서명키를 유지한다. 토큰 없는 서버에서 기존 Blob 토큰으로 서명해 왔다면 변경 직전 링크 만료 기간까지 연결값을 유지한다.
+Drive 단독 활성화 시에는 R2 관련 환경변수 및 서명키가 필요 없다. 기존 Blob 연결값은 삭제하지 않아도 된다. 새 R2 링크는 별도 서명키가 필수이며 Blob에 의존하지 않는다. 기존 Blob 링크 검증에서는 이전 서명키를 유지한다. 토큰 없는 서버에서 기존 Blob 토큰으로 서명해 왔다면 변경 직전 링크 만료 기간까지 연결값을 유지한다.
 
 ## 검증
 
 - `python -m pytest -q tests/test_storage_r2.py tests/test_mcp_server.py` (공급자 네트워크 호출 없음, AWS SDK의 로컬 SigV4 검증 포함)
+- Drive 단독 모드에서도 별도 시험 폴더에 합성 PPTX/XLSX/MD를 업로드하고 소유 계정 브라우저에서 권한 있는 다운로드와 파일 바이트를 대조한다. 로그아웃 계정은 다운로드할 수 없어야 한다. 실제 OAuth/Drive 검증 전 활성화하지 않는다.
 - 운영 키와 활성화 전에 실제 시험용 PPTX/XLSX/MD를 생성하여 Drive 응답 크기·체크섬을 확인하고 signed GET으로 다운로드하여 원본과 대조한다. R2 객체 metadata 및 lifecycle 규칙의 접두사/1일 정책, private 상태를 확인한다. 익명 R2 직접 URL 및 만료/위조 링크는 거부되어야 한다. 운영 파일을 사용하지 않는다.
 - 24시간 이후 링크 만료(403)와 R2 삭제 예약·실물 삭제를 확인하고 Drive 백업은 남아 있는지 확인한다. 마이그레이션 직후에 24시간 경과 검증 완료를 선언하지 않는다.
 - 신규 backend를 롤백해도 기존 Drive 백업과 R2 파일은 건드리지 않는다. Blob 한도에 걸린 환경에서는 단순 Blob 복귀가 다운로드 정상화를 의미하지 않는다.

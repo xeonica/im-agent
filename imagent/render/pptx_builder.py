@@ -2788,7 +2788,9 @@ class Builder:
         order = {"확인": 0, "수집": 1, "빈칸": 2}
         top = sorted(rows, key=lambda r: (order.get(r["kind"], 1), not str(r["path"]).startswith(
             ("returns", "cost", "revenue", "funding", "planning")), str(r["path"])))[:14]
-        top = [{**r, "path": _path_name(self.deal, r["path"]) if r.get("path") else "-"} for r in top]
+        from ..labels import plain_note as _plain
+        top = [{**r, "path": _path_name(self.deal, r["path"]) if r.get("path") else "-",
+                "note": _plain(self.deal, r.get("note"))} for r in top]     # 내부 항목·API 키 이름 → 한글
         tmp = "__review_top"
         self.deal.tables[tmp] = {"title": "먼저 확인할 항목", "unit": None,
                                  "columns": [{"key": "path", "label": "항목", "w": 2.4},

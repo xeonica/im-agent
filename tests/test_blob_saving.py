@@ -63,3 +63,30 @@ def test_cron_needs_secret(live, monkeypatch):  # noqa: F811
     monkeypatch.setattr(storage, "backend", lambda: "local")
     ok = s.get(f"{live}/cron/cleanup", headers={"Authorization": "Bearer " + "c" * 32})
     assert ok.status_code == 200 and "skipped" in ok.json()
+
+
+def test_review_table_has_no_internal_names(tmp_path, monkeypatch):
+    """12-30 점검: 검토 장 '먼저 확인할 항목' 표에 내부 항목 이름·API 키 이름이 그대로 나오던 것."""
+    import re
+    from imagent.deal import Deal
+    from imagent.render import pptx_builder as pb
+    from imagent.render.themes import get_theme
+    _make(tmp_path, monkeypatch, upload=False)
+    deal = Deal.load(sorted(tmp_path.glob("*"))[-1] / "deal.json")
+    deal.review = [{"path": "site.road_address", "kind": "수집",
+                    "reason": "환경변수 JUSO_KEY 가 없습니다 (도로명주소 검색 API(선택, 없으면 카카오로 대신))"},
+                   {"path": "site.parcel_map", "kind": "수집", "reason": "VWORLD_KEY 없음"},
+                   {"path": "returns.fee_basis", "kind": "수집", "reason": "가정 'bldg_ratio_pct' 를 넣으면 반영"}]
+    seen = {}
+    real = pb.Builder._table
+
+    def spy(self, s, x, y, w, h, name, **kw):
+        if name == "__review_top":
+            seen["rows"] = [dict(r) for r in self.deal.tables[name]["rows"]]
+        return real(self, s, x, y, w, h, name, **kw)
+    monkeypatch.setattr(pb.Builder, "_table", spy)
+    b = pb.Builder(deal, {"slides": []}, theme=get_theme(None))
+    b._type_review({"type": "review"})
+    text = " ".join(f"{r['path']} {r['note']}" for r in seen["rows"])
+    assert not re.search(r"[A-Z]+_KEY|\b[a-z]+_[a-z_]+\b|assumptions\.", text), text
+    assert "브이월드 자료 필요" in text and "도로명주소" in text

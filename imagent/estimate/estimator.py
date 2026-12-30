@@ -171,13 +171,16 @@ class Estimator:
         self.sources_added.add(sid)
         return sid
 
-    def put(self, name, value, unit, sid, basis, inputs=()):
-        """name 이 비어 있을 때만 추정값을 쓴다."""
+    def put(self, name, value, unit, sid, basis, inputs=(), fact_source: Fact | None = None):
+        """name 이 비어 있을 때만 추정값을 쓴다. fact_source 를 주면 그 값의 출처(고시 등 이미 장부에 있는 출처)를 쓴다."""
         if name not in self.spec or self.known(name) is not None or value is None:
             return False
         if any(r["name"] == name and r["src"] != "빈칸" for r in self.rows):     # 이번 추정에서 이미 채운 값(먼저 쓴 근거 우선)
             return False
-        if sid == "MODEL":
+        if fact_source is not None and fact_source.source_id:
+            f = Fact(value=value, unit=unit, source_id=fact_source.source_id, method=fact_source.method or "document",
+                     status="review", note=NOTE + basis, as_of=fact_source.as_of)
+        elif sid == "MODEL":
             f = Fact.model(value, unit, list(inputs), note=NOTE + basis)
             f.status = "review"
         else:
@@ -313,13 +316,17 @@ class Estimator:
         ir, sid, lab = hit
         reg = rg["initial_region"]
         basis = f"HUG {reg} 민간아파트 초기분양률 {ir}%({lab}, 분양 개시 3개월 초과~6개월 이하 계약률)"
-        rate = ir
+        rate, notice = ir, None
         if officetel:
             basis = ("오피스텔 분양률 공개 통계가 없어 " + basis + "을 대용 — 오피스텔 시장과 다를 수 있어 인근 오피스텔 분양 실적으로 확인")
-        elif any(not d.get(x).is_blank for x in ("planning.rev_resi_sale_100m", "planning.notice_rev_total_100m")):
-            rate = 100.0           # 고시 분양수입은 전량 분양 기준 — 고시 준용, HUG 값은 참고로만 남김
-            basis = f"고시 분양수입(전량 분양 기준) 준용 — 참고: {basis}"
-        self.put("sale_rate_pct", rate, "%", sid, basis)
+        else:
+            notice = next((d.get(x) for x in ("planning.rev_resi_sale_100m", "planning.notice_rev_total_100m")
+                           if not d.get(x).is_blank), None)
+            if notice is not None:
+                rate = 100.0       # 고시 분양수입은 전량 분양 기준 — 고시 준용, 출처도 고시, HUG 값은 참고로만 남김
+                basis = f"고시 분양수입(전량 분양 기준) 준용 — 참고: {basis}"
+        self.put("sale_rate_pct", rate, "%", sid, basis,
+                 inputs=["planning.rev_resi_sale_100m"] if notice is not None else (), fact_source=notice)
         d.set("market.hug_initial_sale_pct", Fact(value=ir, unit="%", source_id=self._src(sid), method="document",
                                                   status="review", note=f"HUG {reg} 초기분양률({lab})"))
         d.set("market.hug_initial_region", Fact(value=reg, source_id=self._src(sid), method="document",

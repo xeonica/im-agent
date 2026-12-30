@@ -283,3 +283,94 @@ def test_mcp_generation_with_mocked_r2_drive(config, tmp_path, monkeypatch):
     assert events[1][1]["IM.pptx"][0][:2] == b"PK"
     assert events[1][1]["model.xlsx"][0][:2] == b"PK"
     assert all("/files?" in x for x in result["files"].values())
+
+
+def test_drive_only_download_uses_no_r2_or_signing_secret(config, originals, monkeypatch):
+    monkeypatch.setenv("IMAGENT_STORAGE_BACKEND", "drive")
+    for key in (*storage_r2.R2_KEYS, "IMAGENT_TOKEN", "IMAGENT_SIGN_KEY", "BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID"):
+        monkeypatch.delenv(key, raising=False)
+    seen = {}
+    def backup(folder, payload, *, download_links=False):
+        assert download_links
+        seen.update(payload)
+        return {name: "https://drive.google.com/uc?export=download&id=file-" + str(i)
+                for i, name in enumerate(payload)}
+    monkeypatch.setattr(storage_r2, "backup_job", backup)
+    monkeypatch.setattr(storage_r2, "put_job", lambda *a: pytest.fail("Drive only must not use R2"))
+    files, err = storage.publish_safe(originals)
+    assert err is None and storage.drive_enabled() and not storage.r2_enabled()
+    assert set(files) == {p.name for p in originals}
+    assert seen["IM.pptx"] == (b"fake-IM.pptx", storage.CONTENT_TYPES[".pptx"])
+    assert seen["model.xlsx"] == (b"fake-model.xlsx", storage.CONTENT_TYPES[".xlsx"])
+    assert all(v.startswith("https://drive.google.com/uc?") for v in files.values())
+    assert "자동 삭제 없음" in storage.success_note()
+
+
+def test_drive_only_missing_secret_and_partial_failure(config, originals, monkeypatch):
+    monkeypatch.setenv("IMAGENT_STORAGE_BACKEND", "drive")
+    monkeypatch.delenv("GOOGLE_DRIVE_REFRESH_TOKEN")
+    monkeypatch.setattr(storage_r2, "backup_job", lambda *a, **k: pytest.fail("incomplete config"))
+    files, err = storage.publish_safe(originals)
+    assert not files and "GOOGLE_DRIVE_REFRESH_TOKEN" in err and not storage.drive_enabled()
+    monkeypatch.setenv("GOOGLE_DRIVE_REFRESH_TOKEN", "fake")
+    def fail(*a, **k):
+        raise RuntimeError("provider secret must not be displayed")
+    monkeypatch.setattr(storage_r2, "backup_job", fail)
+    files, err = storage.publish_safe(originals)
+    assert files == {} and "secret" not in err and "실패" in err
+
+
+@pytest.mark.parametrize("link,shared,can_download,ok", [
+    ("https://drive.google.com/uc?export=download&id=file-id", False, True, True),
+    ("https://drive.usercontent.google.com/download?id=file-id&export=download", False, True, True),
+    ("https://drive.google.com/uc?id=wrong", False, True, False),
+    ("https://drive.google.com.evil.test/uc?id=file-id", False, True, False),
+    ("https://drive.google.com/uc?id=file-id&access_token=secret", False, True, False),
+    ("https://drive.google.com/uc?id=file-id", True, True, False),
+    ("https://drive.google.com/uc?id=file-id", False, False, False),
+    (None, False, True, False),
+])
+def test_drive_only_verified_private_download_link(config, monkeypatch, link, shared, can_download, ok):
+    fake = FakeDrive()
+    def result():
+        return Reply({"id": "file-id", "name": "review.md", "size": str(len(fake.data)),
+                      "md5Checksum": hashlib.md5(fake.data).hexdigest(), "webContentLink": link,
+                      "shared": shared, "trashed": False, "capabilities": {"canDownload": can_download}})
+    fake._upload_result = result
+    monkeypatch.setattr(storage_r2.requests, "Session", lambda: fake)
+    if ok:
+        assert storage_r2.backup_job("job", {"review.md": (fake.data, "text/markdown")},
+                                     download_links=True) == {"review.md": link}
+        fields = fake.calls[-1][2]["params"]["fields"]
+        assert "webContentLink" in fields and "canDownload" in fields
+        assert b'"parents": ["job-folder"]' in fake.calls[-1][2]["data"]
+    else:
+        with pytest.raises(storage_r2.StorageError):
+            storage_r2.backup_job("job", {"review.md": (fake.data, "text/markdown")}, download_links=True)
+    assert fake.closed
+    assert not any("permissions" in url for _, url, _ in fake.calls)
+
+
+def test_mcp_generation_drive_only(config, tmp_path, monkeypatch):
+    import yaml
+    from imagent.cli import ROOT
+    demo = yaml.safe_load((ROOT.parent / "deals" / "demo_op_office" / "assumptions.yaml").read_text())
+    monkeypatch.setenv("IMAGENT_STORAGE_BACKEND", "drive")
+    for key in (*storage_r2.R2_KEYS, "IMAGENT_TOKEN", "IMAGENT_SIGN_KEY", "BLOB_READ_WRITE_TOKEN"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(mcp_server, "WORK", tmp_path)
+    seen = {}
+    def backup(folder, payload, *, download_links=False):
+        assert download_links
+        seen.update(payload)
+        return {k: "https://drive.google.com/uc?export=download&id=file-" + str(i)
+                for i, k in enumerate(payload)}
+    monkeypatch.setattr(storage_r2, "backup_job", backup)
+    monkeypatch.setattr(storage_r2, "put_job", lambda *a: pytest.fail("no R2"))
+    result = mcp_server.make_im("서울특별시 가상구 가상로 1", "op_office", name="가상 오피스",
+                                assumptions=demo["assumptions"], collect=False, estimate=False, design="classic")
+    assert result["check"]["pass"]
+    assert set(result["files"]) == {"IM.pptx", "model.xlsx", "review.md"}
+    assert seen["IM.pptx"][0][:2] == seen["model.xlsx"][0][:2] == b"PK"
+    assert all("drive.google.com/uc" in x for x in result["files"].values())
+    assert "자동 삭제 없음" in result["files_note"]

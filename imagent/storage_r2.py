@@ -10,7 +10,7 @@ import base64
 import hashlib
 import os
 import uuid
-from urllib.parse import quote, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import requests
 
@@ -111,11 +111,13 @@ class DriveBackup:
         self._ok(result)
         return result.json()["id"]
 
-    def upload(self, folder_id: str, name: str, data: bytes, media_type: str):
+    def upload(self, folder_id: str, name: str, data: bytes, media_type: str, *, download_link: bool = False):
         """Multipart for small objects, resumable single PUT for large objects."""
         import json
         metadata = {"name": name, "parents": [folder_id]}
         fields = "id,name,size,md5Checksum"
+        if download_link:
+            fields += ",webContentLink,shared,trashed,capabilities(canDownload)"
         if len(data) <= 5_000_000:
             boundary = "imagent-" + uuid.uuid4().hex
             payload = (
@@ -149,19 +151,50 @@ class DriveBackup:
             or str(saved.get("size")) != str(len(data))
             or saved.get("md5Checksum") != hashlib.md5(data, usedforsecurity=False).hexdigest()):
             raise StorageError("Google Drive 백업 파일 크기·체크섬 검증 실패")
+        if download_link:
+            # Drive controls access with the signed-in user's permissions. Never
+            # make the object public or proxy content using the server OAuth token.
+            if (saved.get("shared") is not False or saved.get("trashed")
+                    or saved.get("capabilities", {}).get("canDownload") is not True):
+                raise StorageError("Google Drive 파일이 비공개 다운로드 조건을 만족하지 않습니다")
+            link = saved.get("webContentLink")
+            if not valid_drive_download(link, saved["id"]):
+                raise StorageError("Google Drive 다운로드 링크를 확인하지 못했습니다")
+            return link
         return saved["id"]
 
     def close(self):
         self.session.close()
 
 
-def backup_job(folder_name: str, files: dict[str, tuple[bytes, str]]) -> None:
+def valid_drive_download(link, file_id: str) -> bool:
+    """Accept only Drive's HTTPS browser download links for this exact file."""
+    if not isinstance(link, str):
+        return False
+    try:
+        u = urlparse(link)
+        query = parse_qs(u.query)
+        return (u.scheme == "https" and u.netloc in {"drive.google.com", "drive.usercontent.google.com"}
+                and u.path in {"/uc", "/download"} and not u.fragment
+                and query.get("id") == [file_id]
+                and not {"access_token", "token", "refresh_token", "authorization"} & set(map(str.lower, query)))
+    except ValueError:
+        return False
+
+
+def backup_job(folder_name: str, files: dict[str, tuple[bytes, str]], *,
+               download_links: bool = False) -> dict[str, str]:
     """A failed backup never allows publication in the expiring store."""
     backup = DriveBackup()
     try:
         folder_id = backup.create_job_folder(folder_name)
+        links = {}
         for name, (data, media_type) in files.items():
-            backup.upload(folder_id, name, data, media_type)
+            if download_links:
+                links[name] = backup.upload(folder_id, name, data, media_type, download_link=True)
+            else:
+                backup.upload(folder_id, name, data, media_type)
+        return links
     except StorageError:
         raise
     except Exception:

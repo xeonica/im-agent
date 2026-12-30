@@ -279,7 +279,7 @@ IMAGENT_TOKEN=... python -m imagent serve --port 8000   # HTTP (엔드포인트 
 Vercel 배포: 저장소를 Vercel 프로젝트에 연결하면 `app.py` 의 `app` 이 실행됩니다(`vercel.json` 최대 300초).
 - `IMAGENT_TOKEN` 필수 — 없으면 /mcp 가 503. 클라이언트는 `Authorization: Bearer <토큰>` 헤더로 접속
   (헤더를 못 넣는 클라이언트만 `/mcp?token=`).
-- 결과 파일: 기존 **비공개** Blob(기본 7일 링크) 또는 `IMAGENT_STORAGE_BACKEND=r2`의 비공개 R2(24시간 임시 링크) + Google Drive 원본 백업을 사용합니다. 새 R2 backend의 연결·만료 규칙·백업 검증은 [저장소 문서](docs/storage.md)를 따릅니다. 기존 `/files` 링크 형식은 유지합니다.
+- 결과 파일: 기존 **비공개** Blob(기본 7일 링크) 또는 `IMAGENT_STORAGE_BACKEND=drive`의 비공개 Google Drive 직접 다운로드, `IMAGENT_STORAGE_BACKEND=r2`의 비공개 R2(24시간 임시 링크) + Google Drive 원본 백업을 사용합니다. 새 R2 backend의 연결·만료 규칙·백업 검증은 [저장소 문서](docs/storage.md)를 따릅니다. 기존 `/files` 링크 형식은 유지합니다.
 - 브이월드 키에 배포 주소를 서비스 URL 로 등록하고 `VWORLD_DOMAIN` 에 같은 값을 넣어야 지도·토지 API 가 응답합니다.
 
 Claude Code 에서 연결 예:

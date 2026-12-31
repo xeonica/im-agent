@@ -20,7 +20,7 @@ from imagent.estimate import estimator  # noqa: E402
 
 # ── 공사비: 사용자 템플릿 예시(29,000㎡ 대형청사, 공기 49개월, 착공까지 6개월, 별도공사 23억, 인허가 3억) 재현
 def test_detailed_matches_template_example():
-    r = costcalc.detailed(29000, "대형청사", 49, 6, extra_won=2.3e9, permit_won=3e8)
+    r = costcalc.detailed(29000, "대형청사", 49, 6, extra_won=2.3e9, permit_won=3e8, escalation_pct=3.0)  # 템플릿 예시는 3%
     assert r["sub"] == pytest.approx(44_942_402_000, abs=1)
     assert r["gov"] == pytest.approx(26_604_513_000, abs=1)
     assert r["direct"] == pytest.approx(79_608_658_065.53, rel=1e-9)
@@ -30,7 +30,7 @@ def test_detailed_matches_template_example():
 
 
 def test_rough_matches_template_example():
-    r = costcalc.rough(20000, 9000, "업무시설(오피스)", 49, 6, extra_won=2.3e9, permit_won=3e8)
+    r = costcalc.rough(20000, 9000, "업무시설(오피스)", 49, 6, extra_won=2.3e9, permit_won=3e8, escalation_pct=3.0)  # 템플릿 예시는 3%
     assert r["unit_above"] == pytest.approx(2_030_438.998, rel=1e-6)
     assert r["direct"] == pytest.approx(67_926_352_486.88, rel=1e-8)
     assert r["total_ex_vat"] == pytest.approx(76_273_643_668.45, rel=1e-8)

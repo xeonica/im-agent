@@ -9,8 +9,9 @@ duration()   : 국토부 2026 적정 공사기간 가이드라인 부록5 산정
 
 숫자 원칙
   - 요율·단가는 imagent/data/cost/template_2026-12.yaml(템플릿에서 추출, 원출처 기재)만 쓴다.
-  - 템플릿이 '가정치'로 둔 값(설계 3.5%·감리 2%·CM 1%·예비비 5%·공사비 상승률 3%·지하 할증 10%)은
+  - 템플릿이 '가정치'로 둔 값(설계 3.5%·감리 2%·CM 1%·예비비 5%·지하 할증 10%)은
     ASSUMED 에 모으고, 결과 표에 '템플릿 가정치 — 확인 필요'로 표시한다.
+  - 공사 중 물가상승률은 건설공사비지수 최근 3년 연평균(2026-12-31 사용자 결정). 지수가 모자랄 때만 템플릿 3%.
   - 공공 원가계산(예정가격) 체계라 민간 도급과 차이가 있다(템플릿 주석). 도급률로 조정한다.
 """
 from __future__ import annotations
@@ -126,9 +127,39 @@ def index_year_avg(year: int, kind: str = "nonres") -> float:
     return sum(v) / len(v)
 
 
-def escalation_factor(months_to_start: float, construction_months: float, pct: float | None = None) -> float:
+ESC_YEARS = 3       # 사용자 결정(2026-12-31): 공사 중 물가상승률 = 건설공사비지수 최근 3년 연평균 상승률
+KIND_NAME = {"nonres": "비주거", "res": "주거"}
+
+
+def index_escalation(kind: str = "nonres", years: int = ESC_YEARS) -> dict | None:
+    """건설공사비지수 최근 years 년 연평균 상승률(복리) = (최신 달 ÷ years 년 전 같은 달)^(1/years) − 1.
+    지수가 모자라면 None(그때는 템플릿 가정치 3%)."""
+    s = {r["ym"]: r for r in index_series()}
+    ym1 = max(s)
+    y, m = ym1.split(".")
+    ym0 = f"{int(y) - years}.{m}"
+    if ym0 not in s or not s[ym0].get(kind) or not s[ym1].get(kind):
+        return None
+    i0, i1 = s[ym0][kind], s[ym1][kind]
+    pct = round(((i1 / i0) ** (1 / years) - 1) * 100, 2)
+    return {"pct": pct, "ym0": ym0, "ym1": ym1, "i0": i0, "i1": i1, "kind": kind, "years": years,
+            "basis": f"건설공사비지수({KIND_NAME[kind]}) {ym0} {i0} → {ym1} {i1}, 최근 {years}년 연평균 {pct}%"}
+
+
+def esc_rate(kind: str = "nonres", pct: float | None = None) -> tuple[float, str]:
+    """쓸 연 상승률과 근거. 입력값 > 공사비지수 최근 3년 평균 > 템플릿 가정치 3%."""
+    if pct is not None:
+        return pct, "입력값"
+    ie = index_escalation(kind)
+    if ie:
+        return ie["pct"], ie["basis"]
+    return ASSUMED["escalation_pct"], f"템플릿 가정치 {ASSUMED['escalation_pct']}%(공사비지수 3년치 없음) — 확인 필요"
+
+
+def escalation_factor(months_to_start: float, construction_months: float, pct: float | None = None,
+                      kind: str = "nonres") -> float:
     """작성시점 → 공사 중간시점(착공 + 공기/2)까지 연 상승률 복리(템플릿 입력 3번)."""
-    r = (ASSUMED["escalation_pct"] if pct is None else pct) / 100
+    r = esc_rate(kind, pct)[0] / 100
     return (1 + r) ** ((months_to_start + construction_months / 2) / 12)
 
 
@@ -159,7 +190,8 @@ def detailed(gfa_m2: float, db_type: str, construction_months: float, months_to_
     m = u["meta"]
     mat_r, lab_r, exp_r = m["mat_r"], m["lab_r"], m["exp_r"]
     sub, gov = u["sub"] * gfa_m2 * factor, u["gov"] * gfa_m2 * factor
-    f = escalation_factor(months_to_start, construction_months, escalation_pct)
+    esc_pct, esc_basis = esc_rate("nonres", escalation_pct)
+    f = escalation_factor(months_to_start, construction_months, esc_pct)
     base = sub + gov + extra_won
     esc = base * (f - 1)
     direct = base + esc
@@ -242,6 +274,7 @@ def detailed(gfa_m2: float, db_type: str, construction_months: float, months_to_
     ]
     trades = [(t, (a + g) * gfa_m2 * factor) for t, (a, g) in u["by_trade"].items()]
     return {"method": "detailed", "db_type": db_type, "gfa_m2": gfa_m2, "esc_factor": f,
+            "esc_pct": esc_pct, "esc_basis": esc_basis,
             "sub": sub, "gov": gov, "direct": direct, "material": mat, "direct_labor": dlab, "labor": labor,
             "expense": expense, "net": net, "gm": gm, "profit": profit, "contract": contract,
             "design": design, "supervision": superv, "cm": cm, "permit": permit_won, "contingency": cont,
@@ -280,7 +313,8 @@ def rough(above_m2: float, below_m2: float, use: str, construction_months: float
     else:
         a = above_m2 * unit_above
     b = below_m2 * unit_below
-    f = escalation_factor(months_to_start, construction_months, escalation_pct)
+    esc_pct, esc_basis = esc_rate(index_kind, escalation_pct)
+    f = escalation_factor(months_to_start, construction_months, esc_pct)
     base = a + b + extra_won
     esc = base * (f - 1)
     direct = base + esc
@@ -308,7 +342,7 @@ def rough(above_m2: float, below_m2: float, use: str, construction_months: float
         ("D 부가가치세", "부가가치세", vat, 0.10),
     ]
     return {"method": "rough", "use": use, "above_factor": above_factor, "index_adj": adj, "index_ym": ixm, "index_cur": cur, "unit_above": unit_above, "unit_below": unit_below,
-            "esc_factor": f, "direct": direct, "contract": direct, "design": design, "supervision": superv, "cm": cm,
+            "esc_factor": f, "esc_pct": esc_pct, "esc_basis": esc_basis, "direct": direct, "contract": direct, "design": design, "supervision": superv, "cm": cm,
             "permit": permit_won, "contingency": cont, "total_ex_vat": tot, "vat": vat,
             "est_amount_pre_esc": base * 1.1, "gfa_m2": above_m2 + below_m2, "lines": lines,
             "mix": parts, "below_m2": below_m2, "base_above": a, "base_below": b}

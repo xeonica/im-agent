@@ -339,6 +339,23 @@ def market_rates() -> dict:
 
 
 @server.tool()
+def cost_index(months: int = 24) -> dict:
+    """건설공사비지수(한국건설기술연구원, KOSIS) 최근 달과 공사 중 물가상승률(최근 3년 연평균, 비주거·주거).
+    KOSIS 에서 템플릿 이후 달을 받아 붙인다(KOSIS_KEY 필요, 실패하면 템플릿 지수만)."""
+    from .cost import costcalc
+    try:
+        new = costcalc.refresh_index(Client(cache_dir=WORK / "cache"), months=max(1, min(int(months), 60)))
+        err = None
+    except Exception as e:  # noqa: BLE001
+        new, err = [], str(e)[:200]
+    s = costcalc.index_series()
+    return {"latest": [{"ym": r["ym"], "nonres": r["nonres"], "res": r["res"], "from": r.get("src")} for r in s[-6:]],
+            "new_months": new, "error": err,
+            "escalation": {k: costcalc.index_escalation(k) for k in ("nonres", "res")},
+            "source": "KOSIS 건설공사비지수(DT_39701_A003)·사용자 공사비 템플릿"}
+
+
+@server.tool()
 def company_financials(name: str) -> dict:
     """회사 이름 → DART 사업보고서 주요계정(억원)과 부채비율. 같은 이름 후보도 함께 돌려준다. DART_KEY 필요."""
     c = Client(cache_dir=WORK / "cache")

@@ -257,7 +257,7 @@ class Estimator:
                        ("opex_ppy", "운영비: 공개 기준값 미확보"),
                        ("exit_cap_pct", "매각 Cap: 이 섹터·지역의 리서치사 기준값이 없음(서울 밖 리테일·임대주택·오피스 등)"),
                        ("permit_cost", "인허가·영향평가 용역: 템플릿 값은 예시값(출처 아님)이라 쓰지 않음"),
-                       ("cost_escalation_pct", "공사비 물가상승: 추정 공사비 단가에 이미 공사 중간시점까지 물가가 반영돼 있어 따로 넣지 않음(계약가 기준 단가를 넣을 때만 입력)"),
+                       ("cost_escalation_pct", "공사비 물가상승: 추정 공사비 단가에 이미 공사 중간시점까지 물가(건설공사비지수 최근 3년 연평균)가 반영돼 있어 따로 넣지 않음(계약가 기준 단가를 넣을 때만 입력)"),
                        ("compensation_cost", "보상비: 조서·감정평가 필요(공개 기준값 없음)"),
                        ("eviction_cost", "명도·이주비: 임차인 현황·협의 자료 필요"),
                        ("demolition_cost", "철거공사비: 기존 건축물 연면적은 건축물대장에 있으나 공개 철거 단가가 없음 — 철거 견적 필요"),
@@ -1443,6 +1443,7 @@ class Estimator:
         dppy = round((res["design"] + res["supervision"] + res["cm"]) / above_py / 1e4, 1)
         basis = (f"사용자 공사비 템플릿 {('세부공종 원가계산' if method == 'detailed' else '용도별 단가표 개산')}, "
                  f"연면적 {tot:,.0f}㎡, 공기 {cm}개월, 물가 보정 {res['esc_factor']:.4f}배"
+                 + (f"(공사 중간시점까지 연 {res['esc_pct']}%: {res['esc_basis']})" if res.get("esc_basis") else "")
                  + (f", 건설공사비지수 {res['index_ym']}({res['index_cur']}) 기준" if res.get("index_ym") else "")
                  + f" — {COST_METHOD_NOTE[self.cost_kind]}"
                  + (f". 고층 보정 ×{fl['factor']:.4f}: {fl['note']}" if (fl := (self._floor_factor() if method == 'rough' else None)) and fl['factor'] != 1 else ""))

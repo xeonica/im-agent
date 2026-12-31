@@ -505,7 +505,7 @@ def main(argv=None):
     vd.add_argument("old")
     vd.add_argument("new")
     co = sub.add_parser("cost", help="공사비 템플릿 보조(공사비지수 자동 갱신)")
-    co.add_argument("--update-index", action="store_true", help="KOSIS 건설공사비지수 최근 달을 data/cost/index_auto.yaml 에 저장")
+    co.add_argument("--update-index", action="store_true", help="KOSIS 건설공사비지수 최근 달을 imagent/data/cost/index_auto.yaml 에 저장")
     rg = sub.add_parser("regen", help="엑셀(model.xlsx)에서 고친 가정으로 PPT 다시 만들기(공공 API 다시 안 부름)")
     rg.add_argument("deal", help="딜 폴더(deal.json 이 있는 곳)")
     rg.add_argument("--xlsx", required=True, help="가정을 고친 model.xlsx")

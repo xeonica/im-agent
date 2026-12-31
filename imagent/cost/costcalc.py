@@ -61,13 +61,13 @@ def _period_idx(months):
     return idx
 
 
-INDEX_AUTO = Path(__file__).resolve().parents[2] / "data" / "cost" / "index_auto.yaml"
+INDEX_AUTO = Path(__file__).resolve().parent.parent / "data" / "cost" / "index_auto.yaml"  # 패키지 안(배포에 포함)
 INDEX_KOSIS = ("397", "DT_39701_A003")          # 건설공사비지수(한국건설기술연구원), 월별
 _index_live: dict[str, dict] = {}                # 이번 실행에서 KOSIS 로 새로 받은 달(파일 저장 없이)
 
 
 def index_series() -> list[dict]:
-    """템플릿의 공사비지수 + 자동 갱신분(data/cost/index_auto.yaml, 이번 실행 KOSIS 수신분). 같은 달은 템플릿 우선."""
+    """템플릿의 공사비지수 + 자동 갱신분(imagent/data/cost/index_auto.yaml, 이번 실행 KOSIS 수신분). 같은 달은 템플릿 우선."""
     rows = {r["ym"]: dict(r, src="template") for r in data()["index"]}
     extra = {}
     if INDEX_AUTO.exists():

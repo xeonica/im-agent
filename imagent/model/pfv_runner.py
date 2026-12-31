@@ -71,6 +71,7 @@ COMMON = dict([
     A("pref_rate_a", "%", "출자자 A 우선배당률(연 단리, 원금 반환 뒤 이익에서 먼저 — 종류주)"),
     A("pref_rate_b", "%", "출자자 B 우선배당률(연 단리)"),
     A("pref_rate_c", "%", "출자자 C 우선배당률(연 단리)"),
+    A("dividend_payout_pct", "%", "배당가능이익 대비 배당 비율(법인세 PFV 배당소득공제 — 90% 이상이어야 공제, 비우면 100%)"),
     A("land_deposit_pct", "%", "토지 계약금 ÷ 토지비(잔금월 입력 시만 분할, 토지 취득월 납부)"),
     A("land_middle_pct", "%", "토지 중도금 ÷ 토지비"),
     A("land_middle_month", "개월", "토지 취득 → 토지 중도금 납부(비우면 잔금월)"),
@@ -96,7 +97,7 @@ COMMON_OPTIONAL = {"floors_above", "floors_below", "permit_cost", "far_pct", "be
                    "pf_c_fee_pct", "target_irr_pct", "target_margin_pct",
                    "mgmt_trust_fee_pct", "cost_escalation_pct", "compensation_cost", "eviction_cost",
                    "demolition_cost", "public_contribution_cost", "other_dev_cost",
-                   "pf_b_undrawn_fee_pct", "pref_rate_a", "pref_rate_b", "pref_rate_c", "land_deposit_pct",
+                   "pf_b_undrawn_fee_pct", "pref_rate_a", "pref_rate_b", "pref_rate_c", "dividend_payout_pct", "land_deposit_pct",
                    "land_middle_pct", "land_middle_month", "land_balance_month", "impact_env_cost", "impact_traffic_cost",
                    "impact_disaster_cost", "impact_underground_cost", "impact_edu_cost", "impact_deposit_pct",
                    "dev_charge", "water_levy", "housing_bond_cost", "cm_cost"}
@@ -325,7 +326,7 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
            ("총사업비(금융비 제외)", mf(g("tic_ex_finance")), "억원", "토지·공사·용역·제세·판매관리"),
            ("금융비용", mf(g("finance")), "억원", "신탁·브릿지·본PF 이자·수수료"),
            ("총사업비", mf(tdc), "억원", "연면적 평당 " + (f"{tdc * 1e4 / gfa_py:,.0f}만원" if tdc and gfa_py else "[ ]")),
-           ("법인세", mf(g("corp_tax")), "억원", "자본금 50%를 과세표준으로 본 관행값(세전이익과 무관)"),
+           ("법인세", mf(g("corp_tax")), "억원", "세전이익 − PFV 배당소득공제 기준(지방세 포함)"),
            ("사업이익", mf(g("profit")), "억원", "총수입 − 총사업비 − 법인세"),
            ("매출 대비 이익률", mf(g("margin_pct"), "%"), "%", "사업이익 ÷ 총수입"),
            ("사업비 대비 이익률", mf(g("margin_on_cost_pct"), "%"), "%", "사업이익 ÷ 총사업비"),
@@ -705,14 +706,15 @@ def _fin_tables(deal, fs, mf):
     deal.set("returns.fs_depreciation", mf(fs["depreciation"], nd=1))
     deal.set("returns.tax_engine", mf(t["tax_engine"], nd=1))
     deal.set("returns.tax_deducted", mf(t["tax_deducted"], nd=1))
-    deal.set_table("fs_tax", "법인세 참고(PFV 배당소득공제)", [
+    pay = t.get("payout_pct")
+    deal.set_table("fs_tax", "법인세 산정(세전이익 − PFV 배당소득공제)", [
         {"key": "item", "label": "구분", "w": 2}, {"key": "amount", "label": "금액(억원)", "fmt": ",.1f"}], [
         {"item": "세전이익", "amount": mf(t["pre_tax"], nd=1)},
-        {"item": "이익 배당(세후이익 전액)", "amount": mf(t["dividend"], nd=1)},
+        {"item": "배당가능이익(세후 − 이익준비금)", "amount": mf(t["distributable"], nd=1)},
+        {"item": f"이익 배당(배당가능이익의 {pay:,.0f}%)" if pay is not None else "이익 배당", "amount": mf(t["dividend"], nd=1)},
         {"item": "배당소득공제(90% 이상 배당 시)", "amount": mf(t["deduct"], nd=1)},
         {"item": "공제 후 과세표준", "amount": mf(t["base"], nd=1)},
-        {"item": "공제 적용 시 법인세", "amount": mf(t["tax_deducted"], nd=1)},
-        {"item": "모델 법인세(자본금 50% 과세표준 관행)", "amount": mf(t["tax_engine"], nd=1)}], unit="억원")
+        {"item": "법인세(지방소득세 포함)", "amount": mf(t["tax_engine"], nd=1)}], unit="억원")
 
 
 def _vat_tables(deal, vs, mf):

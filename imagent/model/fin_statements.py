@@ -7,8 +7,8 @@
   - 시공사 분양불 공사비는 지급 전까지 미지급공사비(부채).
   - 준공 뒤 매각(청산) 전까지 보유하면 건물(건물 자산화 + 건설자금이자)을 정액법 40년(철근콘크리트 기준내용연수)으로
     감가상각하고, 청산 때 장부가(취득원가 − 감가상각누계)를 매출원가로 넘긴다. 합계 이익은 그대로.
-  - 법인세는 엔진 값(청산 월, 엑셀 관행)을 쓰고, PFV 배당소득공제(배당가능이익의 90% 이상 배당 시 배당액 공제)를
-    적용했을 때의 과세표준을 참고로 함께 낸다.
+  - 법인세는 엔진 값(청산 월): 세전이익에서 PFV 배당소득공제(배당가능이익의 90% 이상 배당 시 배당액 공제)를
+    뺀 과세표준에 구간세율(2026-12-31 사용자 결정, 예전 '자본금 50% 과세표준' 관행값 대체).
 검산: 매달 자산 = 부채 + 자본, 기초현금 + 현금 증감 = 기말현금, 손익 합계 = 사업이익.
 금액 억원.
 """
@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import datetime as dt
 
-from . import krtax
 
 LAND = "토지"
 BLDG = "건물"
@@ -162,19 +161,13 @@ def build(res: dict, start: str | None = None) -> dict:
     ]
     cap = [("토지 자산화", sum(land_c)), ("건물 자산화", sum(bldg_c)), ("건설자금이자(자산화)", sum(cap_fin)),
            ("비용 처리", sum(exp_c)), ("이자비용(준공 후)", sum(exp_fin)), ("감가상각비(보유 중)", sum(dep))]
-    # 법인세 참고: PFV 배당소득공제(법인세법 제51조의2) — 배당가능이익의 90% 이상 배당하면 배당액만큼 소득공제
+    # 법인세: 엔진이 세전이익 − PFV 배당소득공제(법인세법 제51조의2)로 낸 값(청산 월). 산정 내역을 그대로 싣는다
     pre_tax = sum(ni) + sum(tax)
-    # 세후이익 전부를 배당한다고 보고(배당 = 세전이익 − 법인세) 법인세와 배당을 함께 맞춘다(고정점)
-    t_ded = 0.0
-    for _ in range(60):
-        div = max(pre_tax - t_ded, 0.0)
-        base_ded = max(pre_tax - div, 0.0)
-        t_new = krtax.corporate_tax(base_ded * 100) / 100
-        if abs(t_new - t_ded) < 1e-9:
-            break
-        t_ded = t_new
-    tax_ref = {"pre_tax": pre_tax, "dividend": div, "deduct": min(div, max(pre_tax, 0.0)), "base": base_ded,
-               "tax_deducted": t_ded, "tax_engine": sum(tax)}
+    td = res.get("tax_detail") or {}
+    div = td.get("dividend", 0.0)
+    tax_ref = {"pre_tax": pre_tax, "distributable": td.get("distributable", 0.0), "dividend": div,
+               "deduct": div if td.get("qualified") else 0.0, "base": td.get("base", 0.0),
+               "payout_pct": td.get("payout_pct"), "tax_deducted": sum(tax), "tax_engine": sum(tax)}
     return {
         "periods": pnames, "cf": cf_lines, "is": is_lines, "bs": bs_lines, "cap": cap, "tax_ref": tax_ref,
         "depreciation": sum(dep),

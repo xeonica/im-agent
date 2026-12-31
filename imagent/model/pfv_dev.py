@@ -20,7 +20,7 @@
   - 착공: 본PF Tr.A 인출 → 브릿지 상환. 이후 월별 부족분은 Tr.B 인출(한도 입력 시 한도까지, 넘으면 자금 부족으로 기록)
   - 주택: 시공사 분양불 — 공사비 중 일정 비율은 분양대금으로 먼저 지급(엑셀 '시공사 공사비 충당')
   - 오피스: 준공 시 선순위(Senior) 대출로 본PF 차환(선택)
-  - 청산: 대출 만기 일시 상환 → 법인세 미공제분 → 자기자본 원금 → 시행이익 배분(출자자별 이익배분 비율)
+  - 청산: 대출 만기 일시 상환 → 법인세(세전이익 − PFV 배당소득공제) → 자기자본 원금 → 시행이익 배분(출자자별 이익배분 비율)
 금액 억원, 면적 ㎡·평, 단가 만원/평, 요율 %
 """
 from __future__ import annotations
@@ -640,8 +640,13 @@ def compute(p: dict, kind: str) -> dict:
         led["cash_end"][m] = cash
         min_cash = min(min_cash, cash)
 
-    # 청산: 법인세 미공제분 → 원금 → 이익
-    cit = krtax.corporate_tax(E * MIL * krtax.RATES["cit_base_of_equity"]) / MIL
+    finance_cost = (trust + bridge_int + pf_fee + sum(led["int_a"]) + sum(led["int_b"]) + sum(led["int_s"])
+                    + sum(led["int_c"]) + sum(led["undrawn"]))
+    tic = tic_ex_fin + finance_cost
+    op_total = sum(rv["op_income"])
+    # 청산: 법인세(세전이익 기준, PFV 배당소득공제 — 2026-12-31 사용자 결정) → 원금 → 이익
+    tax_d = krtax.pfv_corporate_tax((revenue + op_total - tic) * MIL, p.get("dividend_payout_pct"))
+    cit = tax_d["tax"] / MIL
     led["tax"][X] = cit
     cash -= cit
     dist = cash
@@ -650,10 +655,6 @@ def compute(p: dict, kind: str) -> dict:
     led["eq_profit"][X] = dist - led["eq_principal"][X]
     led["cash_end"][X] = 0.0
 
-    finance_cost = (trust + bridge_int + pf_fee + sum(led["int_a"]) + sum(led["int_b"]) + sum(led["int_s"])
-                    + sum(led["int_c"]) + sum(led["undrawn"]))
-    tic = tic_ex_fin + finance_cost
-    op_total = sum(rv["op_income"])
     profit = revenue + op_total - tic - cit
     # 사업 FCFF(엑셀 '사업현금흐름' = 매출 + 총사업비, 금융비 제외)
     fcff = [rv["inflow"][m] + rv["op_income"][m] - cost_m[m] for m in range(T)]
@@ -733,7 +734,7 @@ def compute(p: dict, kind: str) -> dict:
         "revenue_total": revenue + op_total,
         "land": land, "acq": acq, "constr": constr, "design": design,
         "tic_ex_finance": tic_ex_fin, "finance": finance_cost, "tdc": tic, "cats": cats,
-        "rows": rows, "cost_m": cost_m, "corp_tax": cit, "profit": profit,
+        "rows": rows, "cost_m": cost_m, "corp_tax": cit, "tax_detail": {k: (v / MIL if isinstance(v, float) and k not in ("payout_pct",) else v) for k, v in tax_d.items()}, "profit": profit,
         "margin_pct": profit / (revenue + op_total) * 100 if (revenue + op_total) else None,
         "margin_on_cost_pct": profit / tic * 100 if tic else None,
         "project_irr_pct": None if proj is None else proj * 100,

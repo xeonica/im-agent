@@ -107,7 +107,8 @@ INPUTS = [
         ("pf_b_rate_pct", "Tr.B 금리(비우면 Tr.A 금리)", "%", False),
         ("pf_b_undrawn_fee_pct", "Tr.B 미인출수수료(연, 한도 − 잔액)", "%", False),
         ("pref_rate_a", "A 우선배당률(연 단리)", "%", False), ("pref_rate_b", "B 우선배당률(연 단리)", "%", False),
-        ("pref_rate_c", "C 우선배당률(연 단리)", "%", False)]),
+        ("pref_rate_c", "C 우선배당률(연 단리)", "%", False),
+        ("dividend_payout_pct", "배당가능이익 대비 배당(90% 이상이면 소득공제, 비우면 100%)", "%", False)]),
 ]
 
 CONSTS = [
@@ -127,7 +128,8 @@ CONSTS = [
     ("k_school", "학교용지부담금률", krtax.RATES["school_levy"]),
     ("k_utility", "인입공사분담금(원/평)", krtax.RATES["utility_connection_won_per_py"]),
     ("k_bstd", "건물신축가격기준액(원/㎡)", krtax.RATES["bldg_std_price_won_m2"]),
-    ("k_cit_base", "법인세 과세표준 ÷ 자본금", krtax.RATES["cit_base_of_equity"]),
+    ("k_reserve", "이익준비금 ÷ 이익배당액(상법 제458조)", krtax.RATES["legal_reserve_of_dividend"]),
+    ("k_min_pay", "PFV 배당소득공제 최소 배당 비율(법인세법 제51조의2)", krtax.RATES["pfv_min_payout"]),
     ("k_local_cit", "지방소득세 ÷ 법인세", krtax.RATES["local_income_tax_of_cit"]),
     ("k_m2py", "㎡ → 평", M2_PER_PY),
 ]
@@ -376,9 +378,6 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
     calc("rate_a", "Tr.A 월 금리", "pf_rate_pct/100/12", "", "0.000000")
     calc("rate_b", "Tr.B 월 금리", "IF(ISBLANK(pf_b_rate_pct),pf_rate_pct,pf_b_rate_pct)/100/12", "", "0.000000")
     calc("deferred", "시공사 분양불 총액", "constr*N(contractor_deferred_pct)/100", "억원")
-    calc("cit", "법인세 등(미공제분)",
-         f"IF(eq_total*100*k_cit_base<=0,0,{BR('eq_total*100*k_cit_base', 't_cit')}*(1+k_local_cit))/100", "억원",
-         note="자본금의 50%를 과세표준으로 봄(엑셀 관행)")
     # Monthly 를 참조하는 스칼라는 Monthly 를 만든 뒤 채운다
     later = crow[0]
     crow[0] += 40
@@ -658,6 +657,19 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
     calc("sub", "브릿지 후순위(부족분)", "IF(k_raw<1,MAX((phase1+sb*k_raw-eq_total-sb)/(1-k_raw),0),0)", "억원",
          note="(착공 전 비용 + 선순위 이자 − 자기자본 − 선순위) ÷ (1 − All-in)")
     calc("bridge_int", "브릿지 이자·수수료(선취)", "IF(sb+sub=0,0,(sb+sub)*k_raw)", "억원")
+    fin_ = f"trust+bridge_int+pf_fee+SUM({rng('int_a')})+SUM({rng('int_b')})+SUM({rng('undrawn')})"
+    calc("pre_tax", "세전이익(백만원)", f"(revenue-SUM({rng('cost')})-({fin_}))*100", "백만원",
+         note="총 분양수입 − 총투자비(금융비 포함)")
+    calc("pay_r", "배당 비율(배당가능이익 대비)", "IF(ISBLANK(dividend_payout_pct),100,dividend_payout_pct)/100", "", "0.0000")
+    calc("ded_c", "배당소득공제 계수", "IF(pay_r>=k_min_pay-1E-12,pay_r/(1+k_reserve),0)", "", "0.000000",
+         "90% 이상 배당이면 배당 비율 ÷ (1 + 이익준비금), 아니면 0")
+    cands = [f"((1-ded_c)*pre_tax+(1+k_local_cit)*ded_c*(INDEX(t_cit,{i},2)-INDEX(t_cit,{i},3)*INDEX(t_cit,{i},1)))"
+             f"/(1-(1+k_local_cit)*ded_c*INDEX(t_cit,{i},3))" for i in range(1, len(krtax._CIT) + 1)]
+    calc("cit_base", "법인세 과세표준(배당소득공제 후, 백만원)", f"IF(pre_tax<=0,0,MAX({','.join(cands)}))", "백만원",
+         note="과세표준 = 세전 − 배당, 배당 = 비율 × (세전 − 법인세) ÷ 1.1 — 구간별 닫힌 식 중 가장 큰 값")
+    calc("cit", "법인세 등(지방소득세 포함)",
+         f"IF(cit_base<=0,0,{BR('cit_base', 't_cit')}*(1+k_local_cit))/100", "억원",
+         note="세전이익 − PFV 배당소득공제(법인세법 제51조의2)")
     calc("cash_x", "청산월 기말 현금", f"INDEX({rng('cash_end')},1,m_exit+1)", "억원")
     calc("shortfall", "추가 출자 합계", f"SUM({rng('extra_eq')})", "억원")
     calc("dist", "배분 가능액(법인세 후)", "cash_x-cit", "억원")

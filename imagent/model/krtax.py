@@ -56,7 +56,8 @@ RATES = {
     "vat": 0.10,
     "bldg_std_price_won_m2": 2419990,         # 건물신축가격기준액(엑셀 값, 구조지수 1 가정)
     "land_misc_pct": 0.001,                   # 토지취득 부대비용 = 토지비의 0.1%(엑셀 값)
-    "cit_base_of_equity": 0.5,                # 법인세 미공제분: 자본금의 50%를 과세표준으로 봄(엑셀 관행)
+    "legal_reserve_of_dividend": 0.10,        # 이익준비금 = 이익배당액의 1/10 이상(상법 제458조, 자본금의 1/2까지)
+    "pfv_min_payout": 0.90,                   # PFV 배당소득공제 요건: 배당가능이익의 90% 이상 배당(법인세법 제51조의2)
 }
 
 
@@ -78,6 +79,31 @@ def corporate_tax(base_mil: float) -> float:
         return 0.0
     t = _bracket(base_mil, _CIT)
     return t * (1 + RATES["local_income_tax_of_cit"])
+
+
+def pfv_corporate_tax(pre_tax_mil: float, payout_pct: float | None = None) -> dict:
+    """PFV 법인세(세전이익 기준, 배당소득공제 반영). 금액 백만원.
+
+    법인세법 제51조의2: 배당가능이익의 90% 이상을 배당하면 그 배당액을 소득에서 뺀다.
+    배당가능이익 = 세후이익 − 이익준비금(상법 제458조: 배당액의 1/10)이라 배당 D = 비율 × (세전 − 법인세) ÷ 1.1.
+    과세표준 = 세전이익 − D(공제 요건을 못 채우면 0을 뺌), 법인세 = 구간세율 × (1 + 지방소득세 10%).
+    법인세가 과세표준에, 과세표준이 다시 배당에 물리는 고정점은 구간마다 닫힌 식으로 풀고 가장 큰 값을 고른다
+    (세율이 누진이라 각 구간 직선은 실제 세액 아래에 있어, 가장 큰 해가 진짜 해).
+    이익준비금 한도(자본금의 1/2)는 넘지 않는다고 본다. payout_pct 는 배당가능이익 대비 %, 비우면 100%."""
+    pay = 100.0 if payout_pct is None else float(payout_pct)
+    r = RATES["legal_reserve_of_dividend"]
+    loc = 1 + RATES["local_income_tax_of_cit"]
+    c = pay / 100 / (1 + r) if pay / 100 >= RATES["pfv_min_payout"] - 1e-12 else 0.0
+    pre = float(pre_tax_mil)
+    if pre <= 0:
+        return {"pre_tax": pre, "payout_pct": pay, "qualified": c > 0, "distributable": 0.0, "dividend": 0.0,
+                "reserve": 0.0, "base": 0.0, "tax": 0.0}
+    base = max(((1 - c) * pre + loc * c * (cum - rate * lo)) / (1 - loc * c * rate) for lo, cum, rate in _CIT)
+    tax = corporate_tax(base)
+    dist = (pre - tax) / (1 + r)
+    div = pay / 100 * dist
+    return {"pre_tax": pre, "payout_pct": pay, "qualified": c > 0, "distributable": dist, "dividend": div,
+            "reserve": div * r, "base": base, "tax": tax}
 
 
 def pfv_setup_cost(capital_mil: float) -> float:

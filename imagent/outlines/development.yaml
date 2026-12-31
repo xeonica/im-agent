@@ -112,7 +112,7 @@ slides:
       - {label: 프로젝트 IRR, sub: 사업 전체 현금흐름, value: '{returns.project_irr_pct}%', note: '총수입 {revenue.total}억원'}
       - {label: 자기자본 IRR, sub: 출자자 현금흐름, value: '{returns.equity_irr_pct}%', note: '최초 자기자본 {funding.equity}억원'}
       - {label: Equity Multiple, sub: 회수액 ÷ 출자액, value: '{returns.equity_multiple}배', note: '추가 출자 {funding.extra_equity}억원'}
-      - {label: 민감도 이익 범위, sub: 하방 ~ 상방 시나리오, value: '{returns.sens_profit_min} ~ {returns.sens_profit_max}억원', note: '이익률 {returns.sens_margin_min}% ~ {returns.sens_margin_max}%'}
+      - {label: 민감도 이익 범위, sub: 시나리오별 최저 ~ 최고, value: '{returns.sens_profit_min} ~ {returns.sens_profit_max}억원', note: '이익률 {returns.sens_margin_min}% ~ {returns.sens_margin_max}%'}
 
 - id: site
   type: content

@@ -919,7 +919,7 @@ PM·FM	PM / FM
 출자자 현금흐름	Equity cash flow
 회수액 ÷ 출자액	Distributions ÷ equity
 민감도 이익 범위	Profit range (sensitivity)
-하방 ~ 상방 시나리오	Downside ~ upside
+시나리오별 최저 ~ 최고	Lowest ~ highest scenario
 사업이익 {returns.profit}억원	Profit {returns.profit} (KRW 100m)
 총사업비 {cost.tdc}억원	Total cost {cost.tdc} (KRW 100m)
 총수입 {revenue.total}억원	Revenue {revenue.total} (KRW 100m)

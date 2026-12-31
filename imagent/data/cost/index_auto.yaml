@@ -1,0 +1,6 @@
+# KOSIS 건설공사비지수(DT_39701_A003) 자동 갱신분 — imagent cost --update-index
+# 2026-12-31: 실서버가 KOSIS에서 받은 2026.10 값(make_im 공사비 근거 문장에 찍힌 값)을 옮겨 적음
+index:
+- ym: '2026.10'
+  nonres: 137.93
+  res: 136.31

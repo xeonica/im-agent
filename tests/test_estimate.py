@@ -29,7 +29,10 @@ def test_detailed_matches_template_example():
     assert r["est_amount"] == pytest.approx(123_828_988_891.34, rel=1e-8)
 
 
-def test_rough_matches_template_example():
+def test_rough_matches_template_example(tmp_path, monkeypatch):
+    # 템플릿 예시는 템플릿 지수 끝 달(2026.09) 기준 — 자동 갱신분(KOSIS 새 달)은 빼고 비교
+    monkeypatch.setattr(costcalc, "INDEX_AUTO", tmp_path / "none.yaml")
+    monkeypatch.setattr(costcalc, "_index_live", {})
     r = costcalc.rough(20000, 9000, "업무시설(오피스)", 49, 6, extra_won=2.3e9, permit_won=3e8, escalation_pct=3.0)  # 템플릿 예시는 3%
     assert r["unit_above"] == pytest.approx(2_030_438.998, rel=1e-6)
     assert r["direct"] == pytest.approx(67_926_352_486.88, rel=1e-8)

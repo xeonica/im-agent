@@ -79,15 +79,14 @@ def _date_of(start: str | None, m: int) -> dt.date | None:
 # ───────────────────────── 수익 방식별 매출 일정
 def _housing_revenue(p, T, S, comp, X, area):
     """주택: 분양률 일정 × 계약금·중도금·잔금 일정 (엑셀 '분양매출' 시트 산식)."""
-    vat = krtax.RATES["vat"]
     sale_rate = p["sale_rate_pct"] / 100
     # 공동주택 분양가(VAT 포함) — 85㎡ 이하 면세, 초과분은 건물분 VAT 차감
     small = (p.get("units_small") or 0) * (p.get("area_small_m2") or 0) / M2_PER_PY * (p.get("price_small_ppy") or 0) / 1e4
     large_gross = (p.get("units_large") or 0) * (p.get("area_large_m2") or 0) / M2_PER_PY * (p.get("price_large_ppy") or 0) / 1e4
     comm_gross = (p.get("comm_area_py") or 0) * (p.get("comm_price_ppy") or 0) / 1e4
     bldg_ratio = area["bldg_ratio"]
-    large_vat = large_gross * vat * bldg_ratio
-    comm_vat = comm_gross * vat * bldg_ratio
+    large_vat = krtax.vat_in_price(large_gross, bldg_ratio)
+    comm_vat = krtax.vat_in_price(comm_gross, bldg_ratio)
     resi_base = small + large_gross - large_vat
     if p.get("resi_sale_rev"):
         # 공동주택 분양수입 합계(억원)를 직접 아는 경우(예: 정비계획 고시 사업수입표) — 단가×면적 대신 그 합계를 쓴다(VAT 구분 없음)
@@ -232,10 +231,10 @@ def _add_sale_part(p, T, S, comp, X, area, out):
     """복합개발: 일부 면적은 분양(오피스텔·근생 등), 나머지는 준공 후 임대 → 매각.
     분양수입 = 분양 면적 × 분양가(VAT 포함) × 분양률 − 건물분 VAT. 계약은 분양기간에 균등, 계약금은 계약 월,
     나머지(잔금)는 준공 월(준공 뒤 계약분은 계약 월). 미분양분은 할인율이 있을 때만 청산월에 할인 매각."""
-    vat = krtax.RATES["vat"]
     gross = p["sale_area_py"] * p["sale_price_ppy"] / 1e4
     rate = (p["sale_rate_pct"] if p.get("sale_rate_pct") is not None else 100.0) / 100
-    net_full = gross - gross * vat * area["bldg_ratio"]
+    sale_vat_full = krtax.vat_in_price(gross, area["bldg_ratio"])
+    net_full = gross - sale_vat_full
     sale_rev = net_full * rate
     s0 = int(p["sale_start_month"]) if p.get("sale_start_month") is not None else S
     n = max(int(p.get("sale_months") or 0) or (comp - s0 + 1), 1)
@@ -262,7 +261,7 @@ def _add_sale_part(p, T, S, comp, X, area, out):
         out["inflow"][m] += coll[m]
     lease_v = out["revenue"]
     out.update({"revenue": lease_v + sale_rev + unsold, "sale_rev": sale_rev, "unsold_rev": unsold,
-                "sale_gross": gross, "sale_vat": gross * vat * area["bldg_ratio"] * (rate if not unsold else 1.0),
+                "sale_gross": gross, "sale_vat": sale_vat_full * (rate if not unsold else 1.0),
                 "sale_inflow": coll, "contract": contract, "lease_value": lease_v,
                 "revenue_full": lease_v + net_full, "sale_start": s0, "sale_end": min(s0 + n - 1, T - 1)})
 

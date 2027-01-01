@@ -313,8 +313,8 @@ def add_housing_model(wb, p: dict, res: dict | None, title: str = "") -> list[st
     calc("rev_small", "85㎡ 이하 분양가 총액", "units_small*area_small_m2/k_m2py*price_small_ppy/1E4", "억원")
     calc("rev_large_g", "85㎡ 초과 분양가 총액(VAT 포함)", "N(units_large)*N(area_large_m2)/k_m2py*N(price_large_ppy)/1E4", "억원")
     calc("rev_comm_g", "근생 분양가 총액(VAT 포함)", "N(comm_area_py)*N(comm_price_ppy)/1E4", "억원")
-    calc("vat_large", "85㎡ 초과 건물분 VAT", "rev_large_g*k_vat*bldg_ratio", "억원")
-    calc("vat_comm", "근생 건물분 VAT", "rev_comm_g*k_vat*bldg_ratio", "억원")
+    calc("vat_large", "85㎡ 초과 건물분 VAT", "rev_large_g*bldg_ratio*k_vat/(1+k_vat)", "억원")
+    calc("vat_comm", "근생 건물분 VAT", "rev_comm_g*bldg_ratio*k_vat/(1+k_vat)", "억원")
     calc("resi_rev", "공동주택 분양수입(VAT 차감)",
          "IF(N(resi_sale_rev)>0,resi_sale_rev,rev_small+rev_large_g-vat_large)*sale_rate_pct/100", "억원",
          note="분양수입 합계를 직접 넣으면 그 값 × 분양률")

@@ -33,6 +33,9 @@ def run(deal):
     base = R.run(deal, NAME, KIND, SPEC, OPTIONAL, EXTRA, [
         {"layer": "사업", "name": "시니어하우징 개발·입주", "detail": "입주 보증금 {revenue.deposit_rev}억원"}])
     ops_table(deal)
+    deal.review.append({"kind": "수익률 주의", "path": "returns",
+                        "reason": "시니어하우징: 입주 보증금은 입주자에게 돌려줘야 하는 부채인데 지금 모델은 사업수입(이익)으로 잡고 "
+                                  "반환·재입주·매각 때 승계를 넣지 않음 — 사업이익·IRR이 크게 부풀려질 수 있어 투자 판단에 쓰지 말 것(계산 방식 확정 전)"})
     return base
 
 
@@ -55,6 +58,8 @@ def ops_table(deal):
     rows = {k: {"item": lab} for k, lab in (("mgmt", "관리비 매출"), ("meal", "식비 매출"), ("rev", "운영 매출 계"),
                                              ("labor", "인건비"), ("food", "식당 부대비용"), ("other", "그 밖 운영비"),
                                              ("exp", "운영비 계"), ("ebitda", "EBITDA"), ("margin", "EBITDA 마진(%)"))}
+    opex_blank = [n for n in ("labor_pct", "food_cost_pct", "other_opex_pct") if g(n).is_blank or g(n).value is None]
+    blank = lambda u="억원": Fact.blank(u, "운영비 비율 입력 필요")
     for i in range(1, 6):
         f = (1 + gr) ** (i - 1)
         mg = hh * v("mgmt_fee_month") * 12 * f / 1e4
@@ -66,8 +71,17 @@ def ops_table(deal):
         for k, x in (("mgmt", mg), ("meal", ml), ("rev", rev), ("labor", lb), ("food", fd), ("other", ot), ("exp", exp),
                      ("ebitda", rev - exp)):
             rows[k][f"y{i}"] = mf(x)
-        rows["margin"][f"y{i}"] = mf((rev - exp) / rev * 100 if rev else 0.0, "%")
+        rows["margin"][f"y{i}"] = mf((rev - exp) / rev * 100, "%") if rev else blank("%")
+        if opex_blank:      # 운영비 비율이 비면 0으로 두지 않는다(마진 100%로 보이는 오류) — 빈 항목·운영비 계·EBITDA·마진은 빈칸
+            for k in [{"labor_pct": "labor", "food_cost_pct": "food", "other_opex_pct": "other"}[n] for n in opex_blank] + ["exp", "ebitda"]:
+                rows[k][f"y{i}"] = blank()
+            rows["margin"][f"y{i}"] = blank("%")
     rows["rev"]["_total"] = rows["exp"]["_total"] = rows["ebitda"]["_total"] = True
+    if opex_blank:
+        lab = {"labor_pct": "인건비 비율", "food_cost_pct": "식당 부대비용 비율", "other_opex_pct": "그 밖 운영비 비율"}
+        deal.review.append({"kind": "운영수지", "path": "tables.senior_ops",
+                            "reason": "시니어하우징 운영수지: " + "·".join(lab[n] for n in opex_blank)
+                                      + "이(가) 비어 운영비 계·EBITDA·마진을 빈칸으로 둠 — 운영사 제안서·비교 단지 자료 필요"})
     deal.set_table("senior_ops", "시니어하우징 운영수지(5개년)", cols, list(rows.values()), unit="억원",
                    note="운영 매출 = 세대수 × 입소율 × (월 관리비 + 월 식비) × 12, 연 상승률 복리. 운영비는 매출 대비 비율 입력값. "
                         "보증금 운용수익·보증금 반환 재원은 넣지 않음")

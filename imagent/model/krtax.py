@@ -61,6 +61,12 @@ RATES = {
 }
 
 
+def vat_in_price(gross: float, bldg_ratio: float) -> float:
+    """VAT 포함 분양가 중 건물분 부가세 = 분양가 × 건물 비율 × 10/110(포함가 ÷ 1.1의 10%). 토지분은 면세."""
+    v = RATES["vat"]
+    return gross * bldg_ratio * v / (1 + v)
+
+
 def registry_fee(v_mil: float) -> float:
     return _bracket(max(v_mil, 0.0), _REG)
 

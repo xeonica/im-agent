@@ -107,3 +107,23 @@ def test_range_note_explains_model_outside(monkeypatch):
     out = notice_kpi.attach_range(d)
     assert len(out["outside"]) == 1 and "범위 밑" in out["outside"][0]
     assert "범위 밑" in d.table("notice_kpi_range")["note"]
+
+
+def test_senior_ebitda_blank_when_opex_blank(tmp_path):
+    """12-31 점검 P1: 운영비 비율이 비면 0으로 두어 EBITDA 마진 100%로 보였음 → 운영비·EBITDA·마진 빈칸."""
+    s = {k: v for k, v in SENIOR.items() if k not in ("labor_pct", "food_cost_pct", "other_opex_pct")}
+    d = _copy(tmp_path, "demo_dev_logistics", s, tag="senior3")
+    cli.run(d, ADDR, None, "dev_senior_housing", collect_data=False, log=Q)
+    deal = Deal.load(d / "deal.json")
+    y1 = {r["item"]: r["y1"] for r in deal.table("senior_ops")["rows"]}
+    assert _v(y1["운영 매출 계"]) > 0
+    for k in ("운영비 계", "EBITDA", "EBITDA 마진(%)"):
+        assert _v(y1[k]) is None, k
+    assert any("운영비 계·EBITDA·마진을 빈칸" in r["reason"] for r in deal.review)
+    assert any(r.get("kind") == "수익률 주의" and "보증금" in r["reason"] for r in deal.review)
+
+
+def test_vat_in_price_is_ten_over_110():
+    from imagent.model import krtax
+    assert krtax.vat_in_price(110.0, 1.0) == pytest.approx(10.0)        # 12-31 점검 P1: 11억원으로 빼던 것
+    assert krtax.vat_in_price(110.0, 0.5) == pytest.approx(5.0)

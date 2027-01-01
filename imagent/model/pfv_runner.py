@@ -104,7 +104,7 @@ COMMON_OPTIONAL = {"floors_above", "floors_below", "permit_cost", "far_pct", "be
 # 분양가상한제 적용지역(민간택지) — 2023-01-05 국토부 발표 기준. 최신 지정 여부는 확인 필요
 PRICE_CAP_GU = ("강남구", "서초구", "송파구", "용산구")
 
-KIND_LABEL = {"housing": "분양수입", "datacenter": "매각수입", "office": "매각·운영수입", "senior": "입주 보증금·근생 분양수입"}
+KIND_LABEL = {"housing": "분양수입", "datacenter": "매각수입", "office": "매각·운영수입", "senior": "매각·운영·근생 분양수입"}
 
 
 def read_inputs(deal, spec, optional):
@@ -161,7 +161,8 @@ def pnl_identity(deal, pnl):
     val = {a: (b.value if isinstance(b, Fact) else None) for a, b, *_ in pnl}
     num = lambda k: val[k] if k in val else next((v for a, v in val.items() if a.startswith(k + "(")
                                                   and "제외" not in a), None)
-    rev, sale, noi = num("총수입"), val.get("매각수입"), val.get("운영 NOI(준공~청산)")
+    rev, sale = num("총수입"), val.get("매각수입")
+    noi = val.get("운영 NOI(준공~청산)", val.get("운영 EBITDA(준공~청산)"))     # 시니어하우징은 운영 EBITDA
     tdc, tax, prof = num("총사업비"), num("법인세"), num("사업이익")
     out = []
     if None not in (rev, sale, noi):
@@ -315,7 +316,11 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
     g = (lambda k: res.get(k) if res else None)
     gfa_py = (res["gfa_total_m2"] / 3.305785) if res and res.get("gfa_total_m2") else None
     has_op = bool(res and abs(res.get("op_income") or 0) > 1e-9)
-    if has_op:       # 매각수입과 운영 NOI를 나눠 적고 합계를 총수입으로(사업이익 계산과 같은 정의)
+    if has_op and kind == "senior":     # 보증금은 부채라 수입 아님(청산 때 매수인 승계)
+        rev_rows = [("매각수입", mf(g("revenue")), "억원", "건물 매각가 + 근생 분양(입주 보증금 제외)"),
+                    ("운영 EBITDA(준공~청산)", mf(g("op_income")), "억원", "관리비·식비 매출 − 운영비 합계"),
+                    ("총수입", mf(g("revenue_total")), "억원", "매각수입 + 운영 EBITDA")]
+    elif has_op:       # 매각수입과 운영 NOI를 나눠 적고 합계를 총수입으로(사업이익 계산과 같은 정의)
         rev_rows = [("매각수입", mf(g("revenue")), "억원",
                      "분양수입(VAT 차감) + 임대분 매각가" if res and "sale_rev" in res["rv"] else "VAT 차감 매각가"),
                     ("운영 NOI(준공~청산)", mf(g("op_income")), "억원", "준공 후 임대 운영 순수입 합계"),
@@ -465,7 +470,13 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
     elif kind == "senior":
         rev_rows = [("세대수", I("senior_units"), "가정"), ("세대당 전용면적(평)", I("unit_excl_py"), "가정"),
                     ("전용평당 보증금(만원)", I("deposit_ppy"), "가정"), ("입소율(%)", I("move_in_pct"), "가정"),
-                    ("입주 보증금(억원)", mf(rv.get("deposit_rev")), "세대수×전용평×평당 보증금×입소율, 준공 월 — 거주 기간 뒤 반환 의무"),
+                    ("입주 보증금(억원)", mf(rv.get("deposit_rev")),
+                     "세대수×전용평×평당 보증금×입소율, 준공 월 유입 — 돌려줄 부채라 수입 아님, 청산 때 매수인 승계"),
+                    ("안정화 EBITDA(억원/년)", mf(rv.get("ebitda_fwd")), "청산 다음 12개월 운영 매출 − 운영비"),
+                    ("매각 Cap(%)", I("exit_cap_pct"), "가정"),
+                    ("건물 매각가(억원)", mf(rv.get("sale_value")), "안정화 EBITDA ÷ 매각 Cap"),
+                    ("매각 대금(억원)", mf(rv.get("sale_net")), "건물 매각가 − 승계 보증금, 청산월"),
+                    ("준공 후 운영 EBITDA 합계(억원)", mf(res and res["op_income"]), "준공~청산"),
                     ("근생 분양수입(억원)", mf(rv.get("comm_rev")), "계약면적×평당 분양가, 준공 월")]
     elif kind == "datacenter":
         rev_rows = [("수전용량(MW)", I("capacity_mw"), "가정"), ("MW당 매각가(억원)", I("price_per_mw"), "가정"),

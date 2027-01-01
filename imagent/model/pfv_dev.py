@@ -266,18 +266,40 @@ def _add_sale_part(p, T, S, comp, X, area, out):
                 "revenue_full": lease_v + net_full, "sale_start": s0, "sale_end": min(s0 + n - 1, T - 1)})
 
 
+def senior_ebitda_month(p, k):
+    """시니어하우징 운영 k번째 달(0부터) EBITDA(억원) — senior_dev 5개년 운영수지 표와 같은 식.
+    매출 = 세대수 × 입소율 × (월 관리비 + 월 식비), 연 상승률은 운영 연차마다 복리. 운영비 = 인건비(관리비 매출 대비)
+    + 식당 부대비용(식비 매출 대비) + 그 밖 운영비(운영 매출 대비)."""
+    hh = p["senior_units"] * p["move_in_pct"] / 100
+    f = (1 + (p.get("fee_growth_pct") or 0) / 100) ** (k // 12)
+    mg = hh * p["mgmt_fee_month"] * f / 1e4
+    ml = hh * p["meal_fee_month"] * f / 1e4
+    return (mg * (1 - p["labor_pct"] / 100) + ml * (1 - p["food_cost_pct"] / 100)
+            - (mg + ml) * p["other_opex_pct"] / 100)
+
+
 def _senior_revenue(p, T, S, comp, X, area):
-    """시니어하우징(노인복지주택 임대형): 입주 보증금 + 근생 분양을 준공 월에 받음(사업수지 샘플 구조).
-    보증금 = 세대수 × 세대당 전용평 × 전용평당 보증금 × 입소율. 보증금은 거주 기간 뒤 돌려줄 돈(부채)이라
-    사업수지 매출로 잡더라도 반환 재원은 따로 봐야 함. 관리비·식비 운영수지는 senior_dev 의 5개년 표."""
+    """시니어하우징(노인복지주택 임대형). 입주 보증금은 입주자에게 돌려줄 부채 — 준공 월에 현금으로 들어오지만 수입(이익)이
+    아님(2027-01-01 사용자 결정: 매각가에서 차감). 준공~청산은 운영 EBITDA, 청산 때 건물 매각가 = 향후 12개월 EBITDA ÷ 매각 Cap,
+    매수인이 남은 보증금을 승계하므로 매각 대금 = 매각가 − 보증금. 근생 분양은 준공 월 수입.
+    보증금 = 세대수 × 세대당 전용평 × 전용평당 보증금 × 입소율."""
     units = p["senior_units"]
     occ = p["move_in_pct"] / 100
     deposit = units * p["unit_excl_py"] * p["deposit_ppy"] / 1e4 * occ
     comm = (p.get("comm_area_py") or 0) * (p.get("comm_price_ppy") or 0) / 1e4
+    op = [0.0] * T
+    for m in range(comp + 1, X + 1):
+        op[m] = senior_ebitda_month(p, m - comp - 1)
+    k0 = X - comp                                  # 청산 다음 달의 운영 달 번호
+    fwd = sum(senior_ebitda_month(p, k0 + i) for i in range(12))
+    value = fwd / (p["exit_cap_pct"] / 100)
+    net = value - deposit
     inflow = [0.0] * T
-    inflow[comp] += deposit + comm
-    return {"revenue": deposit + comm, "inflow": inflow, "op_income": [0.0] * T, "deposit_rev": deposit,
-            "comm_rev": comm, "sale_start": comp, "sale_end": comp}
+    inflow[comp] += deposit + comm                 # 보증금(부채)·근생 분양대금 유입
+    inflow[X] += net                               # 매각 대금(보증금 승계분 차감)
+    return {"revenue": value + comm, "inflow": inflow, "op_income": op, "deposit_rev": deposit,
+            "deposit_liability": deposit, "sale_value": value, "sale_net": net, "ebitda_fwd": fwd,
+            "comm_rev": comm, "sale_start": comp, "sale_end": X}
 
 
 REVENUE = {"housing": _housing_revenue, "datacenter": _dc_revenue, "office": _office_revenue, "senior": _senior_revenue}

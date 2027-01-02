@@ -306,6 +306,7 @@
     } else {
       const big = p === "hall";
       for (const [L, D] of big ? [[60, 36], [72, 42], [90, 48]] : [[42, 24], [54, 26], [66, 28]]) if (want("bar")) add("bar", bar(L, D));
+      if (big && S && S.siteArea < 9000) for (const [L, D] of [[36, 28], [42, 30], [48, 30], [54, 32], [66, 30]]) if (want("bar")) add("bar", bar(L, D)); // 작거나 꺾인 대지의 데이터센터(추정)
       for (const [L, D, M] of big ? [[66, 36, 30]] : [[48, 22, 24], [60, 24, 30]]) if (want("ell")) add("ell", ell(L, D, M));
       for (const s of big ? [44, 54] : [32, 38, 44]) if (want("tower")) add("tower", [{ u: 0, v: 0, L: s, D: s, r: 0, kind: "ring", core: s * 0.45 }]);
       if (S && !big && S.siteArea >= 3000 && S.siteArea < 12000 && t.maxCount > 1) { for (const [L, D] of [[24, 20], [30, 20], [36, 22]]) if (want("bar")) add("bar", bar(L, D)); if (want("tower")) add("tower", [{ u: 0, v: 0, L: 26, D: 26, r: 0, kind: "ring", core: 11.7 }]); } // 여러 동으로 나누기 좋은 크기

@@ -903,3 +903,18 @@ console.log(JSON.stringify({raw: S.crossed(poly), n: q.poly.length, now: S.cross
     assert d["roads"] == [0, 2, 3, 4]
     assert d["bow"] is None
     assert "둘러싸고" in d["hole"] and "붙어 있지 않" in d["apart"] and d["part"].startswith("B의 윤곽") and "조회 안 됨" in d["part"]
+
+
+def test_lookup_outline_without_road_widths_and_replaced_lot():
+    """도로 폭을 믿을 수 없는 옛 형식의 답은 윤곽만 쓰고, 다른 필지로 대신한 답은 그 사실을 남긴다."""
+    js = """
+const S = require(process.argv[1]);
+const pay = (edges, note) => ({site: {"site.jibun_address": {value: "서울 가구 나동 7-1"}, "site.pnu": {value: "1".repeat(19), note}, "site.parcels_area_m2": {value: 100}},
+  shape: {poly: [[0,0],[10,0],[10,10],[0,10]], edges, origin: [127, 37]}, tables: {parcels: {rows: [{area: 100, zoning: "준주거지역"}]}}});
+const old = S.merge([S.fromLookup(pay([1,2,3,4].map(() => ({road: 59.5, open: "도"}))), "서울 가구 나동 1")]);
+const now = S.merge([S.fromLookup(pay([8,0,0,0].map(w => ({road: w, open: "도", open_m: w})), "7-1로 대신"), "서울 가구 나동 7")]);
+console.log(JSON.stringify([old.edges.map(e => e.road), old.noRoad, old.parcels[0].asked || null, now.edges.map(e => e.road), now.noRoad, now.parcels[0].asked, S.regionOf("전남광주통합특별시 가군 나읍 다리 1").sido, S.regionOf("전남광주통합특별시 가구 나동 1").sido]));
+"""
+    r = subprocess.run(["node", "-e", js, str(SITE)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == [[0, 0, 0, 0], True, None, [8, 0, 0, 0], False, "서울 가구 나동 7", "전남", "광주"]

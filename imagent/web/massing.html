@@ -329,6 +329,8 @@ function doubts(S) {
   if (/정사각형/.test(st.note || "")) out.push("부지 모양을 몰라 면적만 맞춘 정사각형에 그림. 실제 모양을 넣으면 배치와 동수가 달라짐");
   if (!S.law.height && plans.some(p => /최고높이|고도지구/.test(p))) out.push("건물 높이를 제한하는 지역인데 높이 값을 찾지 못해 제한 없이 계산함");
   if (plans.some(p => /지구단위계획구역/.test(p)) && !(st.capped || []).length) out.push("지구단위계획구역인데 계획이 정한 한도를 찾지 못해 조례 한도로 계산함");
+  for (const p of st.parcels || []) if (p.asked) out.push(`넣은 지번(${p.asked})이 주소 검색에 없어 그 자리의 ${p.address}로 계산함. 대상 필지가 맞는지 확인 필요`);
+  if (st.look && st.look.noRoad && !st.edges.some(e => +e.road)) out.push("접한 도로 폭을 몰라 도로가 없는 것으로 계산함. 왼쪽 '변마다 도로 폭'에 넣으면 일조 사선과 차량 출입구 위치가 더 맞음");
   if (!st.notice && st.address && !st.blank) out.push("이 부지의 고시문 원문은 아직 확인하지 않음. 지구단위계획과 높이 지침이 빠지거나 다를 수 있음");
   if (far) out.push("공개공지는 고시의 가장 좁은 폭으로 건물을 물렸고, 공공보행통로는 배치에 넣지 않음. '부지·검토 매트릭스'에서 조건을 확인해야 함");
   if (S.tower.use === "housing") { const z = $("zone").value, com = (f.zones || []).some(x => /상업/.test(x));
@@ -1334,7 +1336,7 @@ async function startSite(mcp) {
   try {
     const ds = []; for (let i = 0; i < list.length; i += 3) ds.push(...await Promise.all(list.slice(i, i + 3).map(async address => { const res0 = await mcp.callTool(CONNECTOR, "lookup_site", { address }); let p = res0.payload; if (typeof p === "string") p = JSON.parse(p); const x = SITE.fromLookup(p, address); if (!x || !x.area_m2) throw new Error(`'${address}'의 토지를 찾지 못했습니다. 지번 주소가 맞는지 확인해 주세요`); return x; })));
     const same = ds.filter((x, i) => ds.findIndex(y => y.address === x.address) === i), d = SITE.merge(same, list);
-    const notice = await savedNotice(d); if (!d.poly) { const q = await savedShape(d); if (q) Object.assign(d, q, { outline: LOT_NOTE(d.parcels.length) }); }
+    const notice = await savedNotice(d); if (!d.poly || d.noRoad) { const q = await savedShape(d); if (q) Object.assign(d, q, { outline: LOT_NOTE(d.parcels.length), noRoad: false }); } // 도로 폭을 못 받았으면 도로까지 읽어 둔 윤곽이 낫다
     const old = await oldSite(d.addresses); ++jobNo; siteKey = ""; st.notice = notice; const a = mixNow(), r = d.region; applySite(Object.assign({}, d, { region: r && r.sido !== "서울" ? { key: r.key, name: r.name, ready: false, links: [], problems: [] } : null, note: "" })); st.look = d; if (old) { st.log = old.log || null; lastSnap = (st.log && st.log.length && st.log[st.log.length - 1].snap) || null; if (!d.poly && old.poly) setSite(old.poly, old.edges, "전에 그린 윤곽."); }
     if (!d.far_pct) $("findNote").textContent = "용도지역을 읽지 못했습니다. 왼쪽 법규에 용적률과 건폐율을 넣어 주세요."; else $("findNote").textContent = `${d.address}, 합계 ${nf(d.area_m2)}㎡, ${d.zoning.join("·")}. ${d.region && d.region.sido === "서울" ? "서울 조례 한도" : "시행령 상한"}로 먼저 계산하고 자료를 더 찾습니다.`;
     await run(); if (!cur) $("findNote").textContent += NONE; setTab("matrix"); toResult(); research(d, a);

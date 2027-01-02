@@ -459,10 +459,14 @@ def scheme(rec, sid: str | None = None) -> dict:
     raise ProjectError(f"배치안이 없습니다: {sid}" if sid else "아직 고른 배치안이 없습니다. 먼저 배치안을 계산해 주세요")
 
 
-def choose(pid: str, sid: str | None = None, drawn: dict | None = None, base_rev: int | None = None) -> dict:
-    """안을 고른다. drawn 은 화면에서 옮기거나 새로 계산한 안(MassingFlow.pack 모양)으로, 새 안으로 더해 고른다."""
+def choose(pid: str, sid: str | None = None, drawn: dict | None = None, base_rev: int | None = None, prices: dict | None = None) -> dict:
+    """안을 고른다. drawn 은 화면에서 옮기거나 새로 계산한 안(MassingFlow.pack 모양)으로, 새 안으로 더해 고른다.
+    prices 는 화면의 단가(save_screen 과 같은 모양). 숫자가 그대로인 자산은 전에 적은 출처를 지킨다."""
     rec = load(pid)
     base = rec["rev"] if base_rev is None else base_rev
+    num = lambda r: {k: v for k, v in (r or {}).items() if k not in ("by", "source", "url")}  # noqa: E731
+    old = rec.get("prices") or {}
+    rec["prices"] = {**old, **{a: r for a, r in _prices(prices).items() if num(r) != num(old.get(a))}}
     if drawn is not None:
         x = _clean(drawn)
         if x["metrics"]["use"] != rec["plan"]["tower"]:
@@ -486,7 +490,7 @@ def save_screen(address: str, uses, scheme_: dict, site: dict | None = None, lim
                 prices: dict | None = None, land_100m: float | None = None) -> dict:
     """규모검토 화면의 부지·한도·지금 안을 한 번에 담는다. 사업 파일이 없으면 만든다.
     화면 값은 조회·웹 조사로 찾은 것이라 '확인 필요'로 남고, 앞서 사람이 확인한 값은 덮지 않는다. others 는 견줄 안 [{label, metrics}].
-    prices 는 {자산: {price, cap, occ, build, by: web|person, source, url}}, land_100m 은 사람이 화면에 넣은 토지비(억원)."""
+    prices 는 {자산: {price, cap, occ, build, by: web|person, source, url}} 이고 senior 는 운영 입력(CARE)도 담는다, land_100m 은 사람이 화면에 넣은 토지비(억원)."""
     x = _clean(scheme_)                                    # 잘못된 자료면 파일을 만들기 전에 멈춘다
     rest = [{"label": str(o.get("label") or "다른 안")[:40], "rank": i + 2, "metrics": _numbers(o.get("metrics"))} for i, o in enumerate((others or [])[:6])]
     rec, _ = open_project(address, uses, name, extra_addresses)
@@ -559,6 +563,9 @@ PRICE = {"officetel": ("price_large_ppy", ("dev_officetel",)), "senior": ("depos
 NET_RENT = {"office": {"exit_cap_pct": 4.2, "occupancy_pct": 95.5}, "hotel": {"exit_cap_pct": 5.1, "occupancy_pct": 100}}      # 규모검토 화면(massing_engine.js ECON)과 같은 값
 
 
+CARE = {"mgmt_fee_month": 1e5, "meal_fee_month": 1e5, "labor_pct": 100, "food_cost_pct": 100, "other_opex_pct": 100, "exit_cap_pct": 100, "move_in_pct": 100}      # 시니어 운영 입력과 상한. 공개 기준이 없어 화면에서 늘 사람이 넣는다
+
+
 BUILD = {"officetel": 732, "housing": 726, "office": 1212, "hotel": 1257, "senior": 738, "retail": 740, "community": 738}      # 만원/평. 화면(massing_engine.js ECON.build)과 같은 값
 
 
@@ -592,6 +599,8 @@ def _screen_prices(rec, m: dict, by: str) -> dict:
     plan, out = rec["plan"], {}
     spec = MODELS[sectors.get(plan["sector"]).model].SPEC
     for a, q in (rec.get("prices") or {}).items():
+        if a == "senior" == plan["main"] and by == "person" and any(k in q for k in CARE):       # 보증금이 웹 시세여도 운영 입력은 사람 값이다
+            out.update({k: {"value": q[k], "note": "규모검토 화면에서 넣은 운영 가정", "source": "person"} for k in CARE if k in q and k in spec})
         if q["by"] != by:
             continue
         key, only = PRICE[a]
@@ -621,6 +630,9 @@ def _prices(p) -> dict:
         if a not in PRICE or not isinstance(q, dict):
             continue
         row = {k: _number(k, q[k], 0, 1e6) for k in ("price", "cap", "occ", "build") if q.get(k)}
+        if a == "senior":
+            row.update({k: 0.0 if k != "exit_cap_pct" and q[k] in (0, "0") else _number(k, q[k], 0, top)      # 매각 Cap 말고는 0도 뜻이 있는 값
+                        for k, top in CARE.items() if q.get(k) not in (None, "")})
         if row:
             url = str(q.get("url") or "")
             out[a] = {**row, "by": "person" if q.get("by") == "person" else "web", "source": str(q.get("source") or "규모검토 화면의 단가")[:200], "url": url[:300] if url.startswith("https://") else ""}

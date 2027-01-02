@@ -358,7 +358,10 @@ def test_mixed_sale_price_joins_units():
     assert P._mixed_sale_price(rec, m) is None
 
 
-@pytest.mark.parametrize("asset,price", [("officetel", 3500), ("office", 15.3), ("datacenter", 170)])
+CARE = {"mgmt_fee_month": 400, "meal_fee_month": 100, "labor_pct": 30, "food_cost_pct": 60, "other_opex_pct": 10, "exit_cap_pct": 5}
+
+
+@pytest.mark.parametrize("asset,price", [("officetel", 3500), ("office", 15.3), ("datacenter", 170), ("senior", 3000)])
 def test_screen_and_model_agree(asset, price):
     """화면의 간이 사업성과 사업수지 모델이 같은 안에서 크게 벌어지지 않는다(매출 2%, 총사업비 8% 이내)."""
     import json
@@ -371,12 +374,13 @@ def test_screen_and_model_agree(asset, price):
     pid = P.open_project(addr, asset_rules.table()["assets"][asset]["label"])[0]["id"]
     rec = P.update(pid, site={"area_m2": area, "poly": [[0, 0], [80, 0], [80, 70], [0, 70]], "zones": ["일반상업지역"], "official_won_m2": 9_000_000}, limits={"far": 600, "bcr": 60})
     s, _ = P.spec(rec, P.limits(rec, {}))
+    row = {"price": price, **(CARE if asset == "senior" else {})}
     js = """const [w, a] = process.argv.slice(1), M = require(w + "/massing_engine.js"), F = require(w + "/massing_flow.js"), q = JSON.parse(a), r = M.searchAll(q.spec, 60), o = r.options[0];
-console.log(JSON.stringify({ s: F.pack(M, r.S, o), f: M.feas(r.S, o, { land: 800, landRef: 504, landPrice: 9e6, by: { [q.asset]: { price: q.price } } }) }));"""
-    out = subprocess.run(["node", "-e", js, str(Path(P.__file__).parent / "web"), json.dumps({"spec": s, "asset": asset, "price": price})], capture_output=True, text=True, timeout=60)
+console.log(JSON.stringify({ s: F.pack(M, r.S, o), f: M.feas(r.S, o, { land: 800, landRef: 504, landPrice: 9e6, by: { [q.asset]: q.row } }) }));"""
+    out = subprocess.run(["node", "-e", js, str(Path(P.__file__).parent / "web"), json.dumps({"spec": s, "asset": asset, "row": row})], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     got = json.loads(out.stdout)
-    rec = P.save_screen(addr, rec["plan"]["uses"], got["s"], prices={asset: {"price": price, "by": "person"}}, land_100m=800)
+    rec = P.save_screen(addr, rec["plan"]["uses"], got["s"], prices={asset: {**row, "by": "person"}}, land_100m=800)
     f = P.scheme(rec)["feas"]
     assert not f["missing"]
     assert got["f"]["total"] == pytest.approx(f["revenue"], rel=0.02) and got["f"]["cost"] == pytest.approx(f["tdc"], rel=0.08)
@@ -387,6 +391,27 @@ def test_senior_deposit_alone_gives_no_profit():
     _, x = _screen_case("시니어하우징", {"senior": {"price": 3000, "by": "person"}}, 12)
     f = x["feas"]
     assert f["profit"] is None and any("Cap" in m for m in f["missing"]) and any("관리비" in m for m in f["missing"])
+
+
+def test_senior_care_inputs_are_persons_even_with_web_deposit():
+    """보증금이 웹 시세여도 운영 입력은 사람이 넣은 값으로 적는다. 0도 값이다."""
+    _, x = _screen_case("시니어하우징", {"senior": {"price": 3000, "by": "web", "source": "웹", **CARE, "other_opex_pct": 0}}, 13)
+    a = x["feas"]["inputs"]
+    assert (a["deposit_ppy"]["source"], a["exit_cap_pct"]["source"], a["move_in_pct"]["source"]) == ("evidence", "person", "default")
+    assert a["other_opex_pct"]["value"] == 0 and not x["feas"]["missing"]
+    with pytest.raises(P.ProjectError):
+        _screen_case("시니어하우징", {"senior": {"price": 3000, "by": "person", "labor_pct": 140}}, 14)
+
+
+def test_saving_from_screen_keeps_prices_and_sources():
+    """연 사업 파일에 안을 다시 저장할 때 화면에서 바꾼 단가가 들어가고, 안 바꾼 단가의 출처는 남는다."""
+    rec, _ = _screen_case("시니어하우징", {"senior": {"price": 3000, "by": "web", "source": "웹"}}, 15)
+    drawn = P.scheme(rec)
+    drawn = {k: drawn[k] for k in ("metrics", "parking", "checks", "wings", "forms", "region", "geom") if k in drawn}
+    same = P.choose(rec["id"], drawn=drawn, prices={"senior": {"price": 3000, "by": "person"}})
+    assert same["prices"]["senior"]["by"] == "web" and P.choose(rec["id"], drawn=drawn)["prices"] == same["prices"]
+    new = P.choose(rec["id"], drawn=drawn, prices={"senior": {"price": 3000, "by": "person", **CARE}})
+    assert new["prices"]["senior"]["exit_cap_pct"] == 5 and not P.scheme(new)["feas"]["missing"]
 
 
 def test_mixed_building_cost_is_weighted():

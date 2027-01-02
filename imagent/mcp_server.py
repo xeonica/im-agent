@@ -933,7 +933,7 @@ async def massing_project_route(request):
         elif act == "open":
             rec = project_mod.load(b.get("id"))
         elif act == "save":
-            rec = project_mod.choose(b.get("id"), drawn=b.get("scheme"), base_rev=b.get("rev"))
+            rec = project_mod.choose(b.get("id"), drawn=b.get("scheme"), base_rev=b.get("rev"), prices=b.get("prices"))
         else:
             raise ValueError(f"모르는 동작입니다: {act}")
         lim = project_mod.limits(rec, project_mod.judge(rec))
@@ -941,7 +941,7 @@ async def massing_project_route(request):
             spec = project_mod.spec(rec, lim)[0]
         except project_mod.ProjectError:
             spec = None                                   # 면적·한도를 아직 모르면 화면 값은 그대로 둔다
-        return {**project_mod.summary(rec), "spec": spec}
+        return {**project_mod.summary(rec), "spec": spec, "prices": rec.get("prices") or {}}
     b = await guard.read_json(request, PROJECT_BODY)
     try:
         return JSONResponse(await guard.run(READ_GATE if b.get("action") in ("assets", "list", "open") else PROJECT_GATE, request, lambda: work(b)))

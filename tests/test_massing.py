@@ -727,5 +727,19 @@ def test_senior_deposit_is_not_revenue():
     want = senior_ebitda_month({**a, "senior_units": r["units"]}, 0) * 12 / 0.05
     assert r["full"]["total"] == pytest.approx(want) and r["full"]["profit"] == pytest.approx(want - r["full"]["cost"])
     assert r["dearer"] == pytest.approx(r["full"]["profit"]) and r["full"]["rev"][0]["deposit"] > 0 and r["zero"] == pytest.approx(0, abs=1e-6)
-    assert r["none"].get("profit") is None and len(r["none"]["miss"]) == 6 and r["part"]["miss"] == ["시니어하우징 매각 Cap"] and r["part"].get("profit") is None
+    assert r["none"].get("profit") is None and len(r["none"]["miss"]) == 4 and r["part"]["miss"] == ["시니어하우징 매각 Cap"] and r["part"].get("profit") is None
     assert r["subUnits"] > 0 and r["sub"]["amount"] == pytest.approx(want * r["subUnits"] / r["units"])
+
+
+def test_senior_guess_shows_sources_and_leaves_unknown_blank():
+    """관리비·식비·입소율은 출처 있는 공개 값의 가운데, 운영비 비율과 매각 Cap 은 비우고 까닭을 적는다. 사람이 넣은 값이 우선한다."""
+    r = node("""const r = M.searchAll(spec("senior"), 60), S = r.S, o = r.options[0], rest = { labor_pct: 45, food_cost_pct: 60, other_opex_pct: 10, exit_cap_pct: 5 }, row = by => M.feas(S, o, { land: 300, by: { senior: by } }).rev[0];
+      console.log(JSON.stringify({ g: M.careGuess(46), big: M.careGuess(150), guess: row(rest), own: row(Object.assign({ mgmt_fee_month: 999, move_in_pct: 50 }, rest)), none: M.feas(S, o, { land: 300 }).miss }))""")
+    g = r["g"]
+    for k in ("mgmt_fee_month", "meal_fee_month", "move_in_pct"):
+        assert g[k]["low"] <= g[k]["value"] <= g[k]["high"] and g[k]["basis"] and all(b["url"].startswith("https://") and b["date"] for b in g[k]["basis"])
+    assert all("value" not in g[k] and g[k]["why"] and g[k]["ask"] for k in ("labor_pct", "food_cost_pct", "other_opex_pct", "exit_cap_pct"))
+    assert "value" not in r["big"]["mgmt_fee_month"]
+    assert r["guess"]["amount"] > 0 and set(r["guess"]["used"]) == {"mgmt_fee_month", "meal_fee_month", "move_in_pct"}
+    assert r["own"]["used"] == ["meal_fee_month"] and r["own"]["price"] > r["guess"]["price"]
+    assert not any("관리비 " in m or "식비" == m[-2:] for m in r["none"]) and len([m for m in r["none"] if "시니어" in m]) == 4

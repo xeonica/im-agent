@@ -868,7 +868,7 @@
     office: { kind: "rent", unit: "월 만원/평", build: 1212, months: 52, price: 15.3, cap: 4.2, occ: 95.5 },
     datacenter: { kind: "mw", unit: "억원/MW", build: 1407, months: 53, price: null, kw: 1.04, costMw: 131.2 }, // kw: 수전용량 기준, 공개 사례 6곳의 가운데값(추정 — 확인 필요). capMw: 전력 한도. costMw: 토지·금융까지 든 총사업비 사례(억원/MW), asset_inputs.dc_cost 의 가운데값. 총사업비가 이 값이 되도록 전용설비·수전 공사 몫을 채운다. 비우면(null) 건물 공사비만 센다
     hotel: { kind: "rent", unit: "월 만원/평", build: 1257, months: 52, price: null, cap: 5.1, occ: 100 },
-    senior: { kind: "care", unit: "보증금 만원/전용평", build: 738, months: 49, price: null, move_in_pct: 100 }, // 임대형 노인복지주택. 보증금(price)은 돌려줄 부채라 매출이 아니고, 매출 = 연 운영이익 ÷ 매각 Cap. 월 관리비·식비·운영비 비율·Cap 은 공개 기준이 없어 비워 둔다(이름은 사업수지 모델과 같음)
+    senior: { kind: "care", unit: "보증금 만원/전용평", build: 738, months: 49, price: null }, // 임대형 노인복지주택. 보증금(price)은 돌려줄 부채라 매출이 아니고, 매출 = 연 운영이익 ÷ 매각 Cap. 월 관리비·식비·입소율은 careGuess 가 공개 요금으로 추정하고, 운영비 비율·Cap 은 공개 자료가 없어 비워 둔다(이름은 사업수지 모델과 같음)
     retail: { kind: "sale", unit: "만원/계약평", build: 740, months: 49, price: null },
     community: { kind: "none", unit: "", build: 738, months: 49, price: null },
   };
@@ -882,11 +882,39 @@
   /** 데이터센터 수전용량(MW): 면적에 담을 수 있는 양과 전력 한도 가운데 작은 값 */
   const powerOf = (m2, x) => { const area = m2 * x.kw / 1000, cap = +x.capMw || 0; return { area, cap, mw: cap ? Math.min(area, cap) : area }; };
   const CARE = { mgmt_fee_month: "월 관리비", meal_fee_month: "월 식비", labor_pct: "인건비 비율", food_cost_pct: "식당 부대비용 비율", other_opex_pct: "그 밖 운영비 비율", exit_cap_pct: "매각 Cap" };
+  /** 시니어하우징 공개 요금(1인, 만원/월). sizes: [전용㎡, 식비를 뺀 월 관리비]. meal: 의무식 월액. 수도권 시설만 있고, 시설마다 관리비에 든 항목(냉난방, 청소)이 다르다.
+   *  pension-pick 은 시설에 전화로 확인했다고 적은 비교 사이트. 가양은 월 생활비에서 식비를 뺀 값. 전용면적을 모르는 시설은 식비만 쓴다 */
+  const CARE_FEES = [
+    { name: "서울시니어스 강서타워", date: "2026-07-29", url: "https://pension-pick.com/silvertown/seoul-seniors-gangseo-tower", sizes: [[38.6, 202.7]], meal: 55.8, meals: 60 },
+    { name: "서울시니어스 가양타워", date: "2026-07-29", url: "https://pension-pick.com/silvertown/seoul-seniors-gayang-tower", sizes: [[50, 131.5], [60, 145.4], [72.9, 168], [77.4, 173.2], [80.7, 178.3], [84.7, 183.2]], meal: 57, meals: 60 },
+    { name: "서울시니어스 분당타워", date: "2026-07-20", url: "https://pension-pick.com/silvertown/seoul-seniors-bundang-tower", sizes: [[41.5, 160.6]], meal: 47, meals: 0 },
+    { name: "위례 심포니아", date: "2026-07-20", url: "https://pension-pick.com/silvertown/wirye-symphonia", sizes: [[43, 150], [56.2, 180], [86, 250]], meal: 60, meals: 50 },
+    { name: "VL르웨스트", date: "2026-11-17", url: "https://economist.co.kr/article/view/ecn202611160026", sizes: [[51, 170]], meal: 45, meals: 0 },
+    { name: "서울시니어스 강남타워", date: "2026-07-25", url: "https://pension-pick.com/silvertown/seoul-seniors-gangnam-tower", sizes: [], meal: 57, meals: 60 },
+    { name: "더시그넘하우스 강남", date: "2026-07-20", url: "https://pension-pick.com/silvertown/the-signum-house-gangnam", sizes: [], meal: 72, meals: 60 },
+    { name: "더시그넘하우스 청라", date: "2026-07-28", url: "https://pension-pick.com/silvertown/the-signum-house-cheongna", sizes: [], meal: 72, meals: 60 },
+  ];
+  const KIRI = { text: "보험연구원 연구보고서 2024-19, 23쪽: 2022년 말 전국 노인복지주택 입소율(정원 대비 현원) 91.9%", url: "https://www.kiri.or.kr/pdf/%EC%A0%84%EB%AC%B8%EC%9E%90%EB%A3%8C/nre2024-19.pdf", date: "2022-12" };
+  const CARE_NONE = {
+    opex: { why: "국내 시설의 비용을 인건비, 식당, 그 밖으로 나눈 공개 자료를 찾지 못함", ask: "운영사 제안서나 비슷한 시설의 운영 손익", basis: [
+      { text: "참고만: 더시그넘하우스 2022년 영업이익률 약 4.3%. 감가상각 등이 이미 빠진 값일 수 있고 항목이 나뉘지 않아 쓰지 않음", url: "http://www.kueherald.co.kr/news/articleView.html?idxno=51987", date: "2024-05-13" }] },
+    exit_cap_pct: { why: "국내 노인복지주택이 팔린 가격과 환원율이 함께 공개된 거래를 찾지 못함. 미국 등 해외 값은 금리와 보증금 구조가 달라 쓰지 않음", ask: "매각 사례나 투자자가 제시한 환원율", basis: [] } };
+  /** 세대 전용면적으로 보는 추정값. { 이름: { value, low, high, basis, method, confidence } }, 근거가 모자라면 value 없이 why */
+  function careGuess(m2) {
+    const near = CARE_FEES.map(f => { const s = f.sizes.slice().sort((a, b) => Math.abs(a[0] - m2) - Math.abs(b[0] - m2))[0]; return s && Math.abs(s[0] - m2) <= m2 * 0.3 ? { f, a: s[0], v: s[1] } : null; }).filter(Boolean);
+    const of = (v, more) => { const s = v.slice().sort((a, b) => a - b), n = s.length, k = n >> 1; return Object.assign({ value: +(n % 2 ? s[k] : (s[k - 1] + s[k]) / 2).toFixed(1), low: s[0], high: s[n - 1], confidence: "low" }, more); }, src = (f, t) => ({ text: `${f.name}: ${t}`, url: f.url, date: f.date });
+    const why = k => ({ why: CARE_NONE[k].why, ask: CARE_NONE[k].ask, basis: CARE_NONE[k].basis });
+    return {
+      mgmt_fee_month: near.length >= 2 ? of(near.map(x => x.v), { method: `전용 ${m2.toFixed(0)}㎡와 30% 안에서 가장 비슷한 평형, 수도권 ${near.length}곳의 가운데 값(1인)`, basis: near.map(x => src(x.f, `전용 ${x.a}㎡ 월 ${x.v}만원`)) }) : { why: `전용 ${m2.toFixed(0)}㎡와 비슷한 평형의 공개 요금이 ${near.length}곳뿐임`, ask: "비슷한 평형의 월 관리비", basis: near.map(x => src(x.f, `전용 ${x.a}㎡ 월 ${x.v}만원`)) },
+      meal_fee_month: of(CARE_FEES.map(f => f.meal), { method: `꼭 내야 하는 식비, 수도권 ${CARE_FEES.length}곳의 가운데 값(1인)`, basis: CARE_FEES.map(f => src(f, `월 ${f.meal}만원${f.meals ? `(${f.meals}식)` : ""}`)) }),
+      move_in_pct: { value: 91.9, low: 91.9, high: 91.9, confidence: "medium", method: "전국 노인복지주택의 평균 입소율", basis: [KIRI] },
+      labor_pct: why("opex"), food_cost_pct: why("opex"), other_opex_pct: why("opex"), exit_cap_pct: why("exit_cap_pct") };
+  }
   /** 시니어하우징 매출 한 줄. 단가 = 입소 세대당 월 운영이익(만원), 사업수지 모델의 senior_ebitda_month 와 같은 식. 모르는 값이 하나라도 있으면 need 에 이름을 적고 단가를 비운다 */
   function careRow(use, x, units, excl) {
-    const n = k => x[k] == null || x[k] === "" || !isFinite(x[k]) ? null : +x[k], need = Object.keys(CARE).filter(k => n(k) == null || (k === "exit_cap_pct" && n(k) <= 0)).map(k => CARE[k]), occ = (n("move_in_pct") ?? 100) / 100, g = n("mgmt_fee_month"), f = n("meal_fee_month");
+    const g0 = careGuess(units ? excl / units : USES.senior.unit), own = k => !(x[k] == null || x[k] === "" || !isFinite(x[k])), n = k => own(k) ? +x[k] : (g0[k] || {}).value ?? null, used = ["mgmt_fee_month", "meal_fee_month", "move_in_pct"].filter(k => !own(k) && n(k) != null), need = Object.keys(CARE).filter(k => n(k) == null || (k === "exit_cap_pct" && n(k) <= 0)).map(k => CARE[k]), occ = (n("move_in_pct") ?? 100) / 100, g = n("mgmt_fee_month"), f = n("meal_fee_month");
     const price = need.length ? null : g * (1 - n("labor_pct") / 100) + f * (1 - n("food_cost_pct") / 100) - (g + f) * n("other_opex_pct") / 100, k = n("exit_cap_pct") > 0 ? 12e-4 * occ / (n("exit_cap_pct") / 100) : null;
-    return { use, qty: units, unit: "세대", price, priceUnit: "입소 세대당 월 운영이익 만원", k, need, deposit: n("price") == null ? null : excl / PY * n("price") * 1e-4 * occ, amount: price == null ? null : units * price * k };
+    return { use, qty: units, unit: "세대", price, priceUnit: "입소 세대당 월 운영이익 만원", k, need, guess: g0, used, deposit: n("price") == null ? null : excl / PY * n("price") * 1e-4 * occ, amount: price == null ? null : units * price * k };
   }
   /** 안 하나의 매출·총사업비·이익(억원). e: { land, other, by: { 용도: { price, build, cap, occ, kw } } }. 모르는 단가는 null 로 두고 손익분기로 답한다 */
   function feas(S, o, e) {
@@ -1070,6 +1098,6 @@
     return ccw(best.map(p => [(p[0] - cx) * k, (p[1] - cy) * k]));
   }
 
-  const api = { tidy, PODS, partsOf, podiums, clip, onBase, whyNone, USES, ECON, COST, feas, checks, zoneRule, grossOf, shareOf, areaOf, baseParts, baseUse, zoneRules, powerOf, structure, frame, baseColumns, basementColumns, towerColumns, columnsAt, colBox: box, SPAN, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
+  const api = { tidy, PODS, partsOf, podiums, clip, onBase, whyNone, USES, ECON, COST, feas, checks, zoneRule, grossOf, shareOf, areaOf, baseParts, baseUse, zoneRules, powerOf, careGuess, CARE, structure, frame, baseColumns, basementColumns, towerColumns, columnsAt, colBox: box, SPAN, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Massing = api;
 })(typeof self !== "undefined" ? self : this);

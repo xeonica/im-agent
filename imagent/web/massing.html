@@ -311,7 +311,7 @@ const incTitle = S => S.inc ? `인센티브 ${S.inc.n}개${S.inc.sure ? "" : "(�
 const numOf = () => { const k = SC.findIndex(s => s.o === cur); return gmode === "scen" && k >= 0 ? k + 1 : res.options.indexOf(cur) + 1; };
 function stats() {
   const a = kpis(), S = res.S, o = cur, n = numOf(), d = doubts(S).length, hit = M.checks(S, o, { by: st.by }).filter(c => c.level === "bad").length, over = (v, l) => l && v > l * 1.001 ? ` class="over"` : "";
-  $("stats").innerHTML = `<b>${S.inc && gmode !== "scen" ? "인센티브안 " : BASE && res === BASE.res && gmode !== "scen" ? "기본안 " : ""}${n ? n + "번 " : ""}${esc(a[0][0])}</b><span${over(o.farPct, S.law.far)}>용적률 ${nf(o.farPct, 1)}%</span><span${over(o.bcrPct, S.law.bcr)}>건폐율 ${nf(o.bcrPct, 1)}%</span><span>${o.floors}층, ${nf(o.height, 1)}m</span><span>지상 ${nf(o.far)}㎡</span>${S.mode === "extend" || !o.cars ? `<span>주차 ${nf(o.cars)}대</span>` : o.parkShort ? `<span class="over">법정 주차 ${nf(o.cars)}대 못 채움</span>` : `<span>주차 ${nf(o.stalls * o.bFloors)}대(법정 ${nf(o.cars)}대)</span>`}${d + hit ? `<button data-info>확인할 점 ${d + hit}가지</button>` : ""}<button data-draw>이 안 도면 보기</button>`;
+  $("stats").innerHTML = `<b>${S.inc && gmode !== "scen" ? "인센티브안 " : BASE && res === BASE.res && gmode !== "scen" ? "기본안 " : ""}${n ? n + "번 " : ""}${esc(a[0][0])}</b><span${over(o.farPct, S.law.far)}>용적률 ${nf(o.farPct, 1)}%</span><span${over(o.bcrPct, S.law.bcr)}>건폐율 ${nf(o.bcrPct, 1)}%</span><span>${o.floors}층, ${nf(o.height, 1)}m</span><span>지상 ${nf(o.far)}㎡</span>${S.mode === "extend" || !o.cars ? `<span>주차 ${nf(o.cars)}대</span>` : o.parkShort ? `<span class="over">법정 주차 ${nf(o.cars)}대 못 채움</span>` : `<span>주차 ${nf(o.stalls * o.bFloors)}대(법정 ${nf(o.cars)}대)</span>`}${o.escBad ? `<span class="over">피난 기준 못 채움</span>` : ""}${d + hit ? `<button data-info>확인할 점 ${d + hit}가지</button>` : ""}<button data-draw>이 안 도면 보기</button>`;
 }
 function kpis() {
   const o = cur, S = res.S, u = M.USES[S.tower.use], a = [];
@@ -365,7 +365,7 @@ function cards() {
   for (const b of $("lmode").children) { b.setAttribute("aria-pressed", b.dataset.v === gmode); b.textContent = b.dataset.v === "scen" ? `시나리오 ${SC.length}` : b.dataset.v === "inc" ? "인센티브안" : `기본안 ${BASE ? BASE.res.options.length : res && cur ? res.options.length : 0}`; }
   $("incHead").hidden = gmode !== "inc" || !cur; if (gmode === "inc" && cur && incPanel()) return;
   const scen = gmode === "scen", list = !cur ? [] : scen ? SC.map(s => [s.res.S, s.o, s.name]) : res.options.map(o => [res.S, o, `${podName(o) ? podName(o) + ", " : ""}${o.count}개 동 ${FORM[o.form]}`]);
-  $("cards").innerHTML = list.map(([S, o, name], i) => `<button data-i="${i}" aria-pressed="${o === cur}"><i>${i + 1}</i>${thumb(S, o)}<span><b>${esc(name)}</b><small>${o.floors}층, 용적률 ${nf(o.farPct)}%</small><small>지상 ${nf(o.far)}㎡</small>${S.mode === "extend" || !o.cars ? "" : o.parkShort ? `<small class="no">주차 ${nf(o.cars)}대 못 채움</small>` : `<small>주차 ${nf(o.stalls * o.bFloors)}/${nf(o.cars)}대</small>`}</span></button>`).join("") || (cur && scen ? `<p class="dim">담은 시나리오가 없습니다.</p><button id="cardAuto" style="display:block;text-align:center">지금 조합으로 만들기</button>` : "");
+  $("cards").innerHTML = list.map(([S, o, name], i) => `<button data-i="${i}" aria-pressed="${o === cur}"><i>${i + 1}</i>${thumb(S, o)}<span><b>${esc(name)}</b><small>${o.floors}층, 용적률 ${nf(o.farPct)}%</small><small>지상 ${nf(o.far)}㎡</small>${S.mode === "extend" || !o.cars ? "" : o.parkShort ? `<small class="no">주차 ${nf(o.cars)}대 못 채움</small>` : `<small>주차 ${nf(o.stalls * o.bFloors)}/${nf(o.cars)}대</small>`}${o.escBad ? `<small class="no">피난 기준 못 채움</small>` : ""}</span></button>`).join("") || (cur && scen ? `<p class="dim">담은 시나리오가 없습니다.</p><button id="cardAuto" style="display:block;text-align:center">지금 조합으로 만들기</button>` : "");
   const on = $("cards").querySelector("[aria-pressed=true]"); if (on) { const c = $("cards"), a = on.getBoundingClientRect(), b = c.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) c.scrollTop += a.top - b.top - 40; if (a.left < b.left || a.right > b.right) c.scrollLeft += a.left - b.left - 40; }
 }
 /** 이 부지의 인센티브 요소와 가능한 조합. 1차안의 판정이나 고른 등급이 바뀌면 다시 만든다 */
@@ -604,7 +604,7 @@ function drawSite() {
 }
 function floors() {
   const o = cur, F = [], S = res.S; for (let i = o.bFloors; i >= 1 && S.mode !== "extend"; i--) F.push(["B" + i, `지하 ${i}층`]);
-  for (let i = 1; i <= o.floors; i++) F.push([String(i), `${i}층`]); const old = $("floor").value, typical = String((o.base && o.region !== "off" ? o.base.floors : 0) + 1);
+  for (let i = 1; i <= o.floors; i++) F.push([String(i), `${i}층`]); const old = $("floor").value, typical = String(Math.min(o.floors, Math.max(2, (o.base && o.region === "on" ? o.base.floors : 0) + 1))); // 피난 경로가 보이는 2층 이상을 먼저 보인다
   $("floor").innerHTML = ""; for (const [v, t] of F) $("floor").add(new Option(t, v)); $("floor").value = F.some(f => f[0] === old) ? old : typical;
 }
 const floorName = f => f[0] === "B" ? `지하 ${f.slice(1)}층` : f + "층";
@@ -614,11 +614,13 @@ const drawCols = (S, o, f, k) => { const q = M.columnsAt(S, o, f); return q.wall
 const offCol = (cols, u, v) => [0, 2.4, -2.4, 3.6, -3.6].map(d => v + d).find(x => !cols.some(c => Math.abs(c.u - u) < 5 && Math.abs(c.v - x) < c.sy / 2 + 1)) ?? v;
 /** 한 층의 상세 평면: 벽, 창, 문, 계단, 승강기 */
 function wingSvg(g, k, only) {
-  const w = g.w, D0 = M.detail(g), inC = r => g.plan.cores.some(c => { const u = (r.u0 + r.u1) / 2, v = (r.v0 + r.v1) / 2; return u > c.u0 - 0.2 && u < c.u1 + 0.2 && v > c.v0 - 0.2 && v < c.v1 + 0.2; }), D = only ? { walls: D0.walls.filter(r => r.k === "core" && inC(r)), opens: D0.opens.filter(q => inC(q.r) && q.t !== "win"), stairs: D0.stairs, evs: D0.evs, labels: D0.labels.filter(l => inC({ u0: l.p[0], u1: l.p[0], v0: l.p[1], v1: l.p[1] })), lines: [] } : D0, P = r => M.localRect(w, r), at = (u, v) => M.at(w, u, v), thin = `stroke="#333" stroke-width="${0.5 * k}"`; let h = only ? "" : pl(M.corners(w), `fill="#fff" stroke="none"`);
+  const w = g.w, D0 = M.detail(g), inC = r => g.plan.cores.some(c => { const u = (r.u0 + r.u1) / 2, v = (r.v0 + r.v1) / 2; return u > c.u0 - 0.2 && u < c.u1 + 0.2 && v > c.v0 - 0.2 && v < c.v1 + 0.2; }), D = only ? { walls: D0.walls.filter(r => r.k === "core" && inC(r)), opens: D0.opens.filter(q => inC(q.r) && q.t !== "win"), stairs: D0.stairs, evs: D0.evs, vests: D0.vests, labels: D0.labels.filter(l => inC({ u0: l.p[0], u1: l.p[0], v0: l.p[1], v1: l.p[1] })), lines: [] } : D0, P = r => M.localRect(w, r), at = (u, v) => M.at(w, u, v), thin = `stroke="#333" stroke-width="${0.5 * k}"`; let h = only ? "" : pl(M.corners(w), `fill="#fff" stroke="none"`);
   if (!only) for (const r of g.plan.halls) h += pl(P(r), `fill="#f3f4f4" stroke="none"`); for (const r of g.plan.cores) h += pl(P(r), `fill="#f6f2fb" stroke="none"`);
+  for (const r of D.vests) { h += pl(P(r), `fill="#e3f3e6" stroke="none"`); } if (g.esc && g.esc.em) for (const r of D0.lob) h += pl(P(r), `fill="#e3f3e6" stroke="none"`);
   for (const l of D.lines) h += pl(P(l.rect), l.kind === "glass" ? `fill="#cfe6ee" stroke="#4d6a72" stroke-width="${0.4 * k}"` : `fill="none" stroke="#9aa" stroke-width="${0.45 * k}"`);
   for (const s of D.stairs) { const r = s.r, V = s.run === "v", L = V ? r.v1 - r.v0 : r.u1 - r.u0, W = V ? r.u1 - r.u0 : r.v1 - r.v0, q = (t, x) => V ? at(r.u0 + x, r.v0 + t) : at(r.u0 + t, r.v0 + x), a = Math.min(1.3, L * 0.24), b = L - a; for (let y = a; y < b + 0.01; y += 0.28) h += ln(q(y, 0.1), q(y, W - 0.1), `stroke="#777" stroke-width="${0.4 * k}"`); h += ln(q(a, W / 2), q(b, W / 2), `stroke="#333" stroke-width="${0.9 * k}"`) + arrow(q(a * 0.6, W * 0.25), q(b * 0.92, W * 0.25), k * 0.55, "#333"); }
-  for (const r of D.evs) { const q = P(r); h += pl(q, `fill="#fff" ${thin}`) + ln(q[0], q[2], thin) + ln(q[1], q[3], thin); }
+  D.evs.forEach(r => { const q = P(r), em = r.em; h += pl(q, `fill="${em ? "#ffe9c7" : "#fff"}" ${thin}`) + ln(q[0], q[2], thin) + ln(q[1], q[3], thin); if (em) h += halo(...M.centroid(q), "비상용", Math.min(7 * k, 0.7), "#8a4b00"); });
+  if (0.55 > 2.2 * k) for (const r of D.vests) h += txt(...at(...r.p), "부속실", 0.5, "middle", 600, "#1d6b34");
   h += D.walls.map(r => pl(P(r), `fill="${r.k === "in" ? "#555" : "#1b1b1b"}" stroke="none"`)).join("");
   for (const o of D.opens) {
     const r = o.r, H = r.u1 - r.u0 > r.v1 - r.v0, a = H ? r.u0 : r.v0, b = H ? r.u1 : r.v1, c = H ? [r.v0, r.v1] : [r.u0, r.u1], q = (t, x) => H ? at(t, x) : at(x, t), m = (c[0] + c[1]) / 2;
@@ -632,6 +634,16 @@ function wingSvg(g, k, only) {
   if (!only && g.use === "datacenter") for (const r of g.plan.units) h += halo(...at((r.u0 + r.u1) / 2, offCol(g.st.cols, (r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2)), `데이터홀 ${nf((r.u1 - r.u0) * (r.v1 - r.v0))}㎡`, Math.min(11 * k, 1.8), "#0b5f6d");
   return h;
 }
+/** 가장 먼 곳에서 계단까지 걷는 길과 거리 */
+function wayOut(path, far, k, gates, gap) {
+  if (!path || path.length < 2) return ""; const C = "#0a7d33"; let h = gates ? ln(...gates, `stroke="${C}" stroke-width="${0.7 * k}" stroke-dasharray="${1.5 * k} ${2.5 * k}"`) + halo(...mid2(...gates, 0.5), `계단 사이 ${nf(gap, 1)}m`, 8 * k, C) : "";
+  h += `<path d="M${path.map(p => p[0].toFixed(2) + " " + (-p[1]).toFixed(2)).join("L")}" fill="none" stroke="#fff" stroke-width="${3.4 * k}"/><path d="M${path.map(p => p[0].toFixed(2) + " " + (-p[1]).toFixed(2)).join("L")}" fill="none" stroke="${C}" stroke-width="${1.7 * k}" stroke-dasharray="${5 * k} ${2.5 * k}"/>` + arrow(path[path.length - 2], path[path.length - 1], k, C) + `<circle cx="${path[0][0]}" cy="${-path[0][1]}" r="${3 * k}" fill="${C}" stroke="#fff" stroke-width="${0.8 * k}"/>`;
+  const i = path.slice(1).reduce((m, p, i, a) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1]) > Math.hypot(path[m + 1][0] - path[m][0], path[m + 1][1] - path[m][1]) ? i : m, 0); return h + halo(...mid2(path[i], path[i + 1], 0.5), `피난 ${nf(far, 1)}m`, 10 * k, C);
+}
+/** 가장 멀리 떨어진 두 점 */
+const farPair = ps => { let b = null; ps.forEach((p, i) => ps.slice(i + 1).forEach(q => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (!b || d > b[2]) b = [p, q, d]; })); return b && b.slice(0, 2); };
+/** 저층부에 더한 계단 */
+const baseStairSvg = (o, k) => (o.baseStairs || []).map(q => { const [a, b, c, d] = q.poly, t = 1.6 / Math.hypot(b[0] - a[0], b[1] - a[1]); let h = pl(q.poly, `fill="#f6f2fb" stroke="#1b1b1b" stroke-width="0.25"`) + ln(mid2(a, b, t), mid2(d, c, t), `stroke="#1b1b1b" stroke-width="0.15"`); for (let i = 1; i < 13; i++) { const x = t + 0.17 + (0.83 - t - 0.17) * i / 12; h += ln(mid2(a, b, x), mid2(d, c, x), `stroke="#777" stroke-width="${0.4 * k}"`); } return h + ln(mid2(d, c, t * 0.2), mid2(d, c, t * 0.8), `stroke="#fff" stroke-width="0.3"`); }).join("");
 /** 기준선 번호는 도면의 왼쪽에서 오른쪽, 아래에서 위로 매긴다. 동이 돌아가 있으면 순서를 뒤집는다 */
 const flipped = a => Math.abs(a[0]) > 0.7 ? a[0] < 0 : a[1] < 0, gridNo = (n, i, a) => flipped(a) ? n - i : i + 1;
 /** 동의 기둥 열 중심선과 번호(X1…, Y1…) */
@@ -660,13 +672,15 @@ function drawPlan(f = $("floor").value) {
       if (base) {
         h += (n === 1 ? openSvg(o, k) : "") + basePath(o.base, `stroke-width="${2.2 * k}" fill="${o.base.existing ? "#eceeef" : "#fff8ea"}"`);
         if (!o.base.existing) h += shops(k, M.baseUse(o.base, n - 1) === "retail", n === 1); for (const t of o.region === "on" ? o.towers : []) for (const g of t.groups) if (g.f0 === 0) h += wingSvg(g, k, 1);
+        h += baseStairSvg(o, k);
         for (const q of M.partsOf(o.base)) { const c = spotOf(q), busy = o.base.existing ? [] : M.columnsAt(S, o, f).columns.map(x => [x.x, x.y]).concat(o.bCores.map(x => M.centroid(x))), y = [0, 3, -3, 6, -6, 9, -9].map(d => c[1] + d).find(y => M.inside([c[0], y], q.outer) && !busy.some((b, i) => Math.abs(b[0] - c[0]) < 6 && Math.abs(b[1] - y) < (i < busy.length - o.bCores.length ? 1.6 : 6))) ?? c[1]; h += halo(c[0], y, o.base.existing ? "기존 층(내부는 현황 도면 필요)" : baseNameAt(o, n - 1) + (n === 1 ? " · 로비" : ""), 12 * k); }
       } else if (o.base && o.region === "on") h += basePath(o.base, `stroke="#999" stroke-width="${0.8 * k}"`);
       for (const [g, i] of act) { h += wingSvg(g, k); const w = g.w, cs = M.corners(w); h += dim(cs[0], cs[1], 9 * k, k) + dim(cs[1], cs[2], 9 * k, k) + (g.w.tail ? "" : txt(...M.at(w, 0, w.D / 2 + 9 * k), `${i + 1}동`, 12 * k, "middle", 700)); }
       if (n === 1) h += rampTop(k); for (const [g] of act) h += drawGrid(g, k); if (base && !act.length && !o.base.existing) h += drawGrid({ w: Object.assign({ L: 0, D: 0 }, M.podiumGrid(S, o).f), st: Object.assign({ cols: [1] }, M.podiumGrid(S, o)) }, k, M.partsOf(o.base).flatMap(q => q.outer)); h += drawCols(S, o, f, k);
+      if (n > 1 && o.esc) { for (const q of o.esc.floors) if (n >= q.from && n <= q.to) h += wayOut(q.path, q.far, k, q.two && q.stairs > 1 && farPair(q.gates), q.gap); if (base && o.esc.base) for (const q of o.esc.base.parts) h += wayOut(q.path, q.far, k, q.two && q.stairs > 1 && farPair(q.gates), q.gap); }
       return h + north(bounds(box)[2] + 26 * k, bounds(box)[3] - 10 * k, k);
     };
-    sub = (o.mix.length > 1 ? (base && !act.length ? baseNameAt(o, n - 1) : gu.name) + " · " : "") + `바닥 ${nf(A, 1)}㎡(${py(A)}평)` + (units && gu.unitWord ? ` · ${units}${gu.unitWord}` : "") + " · 단위 m"; note = act.length ? frameNote(act[0][0]) + ". 승강기 대수는 교통량 계산 전" + (act.some(([g], i) => act.filter(([q]) => q !== g || true).filter(([, j]) => j === act[i][1]).reduce((s, [q]) => s + M.detail(q).stairs.length, 0) < 2) ? ". 계단이 한 곳인 동이 있음: 직통계단 2곳이 필요한 규모인지 확인 필요" : "") : !base ? "" : o.base.existing ? "기존 건물의 기둥은 현황 도면이 있어야 그릴 수 있음" : `저층부 기둥 간격 ${nf(+S.tower.span || M.SPAN.open, 1)}m(어림값)` + (o.region === "on" ? ". 큰 네모는 위층 동에서 내려온 기둥·벽" : "");
+    sub = (o.mix.length > 1 ? (base && !act.length ? baseNameAt(o, n - 1) : gu.name) + " · " : "") + `바닥 ${nf(A, 1)}㎡(${py(A)}평)` + (units && gu.unitWord ? ` · ${units}${gu.unitWord}` : "") + " · 단위 m"; note = act.length ? frameNote(act[0][0]) + ". 승강기 대수는 교통량 계산 전" + (n > 1 ? ". 초록 점선은 가장 먼 곳에서 계단까지의 피난 경로" : "") : !base ? "" : o.base.existing ? "기존 건물의 기둥은 현황 도면이 있어야 그릴 수 있음" : `저층부 기둥 간격 ${nf(+S.tower.span || M.SPAN.open, 1)}m(어림값)` + (o.region === "on" ? ". 큰 네모는 위층 동에서 내려온 기둥·벽" : "");
   }
   const [a, b, c, d] = bounds(box); return sheet(a - 6, b - 6, c + 6, d + 6, body, floorName(f) + " 평면도", sub, note);
 }
@@ -686,14 +700,14 @@ function parkSvg(S, o, f, k) {
   for (const t of q.turns) h += pl(t, `fill="#fff3d1" stroke="#a07a00" stroke-width="${0.9 * k}" stroke-dasharray="${4 * k} ${3 * k}"`) + txt(...M.centroid(t), "회차", 9 * k, "middle", 600, "#7a5d00");
   for (const r of q.rooms) h += pl(r, `fill="#f4f1ea" stroke="#111" stroke-width="${1.6 * k}"`) + txt(...M.centroid(r), "기계·전기실", Math.min(9 * k, 1.6), "middle", 500);
   if (q.ramp) h += rampSvg(q, k, 0, f === "B1" ? "지상에서 내려옴" : "위층에서 내려옴"); for (const l of q.liftPolys || []) h += pl(l, `fill="#fff" stroke="#111" stroke-width="${1.6 * k}"`) + ln(l[0], l[2], `stroke-width="${0.5 * k}"`) + ln(l[1], l[3], `stroke-width="${0.5 * k}"`) + txt(...M.centroid(l), "차량 승강기", Math.min(8 * k, 0.9), "middle", 600);
-  for (const c of o.bCores) h += pl(c, `fill="#fff" stroke="#111" stroke-width="${2 * k}"`) + txt(...M.centroid(c), "코어", 9 * k, "middle", 600);
-  return h + drawCols(S, o, f, k) + (o.park && o.park.moved || []).map(([c]) => pl(c, `fill="none" stroke="#d11" stroke-width="${0.7 * k}" stroke-dasharray="${2 * k} ${1.5 * k}"`)).join("") + (o.park && o.park.hits || []).map(p => pl(p, `fill="none" stroke="#d11" stroke-width="${2.2 * k}"`)).join("") + north(bounds(S.site.poly)[2] + 26 * k, bounds(S.site.poly)[3] - 10 * k, k);
+  for (const c of o.bCores) h += pl(c, `fill="#fff" stroke="#111" stroke-width="${2 * k}"`); for (const t of o.towers) for (const g of t.groups) if (g.f0 === 0) h += wingSvg(g, k, 1);
+  return h + drawCols(S, o, f, k) + (o.esc && o.esc.park ? wayOut(o.esc.park.path, o.esc.park.far, k) : "") + (o.park && o.park.moved || []).map(([c]) => pl(c, `fill="none" stroke="#d11" stroke-width="${0.7 * k}" stroke-dasharray="${2 * k} ${1.5 * k}"`)).join("") + (o.park && o.park.hits || []).map(p => pl(p, `fill="none" stroke="#d11" stroke-width="${2.2 * k}"`)).join("") + north(bounds(S.site.poly)[2] + 26 * k, bounds(S.site.poly)[3] - 10 * k, k);
 }
 /** 저층부: 두꺼운 바깥벽과 유리, 기둥 열에 맞춘 점포 칸막이, 가게 입구 */
 function shops(k, retail, ground) {
-  const q = M.shopPlan(res.S, cur); let h = M.partsOf(cur.base).map(x => x.loops.map(l => pl(l, `stroke="#1b1b1b" stroke-width="0.35"`)).join("")).join("");
+  const q = M.shopPlan(res.S, cur, !ground); let h = M.partsOf(cur.base).map(x => x.loops.map(l => pl(l, `stroke="#1b1b1b" stroke-width="0.35"`)).join("")).join("");
   for (const [a, b] of q.fronts) h += ln(a, b, `stroke="#fff" stroke-width="0.28"`) + ln(a, b, `stroke="#2b6c80" stroke-width="${0.9 * k}"`);
-  if (retail) { for (const [a, b, glass] of q.walls) h += glass ? ln(a, b, `stroke="#2b6c80" stroke-width="0.12"`) : ln(a, b, `stroke="#333" stroke-width="0.15"`); if (ground) for (const [p, n] of q.doors) h += pl([[p[0] + n[0] * 0.2, p[1] + n[1] * 0.2], [p[0] - n[0] * 1.1 - n[1] * 0.6, p[1] - n[1] * 1.1 + n[0] * 0.6], [p[0] - n[0] * 1.1 + n[1] * 0.6, p[1] - n[1] * 1.1 - n[0] * 0.6]], `fill="#111" stroke="none"`); }
+  if (retail) { for (const [a, b, glass] of q.walls) h += glass ? ln(a, b, `stroke="#2b6c80" stroke-width="0.12"`) : ln(a, b, `stroke="#333" stroke-width="0.15"`); if (ground) for (const [p, n] of q.doors) if (!(cur.baseStairs || []).some(s => M.polyDist([p, [p[0] + n[0], p[1] + n[1]], p], s.poly) < 0.6)) h += pl([[p[0] + n[0] * 0.2, p[1] + n[1] * 0.2], [p[0] - n[0] * 1.1 - n[1] * 0.6, p[1] - n[1] * 1.1 + n[0] * 0.6], [p[0] - n[0] * 1.1 + n[1] * 0.6, p[1] - n[1] * 1.1 - n[0] * 0.6]], `fill="#111" stroke="none"`); }
   return h;
 }
 /** 1층과 배치도에 그리는 지하주차장 입구와 길에서 들어오는 방향 */
@@ -717,8 +731,12 @@ function levels(o, x, k, deep, bh) {
 }
 /** 자르는 자리: 승강기 안에서 양쪽 외벽의 창을 가장 많이 지나는 곳 */
 function cutPoint(w, D, ev, long) { const k = long ? "v" : "u", a = ev[k + 0] + 0.25, b = ev[k + 1] - 0.25; let best = null; for (let i = 0; i <= 12; i++) { const x = a + (b - a) * i / 12, hit = D.opens.filter(q => (q.t === "win" || q.t === "door") && q.side && (q.side[0] === "u") === long && x > q.r[k + 0] + 0.1 && x < q.r[k + 1] - 0.1).length * 10 - D.walls.filter(r => x > r[k + 0] - 0.1 && x < r[k + 1] + 0.1 && r[k + 1] - r[k + 0] < 0.6).length * 3 - Math.abs(i - 6) * 0.1; if (!best || hit > best.hit) best = { hit, x }; } const o = (ev[(long ? "u" : "v") + 0] + ev[(long ? "u" : "v") + 1]) / 2; return long ? M.at(w, o, best.x) : M.at(w, best.x, o); }
+/** 다른 동의 벽을 길이 방향으로 타고 자르지 않게 자르는 자리를 조금 옮긴다 */
+function clearCut(o, p, d) {
+  let best = null; for (const s of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]) { const q = [p[0] - d[1] * s, p[1] + d[0] * s]; let bad = 0; for (const t of o.towers) for (const g of t.groups) if (g.f0 === 0) for (const r of M.detail(g).walls) for (const [a, b] of M.cut(M.localRect(g.w, r), q, d)) if (b - a > 1.5) bad += b - a; if (!best || bad < best.bad - 0.5) best = { q, bad }; } return best.q;
+}
 function drawSection(cutdir = self_cut()) {
-  const S = res.S, o = cur, g0 = o.towers[0].groups[0], w = g0.w, long = (w.L >= w.D) === (cutdir === "long"), D0 = M.detail(g0), ev = D0.evs[0] || g0.plan.cores[0], open = ((o.base || {}).open || []).length, p = open ? [w.x, w.y] : cutPoint(w, D0, ev, long), d = M.axes(w)[long ? 0 : 1], T = poly => M.cut(poly, p, d), s = T(S.site.poly), bh = M.B_FH, deep = S.mode === "extend" ? 0 : o.bFloors * bh, X = q => (q[0] - p[0]) * d[0] + (q[1] - p[1]) * d[1];
+  const S = res.S, o = cur, g0 = o.towers[0].groups[0], w = g0.w, long = (w.L >= w.D) === (cutdir === "long"), D0 = M.detail(g0), ev = D0.evs[0] || g0.plan.cores[0], d = M.axes(w)[long ? 0 : 1], open = (o.base || {}).open || [], core0 = cutPoint(w, D0, ev, long), inCore = !open.length || open.some(x => M.cut(x.poly, core0, d).length), p = clearCut(o, inCore ? core0 : [w.x, w.y], d), T = poly => M.cut(poly, p, d), s = T(S.site.poly), bh = M.B_FH, deep = S.mode === "extend" ? 0 : o.bFloors * bh, X = q => (q[0] - p[0]) * d[0] + (q[1] - p[1]) * d[1];
   const x0 = s[0][0], x1 = s[s.length - 1][1], top = o.height, SL = 0.25, mat = deep ? 1.2 : 1, foot = -deep - mat;
   return sheet(x0 - 18, foot - 8, x1 + 26, Math.max(top + 9, S.law.height ? S.law.height + 3 : 0), k => {
     const B = [], Wt = [], box = (L, a, b, z0, z1) => { if (b - a > 0.005 && z1 - z0 > 0.005) L.push(`M${a.toFixed(2)} ${(-z0).toFixed(2)}H${b.toFixed(2)}V${(-z1).toFixed(2)}H${a.toFixed(2)}Z`); }, R = (a, b, z0, z1, f, sw = 0) => pl([[a, z0], [b, z0], [b, z1], [a, z1]], `fill="${f}" stroke="${sw ? "#333" : "none"}" stroke-width="${sw * k}"`), line = (a, b, c = "#333", sw = 0.6) => ln(a, b, `stroke="${c}" stroke-width="${sw * k}"`);
@@ -755,7 +773,7 @@ function drawSection(cutdir = self_cut()) {
     for (const x of [x0, x1]) h += ln([x, foot], [x, H], `stroke="#c22b1d" stroke-width="${k}" stroke-dasharray="${10 * k} ${3 * k} ${2 * k} ${3 * k}"`); h += txt(x0 + 4 * k, H - 5 * k, "대지경계선", 10.5 * k, "start", 400, "#c22b1d");
     if (S.law.height) h += ln([x0 - 14, S.law.height], [x1 + 14, S.law.height], `stroke="#c22b1d" stroke-width="${k}" stroke-dasharray="${5 * k} ${4 * k}"`) + txt(x1 - 4 * k, S.law.height + 8 * k, `최대높이 ${nf(S.law.height)}m`, 10.5 * k, "end", 400, "#c22b1d");
     return h + gridTags(g0, X, foot - 4, g0.z1, k) + levels(o, x1 + 5, k, deep, bh) + dim([x0 - 5, top], [x0 - 5, 0], 8 * k, k, `높이 ${nf(top, 1)}m`) + (deep ? dim([x0 - 5, 0], [x0 - 5, -deep], 8 * k, k, nf(deep, 1)) : "");
-  }, "단면도", `1동 코어를 지나 ${long ? "긴" : "짧은"} 방향으로 자른 모습 · ${M.USES[S.tower.use].name} 층고 ${nf(S.tower.fh, 1)}m · 단위 m`, "바닥판 0.25m, 보와 기초 두께, 옥탑 4.5m는 어림값");
+  }, "단면도", `${inCore ? "1동 코어" : "1동 가운데와 마당"}${inCore ? "를" : "을"} 지나 ${long ? "긴" : "짧은"} 방향으로 자른 모습 · ${M.USES[S.tower.use].name} 층고 ${nf(S.tower.fh, 1)}m · 단위 m`, "바닥판 0.25m, 보와 기초 두께, 옥탑 4.5m는 어림값");
 }
 const FACE = { S: ["남쪽", 0, -1], E: ["동쪽", 1, 0], N: ["북쪽", 0, 1], W: ["서쪽", -1, 0] };
 function drawElev(f = face) {

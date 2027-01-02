@@ -845,3 +845,40 @@ def test_height_only_incentives():
     console.log(JSON.stringify({ ok: c.ok.map(x => [x.parts.map(p => p.id).sort().join("+"), x.far, x.height, x.bcr, x.stack]), no: c.no.length, far: F.incentiveParts(F.judge({ inputs: [], items: H }, ["office"], {}), Object.assign({}, o, { road: 20 })).left.length }))""")
     ok = {k: v for k, *v in r["ok"]}
     assert ok == {"h-a": [800, 69, 40, "one"], "h-b": [800, 75, 0, "one"], "h-top": [800, 120, 0, "one"], "h-a+h-b": [800, 80, 40, "yes"]} and r["no"] == 2 and r["far"] == 1
+
+
+ESCAPE_JS = """
+const M = require(process.argv[1]), out = [], S0 = { mode: "new", site: { poly: [[0,0],[62,0],[62,48],[0,48]], edges: [0,1,2,3].map(i => ({ road: i ? 0 : 15, setback: 1 })) }, law: { bcr: 60, far: 500, height: 0, lat: 37.5 } };
+for (const [use, floors] of [["officetel", 2], ["hotel", 3], ["office", 2], ["senior", 2], ["housing", 2]]) {
+  const r = M.searchAll(Object.assign({}, S0, { podium: { floors, use: "retail", fh: 4.5 }, tower: { use, maxCount: 2 } }), 120);
+  for (const o of r.options) {
+    const names = Object.fromEntries(M.checks(r.S, o, {}).map(c => [c.name, c.level]));
+    for (const x of o.towers) for (const g of x.groups) {
+      const D = M.detail(g), size = q => (q.u1 - q.u0) * (q.v1 - q.v0);
+      if (g.esc.sp && D.vests.length !== D.stairs.length) out.push([use, "부속실 수", D.vests.length, D.stairs.length]);
+      if (D.vests.some(q => size(q) < 3.9)) out.push([use, "부속실 크기", Math.min(...D.vests.map(size))]);
+    }
+    for (const q of o.esc.floors) if (q.to >= 2 && !o.escBad) {
+      if (!(q.far > 3 && q.far <= q.lim) || q.path.length < 2) out.push([use, "거리", q.far]);
+      if (q.two && (q.stairs < 2 || q.gap < q.need - 0.05)) out.push([use, "계단 사이", q.gap, q.need]);
+      const line = q.path.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - q.path[i][0], p[1] - q.path[i][1]), 0), direct = Math.min(...q.gates.map(g => Math.hypot(g[0] - q.path[0][0], g[1] - q.path[0][1])));
+      if (Math.abs(line - q.far) > 0.6 || q.far < direct - 0.6) out.push([use, "경로 길이", line, q.far, direct]);
+    }
+    if (o.escBad !== Object.entries(names).some(([k, v]) => v === "bad" && /계단|피난|비상용/.test(k))) out.push([use, "판정", o.escBad, names]);
+    if (o.base && !o.esc.base) out.push([use, "저층부 없음"]);
+  }
+  const first = r.options.findIndex(o => o.escBad); if (first >= 0 && r.options.slice(first).some(o => !o.escBad && !o.parkShort)) out.push([use, "순서"]);
+  out.push(["n", r.options.length]);
+}
+// 계단을 하나 없애거나 문을 막으면 기준 미달로 잡아야 한다
+const r = M.searchAll(Object.assign({}, S0, { tower: { use: "hotel", maxCount: 1, forms: ["bar"] } }), 80), o = r.options[0], g = o.towers[0].groups[0], D = M.detail(g), keep = D.stairs.slice();
+D.stairs = keep.slice(0, 1); const one = M.egress(r.S, o).bad.join(); D.stairs = keep; D.opens = D.opens.filter(q => !q.fire); const shut = M.egress(r.S, o).bad.join();
+console.log(JSON.stringify({ out: out.filter(x => x[0] !== "n"), n: out.filter(x => x[0] === "n").map(x => x[1]), one, shut }));
+"""
+
+
+def test_escape_distances_and_stairs_are_measured_on_the_plan():
+    """피난: 거리는 그린 문과 복도를 따라 재고, 계단 두 곳의 간격·부속실·저층부 계단을 그리며, 미달이면 표시한다."""
+    r = json.loads(subprocess.run(["node", "-e", ESCAPE_JS, str(ENGINE)], capture_output=True, text=True, check=True).stdout)
+    assert r["out"] == [] and min(r["n"]) > 0
+    assert "한 곳뿐" in r["one"] and r["shut"]

@@ -440,6 +440,31 @@ def test_incentive_limits_stay_on_the_scheme():
     assert new["limits"]["far"]["value"] == 600 and P.scheme(new)["incentive"]["far"]["value"] == 720
 
 
+def test_short_parking_is_not_reported_as_met():
+    """법정 주차를 그려 내지 못한 안은 충족으로 적지 않고 확인할 값으로 알린다."""
+    from imagent.deal import Deal
+    from imagent.estimate import scale_review
+    rec, x = _screen_case("오피스텔", {"officetel": {"price": 3500, "by": "person"}}, 21)
+    assert not any(n["key"] == "chosen.parking" for n in P.needs(rec))
+    row = {k: x[k] for k in ("metrics", "parking", "checks", "wings", "forms", "region", "geom") if k in x}
+    row["metrics"] = {**row["metrics"], "park_short": True, "stalls": 0}
+    bad = P.choose(rec["id"], drawn=row)
+    assert any(n["key"] == "chosen.parking" for n in P.needs(bad)) and P.summary(bad)["chosen"]["park_short"]
+    d = Deal({"meta": {"deal_id": "t", "massing": P.im_inputs(bad)[1]}})
+    from imagent.cli import SCALE_SRC
+    d.add_source(SCALE_SRC)
+    scale_review.massing_tables(d)
+    park = next(r for r in d.table("scale_limits")["rows"] if r["item"] == "주차(대)")
+    assert park["verdict"] == "주차 못 채움" and park["plan"].is_blank
+
+
+def test_columns_follow_wing_direction():
+    import math
+    from imagent.render.massing_art import _columns
+    q = _columns({"w": {"a": math.pi / 2}, "columns": [{"x": 10, "y": 5, "sx": 2, "sy": 1}]})[0]
+    assert max(p[0] for p in q) - min(p[0] for p in q) == pytest.approx(1) and max(p[1] for p in q) - min(p[1] for p in q) == pytest.approx(2)
+
+
 def test_mixed_building_cost_is_weighted():
     """섞은 개발의 공사비는 건물 전체를 오피스로 보지 않고 자산별 단가를 면적으로 가중한다. 단가는 화면과 같다."""
     import re

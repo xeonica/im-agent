@@ -34,6 +34,13 @@
     }
     return Math.sqrt(m);
   }
+  /** 두 다각형이 lim 보다 가까운가. 둘레 상자만으로 먼 것이 분명하면 변끼리 재지 않는다(답은 polyDist(p, q) < lim 과 같다) */
+  function within(p, q, lim) {
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity, e = Infinity, f = -Infinity, g = Infinity, h = -Infinity;
+    for (const z of p) { if (z[0] < a) a = z[0]; if (z[0] > b) b = z[0]; if (z[1] < c) c = z[1]; if (z[1] > d) d = z[1]; }
+    for (const z of q) { if (z[0] < e) e = z[0]; if (z[0] > f) f = z[0]; if (z[1] < g) g = z[1]; if (z[1] > h) h = z[1]; }
+    return !(e - b > lim || a - f > lim || g - d > lim || c - h > lim) && polyDist(p, q) < lim;
+  }
   /** 두 직사각형 사이 거리. lim 보다 먼 것이 외접원만으로 분명하면 그 하한(lim 이상)을 바로 돌려준다 — lim 과 견줄 때만 쓴다 */
   function rectGap(p, q, lim) {
     const x = (p[0][0] + p[2][0] - q[0][0] - q[2][0]) / 2, y = (p[0][1] + p[2][1] - q[0][1] - q[2][1]) / 2;
@@ -1162,6 +1169,7 @@
   }
   /** 볼록한 장애물이 띠와 겹치는 u 범위 */
   function shade(q, v0, v1, m) {
+    let lo = Infinity, hi = -Infinity; for (const z of q) { if (z[1] < lo) lo = z[1]; if (z[1] > hi) hi = z[1]; } if (hi < v0 - m || lo > v1 + m) return null;
     let p = q.slice(); for (const [s, c] of [[1, v0 - m], [-1, v1 + m]]) { const r = []; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], da = s * (a[1] - c), db = s * (b[1] - c); if (da >= 0) r.push(a); if ((da < 0) !== (db < 0)) r.push([a[0] + (b[0] - a[0]) * da / (da - db), c]); } p = r; if (!p.length) return null; }
     const u = p.map(x => x[0]); return [Math.min(...u) - m, Math.max(...u) + m];
   }
@@ -1187,7 +1195,7 @@
     const inFeet = (u, v) => G.feet.some(f => inside([u, v], f)), fit = (r, w) => { const [a, b] = r.x, own = !inFeet((a + b) / 2, r.side > 0 ? r.a + 1 : r.b - 1), g = own ? 0.9 : 0, t = 3 * w + g, n = Math.floor((b - a + g + 1e-6) / t); return { own, n: n * 3 + Math.max(0, Math.min(2, Math.floor((b - a - n * t + 1e-6) / w))) }; };
     let total = 0; for (const r of rows) { r.w = q.w; Object.assign(r, fit(r, r.w)); total += r.n; }
     if (q.wide) { let e = 0; for (const r of rows.slice().sort((a, b) => b.n - a.n)) { if (e >= total * 0.3) break; const f = fit(r, 2.6); total += f.n - r.n; r.n = f.n; r.w = 2.6; e += f.n; } }
-    const hits = [], lanes = [...live].map(s => rectP(s.s[0], s.s[1], s.a, s.b)).concat(use.map(l => rectP(l.u0, l.u1, l.v0, l.v1))); for (const c of G.cols) if (lanes.some(l => polyDist(l, c) < 1e-6 || inside(c[0], l))) hits.push(c); const clash = hits.length;
+    const hits = [], lanes = [...live].map(s => rectP(s.s[0], s.s[1], s.a, s.b)).concat(use.map(l => rectP(l.u0, l.u1, l.v0, l.v1))); for (const c of G.cols) if (lanes.some(l => within(l, c, 1e-6) || inside(c[0], l))) hits.push(c); const clash = hits.length;
     return { rows, live: [...live], links: use, turns, n: total, clash, hits, lanes, ramp };
   }
   /** 그린 칸 만들기. 코어에서 가까운 줄부터 장애인 칸, 경사로에서 먼 줄 끝은 기계·전기실 */
@@ -1206,7 +1214,7 @@
   /** 차로에 걸린 위층 기둥을 가장 가까운 차로 밖 자리로 옮긴다(실제로는 전이보가 필요). 못 옮긴 기둥만 hits 에 남는다 */
   function clearLanes(b) {
     const { G, F } = b, stop = [...F.lanes, ...G.blocks, ...(F.ramp ? [rectP(F.ramp.a, F.ramp.b, F.ramp.v0, F.ramp.v1)] : [])], cols = G.cols.slice(); b.moved = []; b.shift = 0;
-    for (const c of F.hits) { const i = G.cols.indexOf(c); let to = null, far = 0; for (let d = 0.2; d <= SHIFT && !to; d += 0.2) for (const [x, y] of [[0, 1], [0, -1], [1, 0], [-1, 0], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]]) { const p = c.map(z => [z[0] + x * d, z[1] + y * d]); if (p.every(z => inside(z, G.p)) && !stop.some(s => polyDist(s, p) < 1e-6 || inside(p[0], s) || inside(centroid(s), p)) && !cols.some((z, j) => j !== i && polyDist(z, p) < 0.5)) { to = p; far = d; break; } }
+    for (const c of F.hits) { const i = G.cols.indexOf(c); let to = null, far = 0; for (let d = 0.2; d <= SHIFT && !to; d += 0.2) for (const [x, y] of [[0, 1], [0, -1], [1, 0], [-1, 0], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]]) { const p = c.map(z => [z[0] + x * d, z[1] + y * d]); if (p.every(z => inside(z, G.p)) && !stop.some(s => within(s, p, 1e-6) || inside(p[0], s) || inside(centroid(s), p)) && !cols.some((z, j) => j !== i && within(z, p, 0.5))) { to = p; far = d; break; } }
       if (to) { cols[i] = to; b.moved.push([c, to]); b.shift = Math.max(b.shift, far); } }
     if (b.moved.length) { b.G = Object.assign({}, G, { cols }); b.F = parkFloor(b.G, ...b.args) || Object.assign({}, F, { n: 0, rows: [] }); } // 옮긴 기둥 자리를 빼고 칸을 다시 나눈다
   }
@@ -1223,7 +1231,7 @@
           for (let k = Math.floor((G.v0 - v) / pitch) - 1; v + k * pitch < G.v1; k++) for (const side of [1, -1]) {
             const a = v + k * pitch, r0 = side > 0 ? a + LANE : a - dep, r1 = r0 + dep; let L = both(bandIn(G.p, r0, r1), bandIn(G.p, a, a + LANE)); if (!L.length) continue; for (const b of [...G.blocks, ...G.cols]) { const s = shade(b, r0, r1, 0.3); if (s) L = minus(L, s[0], s[1]); } for (const b of G.blocks) { const s = shade(b, a, a + LANE, 0.3); if (s) L = minus(L, s[0], s[1]); }
             for (const [x, y] of L) if (y - x >= l) for (const u of y - x - l > 12 ? [x, (x + y - l) / 2, y - l] : [x, y - l]) for (const dir of kind === "ramp" ? [1, -1] : [1]) { // dir: 내려가는 방향
-              const F = parkFloor(G, v, q, { k, side, a: u, b: u + l, v0: r0, v1: r1, dir, top, kind }); if (!F) continue; const head = [dir > 0 ? u : u + l, (r0 + r1) / 2], road = G.roads.length ? Math.min(...G.roads.map(e => ptSeg(head, e[0], e[1]))) : 0, on = rectP(u, u + l, r0, r1), s = F.n - 2 * F.clash - 0.08 * road - (kind === "ramp" ? 0 : 12 * G.base.filter(b => { const c = on.filter(z => inside(z, b)).length; return c && c < on.length; }).length) - 4 * G.pods.filter(c => polyDist(c, on) < 0.1).length; if (top8.length < 8 || s > top8[7].s) { top8.push({ s, F, G, top, road, args: [v, q, { k, side, a: u, b: u + l, v0: r0, v1: r1, dir, top, kind }] }); top8.sort((x, y) => y.s - x.s); top8.length = Math.min(8, top8.length); }
+              const F = parkFloor(G, v, q, { k, side, a: u, b: u + l, v0: r0, v1: r1, dir, top, kind }); if (!F) continue; const head = [dir > 0 ? u : u + l, (r0 + r1) / 2], road = G.roads.length ? Math.min(...G.roads.map(e => ptSeg(head, e[0], e[1]))) : 0, on = rectP(u, u + l, r0, r1), s = F.n - 2 * F.clash - 0.08 * road - (kind === "ramp" ? 0 : 12 * G.base.filter(b => { const c = on.filter(z => inside(z, b)).length; return c && c < on.length; }).length) - 4 * G.pods.filter(c => within(c, on, 0.1)).length; if (top8.length < 8 || s > top8[7].s) { top8.push({ s, F, G, top, road, args: [v, q, { k, side, a: u, b: u + l, v0: r0, v1: r1, dir, top, kind }] }); top8.sort((x, y) => y.s - x.s); top8.length = Math.min(8, top8.length); }
             }
           } }
         for (const c of top8) { const s = c.s + 2 * c.F.clash - c.F.n; clearLanes(c); c.s = s + c.F.n - 0.3 * c.moved.length - 6 * c.F.clash; if (!best || c.s > best.s) best = c; }

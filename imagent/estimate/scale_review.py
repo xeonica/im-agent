@@ -431,7 +431,8 @@ def massing_tables(d):
             {"item": "높이(m)", "limit": fact(lim["height"], "m", 1, "최고높이 제한을 받지 않음"), "plan": fact(m["height"], "m", 1), "verdict": "충족" if lim["height"] else "제한 없음" if (g["limits"].get("height") or {}).get("status") == "confirmed" else "확인 필요",
              "basis": src("height") if g["limits"].get("height", {}).get("source") else "최고높이 제한을 찾지 못해 제한 없이 계산"},
             *([{"item": "층수(층)", "limit": fact(lim["floors"], "층", 0), "plan": fact(m["floors"], "층", 0), "verdict": "충족" if m["floors"] <= lim["floors"] else "초과", "basis": src("floors")}] if lim.get("floors") else []),
-            {"item": "주차(대)", "limit": fact(m["cars"], "대", 0), "plan": fact((m.get("stalls") or 0) * m["floors_below"], "대", 0), "verdict": f"지하 {m['floors_below']}개 층" + (", 기계식" if m.get("mech") else ""), "basis": " · ".join(
+            {"item": "주차(대)", "limit": fact(m["cars"], "대", 0), "plan": fact(None if m.get("park_short") else (m.get("stalls") or 0) * m["floors_below"], "대", 0, "법정 대수를 도면에 그려 내지 못함"),
+             "verdict": "주차 못 채움" if m.get("park_short") else f"지하 {m['floors_below']}개 층" + (", 기계식" if m.get("mech") else ", 자동차용 승강기" if m.get("park_kind") == "lift" else ""), "basis": " · ".join(
                 f"{A.get(p['use'], {}).get('label', p['use'])} " + (f"{p['rate']:g}㎡당 1대" if p["unit"] == "㎡" else f"{p['unit']}당 {p['rate']:g}대") for p in g["parking"])}]
     d.set_table("scale_limits", "규제별 검토", [
         {"key": "item", "label": "항목", "w": 1.0}, {"key": "limit", "label": "기준", "w": 0.9}, {"key": "plan", "label": "검토안", "w": 0.9},

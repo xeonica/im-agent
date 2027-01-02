@@ -272,9 +272,8 @@ def draw_plan(g, use, path):
             c.line(q[1], q[3], "white", 1)
         for q in x.get("walls") or []:
             c.poly(R(q), INK, None)
-        for s, r in _columns(x):
-            q = R([s])[0]
-            c.poly([(q[0] - r, q[1] - r), (q[0] + r, q[1] - r), (q[0] + r, q[1] + r), (q[0] - r, q[1] + r)], INK, None)
+        for q in _columns(x):
+            c.poly(R(q), INK, None)
         c.poly(R(x["poly"]), None, INK, 5)
     for x in gs[:1]:                                     # 가로·세로 치수
         q = R(x["poly"])
@@ -287,8 +286,13 @@ def draw_plan(g, use, path):
 
 
 def _columns(group):
-    """기둥 자리 [(중심, 반폭)]. 배치 엔진이 준 것만 그리고, 없으면 그리지 않는다."""
-    return [((q["x"], q["y"]), q.get("size", 0.8) / 2) for q in group.get("columns") or []]
+    """기둥 네 귀퉁이. 날개 방향(w.a)으로 놓인 sx × sy 사각형. 배치 엔진이 준 것만 그리고, 없으면 그리지 않는다."""
+    a = (group.get("w") or {}).get("a") or 0.0
+    k, s, out = math.cos(a), math.sin(a), []
+    for q in group.get("columns") or []:
+        x, y = ((q.get(n) or q.get("size") or 0.8) / 2 for n in ("sx", "sy"))
+        out.append([(q["x"] + u * k - v * s, q["y"] + u * s + v * k) for u, v in ((-x, -y), (x, -y), (x, y), (-x, y))])
+    return out
 
 
 def _spans(p, o, d):

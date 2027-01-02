@@ -149,7 +149,7 @@ def test_vat_is_taken_out_of_vat_inclusive_price():
     """포함가 = 공급가액 + 건물분 VAT. 건물 비율 100%면 포함가 ÷ 11, 비율이 있어도 되돌리면 맞아야 한다."""
     assert krtax.vat_in_price(110, 1.0) == pytest.approx(10)
     v = krtax.vat_in_price(1000, 0.4)
-    assert v == pytest.approx((1000 - v) * 0.4 * 0.10)
+    assert v == pytest.approx(1000 * 0.4 * 10 / 110)
     assert krtax.vat_in_price(1000, 0.0) == 0
 
 
@@ -181,7 +181,9 @@ def test_pf_sweep_is_optional_and_repays_from_sales():
     X = on["X"]
     assert sum(base["led"]["pf_out"][:X]) == 0 and on["pf_early_repaid"] > 0
     assert on["finance"] < base["finance"] and on["tic_ex_finance"] == pytest.approx(base["tic_ex_finance"])
-    assert on["profit"] - base["profit"] == pytest.approx(base["finance"] - on["finance"])
+    pre = lambda r: r["tax_detail"]["pre_tax"]                                  # 세전이익은 이자가 준 만큼만 늘고, 법인세는 그에 맞춰 는다
+    assert pre(on) - pre(base) == pytest.approx(base["finance"] - on["finance"])
+    assert 0 < on["profit"] - base["profit"] < base["finance"] - on["finance"]
     for m in range(X):                                   # 매월 상환 ≤ 분양불을 뺀 입금액 × 60%
         assert on["led"]["pf_out"][m] <= 0.6 * (on["led"]["inflow"][m] - on["led"]["deferred_pay"][m]) + 1e-9
     assert sum(on["led"]["pf_out"]) == pytest.approx(on["pf_a"] + on["pf_b_total"])

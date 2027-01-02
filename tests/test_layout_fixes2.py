@@ -73,6 +73,30 @@ def test_fit_labels_shrinks_slightly_long_label():
     assert tc.text_need(tb.text_frame, tb.width)[0] <= tb.height * 1.1
 
 
+def test_fit_labels_shrinks_one_line_in_thin_box():
+    """한 줄에 들어가지만 상자 높이가 한 줄보다 낮은 글(얇은 누적 막대 칸): 높이에 맞게 글자를 줄인다(24쪽 용도 막대)."""
+    _, s = _slide()
+    tb = s.shapes.add_textbox(Emu(500000), Emu(500000), Emu(3000000), Emu(262500))
+    tb.text_frame.word_wrap = True
+    tb.text_frame.text = "공사비  2,153.0억원"
+    tb.text_frame.paragraphs[0].runs[0].font.size = Pt(14.27)
+    assert tc.text_need(tb.text_frame, tb.width)[0] > tb.height * 1.1
+    ld.fit_labels(s)
+    assert tc.text_need(tb.text_frame, tb.width)[0] <= tb.height * 1.1
+    assert tb.text_frame.paragraphs[0].runs[0].font.size.pt >= 14.27 * 0.7
+
+
+def test_fit_labels_leaves_big_height_gap():
+    """줄일 폭이 30% 넘게 크면 글자를 건드리지 않는다(배치 문제)."""
+    _, s = _slide()
+    tb = s.shapes.add_textbox(Emu(500000), Emu(500000), Emu(3000000), Emu(120000))
+    tb.text_frame.word_wrap = True
+    tb.text_frame.text = "공사비  2,153.0억원"
+    tb.text_frame.paragraphs[0].runs[0].font.size = Pt(14)
+    ld.fit_labels(s)
+    assert tb.text_frame.paragraphs[0].runs[0].font.size.pt == 14
+
+
 def test_fit_labels_head_allows_more_shrink():
     _, s = _slide()
     tb = s.shapes.add_textbox(Emu(500000), Emu(500000), Emu(1300000), Emu(260000))

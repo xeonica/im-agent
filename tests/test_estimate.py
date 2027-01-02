@@ -254,8 +254,18 @@ def test_cost_index_auto_refresh(tmp_path, monkeypatch):
     assert r["index_ym"] == f"{ny}.{nm:02d}"
 
 
-def test_sgis_workers_fallback_to_company_stats():
+def test_sgis_workers_fallback_to_company_stats(monkeypatch):
+    """총조사에 종사자가 비면 사업체조사에서 최신 연도부터 찾는다. 기준 날짜를 2026-12-25로 고정한다
+    (연도 후보가 오늘 날짜에서 나오므로, 고정하지 않으면 해가 바뀔 때 기대 연도가 달라짐)."""
+    import datetime as _dt
+    import types
     from imagent.collect import apis_ext
+
+    class _D(_dt.date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 25)
+    monkeypatch.setattr(apis_ext, "dt", types.SimpleNamespace(**{**vars(_dt), "date": _D}))
 
     class C:
         offline, timeout = False, 5

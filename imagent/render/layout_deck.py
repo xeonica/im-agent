@@ -649,7 +649,19 @@ def fit_labels(slide, slack: float = 1.35):
         avail = sh.width - l - r
         long_ = longest - l - r
         lim = 2.0 if sh.name in HEAD_NAMES else slack     # 소제목은 한 줄이어야 해서 더 많이 줄여도 맞춘다
-        if long_ <= avail or long_ > avail * lim:
+        if long_ <= avail:
+            # 한 줄에 들어가는데 상자 높이가 한 줄보다 낮은 글(얇은 누적 막대 칸 등): 높이에 맞게 글자를 줄인다.
+            # 줄일 폭이 크면(30% 넘게) 건드리지 않는다 — 그건 배치를 고쳐야 할 문제.
+            paras = [p_ for p_ in tf_.paragraphs if "".join(x.text for x in p_.runs).strip()]
+            room = sh.height - _t - _b
+            if len(paras) == 1 and need - _t - _b > 0 and room > 0:
+                k = room / (need - _t - _b) * 0.98
+                if 0.7 <= k < 1:
+                    pt = _para_pt(paras[0], 10) * k
+                    for run in paras[0].runs:
+                        run.font.size = int(pt * 12700)
+            continue
+        if long_ > avail * lim:
             continue
         k = avail / long_ * 0.97
         for p_ in tf_.paragraphs:

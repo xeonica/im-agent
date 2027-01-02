@@ -503,3 +503,19 @@ def test_resale_window_and_stats():
     st = presale.resale_stats(items)
     assert st["n"] == 5 and st["median"] == round(100002 / py, 0)
     assert presale.resale_stats(items[:3]) == {"n": 3}
+
+
+def test_notice_sale_rate_traces_to_notice_when_lumped():
+    """12-31 점검 P2: 총수입만 적힌 고시(신월동 72)는 분양수입이 모델 값이라, 분양률 100%가 입력 경로 없는 모델 값으로
+    적혔음 → 고시 항목을 입력으로 추적."""
+    from imagent.estimate import estimator
+    from imagent.model import housing_pfv
+    addr = "서울특별시 양천구 신월동 72"
+    d = Deal({"meta": {"sector": "dev_residential", "address": addr}})
+    notice_registry.apply(d, addr)
+    assert d.get("planning.rev_resi_sale_100m").method == "model"
+    e = estimator.Estimator(d, housing_pfv.SPEC, "housing")
+    e.hug_sale_rate(estimator.region_of(addr))
+    sr = d.get("estimates.sale_rate_pct")
+    assert sr.value == 100.0 and sr.method == "model" and "planning.rev_resi_sale_100m" in (sr.inputs or [])
+    assert not (sr.source_id or "").startswith("HUG")

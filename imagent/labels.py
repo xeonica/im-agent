@@ -71,7 +71,7 @@ LEAF = {
     "returns.sens_l_irr_max": "민감도 최고 자기자본 IRR", "returns.sens_l_irr_min": "민감도 최저 자기자본 IRR",
     "returns.sens_margin_max": "민감도 최고 이익률", "returns.sens_margin_min": "민감도 최저 이익률",
     "returns.sens_profit_max": "민감도 최고 사업이익", "returns.sens_profit_min": "민감도 최저 사업이익",
-    "returns.tax_deducted": "공제 세금", "returns.tax_engine": "세금 계산 방식", "returns.upside_item_count": "업사이드 항목 수",
+    "returns.tax_deducted": "배당소득공제 후 법인세", "returns.tax_engine": "법인세(모델)", "returns.upside_item_count": "업사이드 항목 수",
     "returns.upside_value_pct": "업사이드 가치 비중(%)", "returns.upside_value_total": "업사이드 가치 합계",
     "returns.value_bridge_cap": "가치 변동 중 Cap 몫", "returns.value_bridge_noi": "가치 변동 중 NOI 몫", "returns.fee_basis": "보수 기준",
     "revenue.balcony": "발코니 확장 수입", "revenue.breakpoint_sales_ppy": "비율 임대료 시작 매출(평당)", "revenue.egi_y1": "1년차 유효총수입",

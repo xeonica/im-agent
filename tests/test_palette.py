@@ -95,13 +95,15 @@ def test_senior_revenue_cards(tmp_path):
     a = yaml.safe_load((d / "assumptions.yaml").read_text(encoding="utf-8"))
     a["assumptions"].update({"senior_units": 100, "unit_excl_py": 20, "deposit_ppy": 5000, "move_in_pct": 90,
                              "comm_area_py": 200, "comm_price_ppy": 3000, "mgmt_fee_month": 100, "meal_fee_month": 50,
-                             "fee_growth_pct": 2, "labor_pct": 40, "food_cost_pct": 60, "other_opex_pct": 20})
+                             "fee_growth_pct": 2, "labor_pct": 40, "food_cost_pct": 60, "other_opex_pct": 20,
+                             "exit_cap_pct": 5})
     (d / "assumptions.yaml").write_text(yaml.safe_dump(a, allow_unicode=True), encoding="utf-8")
     res = cli.run(d, "서울특별시 중구 가상로 9", None, "dev_senior_housing", collect_data=False, log=Q, design="layout")
     assert res["check"]["pass"]
     rev = [p for p in _texts(res["pptx"]) if "수익 구조" in p and any(t.startswith("총수입") for t in p)]
     flat = " ".join(rev[0])
-    assert "입주 보증금" in flat and "근생 분양수입" in flat and "주거 분양수입" not in flat
+    assert "입주 보증금" in flat and "근생 분양" in flat and "주거 분양수입" not in flat
+    assert "건물 매각가" in flat and "승계 보증금" in flat
 
 
 def test_fix_contrast_light_box_white_text():

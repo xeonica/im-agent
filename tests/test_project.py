@@ -358,7 +358,7 @@ def test_mixed_sale_price_joins_units():
     assert P._mixed_sale_price(rec, m) is None
 
 
-@pytest.mark.parametrize("asset,price", [("officetel", 3500), ("office", 15.3), ("datacenter", 170), ("senior", 3000)])
+@pytest.mark.parametrize("asset,price", [("officetel", 3500), ("office", 15.3), ("datacenter", 170)])
 def test_screen_and_model_agree(asset, price):
     """화면의 간이 사업성과 사업수지 모델이 같은 안에서 크게 벌어지지 않는다(매출 2%, 총사업비 8% 이내)."""
     import json
@@ -380,6 +380,13 @@ console.log(JSON.stringify({ s: F.pack(M, r.S, o), f: M.feas(r.S, o, { land: 800
     f = P.scheme(rec)["feas"]
     assert not f["missing"]
     assert got["f"]["total"] == pytest.approx(f["revenue"], rel=0.02) and got["f"]["cost"] == pytest.approx(f["tdc"], rel=0.08)
+
+
+def test_senior_deposit_alone_gives_no_profit():
+    """시니어 보증금은 부채다. 관리비·운영비·매각 Cap 이 없으면 보증금을 수입으로 세지 않고 무엇이 없는지 알린다."""
+    _, x = _screen_case("시니어하우징", {"senior": {"price": 3000, "by": "person"}}, 12)
+    f = x["feas"]
+    assert f["profit"] is None and any("Cap" in m for m in f["missing"]) and any("관리비" in m for m in f["missing"])
 
 
 def test_mixed_building_cost_is_weighted():

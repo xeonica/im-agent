@@ -321,17 +321,22 @@ class Estimator:
         ir, sid, lab = hit
         reg = rg["initial_region"]
         basis = f"HUG {reg} 민간아파트 초기분양률 {ir}%({lab}, 분양 개시 3개월 초과~6개월 이하 계약률)"
-        rate, notice = ir, None
+        rate, notice, npath, put_sid = ir, None, None, sid
         if officetel:
             basis = ("오피스텔 분양률 공개 통계가 없어 " + basis + "을 대용 — 오피스텔 시장과 다를 수 있어 인근 오피스텔 분양 실적으로 확인")
         else:
-            notice = next((d.get(x) for x in ("planning.rev_resi_sale_100m", "planning.notice_rev_total_100m")
-                           if not d.get(x).is_blank), None)
+            npath = next((x for x in ("planning.rev_resi_sale_100m", "planning.notice_rev_total_100m")
+                          if not d.get(x).is_blank), None)
+            notice = d.get(npath) if npath else None
             if notice is not None:
                 rate = 100.0       # 고시 분양수입은 전량 분양 기준 — 고시 준용, 출처도 고시, HUG 값은 참고로만 남김
-                basis = f"고시 분양수입(전량 분양 기준) 준용 — 참고: {basis}"
-        self.put("sale_rate_pct", rate, "%", sid, basis,
-                 inputs=["planning.rev_resi_sale_100m"] if notice is not None else (), fact_source=notice)
+                basis = f"고시 분양수입({npath}, 전량 분양 기준) 준용 — 참고: {basis}"
+                if not notice.source_id or notice.source_id == "MODEL" or notice.method == "model":
+                    # 고시 값이 모델 값(총수입만 적힌 고시를 분양수입 한 덩어리로 둔 것 등)이면 출처 id 만 옮기면 입력 경로가 끊김
+                    # → 모델 값으로 두고 고시 항목을 입력으로 추적(12-31 점검)
+                    put_sid, notice = "MODEL", None
+        self.put("sale_rate_pct", rate, "%", put_sid, basis,
+                 inputs=[npath] if npath else (), fact_source=notice)
         d.set("market.hug_initial_sale_pct", Fact(value=ir, unit="%", source_id=self._src(sid), method="document",
                                                   status="review", note=f"HUG {reg} 초기분양률({lab})"))
         d.set("market.hug_initial_region", Fact(value=reg, source_id=self._src(sid), method="document",

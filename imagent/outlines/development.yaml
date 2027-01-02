@@ -610,6 +610,7 @@ slides:
   title: 수익 구조
   short: 수익 구조
   only_if: [revenue.sale_value]      # 오피스·물류·호텔·리테일·임대주택·데이터센터 개발(매각가 + 준공 후 운영 NOI)
+  skip_if: [revenue.deposit_rev]     # 시니어하우징은 revenue_senior
   headline: '총수입 {revenue.total}억원 = 매각수입 {revenue.sale}억원 · 운영 NOI {revenue.op_noi}억원'
   heights: [0.9, 2]
   rows:
@@ -630,20 +631,21 @@ slides:
   chapter: 사업수지
   title: 수익 구조
   short: 수익 구조
-  only_if: [revenue.deposit_rev]     # 시니어하우징 개발(입주 보증금 + 근생 분양)
-  headline: '총수입 {revenue.total}억원 = 입주 보증금 {revenue.deposit_rev}억원 · 근생 분양 {revenue.comm}억원'
+  only_if: [revenue.deposit_rev]     # 시니어하우징 개발(매각가 − 승계 보증금 + 운영 EBITDA + 근생 분양)
+  headline: '총수입 {revenue.total}억원 = 건물 매각가 {revenue.sale_value}억원 · 근생 분양 {revenue.comm}억원 · 운영 EBITDA {revenue.op_noi}억원'
   heights: [0.9, 2]
   rows:
   - - kind: cards
       items:
-      - {label: 입주 보증금, value: '{revenue.deposit_rev}억원', sub: '세대수 × 전용평 × 평당 보증금 × 입소율'}
-      - {label: 근생 분양수입, value: '{revenue.comm}억원', sub: '계약면적 × 평당 분양가', zero: 해당 없음}
-      - {label: 총수입, value: '{revenue.total}억원', sub: '입주 보증금 + 근생 분양'}
+      - {label: 건물 매각가, value: '{revenue.sale_value}억원', sub: '안정화 EBITDA {revenue.noi_stabilized}억원 ÷ 매각 Cap {model_inputs.exit_cap_pct}%'}
+      - {label: 승계 보증금(부채), value: '{revenue.deposit_rev}억원', sub: '준공 때 받고 청산 때 매수인이 승계, 수입 아님'}
+      - {label: 총수입, value: '{revenue.total}억원', sub: '매각가 + 근생 분양 + 운영 EBITDA'}
   - - {kind: table, name: revenue_summary, title: 수입 산정, w: 1.6}
     - kind: bullets
       title: 근거
       items:
-      - '입주 보증금은 거주 기간이 끝나면 돌려줘야 하는 돈, 반환 재원 별도 확인 필요'
+      - '입주 보증금은 돌려줄 부채라 수입에서 뺌 — 준공 때 현금으로 들어와 청산까지 사업비에 쓰이고, 청산 때 매각가에서 차감'
+      - '매각 대금 {revenue.sale_net}억원 = 건물 매각가 − 승계 보증금'
 
 - id: use_modes
   type: content

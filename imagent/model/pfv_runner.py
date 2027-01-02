@@ -72,6 +72,7 @@ COMMON = dict([
     A("pref_rate_a", "%", "출자자 A 우선배당률(연 단리, 원금 반환 뒤 이익에서 먼저 — 종류주)"),
     A("pref_rate_b", "%", "출자자 B 우선배당률(연 단리)"),
     A("pref_rate_c", "%", "출자자 C 우선배당률(연 단리)"),
+    A("dividend_payout_pct", "%", "배당가능이익 대비 배당 비율(법인세 PFV 배당소득공제 — 90% 이상이어야 공제, 비우면 100%)"),
     A("land_deposit_pct", "%", "토지 계약금 ÷ 토지비(잔금월 입력 시만 분할, 토지 취득월 납부)"),
     A("land_middle_pct", "%", "토지 중도금 ÷ 토지비"),
     A("land_middle_month", "개월", "토지 취득 → 토지 중도금 납부(비우면 잔금월)"),
@@ -97,14 +98,14 @@ COMMON_OPTIONAL = {"floors_above", "floors_below", "permit_cost", "far_pct", "be
                    "pf_c_fee_pct", "target_irr_pct", "target_margin_pct",
                    "mgmt_trust_fee_pct", "cost_escalation_pct", "compensation_cost", "eviction_cost",
                    "demolition_cost", "public_contribution_cost", "other_dev_cost",
-                   "pf_b_undrawn_fee_pct", "pref_rate_a", "pref_rate_b", "pref_rate_c", "land_deposit_pct",
+                   "pf_b_undrawn_fee_pct", "pref_rate_a", "pref_rate_b", "pref_rate_c", "dividend_payout_pct", "land_deposit_pct",
                    "land_middle_pct", "land_middle_month", "land_balance_month", "impact_env_cost", "impact_traffic_cost",
                    "impact_disaster_cost", "impact_underground_cost", "impact_edu_cost", "impact_deposit_pct",
                    "dev_charge", "water_levy", "housing_bond_cost", "cm_cost"}
 # 분양가상한제 적용지역(민간택지) — 2023-01-05 국토부 발표 기준. 최신 지정 여부는 확인 필요
 PRICE_CAP_GU = ("강남구", "서초구", "송파구", "용산구")
 
-KIND_LABEL = {"housing": "분양수입", "datacenter": "매각수입", "office": "매각·운영수입", "senior": "입주 보증금·근생 분양수입"}
+KIND_LABEL = {"housing": "분양수입", "datacenter": "매각수입", "office": "매각·운영수입", "senior": "매각·운영·근생 분양수입"}
 
 
 def read_inputs(deal, spec, optional):
@@ -161,7 +162,8 @@ def pnl_identity(deal, pnl):
     val = {a: (b.value if isinstance(b, Fact) else None) for a, b, *_ in pnl}
     num = lambda k: val[k] if k in val else next((v for a, v in val.items() if a.startswith(k + "(")
                                                   and "제외" not in a), None)
-    rev, sale, noi = num("총수입"), val.get("매각수입"), val.get("운영 NOI(준공~청산)")
+    rev, sale = num("총수입"), val.get("매각수입")
+    noi = val.get("운영 NOI(준공~청산)", val.get("운영 EBITDA(준공~청산)"))     # 시니어하우징은 운영 EBITDA
     tdc, tax, prof = num("총사업비"), num("법인세"), num("사업이익")
     out = []
     if None not in (rev, sale, noi):
@@ -315,7 +317,11 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
     g = (lambda k: res.get(k) if res else None)
     gfa_py = (res["gfa_total_m2"] / 3.305785) if res and res.get("gfa_total_m2") else None
     has_op = bool(res and abs(res.get("op_income") or 0) > 1e-9)
-    if has_op:       # 매각수입과 운영 NOI를 나눠 적고 합계를 총수입으로(사업이익 계산과 같은 정의)
+    if has_op and kind == "senior":     # 보증금은 부채라 수입 아님(청산 때 매수인 승계)
+        rev_rows = [("매각수입", mf(g("revenue")), "억원", "건물 매각가 + 근생 분양(입주 보증금 제외)"),
+                    ("운영 EBITDA(준공~청산)", mf(g("op_income")), "억원", "관리비·식비 매출 − 운영비 합계"),
+                    ("총수입", mf(g("revenue_total")), "억원", "매각수입 + 운영 EBITDA")]
+    elif has_op:       # 매각수입과 운영 NOI를 나눠 적고 합계를 총수입으로(사업이익 계산과 같은 정의)
         rev_rows = [("매각수입", mf(g("revenue")), "억원",
                      "분양수입(VAT 차감) + 임대분 매각가" if res and "sale_rev" in res["rv"] else "VAT 차감 매각가"),
                     ("운영 NOI(준공~청산)", mf(g("op_income")), "억원", "준공 후 임대 운영 순수입 합계"),
@@ -326,7 +332,7 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
            ("총사업비(금융비 제외)", mf(g("tic_ex_finance")), "억원", "토지·공사·용역·제세·판매관리"),
            ("금융비용", mf(g("finance")), "억원", "신탁·브릿지·본PF 이자·수수료"),
            ("총사업비", mf(tdc), "억원", "연면적 평당 " + (f"{tdc * 1e4 / gfa_py:,.0f}만원" if tdc and gfa_py else "[ ]")),
-           ("법인세", mf(g("corp_tax")), "억원", "자본금 50%를 과세표준으로 본 관행값(세전이익과 무관)"),
+           ("법인세", mf(g("corp_tax")), "억원", "세전이익 − PFV 배당소득공제 기준(지방세 포함)"),
            ("사업이익", mf(g("profit")), "억원", "총수입 − 총사업비 − 법인세"),
            ("매출 대비 이익률", mf(g("margin_pct"), "%"), "%", "사업이익 ÷ 총수입"),
            ("사업비 대비 이익률", mf(g("margin_on_cost_pct"), "%"), "%", "사업이익 ÷ 총사업비"),
@@ -448,7 +454,7 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
                     *([("임대주택 매각 수입", mf(rv.get("rental_rev")), "임대 후 분양·지자체 매각 가정, 청산월 일괄")]
                       if rv.get("rental_rev") else []),
                     ("건물분 VAT 차감액", mf(rv.get("vat_collected")),
-                     "오피스텔·근생 분양가×10%×건물 비율" if offi else "85㎡ 초과·근생 분양가×10%×건물 비율"),
+                     "오피스텔·근생 분양가×건물 비율×10/110" if offi else "85㎡ 초과·근생 분양가×건물 비율×10/110"),
                     *([("미분양분 할인 매각(VAT 차감)", mf(rv.get("unsold_rev")),
                         f"분양률 밖 몫 × (1 − 할인율 {p.get('unsold_discount_pct')}%), 청산월 일괄")]
                       if rv.get("unsold_rev") else []),
@@ -465,7 +471,13 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
     elif kind == "senior":
         rev_rows = [("세대수", I("senior_units"), "가정"), ("세대당 전용면적(평)", I("unit_excl_py"), "가정"),
                     ("전용평당 보증금(만원)", I("deposit_ppy"), "가정"), ("입소율(%)", I("move_in_pct"), "가정"),
-                    ("입주 보증금(억원)", mf(rv.get("deposit_rev")), "세대수×전용평×평당 보증금×입소율, 준공 월 — 거주 기간 뒤 반환 의무"),
+                    ("입주 보증금(억원)", mf(rv.get("deposit_rev")),
+                     "세대수×전용평×평당 보증금×입소율, 준공 월 유입 — 돌려줄 부채라 수입 아님, 청산 때 매수인 승계"),
+                    ("안정화 EBITDA(억원/년)", mf(rv.get("ebitda_fwd")), "청산 다음 12개월 운영 매출 − 운영비"),
+                    ("매각 Cap(%)", I("exit_cap_pct"), "가정"),
+                    ("건물 매각가(억원)", mf(rv.get("sale_value")), "안정화 EBITDA ÷ 매각 Cap"),
+                    ("매각 대금(억원)", mf(rv.get("sale_net")), "건물 매각가 − 승계 보증금, 청산월"),
+                    ("준공 후 운영 EBITDA 합계(억원)", mf(res and res["op_income"]), "준공~청산"),
                     ("근생 분양수입(억원)", mf(rv.get("comm_rev")), "계약면적×평당 분양가, 준공 월")]
     elif kind == "datacenter":
         rev_rows = [("수전용량(MW)", I("capacity_mw"), "가정"), ("MW당 매각가(억원)", I("price_per_mw"), "가정"),
@@ -484,7 +496,7 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
             rev_rows += [("분양 면적(평)", I("sale_area_py"), "가정"), ("분양가(만원/평, VAT 포함)", I("sale_price_ppy"), "가정"),
                          ("분양률(%)", I("sale_rate_pct"), "가정"),
                          ("분양수입(VAT 차감, 억원)", mf(rv.get("sale_rev")), "분양 면적 × 분양가 × 분양률 − 건물분 VAT"),
-                         ("건물분 VAT 차감액(억원)", mf(rv.get("sale_vat")), "분양가 × 10% × 건물 비율"),
+                         ("건물분 VAT 차감액(억원)", mf(rv.get("sale_vat")), "분양가 × 건물 비율 × 10/110(VAT 포함가)"),
                          *([("미분양분 할인 매각(억원)", mf(rv.get("unsold_rev")),
                              f"분양률 밖 몫 × (1 − 할인율 {p.get('unsold_discount_pct')}%), 청산월")] if rv.get("unsold_rev") else []),
                          ("대출금 BEP(%)", mf(res and res.get("loan_bep_pct"), "%", 1),
@@ -706,14 +718,15 @@ def _fin_tables(deal, fs, mf):
     deal.set("returns.fs_depreciation", mf(fs["depreciation"], nd=1))
     deal.set("returns.tax_engine", mf(t["tax_engine"], nd=1))
     deal.set("returns.tax_deducted", mf(t["tax_deducted"], nd=1))
-    deal.set_table("fs_tax", "법인세 참고(PFV 배당소득공제)", [
+    pay = t.get("payout_pct")
+    deal.set_table("fs_tax", "법인세 산정(세전이익 − PFV 배당소득공제)", [
         {"key": "item", "label": "구분", "w": 2}, {"key": "amount", "label": "금액(억원)", "fmt": ",.1f"}], [
         {"item": "세전이익", "amount": mf(t["pre_tax"], nd=1)},
-        {"item": "이익 배당(세후이익 전액)", "amount": mf(t["dividend"], nd=1)},
+        {"item": "배당가능이익(세후 − 이익준비금)", "amount": mf(t["distributable"], nd=1)},
+        {"item": f"이익 배당(배당가능이익의 {pay:,.0f}%)" if pay is not None else "이익 배당", "amount": mf(t["dividend"], nd=1)},
         {"item": "배당소득공제(90% 이상 배당 시)", "amount": mf(t["deduct"], nd=1)},
         {"item": "공제 후 과세표준", "amount": mf(t["base"], nd=1)},
-        {"item": "공제 적용 시 법인세", "amount": mf(t["tax_deducted"], nd=1)},
-        {"item": "모델 법인세(자본금 50% 과세표준 관행)", "amount": mf(t["tax_engine"], nd=1)}], unit="억원")
+        {"item": "법인세(지방소득세 포함)", "amount": mf(t["tax_engine"], nd=1)}], unit="억원")
 
 
 def _vat_tables(deal, vs, mf):

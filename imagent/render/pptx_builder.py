@@ -2044,7 +2044,11 @@ class Builder:
                 continue
             rows = sorted(rows, key=lambda r: -r[1])          # 큰 금액이 위(템플릿처럼 진한 색)
             col_h = int(bh * sum(v for _, v, _ in rows) / big)
-            mn = min(201168, col_h // len(rows))
+            # 칸마다 글 한 줄 높이는 남긴다: 한쪽 합계가 훨씬 작아 기둥이 낮으면 칸 수 × 최소 높이까지 키운다
+            # (자금 조달 장 — 용도 기둥이 낮아 칸 글자가 넘치던 문제)
+            MN = 256032
+            col_h = min(bh, max(col_h, MN * len(rows)))
+            mn = min(MN, col_h // len(rows))
             free = col_h - mn * len(rows)
             tot = sum(v for _, v, _ in rows)
             yy = top + head + (bh - col_h)

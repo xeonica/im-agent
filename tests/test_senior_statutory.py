@@ -21,7 +21,7 @@ ADDR = "서울특별시 중구 가상로 9"
 # 시험용 임의 값(실제 사례 숫자 아님)
 SENIOR = {"senior_units": 100, "unit_excl_py": 20, "deposit_ppy": 5000, "move_in_pct": 90, "comm_area_py": 200,
           "comm_price_ppy": 3000, "mgmt_fee_month": 100, "meal_fee_month": 50, "fee_growth_pct": 2,
-          "labor_pct": 40, "food_cost_pct": 60, "other_opex_pct": 20}
+          "labor_pct": 40, "food_cost_pct": 60, "other_opex_pct": 20, "exit_cap_pct": 5}
 
 
 def _v(c):
@@ -40,12 +40,28 @@ def _copy(tmp_path, name, set_=None, drop=(), tag=""):
 
 
 def test_senior_revenue_formula():
-    p = {"senior_units": 100, "unit_excl_py": 20, "deposit_ppy": 5000, "move_in_pct": 90,
-         "comm_area_py": 200, "comm_price_ppy": 3000}
-    rv = pfv_dev._senior_revenue(p, 10, 2, 5, 8, {})
+    """보증금은 부채: 준공 월 유입, 청산 때 매각가(향후 12개월 EBITDA ÷ Cap)에서 차감 — 수입(이익)에 안 들어감."""
+    p = dict(SENIOR)
+    rv = pfv_dev._senior_revenue(p, 40, 2, 20, 32, {})
     assert rv["deposit_rev"] == pytest.approx(100 * 20 * 0.5 * 0.9)      # 900억원
     assert rv["comm_rev"] == pytest.approx(60.0)
-    assert rv["inflow"][5] == pytest.approx(960.0) and sum(rv["inflow"]) == pytest.approx(960.0)
+    hh = 90
+    y2 = (hh * 100 * 1.02 / 1e4 * 0.6 + hh * 50 * 1.02 / 1e4 * 0.4 - hh * 150 * 1.02 / 1e4 * 0.2) * 12   # 운영 2년차(13~24번째 달)
+    assert rv["ebitda_fwd"] == pytest.approx(y2)
+    assert rv["sale_value"] == pytest.approx(y2 / 0.05)
+    assert rv["revenue"] == pytest.approx(y2 / 0.05 + 60.0)                # 보증금 빠짐
+    assert rv["inflow"][20] == pytest.approx(960.0)
+    assert rv["inflow"][32] == pytest.approx(y2 / 0.05 - 900.0)
+    assert sum(rv["op_income"]) == pytest.approx(12 * (hh * 100 / 1e4 * 0.6 + hh * 50 / 1e4 * 0.4 - hh * 150 / 1e4 * 0.2))
+
+
+def test_senior_deposit_period_does_not_change_profit():
+    """반환 기간(거주 기간)을 바꿔도 같은 이익이 나오던 문제: 이제 보증금 크기를 바꾸면 이익은 그대로, 매각 대금만 바뀜."""
+    base = dict(SENIOR)
+    a = pfv_dev._senior_revenue(dict(base), 40, 2, 20, 32, {})
+    b = pfv_dev._senior_revenue(dict(base, deposit_ppy=10000), 40, 2, 20, 32, {})
+    assert a["revenue"] == pytest.approx(b["revenue"])
+    assert b["sale_net"] == pytest.approx(a["sale_net"] - 900.0)
 
 
 def test_senior_sector_runs_with_ops_table(tmp_path):
@@ -62,6 +78,19 @@ def test_senior_sector_runs_with_ops_table(tmp_path):
     assert _v(y1["운영 매출 계"]) == pytest.approx(round(rev, 2))
     assert _v(y1["EBITDA"]) == pytest.approx(round(rev - exp, 2), abs=0.02)
     assert deal.get("revenue.deposit_rev").value == pytest.approx(900.0)
+    sv = deal.get("revenue.sale_value").value
+    assert deal.get("revenue.sale").value == pytest.approx(round(sv + 60.0, 2), abs=0.02)   # 보증금은 수입 아님
+    assert any(r.get("path") == "revenue.sale_net" for r in deal.review)                     # 매각가 < 보증금 경고
+    assert not any(str(r.get("reason", "")).startswith("시니어하우징: 입주 보증금은 입주자에게") for r in deal.review)
+
+
+def test_senior_blank_without_exit_cap(tmp_path):
+    s = {k: v for k, v in SENIOR.items() if k != "exit_cap_pct"}
+    d = _copy(tmp_path, "demo_dev_logistics", s, drop=("exit_cap_pct",), tag="senior_nocap")
+    res = cli.run(d, ADDR, None, "dev_senior_housing", collect_data=False, log=Q)
+    assert "exit_cap_pct" in res["model"]["missing"]
+    deal = Deal.load(d / "deal.json")
+    assert deal.get("returns.levered_irr_pct").is_blank
 
 
 def test_senior_ops_blank_without_fees(tmp_path):
@@ -107,3 +136,36 @@ def test_range_note_explains_model_outside(monkeypatch):
     out = notice_kpi.attach_range(d)
     assert len(out["outside"]) == 1 and "범위 밑" in out["outside"][0]
     assert "범위 밑" in d.table("notice_kpi_range")["note"]
+
+
+def test_senior_ebitda_blank_when_opex_blank(tmp_path):
+    """12-31 점검 P1: 운영비 비율이 비면 0으로 두어 EBITDA 마진 100%로 보였음 → 운영비·EBITDA·마진 빈칸."""
+    s = {k: v for k, v in SENIOR.items() if k not in ("labor_pct", "food_cost_pct", "other_opex_pct")}
+    d = _copy(tmp_path, "demo_dev_logistics", s, tag="senior3")
+    res = cli.run(d, ADDR, None, "dev_senior_housing", collect_data=False, log=Q)
+    deal = Deal.load(d / "deal.json")
+    y1 = {r["item"]: r["y1"] for r in deal.table("senior_ops")["rows"]}
+    assert _v(y1["운영 매출 계"]) > 0
+    for k in ("운영비 계", "EBITDA", "EBITDA 마진(%)"):
+        assert _v(y1[k]) is None, k
+    assert any("운영비 계·EBITDA·마진을 빈칸" in r["reason"] for r in deal.review)
+    assert {"labor_pct", "food_cost_pct", "other_opex_pct"} <= set(res["model"]["missing"])   # 매각가를 못 내니 수지도 빈칸
+    assert deal.get("returns.levered_irr_pct").is_blank
+
+
+def test_vat_in_price_is_ten_over_110():
+    from imagent.model import krtax
+    assert krtax.vat_in_price(110.0, 1.0) == pytest.approx(10.0)        # 12-31 점검 P1: 11억원으로 빼던 것
+    assert krtax.vat_in_price(110.0, 0.5) == pytest.approx(5.0)
+
+
+def test_senior_sensitivity_drops_deposit_and_guide_lists_periods():
+    """보증금은 부채라 이익에 영향이 없으므로 민감도 변수에서 빠지고, 섹터 안내에 기간·자본 입력이 적혀 있어야 한다."""
+    import inspect
+    from imagent.model import senior_dev
+    from imagent import sectors
+    src = inspect.getsource(senior_dev.sensitivity)
+    assert "deposit_ppy" not in src and "mgmt_fee_month" in senior_dev.FEES
+    prof = sectors.PROFILES["dev_senior_housing"]
+    text = " ".join(str(x) for x in vars(prof).values())
+    assert "공사기간" in text and "준공→청산" in text and "자기자본" in text

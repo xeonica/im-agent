@@ -21,7 +21,7 @@
   - 주택: 시공사 분양불 — 공사비 중 일정 비율은 분양대금으로 먼저 지급(엑셀 '시공사 공사비 충당')
   - 오피스: 준공 시 선순위(Senior) 대출로 본PF 차환(선택)
   - 분양대금 중도 상환(선택, 주택): 매월 분양대금(분양불 제외)의 pf_sweep_pct% 를 그달 남은 현금 안에서 Tr.A → B → C 순으로 상환
-  - 청산: 남은 대출 상환 → 법인세 미공제분 → 자기자본 원금 → 시행이익 배분(출자자별 이익배분 비율)
+  - 청산: 대출 만기 일시 상환 → 법인세(세전이익 − PFV 배당소득공제) → 자기자본 원금 → 시행이익 배분(출자자별 이익배분 비율)
 금액 억원, 면적 ㎡·평, 단가 만원/평, 요율 %
 """
 from __future__ import annotations
@@ -232,11 +232,10 @@ def _add_sale_part(p, T, S, comp, X, area, out):
     """복합개발: 일부 면적은 분양(오피스텔·근생 등), 나머지는 준공 후 임대 → 매각.
     분양수입 = 분양 면적 × 분양가(VAT 포함) × 분양률 − 건물분 VAT. 계약은 분양기간에 균등, 계약금은 계약 월,
     나머지(잔금)는 준공 월(준공 뒤 계약분은 계약 월). 미분양분은 할인율이 있을 때만 청산월에 할인 매각."""
-    vat = krtax.RATES["vat"]
     gross = p["sale_area_py"] * p["sale_price_ppy"] / 1e4
     rate = (p["sale_rate_pct"] if p.get("sale_rate_pct") is not None else 100.0) / 100
-    sale_vat = krtax.vat_in_price(gross, area["bldg_ratio"])      # 분양가는 VAT 포함가
-    net_full = gross - sale_vat
+    sale_vat_full = krtax.vat_in_price(gross, area["bldg_ratio"])
+    net_full = gross - sale_vat_full
     sale_rev = net_full * rate
     s0 = int(p["sale_start_month"]) if p.get("sale_start_month") is not None else S
     n = max(int(p.get("sale_months") or 0) or (comp - s0 + 1), 1)
@@ -263,23 +262,45 @@ def _add_sale_part(p, T, S, comp, X, area, out):
         out["inflow"][m] += coll[m]
     lease_v = out["revenue"]
     out.update({"revenue": lease_v + sale_rev + unsold, "sale_rev": sale_rev, "unsold_rev": unsold,
-                "sale_gross": gross, "sale_vat": sale_vat * (rate if not unsold else 1.0),
+                "sale_gross": gross, "sale_vat": sale_vat_full * (rate if not unsold else 1.0),
                 "sale_inflow": coll, "contract": contract, "lease_value": lease_v,
                 "revenue_full": lease_v + net_full, "sale_start": s0, "sale_end": min(s0 + n - 1, T - 1)})
 
 
+def senior_ebitda_month(p, k):
+    """시니어하우징 운영 k번째 달(0부터) EBITDA(억원) — senior_dev 5개년 운영수지 표와 같은 식.
+    매출 = 세대수 × 입소율 × (월 관리비 + 월 식비), 연 상승률은 운영 연차마다 복리. 운영비 = 인건비(관리비 매출 대비)
+    + 식당 부대비용(식비 매출 대비) + 그 밖 운영비(운영 매출 대비)."""
+    hh = p["senior_units"] * p["move_in_pct"] / 100
+    f = (1 + (p.get("fee_growth_pct") or 0) / 100) ** (k // 12)
+    mg = hh * p["mgmt_fee_month"] * f / 1e4
+    ml = hh * p["meal_fee_month"] * f / 1e4
+    return (mg * (1 - p["labor_pct"] / 100) + ml * (1 - p["food_cost_pct"] / 100)
+            - (mg + ml) * p["other_opex_pct"] / 100)
+
+
 def _senior_revenue(p, T, S, comp, X, area):
-    """시니어하우징(노인복지주택 임대형): 입주 보증금 + 근생 분양을 준공 월에 받음(사업수지 샘플 구조).
-    보증금 = 세대수 × 세대당 전용평 × 전용평당 보증금 × 입소율. 보증금은 거주 기간 뒤 돌려줄 돈(부채)이라
-    사업수지 매출로 잡더라도 반환 재원은 따로 봐야 함. 관리비·식비 운영수지는 senior_dev 의 5개년 표."""
+    """시니어하우징(노인복지주택 임대형). 입주 보증금은 입주자에게 돌려줄 부채 — 준공 월에 현금으로 들어오지만 수입(이익)이
+    아님(2027-01-01 사용자 결정: 매각가에서 차감). 준공~청산은 운영 EBITDA, 청산 때 건물 매각가 = 향후 12개월 EBITDA ÷ 매각 Cap,
+    매수인이 남은 보증금을 승계하므로 매각 대금 = 매각가 − 보증금. 근생 분양은 준공 월 수입.
+    보증금 = 세대수 × 세대당 전용평 × 전용평당 보증금 × 입소율."""
     units = p["senior_units"]
     occ = p["move_in_pct"] / 100
     deposit = units * p["unit_excl_py"] * p["deposit_ppy"] / 1e4 * occ
     comm = (p.get("comm_area_py") or 0) * (p.get("comm_price_ppy") or 0) / 1e4
+    op = [0.0] * T
+    for m in range(comp + 1, X + 1):
+        op[m] = senior_ebitda_month(p, m - comp - 1)
+    k0 = X - comp                                  # 청산 다음 달의 운영 달 번호
+    fwd = sum(senior_ebitda_month(p, k0 + i) for i in range(12))
+    value = fwd / (p["exit_cap_pct"] / 100)
+    net = value - deposit
     inflow = [0.0] * T
-    inflow[comp] += deposit + comm
-    return {"revenue": deposit + comm, "inflow": inflow, "op_income": [0.0] * T, "deposit_rev": deposit,
-            "comm_rev": comm, "sale_start": comp, "sale_end": comp}
+    inflow[comp] += deposit + comm                 # 보증금(부채)·근생 분양대금 유입
+    inflow[X] += net                               # 매각 대금(보증금 승계분 차감)
+    return {"revenue": value + comm, "inflow": inflow, "op_income": op, "deposit_rev": deposit,
+            "deposit_liability": deposit, "sale_value": value, "sale_net": net, "ebitda_fwd": fwd,
+            "comm_rev": comm, "sale_start": comp, "sale_end": X}
 
 
 REVENUE = {"housing": _housing_revenue, "datacenter": _dc_revenue, "office": _office_revenue, "senior": _senior_revenue}
@@ -663,8 +684,13 @@ def compute(p: dict, kind: str) -> dict:
     pf_early = sum(led["pf_out"][:X]) if sweep else 0.0
     if sweep and shortfall:
         notes.append(f"분양대금 {sweep * 100:g}%로 본PF를 중도 상환하는 조건에서 추가 출자 {shortfall:,.1f}억원이 필요 — 상환 비율이나 Tr.B 한도 확인")
-    # 청산: 법인세 미공제분 → 원금 → 이익
-    cit = krtax.corporate_tax(E * MIL * krtax.RATES["cit_base_of_equity"]) / MIL
+    finance_cost = (trust + bridge_int + pf_fee + sum(led["int_a"]) + sum(led["int_b"]) + sum(led["int_s"])
+                    + sum(led["int_c"]) + sum(led["undrawn"]))
+    tic = tic_ex_fin + finance_cost
+    op_total = sum(rv["op_income"])
+    # 청산: 법인세(세전이익 기준, PFV 배당소득공제 — 2026-12-31 사용자 결정) → 원금 → 이익
+    tax_d = krtax.pfv_corporate_tax((revenue + op_total - tic) * MIL, p.get("dividend_payout_pct"))
+    cit = tax_d["tax"] / MIL
     led["tax"][X] = cit
     cash -= cit
     dist = cash
@@ -673,10 +699,6 @@ def compute(p: dict, kind: str) -> dict:
     led["eq_profit"][X] = dist - led["eq_principal"][X]
     led["cash_end"][X] = 0.0
 
-    finance_cost = (trust + bridge_int + pf_fee + sum(led["int_a"]) + sum(led["int_b"]) + sum(led["int_s"])
-                    + sum(led["int_c"]) + sum(led["undrawn"]))
-    tic = tic_ex_fin + finance_cost
-    op_total = sum(rv["op_income"])
     profit = revenue + op_total - tic - cit
     # 사업 FCFF(엑셀 '사업현금흐름' = 매출 + 총사업비, 금융비 제외)
     fcff = [rv["inflow"][m] + rv["op_income"][m] - cost_m[m] for m in range(T)]
@@ -756,7 +778,7 @@ def compute(p: dict, kind: str) -> dict:
         "revenue_total": revenue + op_total,
         "land": land, "acq": acq, "constr": constr, "design": design,
         "tic_ex_finance": tic_ex_fin, "finance": finance_cost, "tdc": tic, "cats": cats,
-        "rows": rows, "cost_m": cost_m, "corp_tax": cit, "profit": profit,
+        "rows": rows, "cost_m": cost_m, "corp_tax": cit, "tax_detail": {k: (v / MIL if isinstance(v, float) and k not in ("payout_pct",) else v) for k, v in tax_d.items()}, "profit": profit,
         "margin_pct": profit / (revenue + op_total) * 100 if (revenue + op_total) else None,
         "margin_on_cost_pct": profit / tic * 100 if tic else None,
         "project_irr_pct": None if proj is None else proj * 100,

@@ -202,7 +202,8 @@ BASE = dict(site_area_m2=10000, far_pct=390, gfa_above_m2=39000, gfa_total_m2=52
     ("officetel", dict(units_large=600, area_large_m2=29, price_large_ppy=4000, comm_area_py=2000, comm_price_ppy=3000)),
     ("housing", dict(units_small=420, area_small_m2=78.7, price_small_ppy=6000)),
     ("office", dict(nla_py=15000, rent_ppy=15, mgmt_ppy=0, opex_ppy=0, exit_cap_pct=4.2, occupancy_pct=95)),
-    ("datacenter", dict(capacity_mw=25, price_per_mw=150)), ("senior", dict(senior_units=400, unit_excl_py=14, deposit_ppy=4000))])
+    ("datacenter", dict(capacity_mw=25, price_per_mw=150)), ("senior", dict(senior_units=400, unit_excl_py=14, deposit_ppy=4000, move_in_pct=95, mgmt_fee_month=200, meal_fee_month=80,
+                    labor_pct=40, food_cost_pct=70, other_opex_pct=15, exit_cap_pct=5))])
 def test_feasibility_runs_real_model(use, extra):
     r = mcp_server.massing_feasibility(use, "", {**BASE, **extra, "evil": 1, "note": "x"})
     assert r["missing"] == [] and r["tdc"] > 900 and r["profit"] is not None and "evil" not in r["inputs"]

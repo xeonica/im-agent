@@ -71,6 +71,20 @@ def _jimok(jibun: str) -> str:
     return m.group(1) if m else ""
 
 
+def _other_rings(geom) -> list:
+    """첫 바깥 테두리를 뺀 나머지(구멍과 떨어진 조각). 도로 필지는 블록을 둘러싼 그물이라 구멍을 빼야 블록 안이 도로가 되지 않는다."""
+    out = []
+    try:
+        co = geom["coordinates"]
+        for r in (co if geom["type"] == "Polygon" else [r for poly in co for r in poly] if geom["type"] == "MultiPolygon" else [])[1:]:
+            pts = [(_num(q[0]), _num(q[1])) for q in r if len(q) >= 2]
+            if len(pts) >= 3 and all(x is not None and y is not None for x, y in pts):
+                out.append(pts)
+    except (KeyError, IndexError, TypeError):           # 모양이 깨진 자료여도 필지 조회는 계속한다
+        return []
+    return out
+
+
 def parcels_in(c, ring, by_center: bool = True) -> tuple[list[dict], Source]:
     """경계(ring)로 조회한 필지. by_center 면 중심점이 경계 안인 것만, 아니면 걸친 필지까지 모두(긴 도로 필지 등)."""
     pts = list(ring)
@@ -106,7 +120,7 @@ def parcels_in(c, ring, by_center: bool = True) -> tuple[list[dict], Source]:
                 continue
             jb = str(pr.get("jibun") or "")
             out.append({"pnu": str(pr.get("pnu") or ""), "jibun": jb, "jimok": _jimok(jb),
-                        "area_m2": ring_area_m2(pts), "price": _num(pr.get("jiga")), "ring": pts})
+                        "area_m2": ring_area_m2(pts), "price": _num(pr.get("jiga")), "ring": pts, "rest": _other_rings(f.get("geometry"))})
         total = _num(((r.get("page") or {}).get("total"))) or 1
         if page >= total:
             break

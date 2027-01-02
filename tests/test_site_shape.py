@@ -59,6 +59,31 @@ def test_local_outline_reads_roads_and_simplifies():
         site_shape.local_outline({"rings": SHAPE["rings"] * 2, "open": []})
 
 
+def test_road_width_ignores_blocks_inside_a_road_lot():
+    """도로 필지는 블록을 둘러싼 그물이다. 구멍을 빼지 않으면 모든 변이 60m 도로에 접한 것으로 나온다."""
+    net = rect(-106, -106, 146, 136)
+    holes = [rect(0, 0, 40, 30), rect(0, 38, 40, 130), rect(-100, -100, -12, 130), rect(52, -100, 140, 130), rect(0, -100, 40, -6)]
+    s = {"rings": [rect(0, 0, 20, 30)], "open": [{"jimok": "도", "ring": net, "rest": holes}]}
+    o = site_shape.local_outline(s)
+    side = {}
+    for e, a, b in zip(o["edges"], o["poly"], o["poly"][1:] + o["poly"][:1]):
+        side["S" if a[1] == b[1] < 0 else "N" if a[1] == b[1] else "W" if a[0] < 0 else "E"] = e["road"]
+    assert side["E"] == 0 and side["N"] == pytest.approx(8, abs=0.6) and side["W"] == pytest.approx(12, abs=0.6) and side["S"] == pytest.approx(6, abs=0.6)
+
+
+def test_pond_is_open_land_but_not_a_road():
+    e = [x for x in site_shape.local_outline({**SHAPE, "open": [{"jimok": "유", "ring": rect(-20, 30, 80, 60)}]})["edges"] if x["open"]]
+    assert len(e) == 1 and e[0]["road"] == 0 and e[0]["open"] == "유" and e[0]["open_m"] == pytest.approx(30, abs=0.6)
+
+
+def test_rings_after_the_first_are_kept():
+    from imagent.collect.zone_parcels import _other_rings
+    a, b, c = (rect(i, 0, i + 1, 1) for i in range(3))
+    assert _other_rings({"type": "Polygon", "coordinates": [a, b]}) == [b] and _other_rings({"type": "MultiPolygon", "coordinates": [[a, b], [c]]}) == [b, c]
+    assert _other_rings(None) == [] and _other_rings({"type": "Point", "coordinates": [1, 2]}) == []
+    assert _other_rings({"type": "Polygon", "coordinates": [a, [None, 3]]}) == [] and _other_rings({"type": "MultiPolygon"}) == []
+
+
 def test_lookup_site_returns_shape_or_reason(tmp_path, monkeypatch):
     monkeypatch.setattr(mcp_server, "WORK", tmp_path)
 

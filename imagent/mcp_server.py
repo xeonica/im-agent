@@ -315,8 +315,8 @@ def lookup_site(address: str) -> dict:
         from .collect.site_shape import local_outline
         try:
             shape = local_outline(d.meta["site_shape"])
-        except ValueError as e:
-            why = str(e)
+        except Exception as e:  # noqa: BLE001 — 부가 자료라 윤곽을 못 만들어도 조회 결과는 돌려준다
+            why = str(e) or "필지 윤곽을 만들지 못함"
     tables = {n: {"title": t["title"], "rows": [{k: (v.value if hasattr(v, "value") else v) for k, v in r.items()}
                                                for r in t["rows"]][:20]}
               for n, t in d.tables.items() if t.get("rows")}

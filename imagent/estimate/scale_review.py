@@ -41,11 +41,13 @@ def daylight_setback(z: float) -> float:
 
 
 # ---------------------------------------------------------------- 필지 윤곽 → 남북 띠
-def _spans(ring, x):
+def _spans(ring, x, rest=()):
+    """세로선 x 가 필지 안을 지나는 구간. rest 는 같은 필지의 나머지 고리(구멍, 떨어진 조각)라 구멍 안은 빠진다."""
     ys = []
-    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
-        if (x1 > x) != (x2 > x):
-            ys.append(y1 + (x - x1) * (y2 - y1) / (x2 - x1))
+    for r in (ring, *rest):
+        for (x1, y1), (x2, y2) in zip(r, r[1:] + r[:1]):
+            if (x1 > x) != (x2 > x):
+                ys.append(y1 + (x - x1) * (y2 - y1) / (x2 - x1))
     ys.sort()
     return list(zip(ys[::2], ys[1::2]))
 
@@ -60,20 +62,22 @@ def _merge(spans, gap):
     return out
 
 
-def strips(rings, open_rings=(), n: int = COLUMNS, housing: bool = False):
+def strips(rings, open_rings=(), n: int = COLUMNS, housing: bool = False, open_rest=()):
     """[(폭, 남쪽 끝, 북쪽 끝, 일조 기준선)] — 단위 m. 북쪽에 도로·하천·공원 필지가 붙어 있으면 그 건너편 경계가 기준선,
-    공동주택(housing)은 그 중심선이 기준선(시행령 제86조 제6항)."""
+    공동주택(housing)은 그 중심선이 기준선(시행령 제86조 제6항).
+    open_rest 는 open_rings 와 같은 순서로 그 필지의 나머지 고리. 도로 필지는 블록을 둘러싼 그물 모양이 많아 구멍을 빼야 한다."""
     pts = [p for r in rings for p in r]
     lon0, lat0 = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
     kx, ky = 111320 * math.cos(math.radians(lat0)), 110540
     loc = lambda r: [((p[0] - lon0) * kx, (p[1] - lat0) * ky) for p in r]  # noqa: E731
     rs, ops = [loc(r) for r in rings], [loc(r) for r in open_rings]
+    rests = [[loc(r) for r in rest] for rest in open_rest] or [[]] * len(ops)
     x0, x1 = min(p[0] for r in rs for p in r), max(p[0] for r in rs for p in r)
     w = (x1 - x0) / n
     out = []
     for i in range(n):
         x = x0 + (i + 0.5) * w
-        pub = _merge([s for r in ops for s in _spans(r, x)], 0.5)
+        pub = _merge([s for r, rest in zip(ops, rests) for s in _spans(r, x, rest)], 0.5)
         for a, b in _merge([s for r in rs for s in _spans(r, x)], 0.5):
             far = next((e for s, e in pub if s <= b + 0.5 and e > b), b)
             out.append((w, a, b, (b + far) / 2 if housing else far))
@@ -213,7 +217,8 @@ def envelope(est):
     daylight = bool(zones) and resi >= sum(a for _, a in zones) / 2
     shape = d.meta.get("site_shape")
     real = bool(shape) and abs(shape["area_m2"] / site - 1) <= 0.1
-    st = strips(shape["rings"], [o["ring"] for o in shape["open"]], housing=kind == "housing") if real else square_strips(site)
+    st = strips(shape["rings"], [o["ring"] for o in shape["open"]], housing=kind == "housing",
+                open_rest=[o.get("rest") or [] for o in shape["open"]]) if real else square_strips(site)
     opts = [dict(stack(st, site, bcr * r, far, fh, height, daylight, c["boundary_margin_m"], c["min_plate_m2"]),
                  name=n, bcr=bcr * r) for n, r in COVERAGE]
     best = max(opts, key=lambda o: round(o["gfa"], 1))        # 같으면 건폐율을 많이 쓰는 앞쪽 안

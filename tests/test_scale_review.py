@@ -58,6 +58,17 @@ def test_strip_area_and_road_opposite_side():
     assert sr.floor_limit(no_road, 20, False, 0.5) == pytest.approx(20 * 29, rel=1e-3)
 
 
+def test_road_lot_holes_are_not_road():
+    """블록을 둘러싼 도로 필지: 대지 북쪽 8m 만 도로이고 그 너머 블록(구멍)은 도로가 아니다."""
+    def road(**k):
+        _, _, north, line = sr.strips([rect(0, 0, 20, 30)], [rect(-50, -8, 70, 100)], **k)[0]
+        return line - north
+    holes = [[rect(-42, 0, 62, 30), rect(-42, 38, 62, 92)]]
+    assert road() == pytest.approx(70, abs=0.05)                      # 구멍을 안 빼면 블록 전체가 도로가 된다
+    assert road(open_rest=holes) == pytest.approx(8, abs=0.05)
+    assert road(open_rest=holes, housing=True) == pytest.approx(4, abs=0.05)
+
+
 def test_l_shape_and_adjoining_parcels():
     L = [(LON + x / KX, LAT + y / KY) for x, y in ((0, 0), (20, 0), (20, 10), (10, 10), (10, 30), (0, 30), (0, 0))]
     assert sr.strip_area(sr.strips([L])) == pytest.approx(400, rel=1e-3)

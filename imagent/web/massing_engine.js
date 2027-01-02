@@ -1281,8 +1281,10 @@
   // ── 지하주차장 배치: 경사로, 차로, 회차 자리, 기둥, 코어를 넣고 실제로 그린 칸을 센다 ───
   // 주차장법 시행규칙 제3조(일반형 2.5×5.0, 확장형 2.6×5.2, 장애인 3.3×5.0m), 제6조제1항(직각주차 차로 6m, 경사로 직선 3.3m·50대 이상 왕복 6m, 종단경사 17%, 도로 쪽 3m와 완화구간 8.5%, 자동차용 승강기 30대마다 1대), 제11조제4항(50대 이상은 확장형 30%)
   const LANE = 6, STALL_D = 5.2, B_FH = 3.6, RAMP_L = 6 + (B_FH - 6 * 0.085) / 0.17, LIFT = [3.6, 6.5], MECH_W = 2.35, MECH_D = 5.5; // 승강기 칸과 기계식 한 칸은 추정(확인 필요)
-  const minus = (L, a, b) => L.flatMap(([x, y]) => b <= x || a >= y ? [[x, y]] : [[x, Math.min(y, a)], [Math.max(x, b), y]].filter(q => q[1] - q[0] > EPS));
-  const both = (A, B) => A.flatMap(([a, b]) => B.map(([c, d]) => [Math.max(a, c), Math.min(b, d)])).filter(q => q[1] - q[0] > EPS);
+  const minus = (L, a, b) => { // 수만 번 불리므로 배열을 덜 만든다
+    const out = []; for (const q of L) { const x = q[0], y = q[1]; if (b <= x || a >= y) { out.push(q); continue; } const m = Math.min(y, a), n = Math.max(x, b); if (m - x > EPS) out.push([x, m]); if (y - n > EPS) out.push([n, y]); } return out;
+  };
+  const both = (A, B) => { const out = []; for (const p of A) for (const q of B) { const a = Math.max(p[0], q[0]), b = Math.min(p[1], q[1]); if (b - a > EPS) out.push([a, b]); } return out; };
   /** 가로 띠 v0~v1 전체가 다각형 안에 드는 u 구간 */
   function bandIn(p, v0, v1) {
     const vs = [v0 + 1e-4, v1 - 1e-4, ...p.map(q => q[1]).flatMap(v => v > v0 && v < v1 ? [v - 1e-4, v + 1e-4] : [])].filter(v => v > v0 && v < v1); let out = null;
@@ -1297,15 +1299,18 @@
   const rectP = (a, b, c, d) => [[a, c], [b, c], [b, d], [a, d]];
   /** 한 층 배치. G: 지하 윤곽·막는 것(코어 blocks, 기둥 cols, 동 발자국 feet)의 지역좌표. q: 칸 치수와 경사로 조건 */
   function parkFloor(G, v0, q, ramp) {
-    const pitch = LANE + 2 * q.D, rows = [], ks = [], hard = G.blocks, ro = ramp ? [rectP(ramp.a, ramp.b, ramp.v0 + 0.25, ramp.v1 - 0.25)] : [], free = (a, b, obs, m) => { let L = bandIn(G.p, a, b); for (const o of obs) { const s = shade(o, a, b, m); if (s) L = minus(L, s[0], s[1]); } return L; };
-    for (let k = Math.floor((G.v0 - v0) / pitch) - 1; v0 + k * pitch < G.v1; k++) { const a = v0 + k * pitch, segs = free(a, a + LANE, [...hard, ...ro], 0.2).filter(s => s[1] - s[0] >= 7.5); if (segs.length) ks.push({ k, a, b: a + LANE, segs: segs.map(s => ({ s, k, a, b: a + LANE, links: [] })) }); }
+    const pitch = LANE + 2 * q.D, rows = [], ks = [], hard = G.blocks, ro = ramp ? [rectP(ramp.a, ramp.b, ramp.v0 + 0.25, ramp.v1 - 0.25)] : [], memo = G.memo || (G.memo = new Map()), // 코어와 기둥은 경사로를 어디에 두든 그대로라 띠마다 한 번만 잰다
+      keep = (a, b, m, f) => { let L = memo.get(a); if (!L) memo.set(a, L = []); for (const x of L) if (x.b === b && x.m === m) return x.v; const v = f(); L.push({ b, m, v }); return v; },
+      free = (a, b, m) => { let L = keep(a, b, m, () => { let L = bandIn(G.p, a, b); for (const o of hard) { const s = shade(o, a, b, m); if (s) L = minus(L, s[0], s[1]); } return L; }); for (const o of ro) { const s = shade(o, a, b, m); if (s) L = minus(L, s[0], s[1]); } return L; },
+      posts = (a, b) => keep(a, b, -1, () => G.cols.map(c => shade(c, a, b, 0)).filter(Boolean));
+    for (let k = Math.floor((G.v0 - v0) / pitch) - 1; v0 + k * pitch < G.v1; k++) { const a = v0 + k * pitch, segs = free(a, a + LANE, 0.2).filter(s => s[1] - s[0] >= 7.5); if (segs.length) ks.push({ k, a, b: a + LANE, segs: segs.map(s => ({ s, k, a, b: a + LANE, links: [] })) }); }
     const segs = ks.flatMap(x => x.segs), links = [];
-    for (const x of ks) { const y = ks.find(z => z.k === x.k + 1); if (!y) continue; const mid = free(x.b, y.a, [...hard, ...ro], 0.2); for (const p of x.segs) for (const r of y.segs) for (const [a, b] of both(both(mid, [p.s]), [r.s])) { if (b - a < LANE) continue; const put = u => { const l = { u0: u, u1: u + LANE, v0: x.b, v1: y.a, p, r }; links.push(l); p.links.push(l); r.links.push(l); }; put(a); if (b - a > 24) put(b - LANE); } }
+    for (const x of ks) { const y = ks.find(z => z.k === x.k + 1); if (!y) continue; const mid = free(x.b, y.a, 0.2); for (const p of x.segs) for (const r of y.segs) for (const [a, b] of both(both(mid, [p.s]), [r.s])) { if (b - a < LANE) continue; const put = u => { const l = { u0: u, u1: u + LANE, v0: x.b, v1: y.a, p, r }; links.push(l); p.links.push(l); r.links.push(l); }; put(a); if (b - a > 24) put(b - LANE); } }
     const home = ramp ? segs.find(s => s.k === ramp.k && s.s[0] <= ramp.a + 0.5 && s.s[1] >= ramp.b - 0.5) : segs.slice().sort((a, b) => b.s[1] - b.s[0] - a.s[1] + a.s[0])[0]; if (!home) return null;
     const live = new Set([home]), todo = [home]; while (todo.length) { const s = todo.pop(); for (const l of s.links) for (const t of [l.p, l.r]) if (!live.has(t)) { live.add(t); todo.push(t); } }
     const use = links.filter(l => live.has(l.p)), turns = [];
     for (const s of live) for (const side of [1, -1]) {
-      const a = side > 0 ? s.b : s.a - q.D, b = a + q.D; let L = both(free(a, b, [...hard, ...ro], 0.1), [s.s]); for (const c of G.cols) { const h = shade(c, a + (side > 0 ? 0 : 0), b, 0); if (h) L = minus(L, h[0] - 0.05, h[1] + 0.05); } for (const l of use) if (l.v0 < b - EPS && l.v1 > a + EPS) L = minus(L, l.u0, l.u1);
+      const a = side > 0 ? s.b : s.a - q.D, b = a + q.D; let L = both(free(a, b, 0.1), [s.s]); for (const h of posts(a, b)) L = minus(L, h[0] - 0.05, h[1] + 0.05); for (const l of use) if (l.v0 < b - EPS && l.v1 > a + EPS) L = minus(L, l.u0, l.u1);
       for (const x of L) if (x[1] - x[0] >= q.w) rows.push({ s, side, a, b, x });
     }
     // 막다른 끝에는 차를 돌릴 자리(칸 두 개 너비)를 비운다
@@ -1316,7 +1321,7 @@
     const inFeet = (u, v) => G.feet.some(f => inside([u, v], f)), fit = (r, w) => { const [a, b] = r.x, own = !inFeet((a + b) / 2, r.side > 0 ? r.a + 1 : r.b - 1), g = own ? 0.9 : 0, t = 3 * w + g, n = Math.floor((b - a + g + 1e-6) / t); return { own, n: n * 3 + Math.max(0, Math.min(2, Math.floor((b - a - n * t + 1e-6) / w))) }; };
     let total = 0; for (const r of rows) { r.w = q.w; Object.assign(r, fit(r, r.w)); total += r.n; }
     if (q.wide) { let e = 0; for (const r of rows.slice().sort((a, b) => b.n - a.n)) { if (e >= total * 0.3) break; const f = fit(r, 2.6); total += f.n - r.n; r.n = f.n; r.w = 2.6; e += f.n; } }
-    const hits = [], lanes = [...live].map(s => rectP(s.s[0], s.s[1], s.a, s.b)).concat(use.map(l => rectP(l.u0, l.u1, l.v0, l.v1))); for (const c of G.cols) if (lanes.some(l => within(l, c, 1e-6) || inside(c[0], l))) hits.push(c); const clash = hits.length;
+    const hits = [], lanes = [...live].map(s => rectP(s.s[0], s.s[1], s.a, s.b)).concat(use.map(l => rectP(l.u0, l.u1, l.v0, l.v1))); for (const [c, x0, x1, y0, y1] of keep("box", 0, 0, () => G.cols.map(c => { const X = c.map(z => z[0]), Y = c.map(z => z[1]); return [c, Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y)]; }))) for (const l of lanes) if (x1 > l[0][0] - 1e-5 && x0 < l[1][0] + 1e-5 && y1 > l[0][1] - 1e-5 && y0 < l[2][1] + 1e-5 && (within(l, c, 1e-6) || inside(c[0], l))) { hits.push(c); break; } const clash = hits.length;
     return { rows, live: [...live], links: use, turns, n: total, clash, hits, lanes, ramp };
   }
   /** 그린 칸 만들기. 코어에서 가까운 줄부터 장애인 칸, 경사로에서 먼 줄 끝은 기계·전기실 */
@@ -1337,7 +1342,7 @@
     const { G, F } = b, stop = [...F.lanes, ...G.blocks, ...(F.ramp ? [rectP(F.ramp.a, F.ramp.b, F.ramp.v0, F.ramp.v1)] : [])], cols = G.cols.slice(); b.moved = []; b.shift = 0;
     for (const c of F.hits) { const i = G.cols.indexOf(c); let to = null, far = 0; for (let d = 0.2; d <= SHIFT && !to; d += 0.2) for (const [x, y] of [[0, 1], [0, -1], [1, 0], [-1, 0], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]]) { const p = c.map(z => [z[0] + x * d, z[1] + y * d]); if (p.every(z => inside(z, G.p)) && !stop.some(s => within(s, p, 1e-6) || inside(p[0], s) || inside(centroid(s), p)) && !cols.some((z, j) => j !== i && within(z, p, 0.5))) { to = p; far = d; break; } }
       if (to) { cols[i] = to; b.moved.push([c, to]); b.shift = Math.max(b.shift, far); } }
-    if (b.moved.length) { b.G = Object.assign({}, G, { cols }); b.F = parkFloor(b.G, ...b.args) || Object.assign({}, F, { n: 0, rows: [] }); } // 옮긴 기둥 자리를 빼고 칸을 다시 나눈다
+    if (b.moved.length) { b.G = Object.assign({}, G, { cols, memo: null }); b.F = parkFloor(b.G, ...b.args) || Object.assign({}, F, { n: 0, rows: [] }); } // 옮긴 기둥 자리를 빼고 칸을 다시 나눈다
   }
   function parkPlan(S, o) {
     o.park = null; o.parkShort = false; if (S.mode === "extend" || !o.cars) return o; const P = S.basement.poly; if (!P) { o.parkShort = true; o.stallPolys = []; o.stalls = 0; return o; }

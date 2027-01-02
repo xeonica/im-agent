@@ -362,6 +362,7 @@ def needs(rec) -> list[dict]:
     if rec.get("chosen"):
         out += [{"key": "chosen.incentive", "label": "인센티브 적용 여부", "state": "확인 필요", "why": n} for n in _incentive_note(rec, scheme(rec))]
         out += [{"key": "chosen.parking", "label": "법정 주차", "state": "확인 필요", "why": n} for n in _parking_note(scheme(rec))]
+        out += [{"key": "chosen.escape", "label": "피난 기준", "state": "확인 필요", "why": n} for n in _escape_note(scheme(rec))]
     sm = (rec.get("land") or {}).get("summary") or {}
     if not rec["inputs"].get("land_cost") and not (sm.get("total_100m") or {}).get("base"):
         out.append({"key": "inputs.land_cost", "label": "토지비", "state": "없음", "why": "매매사례나 공시지가를 받지 못함"})
@@ -442,9 +443,12 @@ def scale(pid: str, fit_business: bool = False, far_steps: list[float] | None = 
     ok = [x for x in out if x["feas"].get("margin_pct") is not None]
     if len(ok) > 1 and max(x["feas"]["margin_pct"] for x in ok) - min(x["feas"]["margin_pct"] for x in ok) < 1:
         notes.append("안마다 이익률 차이가 1%p보다 작아 수지로는 우열이 갈리지 않음. 임시 선택은 참고용" + (". 데이터센터는 총사업비를 수전 1MW당 사례에 맞춰 건물이 작아져도 사업비가 줄지 않게 계산됨" if rec["plan"]["main"] == "datacenter" else ""))
-    fit = [x for x in out if not x["metrics"].get("park_short")]
-    if len(fit) < len(out):
-        notes.append(f"{', '.join(x['id'] for x in out if x not in fit)}안은 법정 주차를 도면에 그려 내지 못해 " + ("임시 선택에서 뺌" if fit else "주차 계획을 다시 세워야 함"))
+    late = lambda x: (2 if x["metrics"].get("park_short") else 0) + (1 if x["metrics"].get("escape_short") else 0)  # noqa: E731  화면의 순서와 같다
+    least = min(late(x) for x in out)
+    fit = [x for x in out if late(x) == least]
+    for k, why in (("park_short", "법정 주차를 도면에 그려 내지 못함"), ("escape_short", "피난 기준을 채우지 못함")):
+        if ids := [x["id"] for x in out if x["metrics"].get(k)]:
+            notes.append(f"{', '.join(ids)}안은 {why}. " + ("임시 선택에서 뺌" if not any(x["metrics"].get(k) for x in fit) else "계획을 다시 세워야 함"))
     ok = [x for x in ok if x in fit] or ([] if fit else ok)
     best = max(ok, key=lambda x: x["feas"]["margin_pct"]) if ok else (fit or out)[0]
     rec["rounds"] = (rec["rounds"] + [{"no": n, "at": _now(), "why": "사업수지에 맞춘 안" if fit_business else "법규 한도 안의 배치", "limits": {k: lim[k] for k in ("far", "bcr", "height", "floors")}, "notes": notes, "schemes": out}])[-KEEP_ROUNDS:]
@@ -512,6 +516,12 @@ def _incentive(limits_) -> dict:
 def _parking_note(x) -> list[str]:
     m = x["metrics"]
     return [f"{x['id']}안은 법정 주차 {m['cars']:g}대를 지하 도면에 그려 내지 못함. 주차를 충족한 안이 아니며 지하층과 주차 방식을 다시 잡아야 함"] if m.get("park_short") else []
+
+
+def _escape_note(x) -> list[str]:
+    m = x["metrics"]
+    why = str(m.get("escape_why") or "")[:200]
+    return [f"{x['id']}안은 피난 기준을 채우지 못함{f'({why})' if why else ''}. 허가를 받을 수 있는 안이 아니며 계단과 복도를 다시 잡아야 함"] if m.get("escape_short") else []
 
 
 def _incentive_note(rec, x) -> list[str]:
@@ -853,7 +863,7 @@ def im_inputs(rec) -> tuple[dict, dict]:
     others = sorted((s for s in rd["schemes"] if s is not x), key=lambda s: -((s["feas"] or {}).get("margin_pct") if (s["feas"] or {}).get("margin_pct") is not None else -1e9))[:4]
     row = lambda s: {"id": s["id"], "label": s["label"], "metrics": s["metrics"], "feas": {k: (s["feas"] or {}).get(k) for k in ("profit", "margin_pct", "equity_irr_pct")}}  # noqa: E731
     return a, {"id": x["id"], "by": rec["chosen"]["by"], "uses": rec["plan"]["label"], "metrics": x["metrics"], "parking": x["parking"], "checks": [_power(c, a) for c in x["checks"]], "geom": x["geom"], "options": [row(x)] + [row(s) for s in others],
-               "limits": {k: {**(rec["limits"].get(k) or {}), "value": rd["limits"].get(k), **((x.get("incentive") or {}).get(k) or {})} for k in ("far", "bcr", "height", "floors")}, "notes": _parking_note(x) + _incentive_note(rec, x) + rd["notes"] + ((x.get("feas") or {}).get("left_out") or []), "guess": guess, "split": rec["plan"]["split"], "podium": rec["plan"]["podium"],
+               "limits": {k: {**(rec["limits"].get(k) or {}), "value": rd["limits"].get(k), **((x.get("incentive") or {}).get(k) or {})} for k in ("far", "bcr", "height", "floors")}, "notes": _parking_note(x) + _escape_note(x) + _incentive_note(rec, x) + rd["notes"] + ((x.get("feas") or {}).get("left_out") or []), "guess": guess, "split": rec["plan"]["split"], "podium": rec["plan"]["podium"],
                "asks": [r["name"] for r in rec["rules"] if r["status"] == "ask" and r["kind"] != "incentive"]}
 
 
@@ -867,7 +877,7 @@ def _power(c: dict, a: dict) -> dict:
 
 def summary(rec) -> dict:
     """대화와 화면에 보여 줄 요약(좌표는 뺀다)."""
-    head = lambda s: {"id": s["id"], "label": s["label"], **{k: (round(v, 1) if isinstance(v, float) else v) for k, v in s["metrics"].items() if k in ("form", "count", "floors", "floors_below", "height", "far", "bcr", "gfa_above", "gfa_total", "units", "cars") or k == "park_short" and v},  # noqa: E731
+    head = lambda s: {"id": s["id"], "label": s["label"], **{k: (round(v, 1) if isinstance(v, float) else v) for k, v in s["metrics"].items() if k in ("form", "count", "floors", "floors_below", "height", "far", "bcr", "gfa_above", "gfa_total", "units", "cars") or k in ("park_short", "escape_short") and v},  # noqa: E731
                       **{k: (s.get("feas") or {}).get(k) for k in ("revenue", "tdc", "profit", "margin_pct", "equity_irr_pct", "missing", "left_out") if k != "left_out" or (s.get("feas") or {}).get(k)}}
     rd = rec["rounds"][-1] if rec["rounds"] else None
     x = scheme(rec) if rec.get("chosen") else None

@@ -463,6 +463,26 @@ def test_short_parking_is_not_reported_as_met():
     assert park["verdict"] == "주차 못 채움" and park["plan"].is_blank
 
 
+def test_escape_shortfall_is_reported():
+    """피난 기준을 못 채운 안은 이유와 함께 확인할 값, 규제 검토표에 적는다."""
+    from imagent.cli import SCALE_SRC
+    from imagent.deal import Deal
+    from imagent.estimate import scale_review
+    rec, x = _screen_case("오피스텔", {"officetel": {"price": 3500, "by": "person"}}, 22)
+    row = {k: x[k] for k in ("metrics", "parking", "checks", "wings", "forms", "region", "geom") if k in x}
+    assert row["metrics"]["escape_short"] is False
+    for short in (False, True):
+        row["metrics"] = {**row["metrics"], "escape_short": short, "escape_why": "계단이 한 곳뿐(2곳 필요)" if short else ""}
+        got = P.choose(rec["id"], drawn=row)
+        why = [n["why"] for n in P.needs(got) if n["key"] == "chosen.escape"]
+        d = Deal({"meta": {"deal_id": "t", "massing": P.im_inputs(got)[1]}})
+        d.add_source(SCALE_SRC)
+        scale_review.massing_tables(d)
+        rows = [r for r in d.table("scale_limits")["rows"] if r["item"] == "피난"]
+        assert len(why) == len(rows) == int(short) and bool(P.summary(got)["chosen"].get("escape_short")) is short
+    assert "계단이 한 곳뿐" in why[0] and rows[0]["verdict"] == "피난 기준 못 채움"
+
+
 def test_columns_follow_wing_direction():
     import math
     from imagent.render.massing_art import _columns

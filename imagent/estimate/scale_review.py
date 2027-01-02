@@ -433,7 +433,8 @@ def massing_tables(d):
             *([{"item": "층수(층)", "limit": fact(lim["floors"], "층", 0), "plan": fact(m["floors"], "층", 0), "verdict": "충족" if m["floors"] <= lim["floors"] else "초과", "basis": src("floors")}] if lim.get("floors") else []),
             {"item": "주차(대)", "limit": fact(m["cars"], "대", 0), "plan": fact(None if m.get("park_short") else (m.get("stalls") or 0) * m["floors_below"], "대", 0, "법정 대수를 도면에 그려 내지 못함"),
              "verdict": "주차 못 채움" if m.get("park_short") else f"지하 {m['floors_below']}개 층" + (", 기계식" if m.get("mech") else ", 자동차용 승강기" if m.get("park_kind") == "lift" else ""), "basis": " · ".join(
-                f"{A.get(p['use'], {}).get('label', p['use'])} " + (f"{p['rate']:g}㎡당 1대" if p["unit"] == "㎡" else f"{p['unit']}당 {p['rate']:g}대") for p in g["parking"])}]
+                f"{A.get(p['use'], {}).get('label', p['use'])} " + (f"{p['rate']:g}㎡당 1대" if p["unit"] == "㎡" else f"{p['unit']}당 {p['rate']:g}대") for p in g["parking"])},
+            *([{"item": "피난", "limit": text("계단 수와 보행거리"), "plan": text("기준 미달"), "verdict": "피난 기준 못 채움", "basis": str(m.get("escape_why") or "계단과 복도를 다시 잡아야 함")[:120]}] if m.get("escape_short") else [])]
     d.set_table("scale_limits", "규제별 검토", [
         {"key": "item", "label": "항목", "w": 1.0}, {"key": "limit", "label": "기준", "w": 0.9}, {"key": "plan", "label": "검토안", "w": 0.9},
         {"key": "verdict", "label": "판정", "w": 1.2}, {"key": "basis", "label": "근거", "w": 2.8}], rows, note="개략 검토. 건축사 검토로 확정", source_id="SCALE_REVIEW")

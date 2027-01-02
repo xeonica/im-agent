@@ -438,6 +438,11 @@ def test_incentive_limits_stay_on_the_scheme():
     assert P.im_inputs(plain)[1]["limits"]["far"]["value"] == 600 and not any(n["key"] == "chosen.incentive" for n in P.needs(plain))
     new = P.save_screen("서울특별시 가상구 시험동 9-19", "오피스텔", row, site={"area_m2": 2400}, limits_=inc)
     assert new["limits"]["far"]["value"] == 600 and P.scheme(new)["incentive"]["far"]["value"] == 720
+    # 높이만 올리는 제도가 건폐율을 낮추라고 해도 부지의 기본 건폐율은 그대로다
+    low = {"height": {"value": 69, "source": "인센티브 반영(심의·조건 확인 전): 높이 완화", "base": 60}, "bcr": {"value": 40, "source": "인센티브 반영(심의·조건 확인 전): 높이 완화", "base": 60}}
+    kept = P.choose(rec["id"], drawn=row, limits_=low)
+    assert kept["limits"]["bcr"]["value"] == 60 and P.scheme(kept)["incentive"]["bcr"]["value"] == 40
+    assert "용적률" not in P._incentive_note(kept, P.scheme(kept))[0].split(". ")[1] and "건폐율 40%(기본 60%)" in P._incentive_note(kept, P.scheme(kept))[0]
 
 
 def test_short_parking_is_not_reported_as_met():

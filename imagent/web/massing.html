@@ -400,7 +400,7 @@ async function runCombo(c) {
       restore(BASE.snap); u = snap(); u.v[SNAP.indexOf("far")] = String(c.far); if (c.height) u.v[SNAP.indexOf("height")] = String(c.height); if (c.bcr) u.v[SNAP.indexOf("bcr")] = String(Math.min(c.bcr, +u.v[SNAP.indexOf("bcr")] || c.bcr));
       if (c.open || c.needOpen) { const types = new Set(BASE.res.options.filter(o => o.openArea).map(o => o.base.type)); u.pods = [...$("pods").querySelectorAll("input")].map(x => types.has(x.value)); }
       restore(u); const all = await find(spec(), 300, "인센티브안: "), limit = o => (c.from + d.base * (c.fixed + Math.min(c.open, Math.max(0, o.openPct - M.OPEN_DUTY))) / 100) * 1.001, topH = o => c.needOpen ? d.height * (100 + c.hPct - c.parts.filter(p => p.needOpen).reduce((s, p) => s + p.hAdd, 0) + o.openPct) / 100 + 0.01 : Infinity, fit = c.open || c.needOpen ? all.options.filter(o => o.openArea && o.farPct <= (c.open ? limit(o) : Infinity) && o.height <= Math.max(d.height, topH(o))) : all.options;
-      r = Object.assign({}, all, { options: F.spread(fit, 5) }); r.options.forEach((o, i) => { o.rank = i + 1; }); r.S.inc = Object.assign({ base: d.base, baseHeight: d.height }, c); INC.runs.set(c.key, { r, u });
+      r = Object.assign({}, all, { options: F.spread(fit, 5) }); r.options.forEach((o, i) => { o.rank = i + 1; }); r.S.inc = Object.assign({ base: d.base, baseHeight: d.height, baseBcr: +BASE.snap.v[SNAP.indexOf("bcr")] || 0 }, c); INC.runs.set(c.key, { r, u });
     } catch (e) { console.error(e); toast("계산하지 못했습니다. 입력값을 확인해 주세요"); r = null; }
     restore(q); busy = false; $("run").disabled = false; $("prog").textContent = "";
   }
@@ -1188,11 +1188,13 @@ function applySite(d) {
 }
 /** 지금 화면의 부지·한도·안을 IM 만들기(massing_project.js)에 넘길 모양으로. 어림한 윤곽은 보내지 않아 IM 에도 '실제 윤곽 확인 필요'로 남는다 */
 function imArgs() {
-  const S = res.S, d = st.look || {}, known = !/정사각형|예시/.test(st.note || ""), lim = {}, web = ((st.web || {}).items || []).filter(i => i.kind !== "incentive" && i.source);
+  const S = res.S, d = st.look || {}, known = !/정사각형|예시/.test(st.note || ""), lim = {}, web = [...(st.notice || {}).items || [], ...(st.web || {}).items || []].filter(i => i.kind !== "incentive" && i.source);
+  const B = S.inc ? { far: S.inc.base, height: S.inc.baseHeight, bcr: S.inc.baseBcr } : {}, moved = k => !!S.inc && !!B[k] && Math.abs(B[k] - S.law[k]) > 1e-6, none = !["far", "bcr", "height"].some(moved); // 인센티브가 실제로 바꾼 한도만 안에 붙인다
   for (const [k, key] of [["far", "far_max_pct"], ["bcr", "bcr_max_pct"], ["height", "height_max_m"]]) {
-    const v = S.law[k]; if (!v) continue; if (S.inc && k !== "bcr") { lim[k] = { value: v, source: `인센티브 반영(심의·조건 확인 전): ${S.inc.parts.map(p => p.name).join(", ")}`.slice(0, 200), url: "", base: k === "far" ? S.inc.base : S.inc.baseHeight }; continue; } const hit = web.find(i => i.effect && i.effect[key] === v), cap = (st.capped || []).find(c => c.k === k && c.v === v);
-    lim[k] = { value: v, source: hit ? hit.source.title : cap ? cap.name || "검토 매트릭스" : "", url: hit ? hit.source.url : "" };
+    const v = S.law[k]; if (!v) continue; if (moved(k) || (S.inc && none && k === "far")) { lim[k] = { value: v, source: `인센티브 반영(심의·조건 확인 전): ${S.inc.parts.map(p => p.name).join(", ")}`.slice(0, 200), url: "", base: B[k] }; continue; } const hit = web.find(i => i.effect && i.effect[key] === v), cap = (st.capped || []).find(c => c.k === k && c.v === v);
+    lim[k] = { value: v, source: hit ? hit.source.title || hit.name_ko || "" : cap ? cap.name || "검토 매트릭스" : "", url: hit ? hit.source.url || "" : "" };
   }
+  const fl = (st.capped || []).find(c => c.k === "floors" && c.v === S.tower.maxFloors); if (fl) lim.floors = { value: fl.v, source: fl.name || "검토 매트릭스", url: "" };
   const seen = new Set([cur.count + cur.form]), others = res.options.filter(o => { const k = o.count + o.form; return o !== cur && !seen.has(k) && seen.add(k); }).slice(0, 4).map(o => ({ label: `${o.count === 1 ? "단일동" : o.count + "개 동"} ${FORM[o.form]}`, metrics: F.pack(M, S, o).metrics }));
   const prices = {}; for (const [u, b] of Object.entries(st.by || {})) { // 손대지 않은 웹 시세는 근거와 함께, 사람이 넣은 단가는 사람 값으로
     const l = ((st.market || {}).prices || {})[u] || []; prices[u] = Object.assign({ price: b.price, cap: b.cap, occ: b.occ, build: b.build }, Object.fromEntries(CAREKEYS.filter(k => b[k] != null).map(k => [k, b[k]])), b.auto ? { by: "web", source: `웹에서 찾은 시세 ${l.length}건의 가운데 값(원문 확인 전)`, url: (l[0] || {}).url } : { by: "person", source: "규모검토 화면에서 넣은 값" }); }

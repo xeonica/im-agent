@@ -502,7 +502,7 @@ INCENTIVE = "인센티브 반영"      # 화면(massing.html imArgs)이 인센�
 def _incentive(limits_) -> dict:
     """화면의 인센티브안이 쓴 한도. 심의 전 값이라 부지의 한도와 섞지 않는다."""
     out = {}
-    for k in ("far", "height"):
+    for k in ("far", "bcr", "height"):
         f = (limits_ or {}).get(k)
         if isinstance(f, dict) and f.get("value") and str(f.get("source") or "").startswith(INCENTIVE):
             out[k] = {"value": _number(k, f["value"]), "source": str(f["source"])[:200], "status": "estimate"}
@@ -519,7 +519,7 @@ def _incentive_note(rec, x) -> list[str]:
     if not q:
         return []
     f = next(iter(q.values()))
-    now = ", ".join(f"{n} {q[k]['value']:g}{u}" + (f"(기본 {val(rec, 'limits', k):g}{u})" if val(rec, "limits", k) else "") for k, n, u in (("far", "용적률", "%"), ("height", "높이", "m")) if k in q)
+    now = ", ".join(f"{n} {q[k]['value']:g}{u}" + (f"(기본 {val(rec, 'limits', k):g}{u})" if val(rec, "limits", k) else "") for k, n, u in (("far", "용적률", "%"), ("bcr", "건폐율", "%"), ("height", "높이", "m")) if k in q)
     return [f"{x['id']}안은 인센티브를 모두 받는 것으로 본 안임. {now}. {f['source']}. 공공에 내놓는 땅과 시설은 대지면적과 사업비에서 빼지 않아 이익이 실제보다 높게 나올 수 있음"]
 
 

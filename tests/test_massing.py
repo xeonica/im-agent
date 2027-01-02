@@ -573,12 +573,12 @@ def test_market_answers_are_checked():
 @needs_node
 def test_small_lot_gives_many_layouts():
     r = node("""const box = a => { const s = Math.sqrt(a) / 2; return { site: { poly: [[-s,-s],[s,-s],[s,s],[-s,s]], edges: [{ road: 20, setback: 1 }, { setback: 1 }, { setback: 1 }, { setback: 1 }] } }; };
-    const go = a => { const s = Object.assign(spec("hotel"), box(a)); s.law = { bcr: 60, far: 800, height: 0, window: 0, lat: 37.5 }; s.podium = { use: "retail", floors: 2, fh: 4.5 }; const r = M.searchAll(s, 500); return { S: r.S.basement.area, o: r.options.map(o => ({ n: o.count, form: o.form, cars: o.cars, short: o.parkShort, stalls: o.stalls, b: o.bFloors, mech: o.mech, area: o.bArea, far: o.farPct, one: o.towers.every(t => t.groups.every(g => !g.w.single || g.plan.units.every(q => q.v0 * g.plan.back < 6.6))) })) }; }; console.log(JSON.stringify([go(700), go(2000)]))""")
+    const go = a => { const s = Object.assign(spec("hotel"), box(a)); s.law = { bcr: 60, far: 800, height: 0, window: 0, lat: 37.5 }; s.podium = { use: "retail", floors: 2, fh: 4.5 }; const r = M.searchAll(s, 500); return { S: r.S.basement.area, o: r.options.map(o => ({ n: o.count, form: o.form, cars: o.cars, short: o.parkShort, stalls: o.stalls, b: o.bFloors, mech: o.mech, kind: o.park && o.park.kind, area: o.bArea, far: o.farPct, one: o.towers.every(t => t.groups.every(g => !g.w.single || g.plan.units.every(q => q.v0 * g.plan.back < 6.6))) })) }; }; console.log(JSON.stringify([go(700), go(2000)]))""")
     small, mid = r
     assert len(small["o"]) >= 3 and len(mid["o"]) >= 8 and {1, 2} <= {o["n"] for o in mid["o"]} and {"bar", "tower", "slab"} <= {o["form"] for o in mid["o"]}
     for q in r:
         for o in q["o"]:
-            assert o["far"] <= 800.1 and (o["short"] or o["b"] * o["stalls"] >= o["cars"]) and o["area"] == pytest.approx(o["b"] * q["S"]) and o["one"]
+            assert o["far"] <= 800.1 and (o["short"] or o["b"] * o["stalls"] >= o["cars"]) and o["area"] == pytest.approx(o["b"] * (47.52 * o["stalls"] / 4 if o["kind"] == "shaft" else q["S"])) and o["one"]
             assert o["mech"] or o["short"] or o["b"] <= 6
         assert not q["o"][0]["short"]  # 법정 대수를 그려 낸 안이 앞에 온다
 
@@ -918,3 +918,30 @@ console.log(JSON.stringify([old.edges.map(e => e.road), old.noRoad, old.parcels[
     r = subprocess.run(["node", "-e", js, str(SITE)], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout) == [[0, 0, 0, 0], True, None, [8, 0, 0, 0], False, "서울 가구 나동 7", "전남", "광주"]
+
+
+def test_small_lots_get_one_stair_plans_with_drawn_parking():
+    """작은 대지: 계단 한 곳짜리 소형 평면이 나오고, 건폐율과 피난·주차 기준을 지키며, 위아래 층의 코어가 이어진다."""
+    js = """
+const M = require(process.argv[1]), out = [];
+const box = (w, d) => [[0,0],[w,0],[w,d],[0,d]], L = [[0,0],[20,0],[20,16],[10.5,16],[10.5,6.5],[0,6.5]];
+for (const [name, poly] of [['bar', box(15, 20)], ['ell', L], ['mid', box(20, 25)]]) for (const use of ['officetel', 'hotel', 'senior', 'office']) {
+  const r = M.searchAll({mode: 'new', site: {poly, edges: poly.map((_, i) => ({road: i ? 0 : 12, setback: 0.5}))}, law: {bcr: 60, far: 600, window: 0, lat: 36}, podium: {use: 'retail', floors: 1, fh: 4.5}, tower: {use, maxCount: 1}}, 400);
+  const o = r.options[0]; if (!o) { out.push({name, use, none: 1}); continue; }
+  const cores = o.towers[0].groups.map(g => g.plan.cores.map(c => [c.u0, c.v0, c.u1, c.v1].map(x => x.toFixed(2)).join()).join('/'));
+  out.push({name, use, small: !!o.wings[0][0].small, bcr: o.bcrPct, far: o.farPct, esc: !!o.escBad, stairs: Math.max(...o.esc.floors.map(f => f.stairs)), short: o.parkShort, drawn: o.stalls * o.bFloors, cars: o.cars, kind: o.park && o.park.kind,
+    clear: !o.park || !o.park.shell || o.park.shell.every(p => M.inside(p, r.S.site.poly)) && o.bCores.every(c => M.polyDist(c, o.park.shell) > 0.2), retail: M.areaOf(o, 'retail') > 0, same: new Set(cores).size});
+}
+console.log(JSON.stringify(out));
+"""
+    r = subprocess.run(["node", "-e", js, str(ENGINE)], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    rows = json.loads(r.stdout)
+    assert not [d for d in rows if d.get("none")]
+    for d in rows:
+        assert d["bcr"] <= 60.1 and d["far"] <= 600.1 and not d["esc"] and d["clear"] and d["retail"], d
+        assert d["short"] or d["drawn"] >= d["cars"], d
+        if d["small"]:
+            assert d["stairs"] == 1 and d["same"] == 1, d
+    assert any(d["kind"] == "shaft" for d in rows)
+    assert all(d["small"] for d in rows if d["name"] == "ell")

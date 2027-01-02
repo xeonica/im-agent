@@ -327,7 +327,7 @@
       parking: (o.parkRows || []).map(p => ({ use: p.use, qty: p.qty, unit: p.unit, rate: p.rate, cars: p.cars })),
       checks: M.checks(S, o, {}).map(c => ({ level: c.level, name: c.name, text: c.text })),
       wings: o.wings, forms: o.towers.map(t => t.form), region: o.region,
-      geom: { poly: r2(S.site.poly), edges: S.site.edges, line: ((q) => q ? r2(q) : null)(M.inset(S.site.poly, S.clear)), below: on, floor_h: S.tower.fh, basement: S.basement && S.basement.poly ? r2(S.basement.poly) : null,
+      geom: { poly: r2(S.site.poly), edges: S.site.edges, line: ((q) => q ? r2(q) : null)(M.inset(S.site.poly, S.clear)), below: on, floor_h: S.tower.fh, basement: S.basement && S.basement.poly ? r2(M.basePoly(S, o)) : null,
         base: base ? { poly: r2(base.poly), type: base.type || null, name: base.name || null, parts: M.partsOf(base).map(q => r2(q.poly)), open: (base.open || []).map(x => ({ kind: x.kind, area: x.area, poly: r2(x.poly) })), floors: base.floors, fh: base.fh, top: base.top, use: base.use, mix: base.mix || null, existing: !!base.existing } : null,
         towers: o.towers.map(t => ({ floors: t.floors, z0: t.z0, z: t.z, groups: t.groups.map(g => ({ use: g.use || S.tower.use, fh: g.fh || S.tower.fh, columns: (g.st ? g.st.cols : []).map(c => { const p = M.at(g.w, c.u, c.v); return { x: +p[0].toFixed(2), y: +p[1].toFixed(2), size: Math.max(c.sx, c.sy), sx: c.sx, sy: c.sy }; }), walls: (g.st ? g.st.walls : []).map(r => r2(M.localRect(g.w, r))), poly: r2(M.corners(g.w)), z0: g.z0, z1: g.z1, f0: g.f0, n: g.n, w: g.w, cores: g.plan.cores.map(c => r2(M.localRect(g.w, c))), halls: g.plan.halls.map(c => r2(M.localRect(g.w, c))), units: g.plan.units.map(c => r2(M.localRect(g.w, c))) })) })) },
     };

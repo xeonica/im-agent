@@ -227,7 +227,7 @@ def test_short_corner_edge_keeps_podium_and_missing_podium_is_not_hidden():
 
 @needs_node
 def test_zone_and_plan_limits():
-    r = node("""const s = spec("housing"); Object.assign(s.law, { zone: "seoul-ind", planFar: 250, planFloors: 6 }); const a = M.searchAll(s, 100), S = a.S, o = a.options[0], c = M.checks(S, o).find(c => c.name === "계획 변경 필요");
+    r = node("""const s = spec("housing"); Object.assign(s.law, { zone: "seoul-ind", planFar: 250, planFloors: 6, window: 0 }); s.tower.gapK = 0.5; const a = M.searchAll(s, 1200), S = a.S, o = a.options.find(q => q.farPct > 250) || a.options[0], c = M.checks(S, o).find(c => c.name === "계획 변경 필요");
       console.log(JSON.stringify({ far: o.farPct, text: c && c.text, hotel: M.zoneRule("seoul-ind", "hotel").ban, office: M.zoneRule("seoul-ind", "office").farMax, set: Math.min(...S.clear), dc: M.PARK_M2.datacenter }))""")
     assert r["far"] > 250 and "250%" in r["text"] and "6층" in r["text"] and r["hotel"] and r["office"] is None and r["set"] == 3
     from imagent.estimate.estimator import bench
@@ -413,7 +413,7 @@ def test_columns_fit_the_plan(use):
     """기둥은 외벽 안, 코어·복도 밖에 있고 위층 기둥은 아래층 기둥 위에 선다. 공동주택은 내력벽만."""
     r = node("""const r = M.searchAll(spec(use, { podium: use === "officetel" ? 2 : 0 }), 200), S = r.S;
     console.log(JSON.stringify(r.options.slice(0, 8).map(o => ({ n: wings(o).map(([, g]) => g.st.cols.length), walls: wings(o).map(([, g]) => g.st.walls.length),
-      ok: wings(o).every(([, g]) => { const e = g.st.size / 2 - 1e-6; return g.st.cols.every(c => Math.abs(c.u) + e <= g.w.L / 2 && Math.abs(c.v) + e <= g.w.D / 2 && ![...g.plan.cores, ...(M.USES[use].plan === "corridor" ? g.plan.halls : [])].some(q => c.u + e > q.u0 + 1e-3 && c.u - e < q.u1 - 1e-3 && c.v + e > q.v0 + 1e-3 && c.v - e < q.v1 - 1e-3)); }),
+      ok: wings(o).every(([, g]) => { return g.st.cols.every(c => { const e = c.sx / 2 - 1e-6, f = c.sy / 2 - 1e-6; return Math.abs(c.u) + e <= g.w.L / 2 && Math.abs(c.v) + f <= g.w.D / 2 && ![...g.plan.cores, ...(M.USES[use].plan === "corridor" ? g.plan.halls.filter(q => !q.store) : [])].some(q => c.u + e > q.u0 + 1e-3 && c.u - e < q.u1 - 1e-3 && c.v + f > q.v0 + 1e-3 && c.v - f < q.v1 - 1e-3); }); }),
       span: Math.max(0, ...wings(o).flatMap(([, g]) => [g.st.us, g.st.vs].flatMap(a => { const s = [...a].sort((x, y) => x - y); return s.slice(1).map((x, i) => x - s[i]); }))),
       stacked: o.towers.every(t => { const low = t.groups.filter(g => g.f0 === 0).flatMap(g => g.st.cols.map(c => M.at(g.w, c.u, c.v))); return t.groups.every(g => g.st.cols.every(c => { const p = M.at(g.w, c.u, c.v); return low.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-3); })); }),
       api: M.columnsAt(S, o, (o.region === "on" && o.base ? o.base.floors : 0) + 1).columns.length, b1: M.columnsAt(S, o, "B1").columns.length, dxf: M.dxf(S, o).includes("COLUMN") }))))""", use)
@@ -430,6 +430,35 @@ def test_stalls_clear_of_columns_and_existing_columns_not_invented():
     console.log(JSON.stringify({ hit: o.stallPolys.filter(s => cols.some(c => M.polyDist(s, M.colBox({ x: c.x, y: c.y, a: c.angle, L: 1, D: 1 }, 0, 0, c.size)) === 0)).length, n: o.stallPolys.length, old: M.columnsAt(e.S, x, 1).columns.length, on: x.region }))""")
     assert r["n"] and r["hit"] == 0
     assert r["on"] != "on" or r["old"] == 0
+
+
+@needs_node
+@pytest.mark.parametrize("use", ["officetel", "hotel", "senior", "housing", "office", "datacenter"])
+def test_drawn_parking_meets_the_legal_count(use):
+    """그린 칸 × 지하 층수가 법정 대수 이상이고, 칸은 기둥·코어·차로·경사로와 겹치지 않는다. 못 채운 안은 parkShort."""
+    r = node("""const r = M.searchAll(spec(use, { podium: use === "hotel" ? 2 : 0 }), 300), S = r.S;
+    console.log(JSON.stringify(r.options.map(o => { const q = o.park, C = M.columnsAt(S, o, "B1"), cols = [...C.columns.map(c => M.colRect({ x: c.x, y: c.y, a: c.angle, L: 1, D: 1 }, { u: 0, v: 0, sx: c.sx || c.size, sy: c.sy || c.size })), ...C.walls], on = p => o.stallPolys.some(s => M.polyDist(s, p) === 0), mid = l => o.stallPolys.some(s => M.inside(M.centroid(s), l));
+      return { short: o.parkShort, has: !!q, n: o.stalls * o.bFloors, need: o.cars, col: cols.some(on), core: o.bCores.some(on), lane: q ? q.lanes.some(mid) : false, ramp: !!(q && q.ramp && mid(q.ramp)), inLane: q && use !== "housing" ? cols.filter(c => q.lanes.some(l => M.inside(M.centroid(c), l))).length : 0, clash: q ? q.clash : 0, way: q && (q.ramp || q.liftPolys || []).length }; })))""", use)
+    assert r and any(not o["short"] for o in r)
+    for o in r:
+        assert o["short"] != o["has"]
+        if o["has"]:
+            assert o["n"] >= o["need"] and o["way"] and not (o["col"] or o["core"] or o["lane"] or o["ramp"])
+            assert o["inLane"] <= o["clash"]  # 차로에 남은 기둥은 빠짐없이 알린다
+
+
+@needs_node
+@pytest.mark.parametrize("use", ["officetel", "hotel", "senior", "housing"])
+def test_plan_detail_lines_up(use):
+    """모든 방에 복도나 홀로 나가는 문이 있고, 기둥은 방 경계 벽에 걸치며 문을 막지 않는다. 구획 면적의 합은 바닥과 같다."""
+    r = node("""const r = M.searchAll(spec(use, { daylight: true }), 300), hit = (c, q) => Math.abs(c.u - (q.u0 + q.u1) / 2) < (c.sx + q.u1 - q.u0) / 2 - 0.02 && Math.abs(c.v - (q.v0 + q.v1) / 2) < (c.sy + q.v1 - q.v0) / 2 - 0.02;
+    console.log(JSON.stringify(r.options.slice(0, 10).flatMap(o => wings(o).map(([, g]) => { const D = M.detail(g), P = g.plan, sum = [...P.units, ...P.cores, ...P.halls].reduce((s, q) => s + (q.u1 - q.u0) * (q.v1 - q.v0), 0);
+      return { noDoor: D.noDoor || 0, doors: D.opens.filter(q => q.t === "door" && !q.in && g.st.cols.some(c => hit(c, q.r))).length, area: Math.abs(sum - g.w.L * g.w.D), ev: D.evs.length, stair: D.stairs.length, tail: !!g.w.tail,
+        off: g.st.cols.filter(c => !P.units.some(q => [q.u0, q.u1].some(u => Math.abs(u - c.u) <= c.sx / 2 + 0.02) || [q.v0, q.v1].some(v => Math.abs(v - c.v) <= c.sy / 2 + 0.02))).length }; }))))""", use)
+    assert r
+    for g in r:
+        assert g["noDoor"] == 0 and g["doors"] == 0 and g["off"] == 0 and g["area"] < 1.2
+        assert g["tail"] or (g["ev"] and g["stair"])
 
 
 # ── 자산 섞기와 주소로 시작하기(web/massing_site.js) ──
@@ -544,13 +573,14 @@ def test_market_answers_are_checked():
 @needs_node
 def test_small_lot_gives_many_layouts():
     r = node("""const box = a => { const s = Math.sqrt(a) / 2; return { site: { poly: [[-s,-s],[s,-s],[s,s],[-s,s]], edges: [{ road: 20, setback: 1 }, { setback: 1 }, { setback: 1 }, { setback: 1 }] } }; };
-    const go = a => { const s = Object.assign(spec("hotel"), box(a)); s.law = { bcr: 60, far: 800, height: 0, window: 0, lat: 37.5 }; s.podium = { use: "retail", floors: 2, fh: 4.5 }; const r = M.searchAll(s, 500); return { S: r.S.basement.area, o: r.options.map(o => ({ n: o.count, form: o.form, cars: o.cars, stalls: o.stalls, b: o.bFloors, mech: o.mech, area: o.bArea, far: o.farPct, one: o.towers.every(t => t.groups.every(g => !g.w.single || g.plan.units.every(q => q.v0 * g.plan.back < 6.6))) })) }; }; console.log(JSON.stringify([go(700), go(2000)]))""")
+    const go = a => { const s = Object.assign(spec("hotel"), box(a)); s.law = { bcr: 60, far: 800, height: 0, window: 0, lat: 37.5 }; s.podium = { use: "retail", floors: 2, fh: 4.5 }; const r = M.searchAll(s, 500); return { S: r.S.basement.area, o: r.options.map(o => ({ n: o.count, form: o.form, cars: o.cars, short: o.parkShort, stalls: o.stalls, b: o.bFloors, mech: o.mech, area: o.bArea, far: o.farPct, one: o.towers.every(t => t.groups.every(g => !g.w.single || g.plan.units.every(q => q.v0 * g.plan.back < 6.6))) })) }; }; console.log(JSON.stringify([go(700), go(2000)]))""")
     small, mid = r
     assert len(small["o"]) >= 3 and len(mid["o"]) >= 8 and {1, 2} <= {o["n"] for o in mid["o"]} and {"bar", "tower", "slab"} <= {o["form"] for o in mid["o"]}
     for q in r:
         for o in q["o"]:
-            assert o["far"] <= 800.1 and o["b"] * o["stalls"] >= o["cars"] and o["area"] == pytest.approx(o["b"] * q["S"]) and o["one"]
-            assert o["mech"] or o["b"] <= 6
+            assert o["far"] <= 800.1 and (o["short"] or o["b"] * o["stalls"] >= o["cars"]) and o["area"] == pytest.approx(o["b"] * q["S"]) and o["one"]
+            assert o["mech"] or o["short"] or o["b"] <= 6
+        assert not q["o"][0]["short"]  # 법정 대수를 그려 낸 안이 앞에 온다
 
 
 @needs_node

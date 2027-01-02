@@ -264,7 +264,12 @@
   const perUnitCars = m2 => m2 <= 30 ? 0.5 : m2 <= 60 ? 0.8 : m2 <= 85 ? 1.0 : m2 / 65; // 85㎡ 초과: scale_review.py 와 같은 식
 
   const MAX_FLOORS = 49, SLENDER = 7; // 50층부터 초고층 규제, 높이는 건물 짧은 변의 7배까지(추정 — 확인 필요)
-  const COR = 1.8, CORE_W = 8.4, END_W = 6; // END_W: 한쪽 복도형의 끝에 두는 코어 폭
+  const COR = 1.8, CORE_W = 9.4, END_W = 6, APT_K = 0.84, STRIP = 1.5, LOBBY = 2.4; // 코어 폭 9.4m: 계단 2.6m 둘과 승강기 두 대 자리(추정). STRIP: 바깥 세대로 가는 편복도
+  /** 코어가 차지하는 방 칸 수. 코어 벽을 방 경계선에 맞춰야 기둥과 벽이 한 줄에 선다 */
+  const coreN = (w, c = CORE_W) => Math.max(1, Math.ceil(c / w - 0.3)), endN = w => Math.max(1, Math.round(END_W / w));
+  /** 공동주택 한 코어 묶음의 세대 폭: 바깥 세대는 깊이 전부, 안쪽 세대는 편복도 뒤까지 쓴다. */
+  const aptMod = (A, D, k) => { const o = A / APT_K / D, i = A / APT_K / (D - STRIP), n = Math.max(0, k - 2); return { o, i, n, w: k > 2 ? 2 * o + n * i : k * o }; };
+  // END_W: 한쪽 복도형의 끝에 두는 코어 폭
   const SELF_MAX = 6, MECH_M2 = 20; // 자주식으로 지하 6층을 넘으면 기계식으로 본다. 기계식은 지하 바닥 20㎡에 1대(승강로·전면공간 포함, 추정 — 확인 필요)
   /** 동 형식별 평면 치수 후보 */
   /** S 가 있으면 대지 크기에 맞춘 큰 한 덩어리(box)와 ㄷ자형도 만든다. 데이터센터·오피스처럼 바닥이 넓을수록 좋은 용도에 쓴다 */
@@ -278,14 +283,14 @@
     const want = f => t.forms.includes(f);
     if (p === "corridor") {
       const D = 2 * unitDepth(A) + COR, w = A / 0.92 / unitDepth(A);
-      for (const n of [8, 12, 16, 20]) { const L = n * w + CORE_W * (n > 14 ? 2 : 1); if (L <= 90 && L > D) { if (want("bar")) add("bar", bar(L, D)); if (want("ell") && n < 18) add("ell", ell(L, D, 5 * w)); } }
-      if (S && S.siteArea < 3000) for (const n of [2, 4, 6]) if (want("bar")) add("bar", bar(n * w + CORE_W, D)); // 작은 대지
-      if (S && S.siteArea < 6000 && want("slab")) for (const n of [2, 3, 4, 5, 6, 8]) add("slab", [{ u: 0, v: 0, L: n * w + END_W, D: unitDepth(A) + COR, r: 0, kind: "bar", single: 1 }]); // 한쪽 복도: 얕은 대지에도 들어가고 방이 모두 한 방향을 본다
+      for (const n of [8, 12, 16, 20]) { const L = (n + coreN(w, t.coreW) * (n > 14 ? 2 : 1)) * w; if (L <= 90 && L > D) { if (want("bar")) add("bar", bar(L, D)); if (want("ell") && n < 18) add("ell", ell(L, D, 5 * w)); } }
+      if (S && S.siteArea < 3000) for (const n of [2, 3, 4, 5, 6]) if (want("bar")) add("bar", bar((n + coreN(w, t.coreW)) * w, D)); // 작은 대지
+      if (S && S.siteArea < 6000 && want("slab")) for (const n of [2, 3, 4, 5, 6, 8]) add("slab", [{ u: 0, v: 0, L: (n + endN(w)) * w, D: unitDepth(A) + COR, r: 0, kind: "bar", single: 1 }]); // 한쪽 복도: 얕은 대지에도 들어가고 방이 모두 한 방향을 본다
       if (S && S.siteArea < 3000 && want("tower")) { const S0 = 8 + 2 * COR + 2 * unitDepth(A); add("tower", [{ u: 0, v: 0, L: S0, D: S0, r: 0, kind: "ring", core: 8 }]); }
       if (want("tower")) for (const c of [9, 12]) { const S = c + 2 * COR + 2 * unitDepth(A); add("tower", [{ u: 0, v: 0, L: S, D: S, r: 0, kind: "ring", core: c }]); }
     } else if (p === "apt") {
-      const D = A <= 60 ? 11 : 12.5, w = A / 0.84 / D, k = t.combo || 4, mod = k * w + 6;
-      for (const n of [1, 2, 3]) { if (n * mod > 95) continue; if (want("bar") && n * mod > 18) add("bar", bar(n * mod, D)); if (want("ell")) { add("ell", ell(n * mod, D, 2 * w)); } }
+      const D = A <= 60 ? 11 : 12.5, w = A / APT_K / D, k = t.combo || 4, mod = aptMod(A, D, k).w + 6;
+      for (const n of [1, 2, 3]) { if (n * mod > 95) continue; if (want("bar") && n * mod > 18) add("bar", bar(n * mod, D)); if (want("ell")) { add("ell", ell(n * mod, D, 2 * w + 6)); } }
       if (want("tower")) { const d = Math.max(8, Math.sqrt(A) * 1.05), wa = A / 0.84 / d; add("tower", [{ u: 0, v: 0, L: 2 * wa + 6.5, D: 2 * d, r: 0, kind: "quad" }]); }
     } else {
       const big = p === "hall";
@@ -300,93 +305,88 @@
           const L = m6(side * l), D = Math.min(dMax, m6(side * d)), k = L + "x" + D;
           if (seen.has(k) || D > L || L > 150 || D < (big ? 36 : 24) || L * D <= (big ? 4400 : 1900) || L * D > room) continue; seen.add(k); if (want("box")) add("box", bar(L, D));
         }
-        for (const l of [0.65, 0.85]) { const L = m6(side * l), D = big ? 36 : 22, T = m6(side * 0.3); if (want("u") && L - 2 * D >= 14 && T >= 12 && L * D + 2 * T * D <= room) add("u", [...ell(L, D, T), { u: -(L / 2 - D / 2), v: -(D / 2 + T / 2), L: T, D, r: 1, kind: "bar", tail: 1 }]); }
+        for (const l of [0.65, 0.85]) { const L = m6(side * l), D = big ? 36 : 22, T = m6(side * 0.3); if (want("u") && L - 2 * D >= 14 && T >= 12 && L * D + 2 * T * D <= room) add("u", [Object.assign(ell(L, D, T)[0], { joint: 2 }), ell(L, D, T)[1], { u: -(L / 2 - D / 2), v: -(D / 2 + T / 2), L: T, D, r: 1, kind: "bar", tail: 1 }]); }
       }
     }
     return out;
   }
   const unitDepth = A => A <= 22 ? 6.6 : A <= 35 ? 7.8 : A <= 60 ? 9 : 10.5;
 
-  /** 한 층의 구획: 코어, 복도, 유닛(지역좌표 직사각형). excl = 전용(임대)면적 */
+  /** 북쪽 일조 때문에 깎인 층은 원래 층의 구획을 그대로 두고 깎인 만큼만 잘라 낸다(벽·기둥·코어가 위아래로 이어진다). 코어가 잘리면 bad */
   function floorPlan(w, t) {
-    const p = USES[t.use].plan, h = w.L / 2, d = w.D / 2, out = { cores: [], halls: [], units: [], excl: 0, back: 1 };
-    const back = Math.cos(w.a) >= 0 ? 1 : -1; // 코어는 북쪽 면에 둔다
+    if (!w.ref) return planOf(w, t); const p0 = planOf(w.ref, t), [U, V] = axes(w), dx = w.x - w.ref.x, dy = w.y - w.ref.y, du = dx * U[0] + dy * U[1], dv = dx * V[0] + dy * V[1], h = w.L / 2, d = w.D / 2, k = p0.k, apt = USES[t.use].unitWord;
+    const clipR = r => ({ u0: Math.max(-h, r.u0 - du), u1: Math.min(h, r.u1 - du), v0: Math.max(-d, r.v0 - dv), v1: Math.min(d, r.v1 - dv) }), good = r => r.u1 - r.u0 > 0.05 && r.v1 - r.v0 > 0.05;
+    const out = { cores: p0.cores.map(clipR), halls: p0.halls.map(clipR).filter(good), units: p0.units.map(clipR).filter(good), excl: 0, back: p0.back, k };
+    if (out.cores.some((c, i) => Math.abs((c.u1 - c.u0) * (c.v1 - c.v0) - (p0.cores[i].u1 - p0.cores[i].u0) * (p0.cores[i].v1 - p0.cores[i].v0)) > 0.01)) out.bad = true;
+    if (apt) for (const r of out.units.filter(r => r.u1 - r.u0 < 3)) { const q = out.units.find(x => x !== r && Math.abs(x.v0 - r.v0) < EPS && Math.abs(x.v1 - r.v1) < EPS && x.u1 - x.u0 >= 3 && (Math.abs(x.u1 - r.u0) < EPS || Math.abs(x.u0 - r.u1) < EPS)); if (!q) continue; q.u0 = Math.min(q.u0, r.u0); q.u1 = Math.max(q.u1, r.u1); out.units.splice(out.units.indexOf(r), 1); } // 좁아진 끝 방은 옆방에 합친다
+    for (const r of out.units) out.excl += (r.u1 - r.u0) * (r.v1 - r.v0) * k; return out;
+  }
+  /** 한 층의 구획: 코어, 복도, 유닛(지역좌표 직사각형). excl = 전용(임대)면적 */
+  function planOf(w, t) {
+    const p = USES[t.use].plan, h = w.L / 2, d = w.D / 2, kx = p === "apt" ? APT_K : p === "corridor" ? 0.92 : p === "hall" ? 0.8 : 0.94, out = { cores: [], halls: [], units: [], excl: 0, back: 1, k: kx };
+    const back = (Math.cos(w.a) >= 0 ? 1 : -1) * (t.coreS ? -1 : 1); // 코어는 북쪽 면에 둔다. 정북 일조로 위층이 깎이는 대지에서는 깎이지 않는 남쪽에 둔다
     out.back = back;
     const R = (u0, u1, v0, v1) => ({ u0: Math.min(u0, u1), u1: Math.max(u0, u1), v0: Math.min(v0, v1), v1: Math.max(v0, v1) });
-    const sz = r => (r.u1 - r.u0) * (r.v1 - r.v0);
-    const row = (a, b, v0, v1, wd, k) => { const n = Math.floor((b - a) / wd + 0.02); for (let i = 0; i < n; i++) { const r = R(a + (b - a) * i / n, a + (b - a) * (i + 1) / n, v0, v1); out.units.push(r); out.excl += sz(r) * k; } };
-    const col = (u0, u1, a, b, wd, k) => { const n = Math.floor((b - a) / wd + 0.02); for (let i = 0; i < n; i++) { const r = R(u0, u1, a + (b - a) * i / n, a + (b - a) * (i + 1) / n); out.units.push(r); out.excl += sz(r) * k; } };
-    if (w.kind === "quad") {
-      const c = 3.25;
-      out.cores.push(R(-c, c, -d * 0.55, d * 0.55)); out.halls.push(R(-c, c, -d, -d * 0.55), R(-c, c, d * 0.55, d));
-      for (const s of [-1, 1]) for (const q of [-1, 1]) { const r = R(s * c, s * h, 0, q * d); out.units.push(r); out.excl += sz(r) * 0.84; }
+    const sz = r => (r.u1 - r.u0) * (r.v1 - r.v0), unit = r => { if (r.u1 - r.u0 < 0.05 || r.v1 - r.v0 < 0.05) return; out.units.push(r); out.excl += sz(r) * kx; };
+    const cells = (a, b, wd) => Math.floor((b - a) / wd + 0.02), row = (a, b, v0, v1, n) => { for (let i = 0; i < n; i++) unit(R(a + (b - a) * i / n, a + (b - a) * (i + 1) / n, v0, v1)); }, col = (u0, u1, a, b, n) => { for (let i = 0; i < n; i++) unit(R(u0, u1, a + (b - a) * i / n, a + (b - a) * (i + 1) / n)); };
+    if (w.kind === "quad") { // 가운데 홀을 사이에 두고 승강기 쪽과 계단 쪽 코어가 마주 본다. 네 세대 모두 홀에서 들어간다
+      const c = 3.25, g = LOBBY / 2;
+      out.cores.push(R(-c, c, g, d), R(-c, c, -d, -g)); out.halls.push(R(-c, c, -g, g));
+      for (const q of [-1, 1]) for (const s of [-1, 1]) unit(R(s * c, s * h, 0, q * d));
       return out;
     }
     if (w.kind === "ring") {
       const c = w.core / 2, cv = Math.min(c, d - (d > c + 6 ? 6 : 3)), g = p === "corridor" ? COR : 0;
       out.cores.push(R(-c, c, -cv, cv));
-      if (p === "corridor") {
-        const wd = t.unitArea / 0.92 / Math.max(4, h - c - g);
-        out.halls.push(R(-c - g, c + g, cv, cv + g), R(-c - g, c + g, -cv - g, -cv), R(-c - g, -c, -cv, cv), R(c, c + g, -cv, cv));
-        row(-h, h, cv + g, d, wd, 0.92); row(-h, h, -d, -cv - g, wd, 0.92);
-        col(-h, -c - g, -cv - g, cv + g, wd, 0.92); col(c + g, h, -cv - g, cv + g, wd, 0.92);
-      } else {
-        const k = p === "hall" ? 0.8 : 0.94;
-        for (const r of [R(-h, h, cv, d), R(-h, h, -d, -cv), R(-h, -c, -cv, cv), R(c, h, -cv, cv)]) { out.units.push(r); out.excl += sz(r) * k; }
-      }
+      if (p === "corridor") { // 모서리·가운데·모서리로 나눠 방 경계와 기둥 열을 복도 벽에 맞춘다. 위아래 복도는 끝 방 문 앞까지 간다
+        const wd = t.unitArea / 0.92 / Math.max(4, h - c - g), a = c + g, nc = Math.max(1, cells(a, h, wd)), nm = Math.max(1, Math.round(2 * a / wd)), e = Math.min(h, a + (h - a) * (nc - 1) / nc + 1.2), ns = Math.max(1, Math.round(2 * cv / wd));
+        for (const s of [1, -1]) { out.halls.push(R(-e, e, s * cv, s * a)); for (const [x, y, n] of [[-h, -a, nc], [-a, a, nm], [a, h, nc]]) row(x, y, s * a, s * d, n); col(s * a, s * h, -cv, cv, ns); out.halls.push(R(s * c, s * a, -cv, cv)); if (h - e > 0.1) for (const q of [1, -1]) out.halls.push(Object.assign(R(s * e, s * h, q * cv, q * a), { store: 1 })); }
+      } else for (const r of [R(-h, h, cv, d), R(-h, h, -d, -cv), R(-h, -c, -cv, cv), R(c, h, -cv, cv)]) unit(r);
       return out;
     }
     if (p === "corridor") {
-      if (w.single) { // 한쪽 복도: 북쪽에 복도, 끝에 코어
-        const q = back, vc = q * (d - COR), wd = t.unitArea / 0.92 / Math.max(4, w.D - COR); out.halls.push(R(-h, h, vc, q * d)); out.cores.push(R(h - END_W, h, -q * d, vc)); row(-h, h - END_W, -q * d, vc, wd, 0.92); return out;
+      if (w.single) { // 한쪽 복도: 한 면에 복도, 끝에 코어
+        const q = back, vc = q * (d - COR), wd = t.unitArea / 0.92 / Math.max(4, w.D - COR), N = Math.max(2, cells(-h, h, wd)), m = w.L / N, x = h - Math.min(N - 1, endN(m)) * m; out.halls.push(R(-h, h, vc, q * d)); out.cores.push(R(x, h, -q * d, vc)); row(-h, x, -q * d, vc, Math.round((x + h) / m)); return out;
       }
       const g = COR / 2, wd = t.unitArea / 0.92 / Math.max(4, d - g);
-      if (w.tail) { out.halls.push(R(-h, h, -g, g)); row(-h, h, g, d, wd, 0.92); row(-h, h, -d, -g, wd, 0.92); return out; }
+      if (w.tail) { out.halls.push(R(-h, h, -g, g)); const n = Math.max(1, cells(-h, h, wd)); row(-h, h, g, d, n); row(-h, h, -d, -g, n); return out; }
       out.halls.push(R(-h, h, -g, g));
-      const side = w.joint ? -1 : back; // ㄱ자는 꺾이는 안쪽에 코어를 둔다
-      const cs = w.joint ? [[h - 2 * d, h]] : w.L > 60 ? [[-w.L / 4 - CORE_W / 2, -w.L / 4 + CORE_W / 2], [w.L / 4 - CORE_W / 2, w.L / 4 + CORE_W / 2]] : [[-CORE_W / 2, CORE_W / 2]];
-      row(-h, h, -side * g, -side * d, wd, 0.92);
-      let a = -h;
-      for (const [x, y] of cs) {
-        if (w.joint) { out.cores.push(R(x, x + 2 * d - 2 * COR, side * g, side * d)); out.halls.push(R(y - 2 * COR, y, side * g, side * d)); }
-        else out.cores.push(R(x, y, side * g, side * d));
-        row(a, x, side * g, side * d, wd, 0.92); a = y;
+      if (w.joint) { // ㄱ자: 꺾이는 자리 안쪽에 코어 두 쪽을 두고 그 사이로 날개 복도를 잇는다
+        const x = h - 2 * d, m = h - d, n = Math.max(1, cells(-h, x, wd)); row(-h, x, g, d, n); row(-h, x, -d, -g, n); for (const [a, b] of [[x, m - g], [m + g, h]]) { row(a, b, g, d, Math.max(1, cells(a, b, wd))); out.cores.push(R(a, b, -d, -g)); } const last = out.units.filter(r => r.v0 > 0 && r.u1 <= m - g + EPS).pop(), next = out.units.find(r => r.v0 > 0 && r.u0 >= m + g - EPS); out.excl += (m - last.u1 + next.u0 - m) * (d - g) * kx; last.u1 = m; next.u0 = m; out.halls.push(R(m - g, m + g, -d, -g)); return out;
       }
-      row(a, h, side * g, side * d, wd, 0.92);
-      return out;
+      const N = Math.max(2, cells(-h, h, wd)), m = w.L / N, nc = Math.min(N - 1, coreN(m, t.coreW)), side = back, X = i => -h + i * m, two = w.L > 60 && N >= 4 * nc, at0 = two ? [Math.round(N / 4 - nc / 2), N - nc - Math.round(N / 4 - nc / 2)] : [Math.floor((N - nc) / 2)];
+      row(-h, h, -side * g, -side * d, N); let a = 0; for (const i of at0) { out.cores.push(R(X(i), X(i + nc), side * g, side * d)); row(X(a), X(i), side * g, side * d, i - a); a = i + nc; } row(X(a), h, side * g, side * d, N - a); return out;
     }
-    if (p === "apt") {
-      const wd = t.unitArea / 0.84 / w.D, k = w.tail ? Math.max(1, Math.round(w.L / wd)) : (t.combo || 4);
-      if (w.tail) { row(-h, h, -d, d, wd, 0.84); return out; }
-      const mod = k * wd + 6, n = Math.max(1, Math.floor(w.L / mod + 0.02)), m = w.L / n;
+    if (p === "apt") { // 코어 앞 승강기홀. 안쪽 세대는 홀에서, 바깥 세대는 편복도로 들어간다
+      const k = w.tail ? 2 : (t.combo || 4), q = aptMod(t.unitArea, w.D, k), n = w.tail ? 1 : Math.max(1, Math.floor(w.L / (q.w + 6) + 0.02)), m = w.L / n, f = (m - 6) / q.w, b = y => back * y;
       for (let i = 0; i < n; i++) {
-        const a = -h + i * m, uw = (m - 6) / k, L = Math.ceil(k / 2);
-        row(a, a + L * uw, -d, d, uw - EPS, 0.84); row(a + L * uw + 6, a + m, -d, d, uw - EPS, 0.84);
-        const c = a + L * uw; out.cores.push(R(c, c + 6, back * -d * 0.1, back * d)); out.halls.push(R(c, c + 6, back * -d, back * -d * 0.1));
+        const a = -h + i * m, left = Math.ceil(q.n / 2), c = a + (k > 2 ? q.o + left * q.i : Math.ceil(k / 2) * q.o) * f, e = c + 6, in0 = a + q.o * f, in1 = a + m - q.o * f;
+        if (k > 2) { unit(R(a, in0, -d, d)); for (let j = 0; j < left; j++) unit(R(in0 + j * q.i * f, in0 + (j + 1) * q.i * f, b(-d), b(d - STRIP))); for (let j = 0; j < q.n - left; j++) unit(R(e + j * q.i * f, e + (j + 1) * q.i * f, b(-d), b(d - STRIP))); unit(R(in1, a + m, -d, d)); out.halls.push(R(in0, in1, b(d - STRIP), b(d)), R(c, e, b(d - STRIP - LOBBY), b(d - STRIP))); out.cores.push(R(c, e, b(-d), b(d - STRIP - LOBBY))); }
+        else { for (let j = 0; j < k; j++) { const x = j < Math.ceil(k / 2) ? a + j * q.o * f : e + (j - Math.ceil(k / 2)) * q.o * f; unit(R(x, x + q.o * f, -d, d)); } out.halls.push(R(c, e, b(d - LOBBY), b(d))); out.cores.push(R(c, e, b(-d), b(d - LOBBY))); }
       }
       return out;
     }
-    const k = p === "hall" ? 0.8 : 0.94;
     const ST = 3.6, stair = (u0, v0, v1) => out.cores.push(R(u0, u0 + ST, v0, v1)); // 피난계단 한 개소 자리(추정)
-    if (w.tail) { const r = R(-h, h - ST, -d, d); out.units.push(r); out.excl += sz(r) * k; stair(h - ST, -4, 4); out.halls.push(R(h - ST, h, -d, -4), R(h - ST, h, 4, d)); return out; } // 날개 끝에 계단
+    if (w.tail) { unit(R(-h, h - ST, -d, d)); stair(h - ST, -4, 4); out.halls.push(R(h - ST, h, -d, -4), R(h - ST, h, 4, d)); return out; } // 날개 끝에 계단
+    // 기둥 칸을 먼저 나누고 코어 폭을 칸 수에 맞춘다. 코어 넓이는 깊이로 맞춘다
+    const nb = Math.max(1, Math.round(w.L / (+t.span || SPAN[p])), Math.ceil(w.L / SPAN_MAX - EPS)), bay = w.L / nb, X = i => -h + i * bay, snap = (A, cd) => { const c = Math.max(1, Math.min(nb - 1 || 1, Math.round(A / cd / bay))); return [c, Math.max(6.5, Math.min(d * 1.1, A / (c * bay)))]; };
     if (w.L * w.D > (p === "hall" ? 4000 : 1900)) { // 큰 바닥: 코어를 둘로 나눠 양쪽에 둔다(계단까지 거리를 줄인다)
-      const cd = Math.min(d * 0.8, w.D > 60 ? 14 : 10), cl = Math.min(w.L * 0.24, 0.08 * w.L * w.D / cd), v0 = d - cd, c = [-1, 1].map(s => [s * w.L / 4 - cl / 2, s * w.L / 4 + cl / 2]), gaps = [[-h, c[0][0]], [c[0][1], c[1][0]], [c[1][1], h]];
+      const [nc, cd] = snap(0.08 * w.L * w.D, Math.min(d * 0.8, w.D > 60 ? 14 : 10)), v0 = d - cd, i0 = Math.max(0, Math.round(nb / 4 - nc / 2)), c = [[X(i0), X(i0 + nc)], [X(nb - i0 - nc), X(nb - i0)]], gaps = [[-h, c[0][0]], [c[0][1], c[1][0]], [c[1][1], h]].filter(q => q[1] - q[0] > 0.1);
       for (const [x, y] of c) out.cores.push(R(x, y, back * v0, back * d));
       if (p === "hall") { // 코어 맞은편 양 끝(길면 가운데도)에 피난계단
         const mid = w.L > 96, parts = mid ? [[-h + ST, -ST / 2], [ST / 2, h - ST]] : [[-h + ST, h - ST]], f0 = -back * d, f1 = -back * (d - 8);
-        for (const [x, y] of parts) row(x, y, f0, back * v0, (y - x) / Math.max(1, Math.round((y - x) / 24)) - EPS, k);
+        for (const [x, y] of parts) { const n = Math.max(1, Math.round((y - x) / 24)), xs = [x]; for (let i = 1; i < n; i++) { const u = X(Math.round((x + (y - x) * i / n + h) / bay)); if (u > xs[xs.length - 1] + 6 && u < y - 6) xs.push(u); } xs.push(y); for (let i = 0; i + 1 < xs.length; i++) unit(R(xs[i], xs[i + 1], f0, back * v0)); }
         for (const u of [-h, h - ST, ...(mid ? [-ST / 2] : [])]) { stair(u, f0, f1); out.halls.push(R(u, u + ST, f1, back * v0)); }
         for (const [x, y] of gaps) out.halls.push(R(x, y, back * v0, back * d)); }
-      else for (const r of [R(-h, h, -back * d, back * v0), ...gaps.map(([x, y]) => R(x, y, back * v0, back * d))]) { out.units.push(r); out.excl += sz(r) * k; }
+      else for (const r of [R(-h, h, -back * d, back * v0), ...gaps.map(([x, y]) => R(x, y, back * v0, back * d))]) unit(r);
       return out;
     }
-    const cd = Math.min(d * 0.8, 10), cl = Math.min(w.L * 0.5, 0.2 * w.L * w.D / cd), v0 = d - cd;
-    out.cores.push(R(-cl / 2, cl / 2, back * v0, back * d));
+    const [nc, cd] = snap(0.2 * w.L * w.D, Math.min(d * 0.8, 10)), v0 = d - cd, i0 = Math.floor((nb - nc) / 2), c0 = X(i0), c1 = X(i0 + nc);
+    out.cores.push(R(c0, c1, back * v0, back * d));
     if (p === "hall") { // 데이터홀을 두 칸 이상으로 나누고 남는 자리는 전기·기계실
-      const n = Math.max(2, Math.round(w.L / 24));
-      row(-h, h, -back * d, back * v0, w.L / n - EPS, k);
-      out.halls.push(R(-h, -cl / 2, back * v0, back * d), R(cl / 2, h, back * v0, back * d));
-    } else for (const r of [R(-h, h, -back * d, back * v0), R(-h, -cl / 2, back * v0, back * d), R(cl / 2, h, back * v0, back * d)]) { out.units.push(r); out.excl += sz(r) * k; }
+      const n = Math.max(2, Math.round(w.L / 24)), xs = [...new Set(Array.from({ length: n + 1 }, (_, i) => Math.round(nb * i / n)))].map(X); for (let i = 0; i + 1 < xs.length; i++) unit(R(xs[i], xs[i + 1], -back * d, back * v0));
+      for (const [x, y] of [[-h, c0], [c1, h]]) if (y - x > 0.1) out.halls.push(R(x, y, back * v0, back * d));
+    } else for (const r of [R(-h, h, -back * d, back * v0), R(-h, c0, back * v0, back * d), R(c1, h, back * v0, back * d)]) unit(r);
     return out;
   }
 
@@ -398,26 +398,131 @@
     const p = [a]; for (const x of [...(fixed || [])].sort((q, r) => q - r)) if (x - p[p.length - 1] > 3 && b - x > 3) p.push(x); p.push(b);
     const out = [a]; for (let i = 0; i + 1 < p.length; i++) { const l = p[i + 1] - p[i], n = Math.max(1, Math.round(l / span), Math.ceil(l / SPAN_MAX - EPS)); for (let k = 1; k <= n; k++) out.push(p[i] + l * k / n); } return out;
   }
-  /** 기둥 한 변(m): 받는 바닥 × 층수 × 하중 ÷ 13MPa 를 0.1m 로 올림. 구조계산이 아니라 자리를 잡기 위한 어림값 */
-  const colSize = (trib, floors, hall) => Math.max(0.6, Math.min(1.5, Math.ceil(Math.sqrt(trib * floors * (hall ? 20 : 13) / 13000) * 10 - EPS) / 10));
-  /** 날개 하나의 구조: cols [{u, v}], walls [{u0, u1, v0, v1}], us·vs 는 기둥 열. 공동주택은 벽식으로 보고 세대 경계에 내력벽을 세운다 */
+  /** 기둥 단면적(㎡): 받는 바닥 × 층수 × 하중 ÷ 13MPa. 구조계산이 아니라 자리를 잡기 위한 어림값 */
+  const colArea = (trib, floors, hall) => trib * floors * (hall ? 20 : 13) / 13000, up10 = x => Math.ceil(x * 10 - 1e-6) / 10;
+  /** 방 경계선 xs 가운데 span 에 가까운 간격으로 기둥 열을 고른다. 고정점(복도·코어 벽)은 지킨다 */
+  function pick(xs, span, fixed) {
+    const q = [...new Set(xs.map(x => Math.round(x * 1000) / 1000))].sort((a, b) => a - b), at = x => q.reduce((m, v, i) => Math.abs(v - x) < Math.abs(q[m] - x) ? i : m, 0), stop = [...new Set([0, ...fixed.map(at), q.length - 1])].sort((a, b) => a - b), out = [0];
+    for (let i = 0; i + 1 < stop.length; i++) { const a = stop[i], b = stop[i + 1], n = b - a, L = q[b] - q[a], g = Math.min(n, Math.max(1, Math.round(L / span), Math.ceil(L / SPAN_MAX - EPS))); for (let k = 1; k <= g; k++) out.push(a + Math.round(n * k / g)); }
+    return [...new Set(out)].map(i => q[i]);
+  }
+  /** 날개 하나의 구조: cols [{u, v, sx, sy}], walls [{u0, u1, v0, v1}], us·vs 는 기둥 열. 공동주택은 벽식으로 보고 세대 경계에 내력벽을 세운다 */
   function structure(w, plan, t, floors) {
     const p = USES[t.use].plan, h = w.L / 2, d = w.D / 2, out = { cols: [], walls: [], us: [], vs: [], size: 0 };
     if (p === "apt") {
       const seen = new Set(); for (const r of plan.units) for (const u of [r.u0, r.u1]) { const x = Math.max(-h + 0.1, Math.min(h - 0.1, u)), k = Math.round(x * 5) + "/" + Math.round(r.v0 * 5); if (!seen.has(k)) { seen.add(k); out.walls.push({ u0: x - 0.1, u1: x + 0.1, v0: r.v0, v1: r.v1 }); } }
+      out.us = [...new Set(out.walls.map(r => Math.round((r.u0 + r.u1) * 500) / 1000))].sort((a, b) => a - b); out.vs = [-d + 0.15, d - 0.15]; return out;
+    }
+    const span = +t.span || SPAN[p], c = w.kind === "ring" ? plan.cores[0] : null, g = COR / 2, H = p === "corridor", hall = p === "hall", keep = [...plan.cores, ...(H ? plan.halls.filter(r => !r.store) : [])];
+    if (H) { // 방 경계 벽 안에 세운다: 벽 방향으로 길고 얇은 기둥. 바깥 기둥은 외벽에, 안쪽 기둥은 복도 벽 뒤에 붙인다
+      const edge = k => plan.units.flatMap(r => [r[k + 0], r[k + 1]]), ring = !!c, dep = ring ? h - c.u1 - COR : w.single ? w.D - COR : d - g, trib = span * (dep / 2 + (w.single ? 0 : g)), A = colArea(trib, floors, false), thin = Math.max(0.4, Math.min(0.8, up10(Math.sqrt(A / 2.4)))), long = Math.max(0.6, Math.min(1.8, up10(A / thin))), t2 = thin / 2, l2 = long / 2; out.size = long;
+      const put = (u, v, sx, sy) => { u = Math.max(-h + sx / 2, Math.min(h - sx / 2, u)); v = Math.max(-d + sy / 2, Math.min(d - sy / 2, v)); if (keep.some(r => u > r.u0 - sx / 2 + EPS && u < r.u1 + sx / 2 - EPS && v > r.v0 - sy / 2 + EPS && v < r.v1 + sy / 2 - EPS) || out.cols.some(q => Math.abs(q.u - u) < (q.sx + sx) / 2 + 0.3 && Math.abs(q.v - v) < (q.sy + sy) / 2 + 0.3)) return; out.cols.push({ u, v, sx, sy }); };
+      if (ring) {
+        const a = c.u1 + COR, b = c.v1 + COR, top = plan.units.filter(r => r.v0 >= b - EPS), side = plan.units.filter(r => r.u0 >= a - EPS && r.v1 <= c.v1 + EPS && r.v0 >= c.v0 - EPS);
+        out.us = pick(top.flatMap(r => [r.u0, r.u1]), span, [-a, a]); const vs = pick(side.flatMap(r => [r.v0, r.v1]), span, []);
+        for (const q of [1, -1]) { for (const u of out.us) { put(u, q * d, thin, long); put(u, q * (b + l2), thin, long); } for (const v of vs) { put(q * h, v, long, thin); put(q * (a + l2), v, long, thin); } } out.vs = [-d, -b, ...vs, b, d]; out.us = out.us.map(u => Math.max(-h + t2, Math.min(h - t2, u))); out.vs = out.vs.map(v => Math.max(-d + l2, Math.min(d - l2, v)));
+      } else {
+        const rows = {}; for (const r of plan.units) (rows[r.v0 > -EPS ? 1 : -1] = rows[r.v0 > -EPS ? 1 : -1] || []).push(r); const ce = plan.cores.flatMap(r => [r.u0, r.u1]), full = w.single ? [1, -1].filter(k => rows[k]) : [1, -1];
+        const all = plan.units.flatMap(r => [r.u0, r.u1]).concat(w.single ? [h] : []), far = w.joint ? null : pick(all.filter(x => x), span, ce);
+        if (w.single) { const q = plan.back; out.us = far; for (const u of far) { put(u, -q * d, thin, long); put(u, q * (d - COR - l2), thin, long); } out.vs = [-q * (d - l2), q * (d - COR - l2)].sort((a, b) => a - b); }
+        else { const fixed = w.joint ? [h - 2 * d, h - d] : ce; for (const q of full) { const rs = rows[q] || [], us = pick(w.joint ? [...rs.flatMap(r => [r.u0, r.u1])] : all, span, fixed); if (us.length > out.us.length) out.us = us; for (const u of us) { put(u, q * d, thin, long); put(u, q * (g + l2), thin, long); } } out.vs = [-d + l2, -g - l2, g + l2, d - l2]; }
+        out.us = out.us.map(u => Math.max(-h + t2, Math.min(h - t2, u)));
+      }
       return out;
     }
-    const span = +t.span || SPAN[p], c = w.kind === "ring" ? plan.cores[0] : null, g = COR / 2, H = p === "corridor";
-    const s = out.size = colSize(Math.min(span, w.L) * Math.min(span, w.D), floors, p === "hall"), e = s / 2, gap = H ? COR + e : 0;
-    if (H && !c) { // 복도형: 세대 경계에 맞춘 열 × 외벽과 복도 벽
-      const low = Math.min(...plan.units.map(r => r.v0)), row = plan.units.filter(r => r.v0 < low + EPS && r.u1 - r.u0 < w.L - EPS), high = plan.units.filter(r => r.v0 > low + EPS), full = row.length >= high.length ? row : high, xs = [...new Set(full.flatMap(r => [r.u0, r.u1]).map(x => Math.round(x * 100) / 100))].sort((a, b) => a - b), k = Math.max(1, Math.round(span / Math.max(1, (xs[xs.length - 1] - xs[0]) / Math.max(1, full.length))));
-      out.us = xs.filter((x, i) => i % k === 0); const end = xs[xs.length - 1]; if (end - out.us[out.us.length - 1] > EPS) { if (end - out.us[out.us.length - 1] < span * 0.45 && out.us.length > 1) out.us.pop(); out.us.push(end); }
-      out.us = out.us.map(x => Math.max(-h + e, Math.min(h - e, x))); out.vs = [-d + e, -g - e, g + e, d - e]; if (w.single) { const q = plan.back; out.vs = [-q * (d - e), q * (d - COR - e)].sort((a, b) => a - b); }
-    } else {
-      out.us = lines(-h + e, h - e, span, c ? [c.u0 - gap, c.u1 + gap] : []); out.vs = lines(-d + e, d - e, span, c ? [c.v0 - gap, c.v1 + gap] : []);
-    }
-    for (const u of out.us) for (const v of out.vs) if (![...plan.cores, ...(H ? plan.halls : [])].some(r => u > r.u0 - e + EPS && u < r.u1 + e - EPS && v > r.v0 - e + EPS && v < r.v1 + e - EPS)) out.cols.push({ u, v }); // 코어 벽이 받는 자리와 ㄱ자 꺾임 통로는 뺀다
+    const nb = Math.max(1, Math.round(w.L / span), Math.ceil(w.L / SPAN_MAX - EPS)), us = c ? lines(-h, h, span, [c.u0, c.u1]) : Array.from({ length: nb + 1 }, (_, i) => -h + w.L * i / nb), main = plan.cores[0], vs = lines(-d, d, span, c ? [c.v0, c.v1] : w.tail ? [] : [plan.back > 0 ? main.v0 : main.v1]);
+    const gap = a => Math.max(...a.slice(1).map((x, i) => x - a[i])), s = out.size = Math.max(0.6, Math.min(1.5, up10(Math.sqrt(colArea(gap(us) * gap(vs), floors, hall))))), e = s / 2 + (hall ? 0 : 0.3), cu = x => Math.max(-h + e, Math.min(h - e, x)), cv = x => Math.max(-d + e, Math.min(d - e, x)); // 사무실은 기둥을 커튼월에서 0.3m 들인다
+    out.us = us.map(cu); out.vs = vs.map(cv);
+    for (const u of out.us) for (const v of out.vs) if (!keep.some(r => u > r.u0 - s / 2 + EPS && u < r.u1 + s / 2 - EPS && v > r.v0 - s / 2 + EPS && v < r.v1 + s / 2 - EPS)) out.cols.push({ u, v, sx: s, sy: s }); // 코어 벽이 받는 자리는 뺀다
     return out;
+  }
+  const colRect = (w, c) => localRect(w, { u0: c.u - c.sx / 2, u1: c.u + c.sx / 2, v0: c.v - c.sy / 2, v1: c.v + c.sy / 2 });
+  // ── 도면 상세(벽 두께, 창, 문, 계단, 승강기) ────────────────────
+  // 평면·단면·입면·DXF 가 모두 이 목록을 쓴다. 지역좌표(m). 벽 w {u0,u1,v0,v1,k}, 개구부 o {t:"win"|"door"|"gap", r 사각형, side, …}
+  const TH = { ext: 0.3, core: 0.25, party: 0.2, in: 0.1 }, STAIR = 2.6, EVW = 2.1;
+  /** 직사각형 r 의 한 변을 기준으로 한 좌표: t 는 변을 따라, s 는 안쪽으로. flip 이면 t 를 뒤집는다 */
+  function sideFrame(r, side, flip) {
+    const H = side === "v0" || side === "v1", W = H ? r.u1 - r.u0 : r.v1 - r.v0, D = H ? r.v1 - r.v0 : r.u1 - r.u0, T = t => flip ? W - t : t;
+    const pt = (t, q) => side === "v0" ? [r.u0 + T(t), r.v0 + q] : side === "v1" ? [r.u0 + T(t), r.v1 - q] : side === "u0" ? [r.u0 + q, r.v0 + T(t)] : [r.u1 - q, r.v0 + T(t)];
+    return { W, D, pt, rect: (t0, t1, s0, s1) => { const a = pt(t0, s0), b = pt(t1, s1); return { u0: Math.min(a[0], b[0]), u1: Math.max(a[0], b[0]), v0: Math.min(a[1], b[1]), v1: Math.max(a[1], b[1]) }; } };
+  }
+  const SIDES = ["v0", "v1", "u0", "u1"], across = { v0: "v1", v1: "v0", u0: "u1", u1: "u0" };
+  /** 방 r 의 변 side 에 사각형 q 가 맞닿은 구간(t 좌표) */
+  function touch(r, side, q) {
+    const H = side[0] === "v", edge = r[side], other = q[across[side]]; if (Math.abs(edge - other) > 0.02) return null;
+    const a = H ? Math.max(r.u0, q.u0) - r.u0 : Math.max(r.v0, q.v0) - r.v0, b = H ? Math.min(r.u1, q.u1) - r.u0 : Math.min(r.v1, q.v1) - r.v0; return b - a > 0.05 ? [a, b] : null;
+  }
+  function detail(g) {
+    if (g.det) return g.det; const w = g.w, plan = g.plan, kind = USES[g.use].plan, h = w.L / 2, d = w.D / 2, D = { walls: [], opens: [], stairs: [], evs: [], labels: [], lines: [] };
+    const isExt = (r, s) => !(w.tail && s === "u0") && Math.abs(Math.abs(r[s]) - (s[0] === "u" ? h : d)) < 0.02, wall = (r, k) => { const q = { u0: Math.max(-h, r.u0), u1: Math.min(h, r.u1), v0: Math.max(-d, r.v0), v1: Math.min(d, r.v1), k }; if (q.u1 - q.u0 > 0.01 && q.v1 - q.v0 > 0.01) D.walls.push(q); };
+    const edge = (r, side, th, k) => { const e = isExt(r, side), x = r[side], a = e ? (side[1] === "0" ? x : x - TH.ext) : x - th / 2, b = e ? (side[1] === "0" ? x + TH.ext : x) : x + th / 2; if (side[0] === "u") wall({ u0: a, u1: b, v0: r.v0 - th / 2, v1: r.v1 + th / 2 }, e ? "ext" : k); else wall({ u0: r.u0 - th / 2, u1: r.u1 + th / 2, v0: a, v1: b }, e ? "ext" : k); };
+    // t0~t1: 변 위의 구간. 외벽이면 벽 두께가 안쪽으로만 있다
+    const open = (r, side, t0, t1, t, x) => { const F = sideFrame(r, side), e = isExt(r, side), q = F.rect(t0, t1, e ? 0 : -0.13, e ? TH.ext : 0.13); D.opens.push(Object.assign({ t, r: q, side, ext: e }, x)); };
+    const inWall = (F, t0, t1, s0, s1) => wall(F.rect(t0, t1, s0, s1), "in"), label = (F, t, s, text, size) => D.labels.push({ p: F.pt(t, s), text, size: size || 0.9 });
+    const inDoor = (F, t0, t1, s0, s1, side) => D.opens.push({ t: "door", r: F.rect(t0, t1, s0, s1), in: 1, side });
+    const windows = (r, side, a, b, sill, head, o = {}) => { const W = sideFrame(r, side).W, x0 = Math.max(a, 0.35), x1 = Math.min(b, W - 0.35); if (x1 - x0 < 0.5) return; const cs = (g.st ? g.st.cols : []).map(c => side[0] === "v" ? (Math.abs(c.v - r[side]) < c.sy / 2 + 0.35 ? [c.u - c.sx / 2 - r.u0, c.u + c.sx / 2 - r.u0] : null) : (Math.abs(c.u - r[side]) < c.sx / 2 + 0.35 ? [c.v - c.sy / 2 - r.v0, c.v + c.sy / 2 - r.v0] : null)).filter(Boolean); let L = [[x0, x1]]; if (!o.curtain) for (const c of cs) L = minus(L, c[0] - 0.05, c[1] + 0.05); if (w.joint && side === "v0") for (const [a, b] of [[h - w.D, h], ...(w.joint > 1 ? [[-h, -h + w.D]] : [])]) L = minus(L, a - r.u0 - 0.2, b - r.u0 + 0.2); for (const q of L) if (q[1] - q[0] > 0.45) open(r, side, q[0], q[1], "win", { sill, head, curtain: o.curtain }); };
+    for (const s of SIDES) if (isExt({ u0: -h, u1: h, v0: -d, v1: d }, s)) edge({ u0: -h, u1: h, v0: -d, v1: d }, s, 0, "ext");
+    // 꺾인 건물: 두 날개가 만나는 벽은 복도(사무실이면 바닥 폭)만큼 튼다
+    const cross = (kind === "corridor" ? COR : kind === "apt" ? 0 : w.D - 2) / 2; if (cross) { if (w.tail) D.opens.push({ t: "gap", r: { u0: -h - 0.13, u1: -h + 0.13, v0: -cross, v1: cross }, side: "u0" }); if (w.joint) for (const u of [h - d, ...(w.joint > 1 ? [-h + d] : [])]) D.opens.push({ t: "gap", r: { u0: u - cross, u1: u + cross, v0: -d, v1: -d + TH.ext }, side: "v0" }); }
+    const sqm = r => Math.round((r.u1 - r.u0) * (r.v1 - r.v0) * plan.k) + "㎡", free = kind === "open" || kind === "hall", bear = new Set(plan.halls.filter(q => !q.store));
+    const onCol = q => (g.st ? g.st.cols : []).some(c => c.u + c.sx / 2 > q.u0 && c.u - c.sx / 2 < q.u1 && c.v + c.sy / 2 > q.v0 && c.v - c.sy / 2 < q.v1);
+    // 방
+    plan.units.forEach((r, i) => {
+      if (free) {
+        for (const s of SIDES) if (kind === "hall" && !isExt(r, s)) edge(r, s, TH.party, "party");
+        for (const s of SIDES) if (isExt(r, s)) { const W = sideFrame(r, s).W; if (kind === "open") windows(r, s, 0.3, W - 0.3, 0.15, g.fh - 0.9, { curtain: 1 }); else { const n = Math.max(1, Math.round(W / 9.6)); for (let j = 0; j < n; j++) windows(r, s, W * (j + 0.3) / n, W * (j + 0.7) / n, 3.2, 4.4); } }
+        if (kind === "hall") { let best = null; for (const s of SIDES) for (const q of [...plan.halls, ...plan.cores]) { const c = touch(r, s, q); if (c && (!best || c[1] - c[0] > best.c[1] - best.c[0])) best = { s, c }; } if (best) { let m = (best.c[0] + best.c[1]) / 2; const Q = sideFrame(r, best.s); for (let j = 0; j < 30 && onCol(Q.rect(m - 1, m + 1, -0.2, 0.2)) && m + 1.3 < best.c[1]; j++) m += 0.2; open(r, best.s, m - 1, m + 1, "door", { double: 1 }); } const F = sideFrame(r, "v0"), nr = Math.floor((F.D - 5) / 3.6); for (let j = 0; j < nr; j++) for (let k = 0, m = Math.floor((F.W - 3) / 9); k < Math.max(1, m); k++) { const L = (F.W - 3) / Math.max(1, m); D.lines.push({ rect: F.rect(1.5 + k * L + 0.8, 1.5 + (k + 1) * L - 0.8, 2.5 + j * 3.6, 3.7 + j * 3.6), kind: "rack" }); } }
+        return;
+      }
+      for (const s of SIDES) edge(r, s, TH.party, "party");
+      let best = null; for (const s of SIDES) for (const q of bear) { const c = touch(r, s, q); if (c && c[1] - c[0] > 1 && (!best || c[1] - c[0] > best.c[1] - best.c[0] + 0.05)) best = { s, c }; }
+      if (!best) { D.noDoor = (D.noDoor || 0) + 1; best = { s: r.v0 > 0 ? "v0" : "v1", c: null }; }
+      if (kind === "apt") return aptUnit(r, best); const W0 = sideFrame(r, best.s).W;
+      const c = best.c || [0, W0], flip = c[0] > 0.3 || c[1] < W0 - 0.3 ? c[0] > 0.3 : Math.round(((best.s[0] === "v" ? r.u0 : r.v0) + 400) / W0) % 2 === 1, F = sideFrame(r, best.s, flip), W = F.W, L = F.D; // 이웃한 방끼리 욕실이 등을 맞대게 번갈아 뒤집는다
+      let t0 = 0.5; while (t0 < W - 1.2 && onCol(F.rect(t0, t0 + 0.95, -0.13, 0.13))) t0 += 0.1; const t1 = t0 + 0.95, a = flip ? W - t1 : t0; if (best.c) open(r, best.s, a, a + 0.95, "door", { flip, inn: 1 });
+      const bw = Math.min(2.1, W - t1 - 0.25), bd = Math.min(2.4, L * 0.34), bx = W - TH.party / 2 - bw; if (bw > 1.1) { inWall(F, bx - 0.1, bx, 0.1, bd + 0.1); inWall(F, bx - 0.1, W - 0.1, bd, bd + 0.1); inDoor(F, bx - 0.13, bx + 0.03, bd - 1, bd - 0.25); label(F, bx + bw / 2, bd / 2, "욕실", 0.55); D.lines.push({ rect: F.rect(W - 0.75, W - 0.15, 0.2, 0.9), kind: "fix" }, { rect: F.rect(bx + 0.1, bx + 0.9, 0.15, 0.6), kind: "fix" }); }
+      if (g.use !== "hotel") D.lines.push({ rect: F.rect(0.12, 0.72, 1.9, Math.min(L * 0.55, 4.2)), kind: "kit" });
+      const ex = SIDES.filter(s => isExt(r, s)), main = across[best.s]; let room = [0, W];
+      if (W >= 5 && L >= 7) { const x = W * 0.54, y = Math.max(bd + 1.2, L - 3.8); inWall(F, x, x + 0.1, y, L - 0.3); inWall(F, x, W - 0.1, y - 0.1, y); inDoor(F, x + 0.2, x + 1.05, y - 0.13, y + 0.03); label(F, (x + W) / 2, (y + L) / 2, "침실", 0.7); label(F, x / 2, (y + L) / 2, "거실", 0.7); label(F, W / 2, (bd + y) / 2 + 0.4, sqm(r), 0.62); room = null; }
+      else label(F, W / 2, (bd + L) / 2 + 0.5, (g.use === "hotel" ? "객실 " : "") + sqm(r), 0.62);
+      for (const s of ex) { const S = sideFrame(r, s).W; if (s === main) { if (!room) { const x = flip ? W - W * 0.54 : W * 0.54; windows(r, s, 0.5, x - 0.35, 0.3, 2.4); windows(r, s, x + 0.45, S - 0.5, 0.9, 2.4); } else windows(r, s, 0.45, S - 0.45, g.use === "hotel" ? 0.6 : 0.9, 2.4); } else { const k = s === "u0" || s === "u1" ? (best.s === "v0" ? [S * 0.55, S * 0.85] : best.s === "v1" ? [S * 0.15, S * 0.45] : [S * 0.3, S * 0.7]) : (best.s === "u0" ? [S * 0.55, S * 0.85] : [S * 0.15, S * 0.45]); windows(r, s, k[0], k[1], 0.9, 2.4); } }
+    });
+    /** 공동주택 세대: 현관·욕실·방 한 칸이 들어가는 쪽에, 거실과 안방이 반대쪽(발코니)에 온다 */
+    function aptUnit(r, best) {
+      const strip = plan.halls.some(q => touch(r, "v0", q) || touch(r, "v1", q)), up = best.s === "v0" || best.s === "v1" ? best.s : (() => { const m = best.c ? (best.c[0] + best.c[1]) / 2 : 0, H = r.v1 - r.v0; return m > H / 2 ? "v1" : "v0"; })();
+      const f0 = sideFrame(r, up), cu = (() => { if (best.s === "u0") return 0; if (best.s === "u1") return 1; const k = (r.u0 + r.u1) / 2, n = plan.cores.reduce((a, b) => Math.abs((b.u0 + b.u1) / 2 - k) < Math.abs((a.u0 + a.u1) / 2 - k) ? b : a, plan.cores[0]); return (n.u0 + n.u1) / 2 > k ? 1 : 0; })(), F = sideFrame(r, up, cu === 1), W = F.W, L = F.D, bal = 1.4, z1 = Math.min(3.3, L * 0.27), z2 = z1 + Math.min(3.2, L * 0.27), en = 1.75; // t=0 이 코어 쪽
+      if (best.c) { if (best.s[0] === "u") { const H = r.v1 - r.v0, m = (Math.max(best.c[0], 0) + Math.min(best.c[1], H)) / 2, a = Math.max(best.c[0] + 0.15, m - 0.5); open(r, best.s, a, a + 1, "door", { inn: 1 }); } else { const a = cu === 1 ? W - 1.45 : 0.45, lo = Math.max(best.c[0] + 0.1, Math.min(best.c[1] - 1.1, a)); open(r, best.s, lo, lo + 1, "door", { inn: 1 }); } }
+      const m = W * 0.54; inWall(F, en, en + 0.1, 0.1, z1); inWall(F, en, W - 0.1, z1, z1 + 0.1); inDoor(F, en - 0.03, en + 0.13, z1 - 1, z1 - 0.15); label(F, (en + W) / 2, z1 / 2, "침실", 0.7); label(F, en / 2, 1.9, "현관", 0.5);
+      const bx = W - 2.1; inWall(F, bx, bx + 0.1, z1, z2); inWall(F, bx, W - 0.1, z2, z2 + 0.1); inDoor(F, bx - 0.03, bx + 0.13, z2 - 1, z2 - 0.2); label(F, bx + 1.05, (z1 + z2) / 2, "욕실", 0.55); label(F, bx / 2, (z1 + z2) / 2, "주방·식당", 0.6); D.lines.push({ rect: F.rect(0.12, 0.74, z1 + 0.3, z2 - 0.1), kind: "kit" });
+      const y = L - bal; inWall(F, m, m + 0.1, z2, y); inDoor(F, m + 0.25, m + 1.1, z2 - 0.03, z2 + 0.13); label(F, m / 2, (z2 + y) / 2, "거실", 0.8); label(F, bx / 2, (z1 + z2) / 2 + 0.95, sqm(r), 0.55); label(F, (m + W) / 2, (z2 + y) / 2, "안방", 0.7); D.lines.push({ rect: F.rect(0.1, W - 0.1, y, y + 0.08), kind: "glass" }); label(F, W / 2, L - bal / 2 - 0.1, "발코니", 0.5);
+      const dn = across[up], x = cu === 1 ? W - m : m; if (isExt(r, dn)) { windows(r, dn, 0.4, x - 0.25, 0.3, 2.3); windows(r, dn, x + 0.25, W - 0.4, 0.3, 2.3); } const far = [en + 0.5, W - 0.5], q = cu === 1 ? [W - far[1], W - far[0]] : far; if (isExt(r, up)) windows(r, up, q[0], q[1], 0.9, 2.3); else if (strip) open(r, up, q[0], q[1], "win", { sill: 1.2, head: 2.3 });
+      for (const s of ["u0", "u1"]) if (isExt(r, s)) { const H = r.v1 - r.v0, k = up === "v0" ? [0.9, Math.min(2.4, z1 - 0.3)] : [H - Math.min(2.4, z1 - 0.3), H - 0.9]; windows(r, s, k[0], k[1], 0.9, 2.3); }
+    }
+    // 코어
+    for (const c of plan.cores) {
+      for (const s of SIDES) edge(c, s, TH.core, "core"); const near = s => Math.max(0, ...[...bear].map(q => { const x = touch(c, s, q); return x ? x[1] - x[0] : 0; })), un = s => Math.max(0, ...plan.units.map(q => { const x = touch(c, s, q); return x ? x[1] - x[0] : 0; })), score = s => isExt(c, s) ? -1 : near(s) * (free ? 1 : 10) + un(s);
+      const front = SIDES.slice().sort((a, b) => score(b) - score(a))[0], W = sideFrame(c, front).W, L = sideFrame(c, front).D;
+      if (L > 13 && score(across[front]) > 0) { const m = front[0] === "v" ? [{ ...c, v0: (c.v0 + c.v1) / 2 }, { ...c, v1: (c.v0 + c.v1) / 2 }] : [{ ...c, u0: (c.u0 + c.u1) / 2 }, { ...c, u1: (c.u0 + c.u1) / 2 }], mid = front[0] === "v" ? [["v1", m[0]], ["v0", m[1]]] : [["u1", m[0]], ["u0", m[1]]]; edge(m[0], across[mid[0][0]], TH.party, "core"); for (const [s, r] of mid) coreIn(r, s); } else coreIn(c, front);
+    }
+    function stairIn(c, F, t0, t1, s0, s1) { D.stairs.push({ r: F.rect(t0, t1, s0, s1), run: F.pt(0, 1)[0] === F.pt(0, 0)[0] ? "v" : "u" }); }
+    function coreIn(c, side) {
+      const F = sideFrame(c, side), W = F.W, L = F.D, door = (t0, t1, x) => open(c, side, t0, t1, "door", x), SL = Math.min(5.6, L);
+      if (W < 4.2 || L < 4.2) { const q = W >= L ? F.rect(0, Math.min(W, 6), 0, Math.min(L, STAIR + 0.2)) : F.rect(0, W, 0, Math.min(L, 6)); D.stairs.push({ r: q, run: q.u1 - q.u0 > q.v1 - q.v0 ? "u" : "v" }); let best = null; for (const s of SIDES) for (const r of [...bear, ...plan.units]) { const x = touch(c, s, r); if (x && !isExt(c, s) && (!best || x[1] - x[0] > best.x[1] - best.x[0])) best = { s, x }; } if (best) { const m = (best.x[0] + best.x[1]) / 2; open(c, best.s, m - 0.5, m + 0.5, "door", {}); } return; }
+      const st = (t0) => { stairIn(c, F, t0, t0 + STAIR, 0, SL); door(t0 + 0.3, t0 + 1.3, {}); if (L - SL > 1.3) { wall(F.rect(t0, t0 + STAIR, SL - 0.1, SL + 0.1), "core"); label(F, t0 + STAIR / 2, (SL + L) / 2, "EPS·PS", 0.5); } };
+      if (W < 6.9) { // 좁은 코어: 계단, 홀, 승강기가 나란히
+        st(0); const a = STAIR, e = Math.max(a + 1.4, W - EVW), lob = Math.min(L, 5); wall(F.rect(a - 0.1, a + 0.1, 0, L), "core"); wall(F.rect(e - 0.1, e + 0.1, 0, lob), "core"); open(c, side, a + 0.15, e - 0.15, "gap", {});
+        const n = Math.min(2, Math.floor(lob / 2.2)); for (let i = 0; i < n; i++) { const y = i * lob / n; D.evs.push(F.rect(e, W, y + 0.1, y + lob / n - 0.05)); if (i) wall(F.rect(e, W, y - 0.1, y + 0.1), "core"); D.opens.push({ t: "ev", r: F.rect(e - 0.13, e + 0.13, y + lob / n / 2 - 0.5, y + lob / n / 2 + 0.5) }); }
+        label(F, (a + e) / 2, lob / 2, "홀", 0.55); if (L - lob > 1) { wall(F.rect(a, W, lob - 0.1, lob + 0.1), "core"); label(F, (a + W) / 2, (lob + L) / 2, "설비", 0.55); } return;
+      }
+      const two = W >= 2 * STAIR + 3.9; st(0); wall(F.rect(STAIR - 0.1, STAIR + 0.1, 0, L), "core"); if (two) { st(W - STAIR); wall(F.rect(W - STAIR - 0.1, W - STAIR + 0.1, 0, L), "core"); }
+      let a = STAIR, b = two ? W - STAIR : W; const lob = Math.min(2.5, L * 0.36), back = Math.min(L, lob + 2.4), y0 = back; open(c, side, a + 0.2, b - 0.2, "gap", {});
+      if (free && b - a > 11 && L > 6) { for (const [x0, x1, t] of [[a, a + 2.8, "남 화장실"], [b - 2.8, b, "여 화장실"]]) { wall(F.rect(x0 === a ? x1 - 0.1 : x0 - 0.1, x0 === a ? x1 + 0.1 : x0 + 0.1, lob, L), "core"); wall(F.rect(x0, x1, lob - 0.08, lob + 0.08), "party"); D.opens.push({ t: "door", r: F.rect(x0 + 1.5, x0 + 2.4, lob - 0.13, lob + 0.13), in: 1 }); label(F, (x0 + x1) / 2, (lob + L) / 2, t, 0.6); const nf = Math.floor((L - lob - 1) / 1.05); for (let i = 0; i < nf; i++) D.lines.push({ rect: F.rect(x0 === a ? x0 + 0.1 : x1 - 1.5, x0 === a ? x0 + 1.5 : x1 - 0.1, lob + 0.5 + i * 1.05, lob + 1.5 + i * 1.05), kind: "fix" }); } a += 2.8; b -= 2.8; }
+      const end = b, n = Math.max(1, Math.min(kind === "hall" ? 3 : 8, Math.floor((b - a + 0.05) / EVW))), ew = Math.min(2.7, (b - a) / n); if (b - a - n * ew > 2) { b = a + n * ew; wall(F.rect(b - 0.1, b + 0.1, lob, L), "core"); D.opens.push({ t: "door", r: F.rect((b + end) / 2 - 0.5, (b + end) / 2 + 0.5, lob - 0.13, lob + 0.13), in: 1 }); wall(F.rect(b, (b + end) / 2 - 0.5, lob - 0.1, lob + 0.1), "core"); wall(F.rect((b + end) / 2 + 0.5, end, lob - 0.1, lob + 0.1), "core"); label(F, (b + end) / 2, (lob + L) / 2, kind === "hall" ? "전기실(UPS)·공조실" : "공용 창고", 0.8); } wall(F.rect(a, b, lob - 0.1, lob + 0.1), "core"); for (let i = 0; i < n; i++) { const x = a + i * ew; if (i) wall(F.rect(x - 0.1, x + 0.1, lob, y0), "core"); D.evs.push(F.rect(x + 0.1, x + ew - 0.1, lob + 0.1, y0 - 0.05)); D.opens.push({ t: "ev", r: F.rect(x + ew / 2 - 0.5, x + ew / 2 + 0.5, lob - 0.13, lob + 0.13) }); }
+      const far = across[side]; if (!two && L - y0 > STAIR + 0.3 && b - a >= 5 && !isExt(c, far) && [...bear, ...plan.units].some(q => touch(c, far, q))) { stairIn(c, F, a, Math.min(b, a + 5.6), L - STAIR, L); wall(F.rect(a, b, L - STAIR - 0.1, L - STAIR + 0.1), "core"); const f = [F.pt(a + 0.4, L), F.pt(a + 1.4, L)], H = side[0] === "v", z = f.map(q => q[H ? 0 : 1] - (H ? c.u0 : c.v0)).sort((x, y) => x - y); open(c, far, z[0], z[1], "door", {}); wall(F.rect(a, b, y0 - 0.1, y0 + 0.1), "core"); } else if (L - y0 > 0.9) { wall(F.rect(a, b, y0 - 0.1, y0 + 0.1), "core"); label(F, (a + b) / 2, (y0 + L) / 2, free ? "공조실·PS·EPS" : "PS·EPS", 0.55); } label(F, (a + b) / 2, lob / 2, "승강기홀", 0.6);
+    }
+    for (const q of plan.halls) { if (kind === "apt") for (const s of SIDES) if (isExt(q, s) && q.u1 - q.u0 > 2) windows(q, s, 0.5, sideFrame(q, s).W - 0.5, 1.2, 2.3); if (kind === "corridor" && !q.store) for (const s of ["u0", "u1", "v0", "v1"]) if (isExt(q, s) && sideFrame(q, s).W < 2.5) windows(q, s, 0.4, sideFrame(q, s).W - 0.4, 0.9, 2.3); else if (isExt(q, s) && w.single) windows(q, s, 0.5, sideFrame(q, s).W - 0.5, 1.2, 2.3); }
+    if (kind === "corridor") for (const q of plan.halls) if (q.store) { for (const s of SIDES) edge(q, s, TH.party, "party"); } if (kind === "hall") for (const q of plan.halls) if ((q.u1 - q.u0) * (q.v1 - q.v0) > 40 && q.u1 - q.u0 > 4) { for (const s of SIDES) if (!isExt(q, s)) edge(q, s, TH.party, "party"); D.labels.push({ p: [(q.u0 + q.u1) / 2, (q.v0 + q.v1) / 2], text: "전기·기계실", size: 0.9 }); }
+    return g.det = D;
   }
   const box = (w, u, v, s) => localRect(w, { u0: u - s / 2, u1: u + s / 2, v0: v - s / 2, v1: v + s / 2 });
   /** 저층부·지하처럼 모양이 자유로운 판의 기둥: 가장 긴 변에 나란한 격자에서 안쪽에 들고 동 밖인 점 */
@@ -432,16 +537,34 @@
       const low = x.groups.filter(g => g.f0 === 0); low.forEach(g => { g.st = structure(g.w, g.plan, Object.assign({}, t, { use: g.use }), x.floors); });
       for (const g of x.groups) if (!g.st) {
         const b = low[x.groups.filter(q => q.f0 === g.f0).indexOf(g)] || low[0], [U, V] = axes(g.w), st = structure(g.w, g.plan, Object.assign({}, t, { use: g.use }), x.floors); if (b.st.walls.length) { g.st = st; continue; }
-        const loc = ({ u, v }) => { const p = at(b.w, u, v), dx = p[0] - g.w.x, dy = p[1] - g.w.y; return { u: dx * U[0] + dy * U[1], v: dx * V[0] + dy * V[1] }; }, e = b.st.size / 2 - EPS;
-        g.st = Object.assign(st, { size: b.st.size, us: b.st.us.map(u => loc({ u, v: 0 }).u).filter(u => Math.abs(u) <= g.w.L / 2 - e), vs: b.st.vs.map(v => loc({ u: 0, v }).v).filter(v => Math.abs(v) <= g.w.D / 2 - e), cols: b.st.cols.map(loc).filter(c => Math.abs(c.u) <= g.w.L / 2 - e && Math.abs(c.v) <= g.w.D / 2 - e && !g.plan.cores.some(r => c.u > r.u0 && c.u < r.u1 && c.v > r.v0 && c.v < r.v1)) });
+        const dx = b.w.x - g.w.x, dy = b.w.y - g.w.y, du = dx * U[0] + dy * U[1], dv = dx * V[0] + dy * V[1], h = g.w.L / 2 + EPS, d = g.w.D / 2 + EPS;
+        g.st = Object.assign(st, { size: b.st.size, us: b.st.us.map(u => u + du).filter(u => Math.abs(u) <= h), vs: b.st.vs.map(v => v + dv).filter(v => Math.abs(v) <= d), cols: b.st.cols.map(c => Object.assign({}, c, { u: c.u + du, v: c.v + dv })).filter(c => Math.abs(c.u) + c.sx / 2 <= h && Math.abs(c.v) + c.sy / 2 <= d && !g.plan.cores.some(r => c.u > r.u0 && c.u < r.u1 && c.v > r.v0 && c.v < r.v1)) });
       }
     }
     o.colSize = Math.max(0, ...o.towers.map(x => x.groups[0].st.size));
   }
+  /** 저층부 기둥 열. 위에 동이 있으면 그 동의 기둥 열을 바깥으로 이어 쓰고, 없으면 저층부의 긴 변에 맞춘 격자를 쓴다. { f 기준틀, us, vs } */
+  function podiumGrid(S, o) {
+    const span = +S.tower.span || SPAN.open, pts = partsOf(o.base).flatMap(q => q.outer), g = o.region === "on" && o.towers[0].groups[0], f = g ? g.w : null, P = o.base.poly || partsOf(o.base)[0].outer, c = centroid(P), F = f || { x: c[0], y: c[1], a: longest(P), L: 1, D: 1 }, [U, V] = axes(F), loc = p => [(p[0] - F.x) * U[0] + (p[1] - F.y) * U[1], (p[0] - F.x) * V[0] + (p[1] - F.y) * V[1]], q = pts.map(loc);
+    const grow = (own, lo, hi) => { let a = own.slice().sort((x, y) => x - y); if (a.length < 2) { const n = Math.max(1, Math.round((hi - lo - 1) / span)); return Array.from({ length: n + 1 }, (_, i) => lo + 0.5 + (hi - lo - 1) * i / n); } for (const [end, dir] of [[lo, -1], [hi, 1]]) { const from = dir > 0 ? a[a.length - 1] : a[0], L = Math.abs(end - from) - 0.5; if (L < 3) continue; const n = Math.max(1, Math.round(L / span)); for (let i = 1; i <= n; i++) a.push(from + dir * L * i / n); a.sort((x, y) => x - y); } return a; };
+    const line = k => g && g.st.cols.length ? g.st[k] : g ? (k === "us" ? lines(-g.w.L / 2, g.w.L / 2, span) : lines(-g.w.D / 2, g.w.D / 2, span)) : []; return { f: F, us: grow(line("us"), Math.min(...q.map(x => x[0])), Math.max(...q.map(x => x[0]))), vs: grow(line("vs").filter((v, i, a) => i === 0 || i === a.length - 1 || a.length < 4), Math.min(...q.map(x => x[1])), Math.max(...q.map(x => x[1]))) };
+  }
   /** 저층부 기둥. 기존 건물의 기둥은 알 수 없어 비운다 */
   function baseColumns(S, o) {
-    if (!o.base || o.base.existing) return []; const feet = o.region === "on" ? o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0).map(g => corners(g.w))) : [];
-    return partsOf(o.base).flatMap(q => gridCols(q.outer, +S.tower.span || SPAN.open, 0.7, feet, q.hole));
+    if (!o.base || o.base.existing) return []; if (o.baseCols) return o.baseCols; const feet = o.region === "on" ? o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0).map(g => corners(g.w))) : [], G = podiumGrid(S, o), out = [];
+    for (const part of partsOf(o.base)) { const q = inset(part.outer, part.outer.map(() => 0.05)) || part.outer; for (const u of G.us) for (const v of G.vs) { const b = box(G.f, u, v, 0.7); if (b.every(p => inside(p, q)) && (!part.hole || polyDist(b, part.hole) > 0.2) && !feet.some(k => inside(at(G.f, u, v), k) || polyDist(b, k) < 0.3)) out.push(b); } } return o.baseCols = out;
+  }
+  /** 저층부 점포 나누기: 칸막이는 기둥 열 위에, 가게 앞 통로 벽은 깊이 T 에. { walls: [[a, b]], fronts: [[a, b]] 유리, doors: [점, 안쪽 방향] } 대지좌표 */
+  function shopPlan(S, o) {
+    const G = podiumGrid(S, o), [U, V] = axes(G.f), out = { walls: [], fronts: [], doors: [] }, cores = o.region === "on" ? o.towers.flatMap(t => t.groups.filter(g => g.f0 === 0).flatMap(g => g.plan.cores.map(r => localRect(g.w, r)))) : [], add = (p, d, t) => [p[0] + d[0] * t, p[1] + d[1] * t];
+    for (const { outer: p, hole } of partsOf(o.base)) {
+      const T = 9, q = hole ? null : inset(p, p.map(() => T)), deep = q && q.length === p.length && inset(p, p.map(() => T + 3));
+      p.forEach((a, i) => { const b = p[(i + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 5) return; const d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-d[1], d[0]], alongU = Math.abs(d[0] * U[0] + d[1] * U[1]) > 0.7, ax = alongU ? U : V, k = d[0] * ax[0] + d[1] * ax[1], a0 = (a[0] - G.f.x) * ax[0] + (a[1] - G.f.y) * ax[1], ts = (alongU ? G.us : G.vs).map(x => (x - a0) / k).filter(t => t > 0.2 && t < L - 0.2).sort((x, y) => x - y), lo = deep ? (q[i][0] - a[0]) * d[0] + (q[i][1] - a[1]) * d[1] : 0, hi = deep ? (q[(i + 1) % q.length][0] - a[0]) * d[0] + (q[(i + 1) % q.length][1] - a[1]) * d[1] : L;
+        const cuts = [0, ...ts, L]; for (let j = 0; j + 1 < cuts.length; j++) { const x = cuts[j] + 0.5, y = cuts[j + 1] - 0.5; if (y - x < 1.5) continue; out.fronts.push([add(a, d, x), add(a, d, y)]); out.doors.push([add(a, d, (x + y) / 2), n]); }
+        for (const t of ts) { if (t < lo + 1.5 || t > hi - 1.5) continue; const z = add(a, d, t), hit = [p, hole].filter(Boolean).flatMap(l => cut(l, z, n).flat()).filter(x => x > 0.5), h0 = Math.min(...hit); let e = deep ? T : h0 < 16 ? h0 : h0 < 24 ? h0 / 2 : T; for (const c of cores) for (const [x] of cut(c, z, n)) if (x > 0 && x - 2 < e) e = x - 2; if (e > 3) out.walls.push([z, add(z, n, e)]); }
+        if (deep && hi - lo > 3) out.walls.push([q[i], q[(i + 1) % q.length], 1]); });
+    }
+    return out;
   }
 
   // ── 해 ────────────────────────────────────────────────
@@ -499,7 +622,7 @@
     const { f } = S.basement, bad = new Set(); if (!f) return bad; const [U, V] = axes(f);
     const hit = p => { const dx = p[0] - f.x, dy = p[1] - f.y, u = dx * U[0] + dy * U[1], v = dx * V[0] + dy * V[1], i = Math.floor(u / MOD), k = Math.floor(v / 16), a = u - i * MOD - 0.45, b = v - k * 16; if (a > 0 && a < 7.5 && (b < 5 || b > 11)) bad.add([i, k, b > 11 ? 1 : 0, Math.floor(a / 2.5)].join()); };
     for (const x of o.towers) for (const g of x.groups) if (g.f0 === 0) {
-      for (const c of g.st.cols) box(g.w, c.u, c.v, g.st.size).forEach(hit);
+      for (const c of g.st.cols) colRect(g.w, c).forEach(hit);
       for (const r of g.st.walls) for (let v = r.v0; v < r.v1; v += 1) hit(at(g.w, (r.u0 + r.u1) / 2, v));
     }
     return bad;
@@ -525,7 +648,7 @@
   }
   function trim(w, by) { // 북쪽 면을 by 만큼 깎는다
     const [U, V] = axes(w), cand = [[V[1], 0, 1], [-V[1], 0, -1], [U[1], 1, 1], [-U[1], 1, -1]].sort((p, q) => q[0] - p[0])[0];
-    const [, along, s] = cand, r = Object.assign({}, w), n = along ? U : V;
+    const [, along, s] = cand, r = Object.assign({}, w, { ref: w.ref || w }), n = along ? U : V;
     if (along) r.L -= by; else r.D -= by;
     r.x -= n[0] * s * by / 2; r.y -= n[1] * s * by / 2; return r;
   }
@@ -557,7 +680,7 @@
     const S = Object.assign({}, spec, { site: { poly, edges } }), law = S.law;
     S.siteArea = spec.site.area || area(poly); S.maxFar = S.siteArea * law.far / 100; S.maxFoot = S.siteArea * law.bcr / 100;
     const t = S.tower = Object.assign({ forms: ["bar", "slab", "ell", "tower", "box", "u"], maxCount: 3 }, S.tower), U = USES[t.use];
-    t.fh = t.fh || U.fh; t.unitArea = t.unitArea || U.unit; t.gapK = t.gapK == null ? U.gapK : t.gapK; t.minGap = U.gapK || area(S.site.poly) >= 3000 ? U.minGap : 6; /* 작은 대지의 비주거 동은 6m까지(추정 — 확인 필요) */ t.maxFloors = t.maxFloors || U.maxFloors || MAX_FLOORS;
+    t.fh = t.fh || U.fh; t.unitArea = t.unitArea || U.unit; t.gapK = t.gapK == null ? U.gapK : t.gapK; t.minGap = U.gapK || area(S.site.poly) >= 3000 ? U.minGap : 6; /* 작은 대지의 비주거 동은 6m까지(추정 — 확인 필요) */ t.maxFloors = t.maxFloors || U.maxFloors || MAX_FLOORS; t.coreS = !!law.daylight; t.coreW = S.siteArea < 3000 ? 7 : CORE_W; /* 작은 대지는 계단 하나를 코어 밖 끝에 둔다고 보고 코어를 좁힌다 */
     // 탑의 아래쪽 층을 쓰는 복합자산. floors(층수)나 pct(탑 연면적 비율)로 받는다
     t.mix = (t.mix || []).filter(q => USES[q.use] && q.use !== t.use && (q.floors > 0 || q.pct > 0)).map(q => ({ use: q.use, pct: q.pct, floors: Math.round(q.floors || 0), fh: q.fh || USES[q.use].fh, unitArea: q.unitArea || USES[q.use].unit }));
     S.clear = edges.map(e => Math.max(e.setback || 0, isHousing(t.use) ? (law.aptSetback == null ? 3 : law.aptSetback) : 0)); // 아파트는 건축선·인접 경계에서 3m(서울 건축조례)
@@ -583,7 +706,7 @@
       else S.warn.push("상업 저층부가 대지에 들어가지 않습니다.");
     }
     if (S.base) { S.base.top = S.base.floors * S.base.fh; if (S.base.far == null) S.base.far = S.base.area * S.base.floors; }
-    S.baseFar = S.base ? S.base.far : 0; S.basement = basementGrid(S.site, 2);
+    S.baseFar = S.base ? S.base.far : 0; S.basement = basementGrid(S.site, Math.min(2, Math.max(1, Math.min(...S.clear)))); // 지상 건물이 경계에 더 붙으면 지하 외벽도 따라가 코어가 벽 밖으로 나가지 않는다
     return S;
   }
 
@@ -598,8 +721,8 @@
   }
   /** 일조 때문에 깎인 층에서도 방이 방다운 크기인가. 너비·깊이 2.7m, 평균 면적은 목표의 65%부터(추정 — 확인 필요) */
   function roomy(ws, tt) {
-    if (!USES[tt.use].unitWord) return true;
-    const p = ws.map(w => floorPlan(w, tt)), u = p.flatMap(x => x.units);
+    const p = ws.map(w => floorPlan(w, tt)); if (p.some(x => x.bad)) return false; if (!USES[tt.use].unitWord) return true;
+    const u = p.flatMap(x => x.units);
     return u.length > 0 && u.every(x => x.u1 - x.u0 >= 2.7 && x.v1 - x.v0 >= 2.7) && p.reduce((s, x) => s + x.excl, 0) / u.length >= tt.unitArea * 0.65;
   }
   function stack(S, wingsList, form, region, why) {
@@ -627,14 +750,14 @@
       if (law.daylight) {
         while (ws && !ws.every(w => northOk(w, z1, site, half))) {
           cut += 1; ws = x.cur.length > 1 ? null : x.cur.map(w => trim(w, cut));
-          if (ws && (ws.some(w => w.D < minD || w.L < minD) || !roomy(ws, q ? { use: q.use, unitArea: q.unitArea, combo: t.combo } : t))) ws = null;
+          if (ws && (ws.some(w => w.D < minD || w.L < minD) || !roomy(ws, q ? { use: q.use, unitArea: q.unitArea, combo: t.combo, coreS: t.coreS, coreW: t.coreW, span: t.span } : t))) ws = null;
         }
         if (!ws) { x.stop = true; continue; }
       }
       const A = ws.reduce((s, w) => s + wingArea(w), 0);
       if (far + A > S.maxFar * 1.0001 || (resMax && !q && res + A > resMax * 1.0001)) { x.stop = true; continue; }
       if (cut || !x.groups.length || x.q !== q) {
-        x.q = q; x.cur = ws; const tt = q ? { use: q.use, unitArea: q.unitArea, combo: t.combo } : t; x.plan = ws.map(w => floorPlan(w, tt));
+        x.q = q; x.cur = ws; const tt = q ? { use: q.use, unitArea: q.unitArea, combo: t.combo, coreS: t.coreS, coreW: t.coreW, span: t.span } : t; x.plan = ws.map(w => floorPlan(w, tt));
         x.act = ws.map((w, i) => { const g = { w, plan: x.plan[i], z0: x.z, z1: x.z, f0: x.floors, n: 0, use: tt.use, fh: z1 - x.z }; x.groups.push(g); return g; });
       }
       x.act.forEach(g => { g.z1 = z1; g.n++; });
@@ -690,7 +813,7 @@
     if (why.length) return { why: why[0] };
     const o = evaluate(S, wingsList, forms, region, why);
     if (!o) return { why: why[0] || "조건에 맞지 않습니다" };
-    const e = exposure(o, S.law.lat || 37.5, 12, 18, 1); o.sunAvg = e.sunAvg; o.sunPct = e.sunPct; o.viewPct = e.viewPct; o.edited = true; return { opt: o };
+    const e = exposure(o, S.law.lat || 37.5, 12, 18, 1); o.sunAvg = e.sunAvg; o.sunPct = e.sunPct; o.viewPct = e.viewPct; o.edited = true; return { opt: parkPlan(S, o) };
   }
   /** 점 p 에서 법규상 지을 수 있는 높이. 공동주택 채광은 벽 방향(dirs) 가운데 유리한 쪽으로 본다 */
   function heightAt(S, p, dirs) {
@@ -818,7 +941,9 @@
       if (best !== starts[q]) list.push(measure(best));
       done = 0.9 + 0.1 * (q + 1) / starts.length;
     }
-    return { S, tried, found: list.length, options: rank(list, spec.priority, spec.target, t.use) };
+    const options = rank(list, spec.priority, spec.target, t.use); for (const o of options) { if (late()) { yield prog(); mark = now(); } parkPlan(S, o); }
+    if (options.some(o => o.parkShort) && options.some(o => !o.parkShort)) { options.sort((a, b) => a.parkShort - b.parkShort); options.forEach((o, i) => { o.rank = i + 1; }); } // 법정 주차를 그려 내지 못한 안은 뒤로
+    return { S, tried, found: list.length, options };
   }
   /** 높이 H 로 올릴 때 두 자리가 동간거리를 지키는가 */
   function clearOf(t, x, y, H) {
@@ -998,7 +1123,13 @@
     if (["office", "officetel", "hotel"].includes(u) || ret) if (o.far >= 5000) add("need", "공개공지", `업무·판매·숙박 5,000㎡ 이상이라 둬야 함. 서울은 대지의 10%, 폭 ${PLAZA_W}m 이상. ${o.openArea ? `이 안은 ${o.open.map(x => x.kind).join(", ")} ${nf(o.openArea)}㎡(대지의 ${o.openPct.toFixed(1)}%)${o.openPct < 10 ? "로 모자랄 수 있음" : ""}` : "이 안에는 따로 잡아 둔 자리가 없음"}`);
     if (u === "datacenter") { const q = powerOf(tot, Object.assign({}, ECON.datacenter, ((e || {}).by || {}).datacenter)); o.mw = q.mw; if (q.mw >= 10) add("need", "전력계통영향평가", `수전 약 ${nf(q.mw)}MW, 기준 10MW. ${q.cap && q.cap < q.area ? `면적으로는 약 ${nf(q.area)}MW까지 담지만 전력 한도 ${nf(q.cap)}MW에서 멈춤` : "면적보다 전력이 먼저 한도가 될 수 있음"}`); }
     if (u === "senior") { add(o.units >= 30 ? "ok" : "bad", "노인복지주택 세대수", `${nf(o.units)}세대, 기준 30세대 이상`); add(S.tower.unitArea >= 20 ? "need" : "bad", "노인복지주택 시설", "침실 20㎡ 이상, 식당·의료·체력단련실 등 공용시설을 갖춰야 함"); add("need", "주차 기준 확인", `면적 기준(200㎡당 1대)으로 ${nf(o.cars)}대. 세대당 ${S.tower.unitArea <= 60 ? 0.2 : 0.3}대를 적용하면 본 용도는 ${nf(Math.ceil(o.units * (S.tower.unitArea <= 60 ? 0.2 : 0.3)))}대. 구청 확인 필요`); }
-    if (S.mode !== "extend" && o.mech) add("need", "주차 방식", `대지가 작아 자주식만으로는 지하 ${SELF_MAX}층을 넘으므로 기계식으로 봄(지하 바닥 ${MECH_M2}㎡에 1대, 추정). 조례가 기계식 비율이나 용도를 제한하는지 확인해야 함${o.bFloors > SELF_MAX ? `. 그래도 지하 ${o.bFloors}층이라 규모를 줄이거나 주차 완화를 검토해야 함` : ""}`);
+    if (S.mode !== "extend" && o.parkShort) add("bad", "법정 주차", `법정 ${nf(o.cars)}대를 지하에 그려 넣지 못함. 경사로, 자동차용 승강기, 기계식을 모두 시험함. 규모를 줄이거나 저층부 모양을 바꾸거나 주차 완화를 검토해야 함`);
+    else if (S.mode !== "extend" && o.park) {
+      if (o.mech) add("need", "주차 방식", `대지가 작아 자주식으로는 지하 ${SELF_MAX}층 안에 법정 대수가 들어가지 않아 기계식으로 그림(한 칸 2.35 × 5.5m, 추정). 조례가 기계식 비율이나 용도를 제한하는지, 장치 규격이 맞는지 확인해야 함${o.bFloors > SELF_MAX ? `. 지하 ${o.bFloors}층이라 규모를 줄이거나 주차 완화를 검토해야 함` : ""}`);
+      if (o.park.kind === "lift") add("need", "주차 방식", `경사로가 들어갈 자리가 없어 자동차용 승강기 ${o.park.lifts}대로 그림(30대마다 1대, 주차장법 시행규칙 제6조). 승강기 앞 대기 자리와 허가권자 협의가 필요함`);
+      if ((o.park.moved || []).length) add("need", "지하 기둥", `위층 기둥 ${o.park.moved.length}개를 차로 밖으로 최대 ${o.park.shift.toFixed(1)}m 옮겨 그림. 1층 바닥에 전이보가 필요하니 구조 검토로 확인`);
+      if (o.park.clash) add("need", "지하 기둥", `위층 기둥 ${o.park.clash}개가 지하 차로에 걸리고 옮길 자리가 없음. 기둥 배치를 바꿔야 함`);
+    }
     if (o.base && o.base.existing) add("need", "구조 확인", "기존 기둥·기초의 여유와 내진 성능은 구조기술사 검토가 있어야 함");
     return out;
   }
@@ -1006,9 +1137,9 @@
   /** 입면: 바깥 법선 n 쪽에서 본 면들을 뒤에서 앞 순서로. x 는 화면 오른쪽 좌표 */
   function elevation(o, n) {
     const r = [-n[1], n[0]], X = p => p[0] * r[0] + p[1] * r[1], Z = p => p[0] * n[0] + p[1] * n[1], out = [];
-    const add = (p, z0, z1, extra) => p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = ((b[1] - a[1]) * n[0] - (b[0] - a[0]) * n[1]) / l; if (k > 0.05) out.push(Object.assign({ x0: Math.min(X(a), X(b)), x1: Math.max(X(a), X(b)), z0, z1, len: l, k, depth: (Z(a) + Z(b)) / 2 }, extra)); });
+    const add = (p, z0, z1, extra) => p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = ((b[1] - a[1]) * n[0] - (b[0] - a[0]) * n[1]) / l; if (k > 0.05) out.push(Object.assign({ x0: Math.min(X(a), X(b)), x1: Math.max(X(a), X(b)), z0, z1, len: l, k, depth: (Z(a) + Z(b)) / 2 }, extra, extra.g ? { wins: detail(extra.g).opens.filter(q => q.t === "win" && q.ext && q.side === ["v0", "u1", "v1", "u0"][i]).map(q => { const c = localRect(extra.g.w, q.r).map(X); return { x0: Math.min(...c), x1: Math.max(...c), sill: q.sill, head: q.head, curtain: q.curtain }; }) } : null)); });
     if (o.base) partsOf(o.base).forEach(q => q.loops.forEach(l => add(l, 0, o.base.top, { base: true, floors: o.base.floors })));
-    o.towers.forEach((t, i) => t.groups.forEach(g => add(corners(g.w), g.z0, g.z1, { tower: i, floors: g.n })));
+    o.towers.forEach((t, i) => t.groups.forEach(g => add(corners(g.w), g.z0, g.z1, { tower: i, floors: g.n, g })));
     return out.sort((a, b) => a.depth - b.depth);
   }
 
@@ -1019,19 +1150,108 @@
     ts.sort((a, b) => a - b); const out = []; for (let i = 0; i + 1 < ts.length; i += 2) out.push([ts[i], ts[i + 1]]); return out;
   }
 
+  // ── 지하주차장 배치: 경사로, 차로, 회차 자리, 기둥, 코어를 넣고 실제로 그린 칸을 센다 ───
+  // 주차장법 시행규칙 제3조(일반형 2.5×5.0, 확장형 2.6×5.2, 장애인 3.3×5.0m), 제6조제1항(직각주차 차로 6m, 경사로 직선 3.3m·50대 이상 왕복 6m, 종단경사 17%, 도로 쪽 3m와 완화구간 8.5%, 자동차용 승강기 30대마다 1대), 제11조제4항(50대 이상은 확장형 30%)
+  const LANE = 6, STALL_D = 5.2, B_FH = 3.6, RAMP_L = 6 + (B_FH - 6 * 0.085) / 0.17, LIFT = [3.6, 6.5], MECH_W = 2.35, MECH_D = 5.5; // 승강기 칸과 기계식 한 칸은 추정(확인 필요)
+  const minus = (L, a, b) => L.flatMap(([x, y]) => b <= x || a >= y ? [[x, y]] : [[x, Math.min(y, a)], [Math.max(x, b), y]].filter(q => q[1] - q[0] > EPS));
+  const both = (A, B) => A.flatMap(([a, b]) => B.map(([c, d]) => [Math.max(a, c), Math.min(b, d)])).filter(q => q[1] - q[0] > EPS);
+  /** 가로 띠 v0~v1 전체가 다각형 안에 드는 u 구간 */
+  function bandIn(p, v0, v1) {
+    const vs = [v0 + 1e-4, v1 - 1e-4, ...p.map(q => q[1]).flatMap(v => v > v0 && v < v1 ? [v - 1e-4, v + 1e-4] : [])].filter(v => v > v0 && v < v1); let out = null;
+    for (const v of vs) { const c = cut(p, [0, v], [1, 0]); out = out ? both(out, c) : c; if (!out.length) return out; } return out;
+  }
+  /** 볼록한 장애물이 띠와 겹치는 u 범위 */
+  function shade(q, v0, v1, m) {
+    let p = q.slice(); for (const [s, c] of [[1, v0 - m], [-1, v1 + m]]) { const r = []; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], da = s * (a[1] - c), db = s * (b[1] - c); if (da >= 0) r.push(a); if ((da < 0) !== (db < 0)) r.push([a[0] + (b[0] - a[0]) * da / (da - db), c]); } p = r; if (!p.length) return null; }
+    const u = p.map(x => x[0]); return [Math.min(...u) - m, Math.max(...u) + m];
+  }
+  const rectP = (a, b, c, d) => [[a, c], [b, c], [b, d], [a, d]];
+  /** 한 층 배치. G: 지하 윤곽·막는 것(코어 blocks, 기둥 cols, 동 발자국 feet)의 지역좌표. q: 칸 치수와 경사로 조건 */
+  function parkFloor(G, v0, q, ramp) {
+    const pitch = LANE + 2 * q.D, rows = [], ks = [], hard = G.blocks, ro = ramp ? [rectP(ramp.a, ramp.b, ramp.v0 + 0.25, ramp.v1 - 0.25)] : [], free = (a, b, obs, m) => { let L = bandIn(G.p, a, b); for (const o of obs) { const s = shade(o, a, b, m); if (s) L = minus(L, s[0], s[1]); } return L; };
+    for (let k = Math.floor((G.v0 - v0) / pitch) - 1; v0 + k * pitch < G.v1; k++) { const a = v0 + k * pitch, segs = free(a, a + LANE, [...hard, ...ro], 0.2).filter(s => s[1] - s[0] >= 7.5); if (segs.length) ks.push({ k, a, b: a + LANE, segs: segs.map(s => ({ s, k, a, b: a + LANE, links: [] })) }); }
+    const segs = ks.flatMap(x => x.segs), links = [];
+    for (const x of ks) { const y = ks.find(z => z.k === x.k + 1); if (!y) continue; const mid = free(x.b, y.a, [...hard, ...ro], 0.2); for (const p of x.segs) for (const r of y.segs) for (const [a, b] of both(both(mid, [p.s]), [r.s])) { if (b - a < LANE) continue; const put = u => { const l = { u0: u, u1: u + LANE, v0: x.b, v1: y.a, p, r }; links.push(l); p.links.push(l); r.links.push(l); }; put(a); if (b - a > 24) put(b - LANE); } }
+    const home = ramp ? segs.find(s => s.k === ramp.k && s.s[0] <= ramp.a + 0.5 && s.s[1] >= ramp.b - 0.5) : segs.slice().sort((a, b) => b.s[1] - b.s[0] - a.s[1] + a.s[0])[0]; if (!home) return null;
+    const live = new Set([home]), todo = [home]; while (todo.length) { const s = todo.pop(); for (const l of s.links) for (const t of [l.p, l.r]) if (!live.has(t)) { live.add(t); todo.push(t); } }
+    const use = links.filter(l => live.has(l.p)), turns = [];
+    for (const s of live) for (const side of [1, -1]) {
+      const a = side > 0 ? s.b : s.a - q.D, b = a + q.D; let L = both(free(a, b, [...hard, ...ro], 0.1), [s.s]); for (const c of G.cols) { const h = shade(c, a + (side > 0 ? 0 : 0), b, 0); if (h) L = minus(L, h[0] - 0.05, h[1] + 0.05); } for (const l of use) if (l.v0 < b - EPS && l.v1 > a + EPS) L = minus(L, l.u0, l.u1);
+      for (const x of L) if (x[1] - x[0] >= q.w) rows.push({ s, side, a, b, x });
+    }
+    // 막다른 끝에는 차를 돌릴 자리(칸 두 개 너비)를 비운다
+    for (const s of live) for (const [end, dir] of [[s.s[0], 1], [s.s[1], -1]]) {
+      if (s.s[1] - s.s[0] < 14 && dir < 0 && turns.some(t => t.s === s)) continue; if (s.links.some(l => use.includes(l) && Math.abs((dir > 0 ? l.u0 : l.u1) - end) < 2) || (ramp && ramp.k === s.k && Math.abs((dir > 0 ? ramp.a : ramp.b) - end) < 2)) continue;
+      const r = rows.find(r => r.s === s && Math.abs((dir > 0 ? r.x[0] : r.x[1]) - end) < 1.5 && r.x[1] - r.x[0] >= 5); if (!r) continue; const t = dir > 0 ? [r.x[0], r.x[0] + 5] : [r.x[1] - 5, r.x[1]]; r.x = dir > 0 ? [t[1], r.x[1]] : [r.x[0], t[0]]; turns.push({ s, u0: t[0], u1: t[1], v0: r.a, v1: r.b });
+    }
+    const inFeet = (u, v) => G.feet.some(f => inside([u, v], f)), fit = (r, w) => { const [a, b] = r.x, own = !inFeet((a + b) / 2, r.side > 0 ? r.a + 1 : r.b - 1), g = own ? 0.9 : 0, t = 3 * w + g, n = Math.floor((b - a + g + 1e-6) / t); return { own, n: n * 3 + Math.max(0, Math.min(2, Math.floor((b - a - n * t + 1e-6) / w))) }; };
+    let total = 0; for (const r of rows) { r.w = q.w; Object.assign(r, fit(r, r.w)); total += r.n; }
+    if (q.wide) { let e = 0; for (const r of rows.slice().sort((a, b) => b.n - a.n)) { if (e >= total * 0.3) break; const f = fit(r, 2.6); total += f.n - r.n; r.n = f.n; r.w = 2.6; e += f.n; } }
+    const hits = [], lanes = [...live].map(s => rectP(s.s[0], s.s[1], s.a, s.b)).concat(use.map(l => rectP(l.u0, l.u1, l.v0, l.v1))); for (const c of G.cols) if (lanes.some(l => polyDist(l, c) < 1e-6 || inside(c[0], l))) hits.push(c); const clash = hits.length;
+    return { rows, live: [...live], links: use, turns, n: total, clash, hits, lanes, ramp };
+  }
+  /** 그린 칸 만들기. 코어에서 가까운 줄부터 장애인 칸, 경사로에서 먼 줄 끝은 기계·전기실 */
+  function parkStalls(G, F, q) {
+    const out = [], cols = [], rooms = [], near = r => G.blocks.length ? Math.min(...G.blocks.map(b => polyDist(rectP(r.x[0], r.x[1], r.a, r.b), b))) : 99; let hc = q.mech ? 0 : Math.max(1, Math.ceil(F.n * 0.03)), ids = 0;
+    for (const r of F.rows.filter(r => r.n).sort((a, b) => near(a) - near(b))) {
+      const [a, b] = r.x; let u = a, run = 0; r.list = [];
+      for (;;) { const h = hc > 0, w = h ? 3.3 : r.w; if (run === 3 && r.own) { if (u + 0.9 + w > b + 1e-6) break; cols.push(rectP(u + 0.1, u + 0.8, r.side > 0 ? r.a + 1 : r.b - 1.7, r.side > 0 ? r.a + 1.7 : r.b - 1)); u += 0.9; run = 0; } if (u + w > b + 1e-6) break; if (h) hc--; const d = q.mech ? q.D : !h && r.w > 2.55 ? 5.2 : 5, s = { p: r.side > 0 ? rectP(u, u + w, r.a, r.a + d) : rectP(u, u + w, r.b - d, r.b), type: h ? "hc" : r.w > 2.55 && !q.mech ? "wide" : "std", id: ids++ }; r.list.push(s); out.push(s); u += w; run = run === 3 ? 1 : run + 1; }
+    }
+    const want = Math.max(2, Math.round(out.length * 0.05)), far = r => F.ramp ? Math.abs((r.x[0] + r.x[1]) / 2 - F.ramp.b) + Math.abs(r.a - F.ramp.v0) : 0, r = q.mech ? null : F.rows.filter(r => r.list && r.list.filter(s => s.type !== "hc").length >= want + 1).sort((a, b) => far(b) - far(a))[0];
+    if (r) { const l = r.list.slice(-want), us = l.flatMap(s => s.p.map(p => p[0])); rooms.push(rectP(Math.min(...us), Math.max(...us), r.a, r.b)); for (const s of l) out.splice(out.indexOf(s), 1); }
+    return { stalls: out, cols: cols.filter(c => !rooms.some(m => inside(centroid(c), m))), rooms };
+  }
+  /** 안 하나의 지하주차장을 그린다. 자주식 경사로 → 자동차용 승강기 → 기계식 순서로 법정 대수를 채우는 방식을 찾는다. o.park 가 없으면 그리지 못한 것 */
+  const SHIFT = 5; // 지하에서 기둥을 옮기는 거리의 한도(m). 추정
+  /** 차로에 걸린 위층 기둥을 가장 가까운 차로 밖 자리로 옮긴다(실제로는 전이보가 필요). 못 옮긴 기둥만 hits 에 남는다 */
+  function clearLanes(b) {
+    const { G, F } = b, stop = [...F.lanes, ...G.blocks, ...(F.ramp ? [rectP(F.ramp.a, F.ramp.b, F.ramp.v0, F.ramp.v1)] : [])], cols = G.cols.slice(); b.moved = []; b.shift = 0;
+    for (const c of F.hits) { const i = G.cols.indexOf(c); let to = null, far = 0; for (let d = 0.2; d <= SHIFT && !to; d += 0.2) for (const [x, y] of [[0, 1], [0, -1], [1, 0], [-1, 0], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]]) { const p = c.map(z => [z[0] + x * d, z[1] + y * d]); if (p.every(z => inside(z, G.p)) && !stop.some(s => polyDist(s, p) < 1e-6 || inside(p[0], s) || inside(centroid(s), p)) && !cols.some((z, j) => j !== i && polyDist(z, p) < 0.5)) { to = p; far = d; break; } }
+      if (to) { cols[i] = to; b.moved.push([c, to]); b.shift = Math.max(b.shift, far); } }
+    if (b.moved.length) { b.G = Object.assign({}, G, { cols }); b.F = parkFloor(b.G, ...b.args) || Object.assign({}, F, { n: 0, rows: [] }); } // 옮긴 기둥 자리를 빼고 칸을 다시 나눈다
+  }
+  function parkPlan(S, o) {
+    o.park = null; o.parkShort = false; if (S.mode === "extend" || !o.cars) return o; const P = S.basement.poly; if (!P) { o.parkShort = true; o.stallPolys = []; o.stalls = 0; return o; }
+    const apt = USES[S.tower.use].plan === "apt", low = o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0)), feetW = low.map(g => corners(g.w)), colsW = apt ? [] : towerColumns(o), a0 = longest(P), big = o.cars >= 50, T = [];
+    for (const a of [a0, a0 + Math.PI / 2]) { const f = { x: P[0][0], y: P[0][1], a, L: 1, D: 1 }, [U, V] = axes(f), loc = p => p.map(q => { const x = q[0] - f.x, y = q[1] - f.y; return [x * U[0] + y * U[1], x * V[0] + y * V[1]]; }), p = loc(P), vs = p.map(q => q[1]), us = p.map(q => q[0]); T.push({ f, p, v0: Math.min(...vs), v1: Math.max(...vs), u0: Math.min(...us), u1: Math.max(...us), blocks: (apt ? feetW : o.bCores || []).map(loc), base: o.base && !o.base.existing ? partsOf(o.base).map(q => loc(q.outer)) : [], pods: o.base && !o.base.existing ? baseColumns(S, o).map(loc) : [], cols: colsW.map(loc), feet: feetW.map(loc), roads: S.site.edges.map((e, i) => e.road ? loc([S.site.poly[i], S.site.poly[(i + 1) % S.site.poly.length]]) : null).filter(Boolean) }); }
+    const Rw = (big ? 6 : 3.3) + 0.4, span = (G, q) => { const out = [], pitch = LANE + 2 * q.D; for (let k = 0; k < 14; k++) out.push(G.v0 + k * pitch / 14); return out; };
+    const tryKind = (q, kind) => {
+      const pre = []; for (const G of T) for (const v of span(G, q)) { const F = parkFloor(G, v, q, null); if (F && F.n) pre.push({ G, v, s: F.n - 1.5 * F.clash }); } pre.sort((a, b) => b.s - a.s); let best = null;
+      const lifts = kind === "ramp" ? 0 : Math.ceil(o.cars / 30), len = top => kind === "ramp" ? RAMP_L + (top ? 2 : 1) * LANE : lifts * LIFT[0], dep = kind === "ramp" ? Rw : LIFT[1];
+      for (const top of kind === "ramp" ? [false, true] : [false]) {
+        best = null; const top8 = []; for (const { G, v } of pre.slice(0, kind === "ramp" ? 7 : 4)) { const pitch = LANE + 2 * q.D, l = len(top);
+          for (let k = Math.floor((G.v0 - v) / pitch) - 1; v + k * pitch < G.v1; k++) for (const side of [1, -1]) {
+            const a = v + k * pitch, r0 = side > 0 ? a + LANE : a - dep, r1 = r0 + dep; let L = both(bandIn(G.p, r0, r1), bandIn(G.p, a, a + LANE)); if (!L.length) continue; for (const b of [...G.blocks, ...G.cols]) { const s = shade(b, r0, r1, 0.3); if (s) L = minus(L, s[0], s[1]); } for (const b of G.blocks) { const s = shade(b, a, a + LANE, 0.3); if (s) L = minus(L, s[0], s[1]); }
+            for (const [x, y] of L) if (y - x >= l) for (const u of y - x - l > 12 ? [x, (x + y - l) / 2, y - l] : [x, y - l]) for (const dir of kind === "ramp" ? [1, -1] : [1]) { // dir: 내려가는 방향
+              const F = parkFloor(G, v, q, { k, side, a: u, b: u + l, v0: r0, v1: r1, dir, top, kind }); if (!F) continue; const head = [dir > 0 ? u : u + l, (r0 + r1) / 2], road = G.roads.length ? Math.min(...G.roads.map(e => ptSeg(head, e[0], e[1]))) : 0, on = rectP(u, u + l, r0, r1), s = F.n - 2 * F.clash - 0.08 * road - (kind === "ramp" ? 0 : 12 * G.base.filter(b => { const c = on.filter(z => inside(z, b)).length; return c && c < on.length; }).length) - 4 * G.pods.filter(c => polyDist(c, on) < 0.1).length; if (top8.length < 8 || s > top8[7].s) { top8.push({ s, F, G, top, road, args: [v, q, { k, side, a: u, b: u + l, v0: r0, v1: r1, dir, top, kind }] }); top8.sort((x, y) => y.s - x.s); top8.length = Math.min(8, top8.length); }
+            }
+          } }
+        for (const c of top8) { const s = c.s + 2 * c.F.clash - c.F.n; clearLanes(c); c.s = s + c.F.n - 0.3 * c.moved.length - 6 * c.F.clash; if (!best || c.s > best.s) best = c; }
+        if (!best) continue; const d = parkStalls(best.G, best.F, q); best.d = d; const fl = d.stalls.length ? Math.ceil(o.cars / d.stalls.length) : 99; if (fl <= (top || kind !== "ramp" ? (kind === "mech" ? 10 : SELF_MAX) : 1)) return Object.assign(best, { kind, floors: fl, lifts }); best = null;
+      }
+      return null;
+    };
+    const wide = big, got = tryKind({ w: 2.5, D: STALL_D, wide }, "ramp") || (o.cars <= 60 && tryKind({ w: 2.5, D: STALL_D, wide }, "lift")) || tryKind({ w: MECH_W, D: MECH_D, mech: true }, "mech"); if (!got) { o.parkShort = true; o.stallPolys = []; o.stalls = 0; o.mech = false; return o; } // 어림 대수를 채운 것처럼 보이지 않게 비운다
+    const { F, G, d } = got, W = p => p.map(q => at(G.f, q[0], q[1])), R = F.ramp, box4 = (a, b, c, e) => W(rectP(a, b, c, e)), e0 = R.dir > 0 ? R.a : R.b - RAMP_L, rest = R.a + (R.dir > 0 && R.top ? LANE : R.dir > 0 ? 0 : LANE);
+    const pk = o.park = { kind: got.kind, floors: got.floors, lifts: got.lifts, clash: F.clash, hits: F.hits.map(W), moved: got.moved.map(m => m.map(W)), shift: got.shift, tower: apt ? null : G.cols.map(W), lanes: F.lanes.map(W), turns: F.turns.map(t => box4(t.u0, t.u1, t.v0, t.v1)), rooms: d.rooms.map(W), cols: d.cols.map(W), angle: G.f.a, width: Rw, big };
+    if (got.kind === "ramp") { const a = rest, b = a + RAMP_L; pk.ramp = box4(a, b, R.v0, R.v1); pk.down = [W([[R.dir > 0 ? a : b, (R.v0 + R.v1) / 2]])[0], W([[R.dir > 0 ? b : a, (R.v0 + R.v1) / 2]])[0]]; pk.lands = [...(R.top || R.dir < 0 ? [box4(R.a, a, R.v0, R.v1)] : []), ...(R.top || R.dir > 0 ? [box4(b, R.b, R.v0, R.v1)] : [])].filter(p => Math.abs(area(p)) > 0.1); pk.road = got.road; }
+    else pk.liftPolys = Array.from({ length: got.lifts }, (_, i) => box4(R.a + i * LIFT[0], R.a + (i + 1) * LIFT[0], R.v0, R.v1));
+    o.stallPolys = d.stalls.map(s => Object.assign(W(s.p), { key: String(s.id), type: s.type })); o.stalls = o.stallPolys.length; o.bFloors = got.floors; o.mech = got.kind === "mech"; o.bArea = o.bFloors * S.basement.area; return o;
+  }
+
   /** 맨 아래층 동의 기둥(벽식이면 내력벽)의 윤곽 */
-  const towerColumns = o => o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0).flatMap(g => [...g.st.cols.map(c => box(g.w, c.u, c.v, g.st.size)), ...g.st.walls.map(r => localRect(g.w, r))]));
+  const towerColumns = o => o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0).flatMap(g => [...g.st.cols.map(c => colRect(g.w, c)), ...g.st.walls.map(r => localRect(g.w, r))]));
   /** 지하 기둥: 동 아래는 동의 기둥이 그대로 내려오고, 나머지는 주차 모듈에 맞춘 기둥 */
   function basementColumns(S, o) {
-    if (!S.basement.cols || S.mode === "extend") return []; const feet = o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0).map(g => corners(g.w)));
+    if (S.mode === "extend") return []; if (o.park) return [...o.park.cols, ...(o.park.tower || towerColumns(o))]; if (!S.basement.cols) return []; const feet = o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0).map(g => corners(g.w)));
     return [...S.basement.cols.filter(c => !feet.some(q => inside(centroid(c), q)) && !(o.bCores || []).some(q => polyDist(c, q) < 0.1)), ...towerColumns(o)];
   }
 
   /** 한 층의 기둥과 내력벽(대지 좌표, m). floor: 1, 2, … 또는 "B1". 반환 { columns: [{ x, y, size, angle }], walls: [[[x, y] × 4]] } */
   function columnsAt(S, o, floor) {
-    const out = { columns: [], walls: [] }, quad = q => { const c = centroid(q), l = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]); out.columns.push({ x: c[0], y: c[1], size: l, angle: Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]) }); };
-    const wing = g => { for (const c of g.st.cols) { const p = at(g.w, c.u, c.v); out.columns.push({ x: p[0], y: p[1], size: g.st.size, angle: g.w.a }); } for (const r of g.st.walls) out.walls.push(localRect(g.w, r)); }, low = o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0));
-    if (String(floor)[0] === "B") { if (S.mode === "extend") return out; const n = low.reduce((s, g) => s + g.st.cols.length + g.st.walls.length, 0), all = basementColumns(S, o); all.slice(0, all.length - n).forEach(quad); low.forEach(wing); return out; }
+    const out = { columns: [], walls: [] }, quad = q => { const c = centroid(q), l = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]); out.columns.push({ x: c[0], y: c[1], size: l, sx: l, sy: Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]), angle: Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]) }); };
+    const wing = g => { for (const c of g.st.cols) { const p = at(g.w, c.u, c.v); out.columns.push({ x: p[0], y: p[1], size: Math.max(c.sx, c.sy), sx: c.sx, sy: c.sy, angle: g.w.a }); } for (const r of g.st.walls) out.walls.push(localRect(g.w, r)); }, low = o.towers.flatMap(x => x.groups.filter(g => g.f0 === 0));
+    if (String(floor)[0] === "B") { if (S.mode === "extend") return out; if (o.park && o.park.tower) { basementColumns(S, o).forEach(quad); return out; } const n = low.reduce((s, g) => s + g.st.cols.length + g.st.walls.length, 0), all = basementColumns(S, o); all.slice(0, all.length - n).forEach(quad); low.forEach(wing); return out; }
     const up = o.region === "on" && o.base ? o.base.floors : 0, f = +floor;
     if (o.base && f <= o.base.floors) { baseColumns(S, o).forEach(quad); if (up && !o.base.existing) low.forEach(wing); if (up) return out; }
     for (const x of o.towers) for (const g of x.groups) if (f > up + g.f0 && f <= up + g.f0 + g.n) wing(g);
@@ -1039,7 +1259,7 @@
   }
 
   // ── DXF ───────────────────────────────────────────────
-  const LAYERS = { SITE: 1, SETBACK: 2, PODIUM: 3, EXISTING: 8, SLAB: 9, UNIT: 4, CORE: 6, HALL: 253, COLUMN: 7, PARKING: 5, BASEMENT: 252, MASS: 4 };
+  const LAYERS = { SITE: 1, SETBACK: 2, PODIUM: 3, EXISTING: 8, SLAB: 9, UNIT: 4, CORE: 6, HALL: 253, COLUMN: 7, PARKING: 5, LANE: 251, RAMP: 30, BASEMENT: 252, WALL: 7, WINDOW: 140, DOOR: 30, STAIR: 8, ELEV: 6, FIXTURE: 253, MASS: 4 };
   function dxf(S, o) {
     const L = []; const g = (c, v) => L.push(c, v), n = x => (Math.round(x * 1000) / 1000).toString();
     g(0, "SECTION"); g(2, "HEADER"); g(9, "$ACADVER"); g(1, "AC1009"); g(9, "$INSUNITS"); g(70, 6); g(0, "ENDSEC");
@@ -1055,10 +1275,11 @@
       const c = corners(q.w); walls("MASS", c, q.z0, q.z1); face("MASS", c.map(v => [...v, q.z1]));
       for (let i = 0; i <= q.n; i++) poly("SLAB", c, q.z0 + i * q.fh);
       for (let i = 0; i < q.n; i++) for (const [lay, rs] of [["UNIT", q.plan.units], ["CORE", q.plan.cores], ["HALL", q.plan.halls]]) for (const r of rs) poly(lay, localRect(q.w, r), q.z0 + i * q.fh);
-      for (let i = 0; i < q.n; i++) { for (const c of q.st.cols) poly("COLUMN", box(q.w, c.u, c.v, q.st.size), q.z0 + i * q.fh); for (const r of q.st.walls) poly("COLUMN", localRect(q.w, r), q.z0 + i * q.fh); }
+      for (let i = 0; i < q.n; i++) { for (const c of q.st.cols) poly("COLUMN", colRect(q.w, c), q.z0 + i * q.fh); for (const r of q.st.walls) poly("COLUMN", localRect(q.w, r), q.z0 + i * q.fh); }
+      { const D = detail(q), p = r => localRect(q.w, r); for (const r of D.walls) poly("WALL", p(r), q.z0); for (const r of D.opens) poly(r.t === "win" ? "WINDOW" : "DOOR", p(r.r), q.z0); for (const r of D.stairs) poly("STAIR", p(r.r), q.z0); for (const r of D.evs) poly("ELEV", p(r), q.z0); for (const r of D.lines) poly("FIXTURE", p(r.rect), q.z0); } // 상세는 같은 평면이 시작되는 층에만
       for (const r of q.plan.cores) walls("CORE", localRect(q.w, r), 0, q.z1 + 3);
     }));
-    if (o.bFloors && S.basement.poly && o.stallPolys) for (let i = 1; i <= o.bFloors; i++) { poly("BASEMENT", S.basement.poly, -i * 3.6); for (const s of o.stallPolys) poly("PARKING", s, -i * 3.6); for (const c of basementColumns(S, o)) poly("COLUMN", c, -i * 3.6); }
+    if (o.bFloors && S.basement.poly && o.stallPolys) for (let i = 1; i <= o.bFloors; i++) { poly("BASEMENT", S.basement.poly, -i * 3.6); for (const s of o.stallPolys) poly("PARKING", s, -i * 3.6); for (const c of basementColumns(S, o)) poly("COLUMN", c, -i * 3.6); if (o.park) { for (const l of o.park.lanes) poly("LANE", l, -i * 3.6); for (const l of [...(o.park.ramp ? [o.park.ramp] : []), ...(o.park.liftPolys || [])]) poly("RAMP", l, -i * 3.6); } }
     if (o.base && !o.base.existing) for (let i = 0; i < o.base.floors; i++) { for (const c of baseColumns(S, o)) poly("COLUMN", c, i * o.base.fh); if (o.region === "on") for (const c of towerColumns(o)) poly("COLUMN", c, i * o.base.fh); }
     g(0, "ENDSEC"); g(0, "EOF"); return L.join("\r\n") + "\r\n";
   }
@@ -1098,6 +1319,6 @@
     return ccw(best.map(p => [(p[0] - cx) * k, (p[1] - cy) * k]));
   }
 
-  const api = { OPEN_DUTY, tidy, PODS, partsOf, podiums, clip, onBase, whyNone, USES, ECON, COST, feas, checks, zoneRule, grossOf, shareOf, areaOf, baseParts, baseUse, zoneRules, powerOf, careGuess, CARE, structure, frame, baseColumns, basementColumns, towerColumns, columnsAt, colBox: box, SPAN, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
+  const api = { shopPlan, podiumGrid, detail, sideFrame, colRect, parkPlan, RAMP_L, B_FH, OPEN_DUTY, tidy, PODS, partsOf, podiums, clip, onBase, whyNone, USES, ECON, COST, feas, checks, zoneRule, grossOf, shareOf, areaOf, baseParts, baseUse, zoneRules, powerOf, careGuess, CARE, structure, frame, baseColumns, basementColumns, towerColumns, columnsAt, colBox: box, SPAN, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Massing = api;
 })(typeof self !== "undefined" ? self : this);

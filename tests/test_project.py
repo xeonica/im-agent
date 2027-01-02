@@ -463,6 +463,16 @@ def test_short_parking_is_not_reported_as_met():
     assert park["verdict"] == "주차 못 채움" and park["plan"].is_blank
 
 
+def test_machine_parking_cost_gap_is_noted():
+    """기계주차 설비비는 사업수지에 없으므로 IM 검토 메모에 밝힌다."""
+    rec, x = _screen_case("오피스텔", {"officetel": {"price": 3500, "by": "person"}}, 23)
+    row = {k: x[k] for k in ("metrics", "parking", "checks", "wings", "forms", "region", "geom") if k in x}
+    for kind, want in (("ramp", False), ("shaft", True), ("mech", True)):
+        row["metrics"] = {**row["metrics"], "park_kind": kind}
+        rec = P.choose(rec["id"], drawn=row)
+        assert any("설비비" in n for n in P.im_inputs(rec)[1]["notes"]) is want
+
+
 def test_escape_shortfall_is_reported():
     """피난 기준을 못 채운 안은 이유와 함께 확인할 값, 규제 검토표에 적는다."""
     from imagent.cli import SCALE_SRC

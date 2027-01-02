@@ -518,6 +518,11 @@ def _parking_note(x) -> list[str]:
     return [f"{x['id']}안은 법정 주차 {m['cars']:g}대를 지하 도면에 그려 내지 못함. 주차를 충족한 안이 아니며 지하층과 주차 방식을 다시 잡아야 함"] if m.get("park_short") else []
 
 
+def _mech_note(x) -> list[str]:
+    kind = {"shaft": "지하 승강기식 기계주차", "mech": "기계식 주차"}.get(str(x["metrics"].get("park_kind")))
+    return [f"{x['id']}안은 {kind}를 씀. 기계 설비비와 유지비는 사업수지에 넣지 않아 이익이 실제보다 높게 나올 수 있음"] if kind else []
+
+
 def _escape_note(x) -> list[str]:
     m = x["metrics"]
     why = str(m.get("escape_why") or "")[:200]
@@ -863,7 +868,7 @@ def im_inputs(rec) -> tuple[dict, dict]:
     others = sorted((s for s in rd["schemes"] if s is not x), key=lambda s: -((s["feas"] or {}).get("margin_pct") if (s["feas"] or {}).get("margin_pct") is not None else -1e9))[:4]
     row = lambda s: {"id": s["id"], "label": s["label"], "metrics": s["metrics"], "feas": {k: (s["feas"] or {}).get(k) for k in ("profit", "margin_pct", "equity_irr_pct")}}  # noqa: E731
     return a, {"id": x["id"], "by": rec["chosen"]["by"], "uses": rec["plan"]["label"], "metrics": x["metrics"], "parking": x["parking"], "checks": [_power(c, a) for c in x["checks"]], "geom": x["geom"], "options": [row(x)] + [row(s) for s in others],
-               "limits": {k: {**(rec["limits"].get(k) or {}), "value": rd["limits"].get(k), **((x.get("incentive") or {}).get(k) or {})} for k in ("far", "bcr", "height", "floors")}, "notes": _parking_note(x) + _escape_note(x) + _incentive_note(rec, x) + rd["notes"] + ((x.get("feas") or {}).get("left_out") or []), "guess": guess, "split": rec["plan"]["split"], "podium": rec["plan"]["podium"],
+               "limits": {k: {**(rec["limits"].get(k) or {}), "value": rd["limits"].get(k), **((x.get("incentive") or {}).get(k) or {})} for k in ("far", "bcr", "height", "floors")}, "notes": _parking_note(x) + _mech_note(x) + _escape_note(x) + _incentive_note(rec, x) + rd["notes"] + ((x.get("feas") or {}).get("left_out") or []), "guess": guess, "split": rec["plan"]["split"], "podium": rec["plan"]["podium"],
                "asks": [r["name"] for r in rec["rules"] if r["status"] == "ask" and r["kind"] != "incentive"]}
 
 

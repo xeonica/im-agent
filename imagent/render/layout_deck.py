@@ -486,6 +486,70 @@ def copy_shape(sh, dst_slide, k: float, at=None):
     return new
 
 
+def _hex_luma(h: str) -> float:
+    h = str(h).lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _solid_rgb(sh):
+    try:
+        if sh.fill.type == 1:
+            return str(sh.fill.fore_color.rgb)
+    except Exception:  # 테마 색·그라데이션 등
+        return None
+    return None
+
+
+def debox(slide, text_rgb: str, rule_rgb: str, dark_rgb: str) -> int:
+    """기존 엔진이 꾸밈으로 그린 상자(이름 'deco:…')를 기준 레이아웃처럼 바꾼다 — 새 네모 상자를 만들지 않는다.
+    panel: 바탕 상자를 지움. head(진한 머리 띠): 띠 아래쪽 얇은 진한 괘선만 남김(레이아웃 소제목 괘선과 같은 방식).
+    row(표처럼 늘어선 칸): 줄 아래쪽 얇은 회색 괘선만 남김. 진한 상자 위에 있던 흰 글자는 본문 글색으로 바꾼다.
+    반환: 바꾼 상자 수."""
+    from pptx.dml.color import RGBColor
+    from pptx.util import Emu
+    dark_areas, n = [], 0
+    for sh in list(slide.shapes):
+        nm = sh.name or ""
+        if not nm.startswith("deco:"):
+            continue
+        kind = nm.split(":", 1)[1]
+        fill = _solid_rgb(sh)
+        box = (sh.left or 0, sh.top or 0, sh.width or 0, sh.height or 0)
+        if fill and _hex_luma(fill) < 0.5:
+            dark_areas.append(box)
+        x, y, w, h = box
+        if kind == "panel":
+            sh._element.getparent().remove(sh._element)
+        elif kind in ("head", "row"):
+            t = 12700 if kind == "head" else 6350
+            sh.top, sh.height = Emu(y + h - t), Emu(t)
+            sh.fill.solid()
+            sh.fill.fore_color.rgb = RGBColor.from_string(dark_rgb if kind == "head" else rule_rgb)
+            sh.line.fill.background()
+            sh.name = f"rule:{kind}"
+        else:
+            continue
+        n += 1
+    if not dark_areas:
+        return n
+    for sh in slide.shapes:
+        if not getattr(sh, "has_text_frame", False) or not sh.has_text_frame:
+            continue
+        cx, cy = (sh.left or 0) + (sh.width or 0) / 2, (sh.top or 0) + (sh.height or 0) / 2
+        if not any(x <= cx <= x + w and y <= cy <= y + h for x, y, w, h in dark_areas):
+            continue
+        for para in sh.text_frame.paragraphs:
+            for r in para.runs:
+                try:
+                    c = str(r.font.color.rgb) if r.font.color and r.font.color.type is not None else None
+                except Exception:
+                    c = None
+                if c and _hex_luma(c) > 0.8:
+                    r.font.color.rgb = RGBColor.from_string(text_rgb)
+    return n
+
+
 def _tighten(sh):
     """한 줄짜리 글상자는 글 길이만큼만 폭을 남긴다(옆 글상자와 겹쳐 보이는 것 방지)."""
     from pptx.enum.text import PP_ALIGN
@@ -928,6 +992,9 @@ class Composer:
                 sh.left, sh.width = move[sh.shape_id], r - move[sh.shape_id]
             new = copy_shape(sh, s, self.k)
             _tighten(new)
+        t = self.b.t
+        if debox(s, t.text, t.rule, t.primary):
+            self.method["상자 걷어냄"] += 1
         self.method["본문 옮김"] += 1
         self.copied.add(id(s))
         return [(s, g, TABLE)]

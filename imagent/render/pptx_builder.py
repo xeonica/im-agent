@@ -361,8 +361,12 @@ class Builder:
         self._ea(r, face)
         return r
 
-    def _box(self, slide, x, y, w, h, fill=None, line=None, shape=MSO_SHAPE.RECTANGLE):
+    def _box(self, slide, x, y, w, h, fill=None, line=None, shape=MSO_SHAPE.RECTANGLE, deco=None):
+        """deco: 카드·패널처럼 꾸밈으로만 그리는 상자의 종류(panel·head·row). 기준 레이아웃 디자인은 이 이름표를
+        보고 상자를 지우거나 얇은 괘선으로 바꾼다(layout_deck.debox). 예전 디자인(classic)은 그대로 그린다."""
         sh = slide.shapes.add_shape(shape, Emu(x), Emu(y), Emu(w), Emu(h))
+        if deco:
+            sh.name = f"deco:{deco}"
         if fill:
             sh.fill.solid()
             sh.fill.fore_color.rgb = rgb(fill)
@@ -754,7 +758,7 @@ class Builder:
             s.shapes.add_picture(str(p), Emu(x), Emu(y), Emu(w), Emu(h - 228600))
             self._log_value(path_key, "", f, "image")      # 그림은 글자로 대조하지 않음(파일 경로)
         else:
-            sh = self._box(s, x, y, w, h - 228600, fill=t.light2, line=t.rule)
+            sh = self._box(s, x, y, w, h - 228600, fill=t.light2, line=t.rule, deco="panel")
             note = img.get("note") or "이미지 자리"
             self._text(s, x, y, w, h - 228600, [[Segment(img.get("kind", "이미지"))],
                                                  [Segment(note)]], 10, False, t.note,
@@ -1494,12 +1498,12 @@ class Builder:
         for i, k in enumerate(kpis):
             kx = x + i * (kw + gap)
             head = min(h * 30 // 100, 256032)
-            self._box(s, kx, y, kw, head, fill=t.primary)
+            self._box(s, kx, y, kw, head, fill=t.primary, deco="head")
             self._text(s, kx, y, kw, head, k.get("label", ""), 8.5, True, t.white,
                        PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
             self._log_static(k.get("label", ""))
             body = h - head
-            self._box(s, kx, y + head, kw, body, fill=t.white, line=t.rule)
+            self._box(s, kx, y + head, kw, body, fill=t.white, line=t.rule, deco="panel")
             self._box(s, kx, y + h - 18288, kw, 18288, fill=t.accent)
             vh = body * 62 // 100 if k.get("sub") else body
             self._text(s, kx, y + head, kw, vh, self.tmpl(k.get("value", "")), 16, True,
@@ -1628,10 +1632,10 @@ class Builder:
         lw = min(w * 28 // 100, 1600200)
         for i, it in enumerate(items):
             ry = top + i * (rh + gap)
-            self._box(s, x, ry, lw, rh, fill=t.primary)
+            self._box(s, x, ry, lw, rh, fill=t.primary, deco="row")
             self._text(s, x, ry, lw, rh, self.tmpl(it.get("label", "")), 8.5, True, t.white,
                        PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
-            self._box(s, x + lw, ry, w - lw, rh, fill=t.light2)
+            self._box(s, x + lw, ry, w - lw, rh, fill=t.light2, deco="row")
             self._text(s, x + lw + 91440, ry, w - lw - 137160, rh, self.tmpl(it.get("text", "")), 8, False, t.text,
                        PP_ALIGN.LEFT, MSO_ANCHOR.MIDDLE)
 
@@ -1658,19 +1662,19 @@ class Builder:
             sh_ = min(ch * 16 // 100, 237744)
             vh = (ch - hh - sh_) * 46 // 100
             gh = ch - hh - sh_ - vh
-            self._box(s, cx, cy, cw, hh, fill=t.primary)
+            self._box(s, cx, cy, cw, hh, fill=t.primary, deco="head")
             self._text(s, cx, cy, cw, hh, self.tmpl(it.get("label", "")), 9.5, True, t.white,
                        PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
             if it.get("sub"):
                 self._text(s, cx, cy + hh, cw, sh_, self.tmpl(it["sub"]), 8, False, t.text,
                            PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
             vy = cy + hh + sh_
-            self._box(s, cx, vy, cw, vh, fill=t.highlight)
+            self._box(s, cx, vy, cw, vh, fill=t.highlight, deco="panel")
             segs = self.tmpl(it.get("value", ""))
             self._text(s, cx + 45720, vy, cw - 91440, vh, segs, 13 if len(plain(segs)) <= 11 else 10, True, t.accent_text,
                        PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
             gy0 = vy + vh
-            self._box(s, cx, gy0, cw, gh, fill=t.grey4)
+            self._box(s, cx, gy0, cw, gh, fill=t.grey4, deco="panel")
             aw = min(cw // 5, 365760)
             ah = min(gh * 45 // 100, 393192)
             arr = self._box(s, cx + (cw - aw) // 2, gy0 - ah // 3, aw, ah, fill=t.note, shape=MSO_SHAPE.UP_ARROW)
@@ -1699,7 +1703,7 @@ class Builder:
             cw = (w - gap * (n - 1)) // n
             cells = [(x + i * (cw + gap), top, cw, y + h - top) for i in range(n)]
         for i, (it, (cx, cy, cw, ch)) in enumerate(zip(items, cells)):
-            self._box(s, cx, cy, cw, ch, fill=t.light2)
+            self._box(s, cx, cy, cw, ch, fill=t.light2, deco="panel")
             self._box(s, cx, cy, cw, 27432, fill=t.primary)
             self._text(s, cx + 45720, cy + 45720, 320040, 280000, self.CIRCLED[i % 9], 13, True, t.accent_text)
             self._text(s, cx + 365760, cy + 45720, cw - 411480, 280000, it.get("label", ""), 9.5, True, t.text,
@@ -1858,7 +1862,7 @@ class Builder:
         """요약 띠(템플릿 p27·p29): 왼쪽 골드 테두리 제목 칸 + 오른쪽 불릿 줄 + 아래 괘선."""
         t = self.t
         lw = 1463040
-        self._box(s, x, y, lw, h - 64008, fill=t.highlight, line=t.accent)
+        self._box(s, x, y, lw, h - 64008, fill=t.highlight, line=t.accent, deco="panel")
         self._text(s, x, y, lw, h - 64008, title or "핵심 요약", 11, True, t.accent_text, PP_ALIGN.CENTER,
                    MSO_ANCHOR.MIDDLE)
         # 글자 크기: 템플릿 제목 아래 요약(22.8pt, 25.4in 폭) ≈ 이 장(13.3in) 12pt — 4줄이 들어가게 11pt

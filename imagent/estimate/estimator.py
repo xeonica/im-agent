@@ -1106,6 +1106,10 @@ class Estimator:
                          "착공과 동시에 입주자모집(주택공급규칙 제15조) — 법상 가장 이른 시점",
                          )
             self.const("months_after_completion", "move_in_months")
+        elif self.kind in ("office", "datacenter"):
+            self.const("months_after_completion", "presale_close_months")
+        elif self.kind == "senior":
+            self.const("months_after_completion", "senior_lease_up_months")
 
     # ---------------------------------------------------------------- 용적률
     # 국토계획법 시행령 제85조 용도지역별 상한(%) — 긴 이름부터 맞춰 봄
@@ -1373,7 +1377,7 @@ class Estimator:
         fa = self.known("floors_above") if "floors_above" in self.spec else self.deal.get("assumptions.floors_above").value
         fb = (self.value("floors_below") if "floors_below" in self.spec else self.deal.get("assumptions.floors_below").value) \
             if fa is not None else None
-        # 공사기간: 층수를 알면 국토부 산정공식, 아니면 주택은 건산연 3년
+        # 공사기간: 층수를 알면 국토부 산정공식, 아니면 건산연 3년(비주거는 대용)
         cm_known = self.known("construction_months")
         res = None
         if tot:
@@ -1394,6 +1398,8 @@ class Estimator:
                 res = self._calc(method, typ, ixk, env, tot, above, d["months"], ms)
         if self.kind == "housing":
             self.const("construction_months", "housing_construction_months")
+        elif self.kind in ("office", "datacenter", "senior"):
+            self.const("construction_months", "nonres_construction_months")
         if res is None:
             self.blank_reason("construction_ppy", "공사비: 연면적(대지면적×용적률×(1+지하비율)) 또는 연면적 입력 필요 — "
                                                   "입력되면 사용자 공사비 템플릿으로 자동 산정")

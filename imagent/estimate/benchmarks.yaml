@@ -43,6 +43,23 @@ sources:
     url: https://www.cerik.re.kr
     as_of: 2024-11
     rank: 2
+  REGISTRY_SPECIAL_ACT:
+    title: 부동산등기 특별조치법 제2조 제5항 — 보존등기 안 된 부동산을 파는 계약은 보존등기를 할 수 있게 된 날(그 전 계약이면 계약일)부터 60일 이내 보존등기 신청
+    publisher: 법령
+    url: https://www.law.go.kr/법령/부동산등기특별조치법
+    rank: 2
+  DEALBOOK_PRESALE_2026_12:
+    title: 딜북뉴스 「서울 오피스 투자시장, 도심권 대형 매각·선매각에 쏠린 눈」(Newmark Korea 리서치, 2026-12-02) — D타워 효제(2027 준공)·세운6-3-3(2028 준공) 선매각 추진, 을지파이낸스타워 준공 때 인수 예정
+    publisher: 딜북뉴스(Newmark Korea)
+    url: https://www.dealbook.co.kr/seoul-opiseu-tujasijang-dosimgweon-daehyeong-maegag-seonmaegage-ssolrin-nun/
+    as_of: 2026-12
+    rank: 3
+  ELDERLYPRESS_2026_12:
+    title: 고령자주택신문 「입주 1년, 실버타운의 성적은 '운영'에서 갈렸다」(2026-12-16) — VL르웨스트 입주 시작 약 12개월에 810실 중 650실 이상(약 80%, 회사 설명), 라우어 약 6개월에 77%
+    publisher: 고령자주택신문
+    url: https://www.elderlypress.co.kr/news/articleView.html?idxno=56371
+    as_of: 2026-12
+    rank: 3
   RULE_HOUSING_SUPPLY:
     title: 주택공급에 관한 규칙 — 계약금 20% 이내·중도금 60% 이내(제60조), 입주지정기간 60일 이상(제60조의2), 착공 시 입주자모집(제15조)
     publisher: 국토교통부(법령)
@@ -217,6 +234,9 @@ constants:
   acq_tax_pct: {value: 4.6, unit: '%', source: LOCAL_TAX_ACT, note: '토지 유상취득 표준세율 합계. PFV 중과배제·감면 여부는 세무 확인'}
   months_permit_to_start: {value: 2, unit: 개월, source: CERIK_2024_11, note: '인허가→착공 통상 2개월 이내. 토지 취득→인허가 기간은 빠져 있음'}
   housing_construction_months: {value: 36, unit: 개월, source: CERIK_2024_11, note: '아파트 시공 3년~3년 반(p.37). 층수·공사비를 알면 국토부 산정공식 값을 대신 씀'}
+  nonres_construction_months: {value: 36, unit: 개월, source: CERIK_2024_11, note: '비주거 공사기간 공개 통계를 찾지 못해 아파트 시공기간(3년~3년 반, p.37)을 대신 씀. 지상·지하 층수를 넣으면 국토부 기타 건축물 산정공식 값을 씀'}
+  presale_close_months: {value: 2, unit: 개월, source: REGISTRY_SPECIAL_ACT, note: '서울 오피스 개발은 준공 전 매각 계약(선매각)이 흔해(딜북뉴스·Newmark Korea 2026-12-02) 준공 뒤 보존등기 기한 60일을 청산까지 기간으로 봄. 준공 뒤 임차를 채우고 파는 구조면 그 기간을 넣을 것'}
+  senior_lease_up_months: {value: 12, unit: 개월, source: ELDERLYPRESS_2026_12, note: '대형 시니어 단지 VL르웨스트가 입주 시작 약 12개월에 약 80% 입실(회사 설명, 기사도 검증 필요로 적음) — 입소가 차는 기간을 준공→청산으로 봄'}
   move_in_months: {value: 2, unit: 개월, source: RULE_HOUSING_SUPPLY, note: '입주지정기간 60일 이상(500세대 미만 45일) — 준공→청산을 입주 기간으로 봄'}
   deposit_pct: {value: 20, unit: '%', source: RULE_HOUSING_SUPPLY, note: '법정 상한(20% 이내). 실제 모집공고는 10%가 흔함 — 확인 필요'}
   middle_pct: {value: 60, unit: '%', source: RULE_HOUSING_SUPPLY, note: '법정 상한(60% 이내)'}

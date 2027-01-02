@@ -169,3 +169,16 @@ def test_senior_sensitivity_drops_deposit_and_guide_lists_periods():
     prof = sectors.PROFILES["dev_senior_housing"]
     text = " ".join(str(x) for x in vars(prof).values())
     assert "공사기간" in text and "준공→청산" in text and "자기자본" in text
+
+
+def test_nonhousing_dev_blank_periods_get_sourced_defaults():
+    """주거 외 개발·시니어: 공사기간·준공→청산이 비면 공개 근거가 있는 시장 기본값(추정)으로 채운다."""
+    from imagent.estimate.estimator import bench
+    c = bench()["constants"]
+    src = bench()["sources"]
+    for k, v in (("nonres_construction_months", 36), ("presale_close_months", 2), ("senior_lease_up_months", 12)):
+        assert c[k]["value"] == v and c[k]["source"] in src
+    import inspect
+    from imagent.estimate import estimator
+    s = inspect.getsource(estimator.Estimator.schedule)
+    assert "presale_close_months" in s and "senior_lease_up_months" in s

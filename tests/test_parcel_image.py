@@ -45,6 +45,15 @@ def test_two_parcels_become_one_site():
     assert r["origin"] == [127, 37.5] and all(e["guess"] for e in r["edges"] if e["road"])
 
 
+def test_far_lots_are_not_glued_together():
+    """좌표로는 떨어져 있는 필지를 도면의 선이 비슷하다고 맞닿은 것으로 붙이지 않는다."""
+    js = """const at = (x, y) => [127 + x * k / (111320 * Math.cos(37.5 * Math.PI / 180)), 37.5 - y * k / 110540];
+    const go = (x, y) => P.site([{ img: draw(100, 85), area_m2: A, pt: at(100, 85) }, { img: draw(265, 95), area_m2: B, pt: at(x, y) }], 1200);
+    const ok = go(262, 92), far = go(265, 200); return { ok: ok.poly && ok.poly.length, far: far.why || "", poly: !!far.poly }"""
+    r = run(js)
+    assert r["ok"] in (4, 5) and "맞닿지 않아" in r["far"] and not r["poly"]
+
+
 def test_wrong_area_and_open_boundary_are_refused():
     assert "토지대장" in run("return P.site([{ img: draw(100, 85), area_m2: A * 1.5 }], 1200)")["why"]
     assert run("return P.site([{ img: draw(100, 230), area_m2: A }], 1200)")["open"]

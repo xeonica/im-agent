@@ -72,6 +72,8 @@ def outline(pnus):
             r = node({"items": items, "scale": s})
             if "why" not in r or (not r.get("open") and len(lots) == 1):
                 break
+    if len(lots) > 1 and "why" not in r:
+        r["warn"] = "필지끼리의 위치는 도면을 겹쳐 맞춘 추정. 떨어진 필지도 맞닿은 것으로 붙을 수 있으니 lookup_site 의 경계로 확인할 것"
     return {**r, "scale": s, "lots": lots}
 
 

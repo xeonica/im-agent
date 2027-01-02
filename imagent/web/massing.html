@@ -1185,13 +1185,13 @@ async function lotImage(file, i) {
   if (bmp.width !== 600 || bmp.height !== 500) return say(`그림 크기가 ${bmp.width}×${bmp.height}입니다. 화면을 캡처하지 말고 지적도 그림 자체(600×500)를 저장하거나 복사해 주세요.`);
   const c = document.createElement("canvas"); c.width = 600; c.height = 500; const g = c.getContext("2d"); g.drawImage(bmp, 0, 0); lots.img[i] = g.getImageData(0, 0, 600, 500);
   const left = lots.img.filter(x => !x).length; if (left) return say(`${left}필지의 그림이 더 필요합니다.`); say("모양을 읽는 중입니다."); await new Promise(f => setTimeout(f, 30));
-  const ps = st.parcels, sum = ps.reduce((s, p) => s + p.area_m2, 0); let r; try { r = ParcelImage.site(ps.map((p, k) => ({ img: lots.img[k], area_m2: p.area_m2 })), lots.scale); } catch (e) { r = { why: "그림에서 필지를 찾지 못함" }; }
+  const ps = st.parcels, sum = ps.reduce((s, p) => s + p.area_m2, 0); let r; try { r = ParcelImage.site(ps.map((p, k) => ({ img: lots.img[k], area_m2: p.area_m2, pt: p.pt })), lots.scale); } catch (e) { r = { why: "그림에서 필지를 찾지 못함" }; }
   const q = r.poly && SITE.fromParcel(r, sum); if (!q) {
     const next = r.open && ParcelImage.SCALES.find(s => s > lots.scale); if (next) { lots.scale = next; lots.img = lots.img.map(() => null); return say("필지가 그림 밖까지 이어집니다. 더 넓은 지적도로 바꿨으니 다시 열어 넣어 주세요."); }
     if (r.at != null) lots.img[r.at] = null; return say(`${r.why || "윤곽이 토지대장 면적과 맞지 않음"}. 다른 필지의 그림이 아닌지 확인해 주세요.`);
   }
   if (parcels) parcels.doc(SITE.parcelKey(ps)).set({ site: JSON.stringify({ poly: r.poly, edges: r.edges, area_m2: r.area_m2, source: r.source || "" }), updated: today() }).catch(() => {});
-  lots = null; await useShape(q, LOT_NOTE(ps.length));
+  lots = null; await useShape(q, LOT_NOTE(ps.length) + (ps.length > 1 ? " 필지끼리의 위치는 도면을 겹쳐 맞춘 것이라 실제로 맞닿는지 확인이 필요합니다." : ""));
 }
 /** 새 윤곽으로 다시 계산한다 */
 async function useShape(q, note) { const was = tab; setSite(q.poly, q.edges, note); $("edgeBox").open = true; D1 = D2 = null; SC.length = 0; while (busy) await new Promise(f => setTimeout(f, 100)); await run("실제 필지 모양"); if (st.look && D1) await autoScen(); if (was === "matrix") setTab("3d"); toResult(); toast("실제 필지 모양으로 다시 계산했습니다"); if (st.look) keepSite(); }

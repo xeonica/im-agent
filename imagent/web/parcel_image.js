@@ -74,13 +74,14 @@
   const along = r => r.flatMap((a, i) => { const b = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(hyp(a, b))); return Array.from({ length: n }, (_, k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); });
   /** 같은 축척의 두 도면에서 b 의 가운데가 a 좌표의 어디인지(m). 검은 선이 많이 겹치는 이동을 추린 뒤, 두 필지가 겹치지 않고 맞닿는 것을 고른다.
    *  맞닿는 이동이 없으면 ok=false(떨어진 필지이거나 도면이 겹치지 않음) */
-  function shift(a, b, scale, pa, pb) {
+  /** want: [동, 북] m. 두 필지의 좌표로 어림한 b 의 자리. 있으면 거기서 tol 넘게 벗어난 자리는 버린다(떨어진 필지를 맞닿은 것으로 붙이지 않게) */
+  function shift(a, b, scale, pa, pb, want, tol) {
     const w = a.width, h = a.height, k = M_PER_PX(scale), pts = m => { const o = []; for (let i = 0; i < m.length; i++) if (m[i]) o.push(i); return o; }, A = pts(mask(a)), B = pts(mask(b)), W = 2 * w, H = 2 * h, V = new Uint32Array(W * H);
     for (const i of A) { const x = i % w + w, y = (i - i % w) / w + h; for (const j of B) V[(y - (j - j % w) / w) * W + x - j % w]++; }
     const top = []; for (let n = 0; n < 40; n++) { let t = 0; for (let i = 1; i < V.length; i++) if (V[i] > V[t]) t = i; const x = t % W, y = (t - x) / W; if (V[t] < 60) break; top.push({ dx: (x - w) * k, dy: (h - y) * k, votes: V[t] }); for (let v = Math.max(0, y - 1); v <= Math.min(H - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(W - 1, x + 1); u++) V[v * W + u] = 0; }
     const rim = along(pb), core = [], xs = pb.map(p => p[0]), ys = pb.map(p => p[1]); for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) { const p = [Math.min(...xs) + (Math.max(...xs) - Math.min(...xs)) * (i + 0.5) / 20, Math.min(...ys) + (Math.max(...ys) - Math.min(...ys)) * (j + 0.5) / 20]; if (inside(p, pb)) core.push(p); }
     top.forEach(c => { const mv = p => [p[0] + c.dx, p[1] + c.dy]; c.over = core.filter(p => inside(mv(p), pa)).length / core.length; c.touch = rim.filter(p => toEdge(mv(p), pa) < Math.max(0.6, k * 1.2)).length; });
-    const fit = top.filter(c => c.over < 0.02 && c.touch >= 3), best = fit.sort((p, q) => q.votes * Math.min(1, q.touch / 8) - p.votes * Math.min(1, p.touch / 8))[0];
+    const fit = top.filter(c => c.over < 0.02 && c.touch >= 3 && (!want || Math.hypot(c.dx - want[0], c.dy - want[1]) <= tol)), best = fit.sort((p, q) => q.votes * Math.min(1, q.touch / 8) - p.votes * Math.min(1, p.touch / 8))[0];
     return best ? { ...best, ok: true } : { ...(top[0] || { dx: 0, dy: 0, votes: 0 }), ok: false };
   }
   /** 맞닿은 필지들의 칸을 한 판에 겹쳐 하나의 윤곽으로. parts: [{region, px: [가로, 세로] 이동}] */
@@ -90,17 +91,19 @@
     const f = fillHoles(bridge(u, W, H, 4, null), W, H), first = f.indexOf(1), g = flood(flip(f), W, H, [first]).f; if (f.some((v, i) => v && !g[i])) return null;
     return { ring: trace(f, W, H), x0, y0 };
   }
-  /** 도면들 → 화면이 쓰는 대지 {poly, edges, origin, area_m2, diff_pct, parcels}. items: [{img, area_m2}], 축척은 모두 같아야 한다.
+  /** 도면들 → 화면이 쓰는 대지 {poly, edges, origin, area_m2, diff_pct, parcels}. items: [{img, area_m2, pt: [경도, 위도](있으면 위치를 견준다)}], 축척은 모두 같아야 한다.
    *  필지가 여럿이면 도면의 지적선끼리 겹쳐 위치를 맞추고 하나로 합친다. 실패하면 {why, open(축척을 키워야 함), at(몇 번째 필지)} */
   function site(items, scale, base) {
     const k = M_PER_PX(scale), out = [], { width: w, height: h } = items[0].img;
     for (const it of items) {
       if (it.img.width !== w || it.img.height !== h) return { why: "도면 크기가 서로 다름", at: out.length };
       const o = outline(it.img, scale, it.area_m2); if (o.why || !o.ok) return { why: o.why || `도면에서 잰 면적 ${o.area_m2.toLocaleString()}㎡가 토지대장 ${it.area_m2.toLocaleString()}㎡와 3% 넘게 다름`, open: !!o.open, at: out.length };
-      out.push({ ...o, img: it.img, pos: null });
+      out.push({ ...o, img: it.img, pt: it.pt, pos: null });
     }
     out[0].pos = [0, 0];
-    for (let left = out.length - 1; left > 0; left--) { let done = false; for (const b of out) { if (b.pos) continue; for (const a of out) { if (!a.pos) continue; const s = shift(a.img, b.img, scale, a.poly, b.poly); if (s.ok) { b.pos = [a.pos[0] + s.dx, a.pos[1] + s.dy]; done = true; break; } } if (done) break; } if (!done) return { why: "다른 필지와 맞닿지 않아 하나의 대지로 합칠 수 없음", at: out.findIndex(o => !o.pos) }; }
+    const mid = p => { const x = p.map(q => q[0]), y = p.map(q => q[1]); return [(Math.min(...x) + Math.max(...x)) / 2, (Math.min(...y) + Math.max(...y)) / 2]; };
+    const want = (a, b) => { if (!a.pt || !b.pt) return null; const m = mid(a.poly), n = mid(b.poly); return [(b.pt[0] - a.pt[0]) * 111320 * Math.cos(a.pt[1] * Math.PI / 180) + m[0] - n[0], (b.pt[1] - a.pt[1]) * 110540 + m[1] - n[1]]; };
+    for (let left = out.length - 1; left > 0; left--) { let done = false; for (const b of out) { if (b.pos) continue; for (const a of out) { if (!a.pos) continue; const s = shift(a.img, b.img, scale, a.poly, b.poly, want(a, b), 5 + 0.2 * Math.sqrt(Math.max(Math.abs(area(a.poly)), Math.abs(area(b.poly))))); if (s.ok) { b.pos = [a.pos[0] + s.dx, a.pos[1] + s.dy]; done = true; break; } } if (done) break; } if (!done) return { why: "다른 필지와 맞닿지 않아 하나의 대지로 합칠 수 없음", at: out.findIndex(o => !o.pos) }; }
     let poly = out[0].poly;
     if (out.length > 1) { const u = union(out.map(o => ({ region: o.region, px: [Math.round(o.pos[0] / k), -Math.round(o.pos[1] / k)] })), w, h); if (!u) return { why: "필지가 한 점에서만 닿거나 떨어져 있어 하나의 대지로 합칠 수 없음" }; poly = grow(fit(u.ring, 1.1), 0.5).map(q => [(q[0] + u.x0 - w / 2) * k, (h / 2 - q[1] - u.y0) * k]); if (area(poly) < 0) poly.reverse(); poly = poly.map(q => q.map(v => Math.round(v * 100) / 100)); }
     const near = out.map(o => ({ o, ring: o.poly.map(p => [p[0] + o.pos[0], p[1] + o.pos[1]]), sides: sides(o.img, scale, poly.map(p => [p[0] - o.pos[0], p[1] - o.pos[1]])) }));

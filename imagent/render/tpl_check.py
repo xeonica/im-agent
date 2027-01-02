@@ -491,6 +491,64 @@ def _color_of_name(name, theme):
     return _rgb(v) if v else None
 
 
+def _bg_of(cSld_parent, theme):
+    """슬라이드·레이아웃·마스터의 p:bg 단색 → rgb. 그림·그라데이션·없음이면 None, 'img' 면 판단 안 함."""
+    bg = cSld_parent.find(f".//{qn('p:bg')}")
+    if bg is None:
+        return None
+    pr = bg.find(qn("p:bgPr"))
+    if pr is not None:
+        sf = pr.find(f"{_A}solidFill")
+        return _color_of(sf, theme) if sf is not None else "img"
+    ref = bg.find(qn("p:bgRef"))
+    if ref is not None and len(ref):
+        return _color_of(ref, theme) or "img"
+    return "img"
+
+
+def _behind_color(slide, sh, theme):
+    """글상자 가운데 점 뒤에 보이는 색: 슬라이드에서 그보다 앞에 그린 단색 도형(맨 위 것) → 레이아웃 도형 →
+    슬라이드·레이아웃·마스터 바탕색(없으면 테마 밝은 색). 그림·차트·그룹·그라데이션이 뒤에 있으면 None(판단 안 함)."""
+    cx = (sh.left or 0) + (sh.width or 0) / 2
+    cy = (sh.top or 0) + (sh.height or 0) / 2
+
+    def hit(o):
+        return o.left is not None and o.width and o.left <= cx <= o.left + o.width and o.top <= cy <= o.top + o.height
+
+    def scan(shapes, stop=None):
+        found = None
+        for o in shapes:
+            if o is stop or (stop is not None and o._element is stop._element):
+                break
+            if not hit(o):
+                continue
+            st = o.shape_type
+            if st in (MSO_SHAPE_TYPE.PICTURE, MSO_SHAPE_TYPE.GROUP) or getattr(o, "has_chart", False) and o.has_chart \
+                    or getattr(o, "has_table", False) and o.has_table:
+                found = "img"
+                continue
+            spp = o._element.find(qn("p:spPr"))
+            if spp is None:
+                continue
+            if spp.find(f"{_A}gradFill") is not None or spp.find(f"{_A}blipFill") is not None:
+                found = "img"
+            elif spp.find(f"{_A}solidFill") is not None:
+                found = _color_of(spp.find(f"{_A}solidFill"), theme) or "img"
+        return found
+
+    c = scan(slide.shapes, sh)
+    if c is None:
+        c = scan([o for o in slide.slide_layout.shapes if not o.is_placeholder])
+    if c is None:
+        for part in (slide, slide.slide_layout, slide.slide_layout.slide_master):
+            c = _bg_of(part._element, theme)
+            if c is not None:
+                break
+    if c is None:
+        c = _color_of_name("lt1", theme)
+    return None if c == "img" else c
+
+
 def check_contrast(slide, no, min_ratio: float = 2.0) -> list:
     """칸·도형의 채움색과 글자색 대비가 낮은 곳(진한 바탕에 진한 글자 등)."""
     theme = _theme_colors(slide)
@@ -517,6 +575,8 @@ def check_contrast(slide, no, min_ratio: float = 2.0) -> list:
             continue
         sp = sh._element.find(qn("p:spPr"))
         bg = _color_of(sp.find(f"{_A}solidFill"), theme) if sp is not None else None
+        if bg is None and (sp is None or (sp.find(f"{_A}gradFill") is None and sp.find(f"{_A}blipFill") is None)):
+            bg = _behind_color(slide, sh, theme)     # 제 바탕이 없는 글상자: 뒤에 깔린 도형·슬라이드 바탕
         if bg is None:
             continue
         for col, txt in _run_colors(sh.text_frame._txBody, theme):

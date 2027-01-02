@@ -514,10 +514,8 @@ def debox(slide, text_rgb: str, rule_rgb: str, dark_rgb: str) -> int:
         if not nm.startswith("deco:"):
             continue
         kind = nm.split(":", 1)[1]
-        fill = _solid_rgb(sh)
         box = (sh.left or 0, sh.top or 0, sh.width or 0, sh.height or 0)
-        if fill and _hex_luma(fill) < 0.5:
-            dark_areas.append(box)
+        dark_areas.append(box)       # 바탕을 걷으면 그 위 밝은 글자는 흰 바탕에 묻힘(회색 상자 포함)
         x, y, w, h = box
         if kind == "panel":
             sh._element.getparent().remove(sh._element)

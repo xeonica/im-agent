@@ -130,7 +130,7 @@
   const outN = (p, i) => { const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; };
   const edgeL = (p, i) => { const a = p[i], b = p[(i + 1) % p.length]; return Math.hypot(b[0] - a[0], b[1] - a[1]); };
   const PODS = { full: "넓은 저층부", court: "가운데 정원", u: "길로 열린 마당", split: "가운데 보행길", plaza: "앞마당 광장", slim: "작은 저층부", apart: "길가 저층동과 타워" };
-  const SHOP = 11, PLAZA_W = 9, PLAZA_A = 90, WALK = 10; // 점포 깊이(추정 — 확인 필요), 공개공지 최소 폭·넓이(서울 건축 조례 제26조), 보행길 폭
+  const SHOP = 11, PLAZA_W = 9, PLAZA_A = 90, WALK = 10, OPEN_DUTY = 10; // 점포 깊이(추정 — 확인 필요), 공개공지 최소 폭·넓이(서울 건축 조례 제26조), 보행길 폭, 공개공지 의무 면적(대지의 %. 넘는 부분만 완화로 센다: 서울특별시고시 제2026-522호)
   /** 대지에 맞는 저층부 유형들. ds: 변마다 띄울 거리, cap: 바닥 한도(㎡). 안 되는 유형은 까닭과 함께 skip 에 남긴다 */
   function podiums(S, ds, cap) {
     const { poly, edges } = S.site, out = [], skip = [], want = S.podium.types, t = S.tower, wide = p => q => !!(q && inset(q, q.map(() => p / 2)));
@@ -673,10 +673,10 @@
     return { key: "대지", text: `대지 ${Math.round(Math.abs(area(spec.site.poly))).toLocaleString("ko-KR")}㎡에는 ${USES[T.use].name}의 가장 작은 평면이 들어가지 않습니다. 옆 필지를 함께 넣거나 다른 자산을 골라 보세요.` };
   }
 
-  /** 비운 자리 가운데 공개공지로 쓸 만한 것(폭 9m, 90㎡ 이상, 2곳까지)과 그만큼 받을 수 있는 용적률(서울 건축 조례 제26조, 건축법 시행령 제27조의2) */
+  /** 비운 자리 가운데 공개공지로 쓸 만한 것(폭 9m, 90㎡ 이상, 2곳까지)과 의무 면적을 넘는 만큼 받을 수 있는 용적률(서울 건축 조례 제26조, 건축법 시행령 제27조의2) */
   function openSpace(S, o) {
     const q = ((o.base || {}).open || []).filter(x => x.w >= PLAZA_W - EPS && x.area >= PLAZA_A).sort((a, b) => b.area - a.area).slice(0, 2);
-    o.open = q; o.openArea = q.reduce((s, x) => s + x.area, 0); o.openPct = o.openArea / S.siteArea * 100; o.openFar = S.law.far * (1 + Math.min(20, o.openPct) / 100);
+    o.open = q; o.openArea = q.reduce((s, x) => s + x.area, 0); o.openPct = o.openArea / S.siteArea * 100; o.openFar = S.law.far * (1 + Math.min(20, Math.max(0, o.openPct - OPEN_DUTY)) / 100);
   }
 
   /** 손으로 옮긴 배치를 다시 계산한다. { opt } 또는 { why: 안 되는 이유 } */
@@ -1098,6 +1098,6 @@
     return ccw(best.map(p => [(p[0] - cx) * k, (p[1] - cy) * k]));
   }
 
-  const api = { tidy, PODS, partsOf, podiums, clip, onBase, whyNone, USES, ECON, COST, feas, checks, zoneRule, grossOf, shareOf, areaOf, baseParts, baseUse, zoneRules, powerOf, careGuess, CARE, structure, frame, baseColumns, basementColumns, towerColumns, columnsAt, colBox: box, SPAN, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
+  const api = { OPEN_DUTY, tidy, PODS, partsOf, podiums, clip, onBase, whyNone, USES, ECON, COST, feas, checks, zoneRule, grossOf, shareOf, areaOf, baseParts, baseUse, zoneRules, powerOf, careGuess, CARE, structure, frame, baseColumns, basementColumns, towerColumns, columnsAt, colBox: box, SPAN, elevation, MAX_FLOORS, PARK_M2, perUnitCars, area, ccw, centroid, inside, inset, insetTo, fits, polyDist, corners, localRect, axes, at, cut, daylightSetback, northOk, daylightMaxH, windowMaxH, facing, pairGap, hitBox, replan, heightAt, envelope, floorPlan, shapes, sunDirs, exposure, prepare, evaluate, search, searchAll, rank, dxf, stl, triangles, readDxf, longest };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Massing = api;
 })(typeof self !== "undefined" ? self : this);

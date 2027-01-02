@@ -595,7 +595,7 @@ def test_podium_types_differ_and_fit():
 const run=(w,d,types)=>M.searchAll({site:{poly:[[0,0],[w,0],[w,d],[0,d]],edges:[{road:20,setback:2},{setback:1},{setback:1},{setback:1}]},law:{bcr:60,far:600,window:0,lat:37.5},mode:'new',
  podium:{use:'retail',floors:2,fh:4.5,cover:60,types},tower:{use:'officetel',maxCount:2},priority:'balance'},120);
 const A=p=>Math.abs(M.area(p)),r=run(80,55),kinds=[...new Set(r.options.map(o=>o.base.type))];
-const ok=r.options.every(o=>Math.abs(M.partsOf(o.base).reduce((s,q)=>s+A(q.outer)-(q.hole?A(q.hole):0),0)-o.base.area)<.5&&o.farPct<=600.1&&o.bcrPct<=60.1&&(!o.openArea||(o.openFar>600&&o.openFar<=720.01)));
+const ok=r.options.every(o=>Math.abs(M.partsOf(o.base).reduce((s,q)=>s+A(q.outer)-(q.hole?A(q.hole):0),0)-o.base.area)<.5&&o.farPct<=600.1&&o.bcrPct<=60.1&&(!o.openArea||((o.openPct>10.01?o.openFar>600:Math.abs(o.openFar-600)<.1)&&o.openFar<=720.01)));
 const c=r.options.find(o=>o.base.type==='court'),small=run(28,24);
 console.log(JSON.stringify({kinds,ok,hole:!!c&&Math.abs(A(M.partsOf(c.base)[0].hole)-c.base.open[0].area)<.5,only:[...new Set(run(80,55,['u']).options.map(o=>o.base.type))],small:[...new Set(small.options.map(o=>o.base.type))],skip:small.S.podSkip.every(x=>x.why)}));
 """)
@@ -749,7 +749,7 @@ def test_incentive_combos_never_offer_a_pair_that_cannot_stack():
     """인센티브 조합: 자료가 막은 짝은 만들지 않고, 모르는 짝은 '확인 필요'로 남기며, 상한에서 멈춘다."""
     r = node("""const F = require(%s), it = (id, effect, more) => Object.assign({ id, scheme: id, name_ko: id, full: id, status: "ask", kind: "incentive", effect, source: {}, conflicts: [] }, more);
       const rows = [it("a", { far_add_pct: 30 }), it("b", { far_add_pct: 20, height_add_pct: 15 }, { conflicts: ["a"] }), it("c", { far_add_pct: 10 }), it("d", { far_add_pct: 50 }, { status: "no", why: "해당 없음" })];
-      const p = F.incentiveParts(rows, { zones: ["일반상업지역"], base: 800, openPct: 0 }), q = F.incentiveCombos(p.parts, { base: 800, height: 100, capFar: 1000, capWhy: "상한" });
+      const p = F.incentiveParts(rows, { zones: ["일반상업지역"], base: 800, openPct: 0 }), q = F.incentiveCombos(p.parts, { base: 800, height: 100, zoneMax: 1000 });
       const pick = F.spread([1,2,3,4,5,6,7,8].map(i => ({ id: i, count: i %% 3 + 1, form: i %% 2 ? "bar" : "ell", base: { type: i %% 2 ? "full" : "court" }, farPct: 700 + i, score: 9 - i })), 5);
       console.log(JSON.stringify({ parts: p.parts.map(x => x.id), left: p.left.map(x => x.id), ok: q.ok.map(c => [c.key, c.far, c.height, c.stack, !!c.capped]), no: q.no.map(x => [x.a.id, x.b.id, x.why]), pick: pick.map(o => o.id) }))""" % json.dumps(str(FLOW)))
     ok = {k: v for k, *v in r["ok"]}
@@ -759,6 +759,28 @@ def test_incentive_combos_never_offer_a_pair_that_cannot_stack():
     assert ok["a+c"][0] == 1000 and ok["a+c"][3] and ok["a+c"][2] == "ask"
     assert ok["b+c"][:2] == [1000, 115]
     assert len(r["pick"]) == 5 == len(set(r["pick"])) and r["pick"][0] == 1
+
+
+def test_incentive_rules_from_the_matrix():
+    """자료의 합산 규칙: 등급은 기본 등급으로, 녹색 두 인증은 15%까지, 지구단위계획 밖은 시행령 상한의 120%까지, 상한을 정하는 사업 위에는 적힌 항목만."""
+    r = node("""const F = require(%s), m = require(%s), at = id => Object.assign({}, m.items.find(i => i.id === id), { status: "ask" }), ids = ["inc-open-space", "inc-hotel", "inc-welfare-donation", "inc-green-zeb", "inc-green-gseed", "inc-intelligent", "inc-public-land", "inc-yeoksegwon-activation", "inc-safe-housing"];
+      const run = (base, zone, max, grades, plans) => { const facts = { plans, sido: "서울" }, p = F.incentiveParts(ids.map(at), { zones: [zone], base, openPct: 18, duty: 10, grades }), over = m.combine.overall.filter(r => r.when.every(c => F.test(c, facts) === true));
+        const q = F.incentiveCombos(p.parts, { base, height: 100, zoneMax: max, zoneMaxOf: () => 1300, overall: over, rules: m.combine }); return { parts: p.parts.map(x => [x.id, x.add || x.far, x.hAdd]), left: p.left.map(x => [x.id, x.why]), ok: Object.fromEntries(q.ok.map(c => [c.key, c])), no: q.no.map(x => [x.a.id, x.b.id, x.why]) }; };
+      const slim = q => Object.assign(q, { ok: Object.fromEntries(Object.entries(q.ok).map(([k, c]) => [k.split("+").sort().join("+"), [c.far, c.height, c.stack, c.over, c.capped, c.review]])) });
+      console.log(JSON.stringify({ com: slim(run(800, "일반상업지역", 1300, {}, ["상업지역"])), top: slim(run(800, "일반상업지역", 1300, { "inc-green-zeb": 15, "inc-green-gseed": 6 }, ["상업지역"])), low: slim(run(250, "제3종일반주거지역", 300, {}, ["주거지역"])), plan: slim(run(250, "제3종일반주거지역", 300, {}, ["지구단위계획구역"])) }))""" % (json.dumps(str(FLOW)), json.dumps(str(MATRIX))))
+    com, parts = r["com"]["ok"], {k: (a, h) for k, a, h in r["com"]["parts"]}
+    assert parts["inc-green-zeb"] == (11, 11) and parts["inc-green-gseed"] == (3, 3) and parts["inc-intelligent"] == (6, 0) and parts["inc-open-space"][0] == pytest.approx(8)
+    assert any(i == "inc-public-land" and "줄어" in w for i, w in r["com"]["left"])
+    assert com["inc-green-gseed+inc-green-zeb"][:3] == [912, 114, "yes"] and com["inc-hotel"][0] == 1040
+    both = r["top"]["ok"]["inc-green-gseed+inc-green-zeb"]
+    assert both[:2] == [920, 115] and "15%" in both[4]                                 # 15 + 6 이 아니라 15
+    low = r["low"]["ok"]
+    assert low["inc-hotel"][0] == 325 and low["inc-hotel"][3] and low["inc-welfare-donation"][0] == 300  # 기부 완화는 시행령 상한까지
+    assert low["inc-green-gseed+inc-green-zeb+inc-hotel+inc-welfare-donation"][0] == 360 and max(v[0] for k, v in low.items() if "yeok" not in k and "safe" not in k) == 360
+    assert max(v[0] for k, v in r["plan"]["ok"].items() if "hotel" in k and "yeok" not in k) == 300     # 계획의 합산 상한을 모르면 시행령 상한에서 멈춘다
+    no = {frozenset(x[:2]) for x in r["com"]["no"] + r["low"]["no"]}
+    assert not any("safe" in k and "+" in k for q in r.values() for k in q["ok"])
+    assert any("yeok" in k and "hotel" in k for q in r.values() for k in q["ok"]) and any("yeok" in " ".join(p) for p in no)
 
 
 def test_page_has_base_and_incentive_lists():

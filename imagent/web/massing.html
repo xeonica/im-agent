@@ -643,9 +643,10 @@ function iso(S, o) {
 }
 
 // ── 사업성(간이) ─────────────────────────────────────────
+const CAREKEYS = ["mgmt_fee_month", "meal_fee_month", "labor_pct", "food_cost_pct", "other_opex_pct", "exit_cap_pct", "move_in_pct"]; // 시니어하우징 운영 입력. 사업수지 모델과 같은 이름
 const WON = v => v == null ? "입력 필요" : nf(v) + "억원", ECO = ["officetel", "housing", "office", "datacenter", "hotel", "senior", "retail"];
 function econUi() {
-  const by = st.by || (st.by = {}); $("econ").innerHTML = "<tr><th>자산</th><th>매출 단가</th><th>공사비 만원/평</th></tr>" + ECO.map(u => { const e = Object.assign({}, M.ECON[u], by[u]), f = (k, l, ph) => `<input type="number" min="0" step="any" data-u="${u}" data-k="${k}" aria-label="${M.USES[u].name} ${l}" value="${e[k] ?? ""}" placeholder="${ph || ""}">`; return `<tr><td>${M.USES[u].name}<small>${e.unit}</small></td><td>${f("price", "매출 단가", "모름")}</td><td>${f("build", "공사비")}</td></tr>` + (e.cap ? `<tr><td><small>환원율 % / 임대율 %</small></td><td>${f("cap", "환원율")}</td><td>${f("occ", "임대율")}</td></tr>` : "") + (e.kw ? `<tr><td><small>수전 kW/연면적㎡ · 전력 한도 MW</small></td><td>${f("kw", "연면적당 수전용량")}</td><td>${f("capMw", "전력 한도 MW", "없음")}</td></tr><tr><td><small>사업비 사례 억원/MW<br>(비우면 건물 공사비만)</small></td><td>${f("costMw", "MW당 사업비", "안 씀")}</td><td></td></tr>` : ""); }).join("");
+  const by = st.by || (st.by = {}); $("econ").innerHTML = "<tr><th>자산</th><th>매출 단가</th><th>공사비 만원/평</th></tr>" + ECO.map(u => { const e = Object.assign({}, M.ECON[u], by[u]), f = (k, l, ph) => `<input type="number" min="0" step="any" data-u="${u}" data-k="${k}" aria-label="${M.USES[u].name} ${l}" value="${e[k] ?? ""}" placeholder="${ph || ""}">`; return `<tr><td>${M.USES[u].name}<small>${e.unit}</small></td><td>${f("price", "매출 단가", "모름")}</td><td>${f("build", "공사비")}</td></tr>` + (e.cap ? `<tr><td><small>환원율 % / 임대율 %</small></td><td>${f("cap", "환원율")}</td><td>${f("occ", "임대율")}</td></tr>` : "") + (e.kind === "care" ? [["월 관리비 / 월 식비 만원/세대", "mgmt_fee_month", "meal_fee_month"], ["인건비 % (관리비 대비) / 식당 부대비용 % (식비 대비)", "labor_pct", "food_cost_pct"], ["그 밖 운영비 % (매출 대비) / 매각 Cap %", "other_opex_pct", "exit_cap_pct"], ["입소율 %", "move_in_pct"]].map(([t, a, b]) => `<tr><td><small>${t}</small></td><td>${f(a, t, "모름")}</td><td>${b ? f(b, t, "모름") : ""}</td></tr>`).join("") : "") + (e.kw ? `<tr><td><small>수전 kW/연면적㎡ · 전력 한도 MW</small></td><td>${f("kw", "연면적당 수전용량")}</td><td>${f("capMw", "전력 한도 MW", "없음")}</td></tr><tr><td><small>사업비 사례 억원/MW<br>(비우면 건물 공사비만)</small></td><td>${f("costMw", "MW당 사업비", "안 씀")}</td><td></td></tr>` : ""); }).join("");
 }
 $("econ").addEventListener("input", e => { const { u, k } = e.target.dataset; if (!u) return; if (k === "price" && st.by[u]) delete st.by[u].auto; (st.by[u] = st.by[u] || {})[k] = e.target.value === "" ? (k === "price" || k === "costMw" ? null : undefined) : +e.target.value; if (st.by[u][k] === undefined) delete st.by[u][k]; reBiz(); });
 for (const id of ["land", "other"]) $(id).addEventListener("input", () => { if (id === "land") { landAuto = false; landText(); } reBiz(); });
@@ -663,10 +664,10 @@ function estBox() {
 }
 function drawBiz() {
   const S = res.S, o = cur, f = biz(S, o), r = (a, b, c = "") => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`, C = M.COST;
-  return `<div class="tbl">${estBox()}<h3>매출</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${f.rev.map(x => r(M.USES[x.use].name, WON(x.amount), `${nf(x.qty, x.unit === "MW" ? 1 : 0)}${x.unit} × ${x.price == null ? "단가 모름" : nf(x.price, x.price % 1 ? 1 : 0)} (${x.priceUnit})${x.vat ? ", 건물분 부가세 뺌" : ""}`)).join("")}${r("<b>매출 합계</b>", WON(f.total))}</table>
+  return `<div class="tbl">${estBox()}<h3>매출</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${f.rev.map(x => r(M.USES[x.use].name, WON(x.amount), `${nf(x.qty, x.unit === "MW" ? 1 : 0)}${x.unit} × ${x.price == null ? "단가 모름" : nf(x.price, x.price % 1 ? 1 : 0)} (${x.priceUnit})${x.vat ? ", 건물분 부가세 뺌" : ""}`)).join("")}${r("<b>매출 합계</b>", WON(f.total))}${f.rev.filter(x => x.deposit != null).map(x => r("입주 보증금", WON(x.deposit), "돌려줄 돈이라 매출과 이익에 넣지 않음")).join("")}</table>
   <h3>총사업비</h3><table><tr><th>항목</th><th>금액</th><th>계산</th></tr>${r("토지비", WON(f.land))}${r("취득세", WON(f.land == null ? null : f.acq), `토지비의 ${C.acq}%`)}${r("공사비", WON(f.build), S.mode === "extend" ? "증축 부분만. 기존 건물 보강·리모델링비는 '그 밖의 사업비'에" : "지상 + 지하")}${r("설계·감리비", WON(f.design), `공사비의 ${C.design}%`)}${r("예비비", WON(f.spare), `공사비의 ${C.contingency}%`)}${f.byCase ? r("전용설비·수전 공사", WON(f.equip), "공개 사례 3곳의 MW당 총사업비(토지비와 금융비 포함) × 수전용량에서 나머지 비용을 뺀 추정") : ""}${r("그 밖의 사업비", WON(f.other), "분양·판매비, 부담금, 신탁·관리비 등 직접 입력")}${r("금융비용", WON(f.land == null ? null : f.fin), `연 ${C.rate}%, 공기 ${f.months}개월, 수수료 ${C.fee}%, 전액 차입 가정`)}${r("<b>총사업비</b>", WON(f.cost))}</table>
   <h3>결과</h3><table>${r("이익", WON(f.profit), f.margin == null ? "" : `매출의 ${nf(f.margin, 1)}%`)}${r("감당할 수 있는 토지비", WON(f.landMax), "이익이 0이 되는 값")}${r(`${M.USES[S.tower.use].name} 손익분기 단가`, f.be == null ? "입력 필요" : nf(f.be, f.be < 100 ? 1 : 0), f.rev[0].priceUnit)}${r("손익분기 매출", f.bePy == null ? "입력 필요" : nf(f.bePy) + "만원", "지상 연면적 평당")}</table>${f.miss.length ? `<p class="note">아직 모르는 값: ${f.miss.join(", ")}</p>` : ""}
-  <h3>읽을 때 주의할 점</h3><ul class="note"><li>배치안끼리 견주기 위한 간이 계산입니다. 월별 현금흐름, 세금, 분양률은 넣지 않았습니다.</li><li>분양가는 부가세가 든 값으로 보고, 건물 몫을 ${f.vatShare}%로 ${st.landPrice ? "계산해(건물 기준시가와 공시지가 비율)" : "어림해"} 부가세를 뺐습니다. 85㎡ 이하 주택은 면세입니다.</li><li>공동주택 분양가는 HUG 서울 평균(2026년 11월), 오피스 임대료는 JLL 서울 A급 실질임대료(2026년 2분기)이며 이 부지의 시세가 아닙니다. 오피스와 호텔의 임대면적은 지하까지 든 연면적으로 셌고, 관리비 수입으로 운영비를 치른다고 봅니다.</li>${S.tower.use === "datacenter" ? "<li>전력은 수전용량 기준이며, 공개 사례 6곳의 가운데 값(연면적 ㎡당 1.04kW)입니다. 실제 전산장비가 쓰는 용량(IT 용량)은 이보다 작습니다. MW당 사업비는 용인 죽전, 장성, 군산 사업의 보도된 총사업비로 어림했습니다. 이 칸을 비우면 공사비에 수변전·무정전·냉각 설비가 빠지고, 전력을 실제로 받을 수 있는지는 따로 확인해야 합니다.</li>" : ""}${S.tower.use === "senior" ? "<li>보증금은 돌려줄 돈입니다. 매출로 잡은 값은 준공 때 들어오는 현금을 뜻하고, 월 운영수지는 넣지 않았습니다.</li>" : ""}</ul></div>`;
+  <h3>읽을 때 주의할 점</h3><ul class="note"><li>배치안끼리 견주기 위한 간이 계산입니다. 월별 현금흐름, 세금, 분양률은 넣지 않았습니다.</li><li>분양가는 부가세가 든 값으로 보고, 건물 몫을 ${f.vatShare}%로 ${st.landPrice ? "계산해(건물 기준시가와 공시지가 비율)" : "어림해"} 부가세를 뺐습니다. 85㎡ 이하 주택은 면세입니다.</li><li>공동주택 분양가는 HUG 서울 평균(2026년 11월), 오피스 임대료는 JLL 서울 A급 실질임대료(2026년 2분기)이며 이 부지의 시세가 아닙니다. 오피스와 호텔의 임대면적은 지하까지 든 연면적으로 셌고, 관리비 수입으로 운영비를 치른다고 봅니다.</li>${S.tower.use === "datacenter" ? "<li>전력은 수전용량 기준이며, 공개 사례 6곳의 가운데 값(연면적 ㎡당 1.04kW)입니다. 실제 전산장비가 쓰는 용량(IT 용량)은 이보다 작습니다. MW당 사업비는 용인 죽전, 장성, 군산 사업의 보도된 총사업비로 어림했습니다. 이 칸을 비우면 공사비에 수변전·무정전·냉각 설비가 빠지고, 전력을 실제로 받을 수 있는지는 따로 확인해야 합니다.</li>" : ""}${f.rev.some(x => x.need) ? "<li>시니어하우징의 매출은 연 운영이익을 매각 Cap으로 나눈 매각가입니다. 입주 보증금은 돌려줄 돈이라 매출에 넣지 않았고, 보증금으로 이자가 줄어드는 몫도 세지 않았습니다. 월 관리비, 식비, 운영비 비율, 매각 Cap은 믿을 만한 공개 기준이 없어 비워 두었습니다. 왼쪽 단가 칸에 모두 넣어야 이익이 나옵니다.</li>" : ""}</ul></div>`;
 }
 
 // ── 시나리오 ─────────────────────────────────────────────
@@ -1032,12 +1033,12 @@ function imArgs() {
   }
   const seen = new Set([cur.count + cur.form]), others = res.options.filter(o => { const k = o.count + o.form; return o !== cur && !seen.has(k) && seen.add(k); }).slice(0, 4).map(o => ({ label: `${o.count === 1 ? "단일동" : o.count + "개 동"} ${FORM[o.form]}`, metrics: F.pack(M, S, o).metrics }));
   const prices = {}; for (const [u, b] of Object.entries(st.by || {})) { // 손대지 않은 웹 시세는 근거와 함께, 사람이 넣은 단가는 사람 값으로
-    const l = ((st.market || {}).prices || {})[u] || []; prices[u] = Object.assign({ price: b.price, cap: b.cap, occ: b.occ, build: b.build }, b.auto ? { by: "web", source: `웹에서 찾은 시세 ${l.length}건의 가운데 값(원문 확인 전)`, url: (l[0] || {}).url } : { by: "person", source: "규모검토 화면에서 넣은 값" }); }
+    const l = ((st.market || {}).prices || {})[u] || []; prices[u] = Object.assign({ price: b.price, cap: b.cap, occ: b.occ, build: b.build }, Object.fromEntries(CAREKEYS.filter(k => b[k] != null).map(k => [k, b[k]])), b.auto ? { by: "web", source: `웹에서 찾은 시세 ${l.length}건의 가운데 값(원문 확인 전)`, url: (l[0] || {}).url } : { by: "person", source: "규모검토 화면에서 넣은 값" }); }
   return { prices, land_100m: landAuto ? null : +$("land").value || null, address: st.address || $("addr").value.trim(), uses: SITE.uses(mixNow(), cur.mix), limits: lim, scheme: F.pack(M, S, cur), others,
     look: Object.assign({}, d, { addresses: d.addresses || SITE.addresses($("addr").value), facts: st.facts || {}, area_m2: d.area_m2 || S.siteArea, lat: st.lat, land_price: st.landPrice, poly: known ? st.poly : null, edges: known ? st.edges : null }) };
 }
 if (SERVER) {
-  $("find").hidden = $("projBox").hidden = false; $("find").textContent = "자료 받아 1차 규모검토";
+  $("keep").after($("projSave"), $("imGo")); $("find").hidden = $("projBox").hidden = false; $("find").textContent = "자료 받아 1차 규모검토";
   $("lookup").hidden = false; try { $("tok").value = sessionStorage.getItem("imagent_token") || ""; } catch (e) { /* 저장소 없음 */ }
   $("find").onclick = async () => {
     const t = $("tok").value.trim(); try { sessionStorage.setItem("imagent_token", t); } catch (e) { /* 저장소 없음 */ }
@@ -1051,7 +1052,7 @@ if (SERVER) {
 }
 /** 사업 파일: 대화에서 만든 부지 파일을 불러와 이어서 보고, 화면에서 고른 안을 돌려보낸다. 저장한 안이 사업수지와 IM 의 기준이 된다 */
 if (SERVER) {
-  let pj = null; const say = t => { $("projNote").textContent = t; };
+  let pj = null; const say = t => { $("projNote").textContent = t; if (document.body.classList.contains("wide")) toast(t); };
   const api = async body => {
     const t = $("tok").value.trim(); try { sessionStorage.setItem("imagent_token", t); } catch (e) { /* 저장소 없음 */ }
     const r = await fetch("massing/project", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + t }, body: JSON.stringify(body) }); if (!r.ok) throw new Error((await r.text()).slice(0, 160)); return r.json();
@@ -1073,7 +1074,7 @@ if (SERVER) {
     if (!cur || st.blank) return say("먼저 주소를 넣고 배치를 계산해 주세요."); if (st.mode === "extend") return say("증축은 아직 IM으로 잇지 못합니다. 신축 안에서 눌러 주세요.");
     const t = $("tok").value.trim(); try { sessionStorage.setItem("imagent_token", t); } catch (e) { /* 저장소 없음 */ }
     $("imFiles").hidden = true; const r = await MassingProject.make(Object.assign(imArgs(), { call: MassingProject.httpCall(() => t), onStep: say }));
-    $("imFiles").replaceChildren(...r.files.map(f => { const li = document.createElement("li"), a = document.createElement("a"); a.href = f.url; a.textContent = f.name; a.target = "_blank"; a.rel = "noopener"; li.append(a); return li; })); $("imFiles").hidden = false;
+    $("imFiles").replaceChildren(...r.files.map(f => { const li = document.createElement("li"), a = document.createElement("a"); a.href = f.url; a.textContent = f.name; a.target = "_blank"; a.rel = "noopener"; li.append(a); return li; })); $("imFiles").hidden = false; setAside(true); // 받을 파일이 왼쪽 칸에 있다
     pj = { id: r.id, rev: r.project.rev }; say(`${r.chosen.id}안으로 IM을 만들었습니다.${r.needs.length ? ` 확인이 필요한 값: ${r.needs.map(n => n.label).join(", ")}.` : ""}${(r.chosen.missing || []).length ? ` 사업수지에 아직 없는 값: ${r.chosen.missing.join(", ")}.` : ""}`);
   });
   $("projSave").onclick = work($("projSave"), async () => {
@@ -1085,12 +1086,13 @@ if (SERVER) {
 async function askModel(s) {
   const keepCur = [res, cur], eq = st.eqPct || 20;
   s.model = null; s.modelMiss = ""; if (s.res.S.mode === "extend") { s.modelMiss = "증축은 아직 모델이 없음"; return; } if (s.f.cost == null) { s.modelMiss = "토지비"; return; }
-  [res, cur] = [s.res, s.o]; const a = feed(); [res, cur] = keepCur; delete a.bcr_pct; const u = s.res.S.tower.use, x = s.f.rev[0], c = s.f.rev[1];
+  [res, cur] = [s.res, s.o]; const a = feed(); [res, cur] = keepCur; delete a.bcr_pct; const u = s.res.S.tower.use, x = s.f.rev[0], c = s.f.rev.find(q => q.use === "retail"), e = Object.assign({}, M.ECON[u], st.by[u]);
   Object.assign(a, { land_cost: s.f.land, equity: Math.round(s.f.cost * eq / 100), pf_a: Math.round(s.f.cost * (1 - eq / 100)) }); if (s.f.other || s.f.equip) a.other_dev_cost = Math.round((s.f.other || 0) + (s.f.equip || 0));
   if (c && c.price != null) a.comm_price_ppy = c.price; else if (a.comm_area_py) { s.modelMiss = "상업시설 단가"; return; }
-  if (x.price != null) Object.assign(a, { officetel: { price_large_ppy: x.price }, housing: { price_small_ppy: x.price, price_large_ppy: x.price }, office: { rent_ppy: x.price, mgmt_ppy: 0, opex_ppy: 0 }, hotel: { rent_ppy: x.price, mgmt_ppy: 0, opex_ppy: 0 }, datacenter: { price_per_mw: x.price }, senior: { deposit_ppy: x.price } }[u]);
+  if (u === "senior") { if (e.price != null) a.deposit_ppy = e.price; for (const k of CAREKEYS) if (e[k] != null) a[k] = e[k]; }
+  else if (x.price != null) Object.assign(a, { officetel: { price_large_ppy: x.price }, housing: { price_small_ppy: x.price, price_large_ppy: x.price }, office: { rent_ppy: x.price, mgmt_ppy: 0, opex_ppy: 0 }, hotel: { rent_ppy: x.price, mgmt_ppy: 0, opex_ppy: 0 }, datacenter: { price_per_mw: x.price } }[u]);
   if (u === "housing") { const big = s.res.S.tower.unitArea > 85, m2 = +(s.res.S.tower.unitArea / M.COST.supply * 100).toFixed(1); delete a.units_large; Object.assign(a, big ? { units_large: s.o.units, area_large_m2: m2, units_small: 0, area_small_m2: 84 } : { units_small: s.o.units, area_small_m2: m2 }); }
-  const e = Object.assign({}, M.ECON[u], st.by[u]); if (e.cap) Object.assign(a, { exit_cap_pct: e.cap, occupancy_pct: e.occ }); a.construction_ppy = e.build;
+  if (e.cap) Object.assign(a, { exit_cap_pct: e.cap, occupancy_pct: e.occ }); a.construction_ppy = e.build;
   try { const r = await fetch("massing/feasibility", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + $("tok").value.trim() }, body: JSON.stringify({ use: u, address: SITE.addresses($("addr").value)[0] || "", assumptions: a }) }); if (!r.ok) throw new Error((await r.text()).slice(0, 120)); const d = await r.json(); if (d.missing.length) s.modelMiss = d.missing.join(", "); else s.model = d; } catch (err) { s.modelMiss = err.message; }
 }
 async function runModel(b) {

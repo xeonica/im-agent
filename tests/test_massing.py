@@ -714,3 +714,18 @@ def test_address_lookup_collects_only_the_site(monkeypatch):
     assert asked == [] and r["facts"]["station_name"] == "가상역 2호선" and r["facts"]["station_dist_m"] == 240      # 검토 매트릭스의 역세권 항목
     assert r["area_m2"] == 3000 and r["bcr_pct"] == 50 and r["far_pct"] == 250 and r["land_price"] == 1e7 and r["existing"][0]["far_area"] == 4000
     assert len(r["poly"]) == len(r["edges"]) == 4                                    # 겹친 꼭짓점은 빠진다
+
+
+def test_senior_deposit_is_not_revenue():
+    """시니어 보증금은 부채다. 매출 = 연 운영이익 ÷ 매각 Cap 이고, 빠진 값이 있으면 이익을 비우고 이름을 적는다. 식은 사업수지 모델과 같다."""
+    from imagent.model.pfv_dev import senior_ebitda_month
+    a = dict(mgmt_fee_month=200, meal_fee_month=80, labor_pct=45, food_cost_pct=60, other_opex_pct=10, exit_cap_pct=5, move_in_pct=90)
+    r = node("""const r = M.searchAll(spec("senior"), 60), S = r.S, o = r.options[0], a = %s, f = by => M.feas(S, o, { land: 300, by: { senior: by } });
+      const full = f(Object.assign({ price: 4000 }, a)), part = f(Object.assign({ price: 4000 }, a, { exit_cap_pct: null }));
+      const so = spec("officetel"); so.tower.mix = [{ use: "senior", floors: 4 }]; const mix = M.searchAll(so, 60), q = mix.options[0], g = M.feas(mix.S, q, { land: 300, by: { officetel: { price: 4000 }, senior: a } });
+      console.log(JSON.stringify({ units: o.units, full, none: f({ price: 4000 }), part, dearer: f(Object.assign({ price: 9000 }, a)).profit, zero: M.feas(S, o, { land: full.landMax, by: { senior: a } }).profit, sub: g.rev.find(x => x.use === "senior"), subUnits: (q.mix.find(x => x.use === "senior") || {}).units }))""" % json.dumps(a))
+    want = senior_ebitda_month({**a, "senior_units": r["units"]}, 0) * 12 / 0.05
+    assert r["full"]["total"] == pytest.approx(want) and r["full"]["profit"] == pytest.approx(want - r["full"]["cost"])
+    assert r["dearer"] == pytest.approx(r["full"]["profit"]) and r["full"]["rev"][0]["deposit"] > 0 and r["zero"] == pytest.approx(0, abs=1e-6)
+    assert r["none"].get("profit") is None and len(r["none"]["miss"]) == 6 and r["part"]["miss"] == ["시니어하우징 매각 Cap"] and r["part"].get("profit") is None
+    assert r["subUnits"] > 0 and r["sub"]["amount"] == pytest.approx(want * r["subUnits"] / r["units"])

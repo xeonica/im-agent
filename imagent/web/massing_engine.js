@@ -868,7 +868,7 @@
     office: { kind: "rent", unit: "월 만원/평", build: 1212, months: 52, price: 15.3, cap: 4.2, occ: 95.5 },
     datacenter: { kind: "mw", unit: "억원/MW", build: 1407, months: 53, price: null, kw: 1.04, costMw: 131.2 }, // kw: 수전용량 기준, 공개 사례 6곳의 가운데값(추정 — 확인 필요). capMw: 전력 한도. costMw: 토지·금융까지 든 총사업비 사례(억원/MW), asset_inputs.dc_cost 의 가운데값. 총사업비가 이 값이 되도록 전용설비·수전 공사 몫을 채운다. 비우면(null) 건물 공사비만 센다
     hotel: { kind: "rent", unit: "월 만원/평", build: 1257, months: 52, price: null, cap: 5.1, occ: 100 },
-    senior: { kind: "sale", unit: "보증금 만원/전용평", build: 738, months: 49, price: null },
+    senior: { kind: "care", unit: "보증금 만원/전용평", build: 738, months: 49, price: null, move_in_pct: 100 }, // 임대형 노인복지주택. 보증금(price)은 돌려줄 부채라 매출이 아니고, 매출 = 연 운영이익 ÷ 매각 Cap. 월 관리비·식비·운영비 비율·Cap 은 공개 기준이 없어 비워 둔다(이름은 사업수지 모델과 같음)
     retail: { kind: "sale", unit: "만원/계약평", build: 740, months: 49, price: null },
     community: { kind: "none", unit: "", build: 738, months: 49, price: null },
   };
@@ -881,12 +881,19 @@
   const areaOf = (o, use) => o.mix.filter(q => q.use === use).reduce((s, q) => s + q.gfa, 0);
   /** 데이터센터 수전용량(MW): 면적에 담을 수 있는 양과 전력 한도 가운데 작은 값 */
   const powerOf = (m2, x) => { const area = m2 * x.kw / 1000, cap = +x.capMw || 0; return { area, cap, mw: cap ? Math.min(area, cap) : area }; };
+  const CARE = { mgmt_fee_month: "월 관리비", meal_fee_month: "월 식비", labor_pct: "인건비 비율", food_cost_pct: "식당 부대비용 비율", other_opex_pct: "그 밖 운영비 비율", exit_cap_pct: "매각 Cap" };
+  /** 시니어하우징 매출 한 줄. 단가 = 입소 세대당 월 운영이익(만원), 사업수지 모델의 senior_ebitda_month 와 같은 식. 모르는 값이 하나라도 있으면 need 에 이름을 적고 단가를 비운다 */
+  function careRow(use, x, units, excl) {
+    const n = k => x[k] == null || x[k] === "" || !isFinite(x[k]) ? null : +x[k], need = Object.keys(CARE).filter(k => n(k) == null || (k === "exit_cap_pct" && n(k) <= 0)).map(k => CARE[k]), occ = (n("move_in_pct") ?? 100) / 100, g = n("mgmt_fee_month"), f = n("meal_fee_month");
+    const price = need.length ? null : g * (1 - n("labor_pct") / 100) + f * (1 - n("food_cost_pct") / 100) - (g + f) * n("other_opex_pct") / 100, k = n("exit_cap_pct") > 0 ? 12e-4 * occ / (n("exit_cap_pct") / 100) : null;
+    return { use, qty: units, unit: "세대", price, priceUnit: "입소 세대당 월 운영이익 만원", k, need, deposit: n("price") == null ? null : excl / PY * n("price") * 1e-4 * occ, amount: price == null ? null : units * price * k };
+  }
   /** 안 하나의 매출·총사업비·이익(억원). e: { land, other, by: { 용도: { price, build, cap, occ, kw } } }. 모르는 단가는 null 로 두고 손익분기로 답한다 */
   function feas(S, o, e) {
     const main = S.tower.use, get = u => Object.assign({}, ECON[u], (e.by || {})[u]), num = v => v == null || v === "" || !isFinite(v) ? null : +v, rev = [];
     const add = (use, m2, isMain) => { // qty × price × k = 억원
       const x = get(use); let qty = m2 / PY, unit = "평", k = 1e-4;
-      if (x.kind === "none") return;
+      if (x.kind === "none") return; if (x.kind === "care") { rev.push(careRow(use, x, o.units, o.excl)); return; }
       if (isMain && use === "housing") qty = o.units * S.tower.unitArea / (COST.supply / 100) / PY;
       else if (isMain) qty = o.excl / PY;
       if (isMain && x.kind === "rent") qty = grossOf(o) / PY;
@@ -895,9 +902,9 @@
       const price = num(x.price); rev.push({ use, qty, unit, price, priceUnit: x.unit, k, amount: price == null ? null : qty * price * k });
     };
     add(main, 0, true); const lp = num(e.landPrice), std = (o.far + (o.bArea || 0)) * 2419990, vat = 0.1 * (lp ? std / (std + lp * S.siteArea) : COST.vatBldg / 100), // 건물 몫 = 건물 기준시가 ÷ (건물 기준시가 + 토지 공시지가). 사업수지 모델과 같은 식이고, 공시지가를 모르면 어림값
-      taxed = u => get(u).kind === "sale" && u !== "senior" && !(u === "housing" && S.tower.unitArea <= 85); // 분양가는 부가세 포함. 85㎡ 이하 주택은 면세, 보증금은 대상이 아님
+      taxed = u => get(u).kind === "sale" && !(u === "housing" && S.tower.unitArea <= 85); // 분양가는 부가세 포함. 85㎡ 이하 주택은 면세
     for (const q of o.mix.slice(1)) if (q.at === "tower") { // 탑을 나눠 쓰는 자산: 분양은 전용면적, 임대는 지하 몫까지 넣은 면적
-      const x = get(q.use); if (x.kind === "none") continue;
+      const x = get(q.use); if (x.kind === "none") continue; if (x.kind === "care") { rev.push(careRow(q.use, x, q.units, q.excl)); continue; }
       const qty = x.kind === "mw" ? powerOf(shareOf(o, q.gfa), x).mw : (x.kind === "rent" ? shareOf(o, q.gfa) : q.excl) / PY, k = x.kind === "rent" ? 12e-4 * x.occ / 100 / (x.cap / 100) : x.kind === "mw" ? 1 : 1e-4, price = num(x.price);
       rev.push({ use: q.use, qty, unit: x.kind === "mw" ? "MW" : "평", price, priceUnit: x.unit, k, amount: price == null ? null : qty * price * k });
     }
@@ -913,14 +920,14 @@
     const ref = num(e.landRef) ?? land ?? 0, goal = m.kind === "mw" && +m.costMw && !ext ? rev[0].qty * m.costMw : 0, equip = goal ? Math.max(0, (goal - ref * (1 + COST.acq / 100) * (1 + kl) - bare * (1 + ks)) / (1 + ks)) : 0, soft = bare + equip;
     const acq = (land || 0) * COST.acq / 100, lands = (land || 0) + acq, own = soft, fin = (lands * yr + own * yr / 2) * COST.rate / 100 + (lands + own) * COST.fee / 100;
     const r = { vatShare: Math.round(vat * 1000), byCase: equip > 0, equip, rev, build, design, spare, other, acq, fin, land, months: m.months, cost: land == null ? null : lands + soft + fin, exLand: soft + fin, miss: [] };
-    if (land == null) r.miss.push("토지비"); rev.filter(x => x.amount == null).forEach(x => r.miss.push(USES[x.use].name + " 단가"));
+    if (land == null) r.miss.push("토지비"); rev.filter(x => x.amount == null).forEach(x => r.miss.push(...(x.need ? x.need.map(t => `${USES[x.use].name} ${t}`) : [USES[x.use].name + " 단가"])));
     const known = rev.reduce((s, x) => s + (x.amount || 0), 0), blank = rev.filter(x => x.amount == null);
     r.total = blank.length ? null : known;
     if (r.total != null) r.landMax = (r.total - soft - own * ks) / ((1 + COST.acq / 100) * (1 + kl)); // 이익이 0 이 되는 토지비
     if (r.cost != null) {
       r.bePy = r.cost / (o.far / PY) * 1e4; // 지상 연면적 평당 손익분기 매출(만원)
-      if (r.total != null) { r.profit = r.total - r.cost; r.margin = r.total ? r.profit / r.total * 100 : null; }
-      const x = rev[0], rest = rev.slice(1); r.be = rest.every(q => q.amount != null) && x.qty ? Math.max(0, (r.cost - rest.reduce((s, q) => s + q.amount, 0)) / (x.qty * x.k)) : null; // 본 용도 손익분기 단가
+      if (r.total != null) { r.profit = r.total - r.cost; r.margin = r.total > 0 ? r.profit / r.total * 100 : null; }
+      const x = rev[0], rest = rev.slice(1); r.be = rest.every(q => q.amount != null) && x.qty && x.k ? Math.max(0, (r.cost - rest.reduce((s, q) => s + q.amount, 0)) / (x.qty * x.k)) : null; // 본 용도 손익분기 단가
     }
     return r;
   }

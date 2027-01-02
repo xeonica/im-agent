@@ -95,10 +95,15 @@ def ops_table(deal):
     return rows
 
 
+# 보증금은 부채(준공 때 받고 청산 때 매각가에서 차감)라 사업이익에 영향이 없다 — 민감도 변수에서 뺀다.
+# 수익 쪽 변수는 운영 매출 단가(월 관리비·식비)와 매각 Cap·입소율.
+FEES = {"mgmt_fee_month": 0.9, "meal_fee_month": 0.9}
+
+
 def sensitivity(deal, base):
     R.sensitivity(deal, base, NAME, [
         ("기본안", {}), ("매각 Cap +0.5%p", {"exit_cap_pct": ("+", 0.5)}), ("매각 Cap -0.5%p", {"exit_cap_pct": ("+", -0.5)}),
-        ("평당 보증금 -10%", {"deposit_ppy": 0.9}), ("입소율 -10%p", {"move_in_pct": ("+", -10)}), ("공사비 +10%", {"construction_ppy": 1.10}),
+        ("관리비·식비 -10%", dict(FEES)), ("입소율 -10%p", {"move_in_pct": ("+", -10)}), ("공사비 +10%", {"construction_ppy": 1.10}),
         ("금리 +1%p", {"pf_rate_pct": ("+", 1.0), "bridge_rate_pct": ("+", 1.0)})],
-        grid=(("평당 보증금", ["deposit_ppy"], [0.0, -0.05, -0.10, -0.15]),
+        grid=(("관리비·식비", list(FEES), [0.0, -0.05, -0.10, -0.15]),
               ("공사비", ["construction_ppy"], [0.0, 0.05, 0.10, 0.15])))

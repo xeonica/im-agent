@@ -157,3 +157,15 @@ def test_vat_in_price_is_ten_over_110():
     from imagent.model import krtax
     assert krtax.vat_in_price(110.0, 1.0) == pytest.approx(10.0)        # 12-31 점검 P1: 11억원으로 빼던 것
     assert krtax.vat_in_price(110.0, 0.5) == pytest.approx(5.0)
+
+
+def test_senior_sensitivity_drops_deposit_and_guide_lists_periods():
+    """보증금은 부채라 이익에 영향이 없으므로 민감도 변수에서 빠지고, 섹터 안내에 기간·자본 입력이 적혀 있어야 한다."""
+    import inspect
+    from imagent.model import senior_dev
+    from imagent import sectors
+    src = inspect.getsource(senior_dev.sensitivity)
+    assert "deposit_ppy" not in src and "mgmt_fee_month" in senior_dev.FEES
+    prof = sectors.PROFILES["dev_senior_housing"]
+    text = " ".join(str(x) for x in vars(prof).values())
+    assert "공사기간" in text and "준공→청산" in text and "자기자본" in text

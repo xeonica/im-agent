@@ -69,8 +69,8 @@ PROFILES: dict[str, Profile] = {p.id: p for p in [
     Profile("dev_senior_housing", "development", "시니어하우징(노인복지주택 임대형, 개발 후 입주)", "senior_dev", "development", "ready",
             ("apt_trade", "nrg_trade"), {"area_label": "전용"}, DEV_NARR,
             "입주 보증금(세대×전용평×평당 보증금×입소율)은 부채: 준공 때 받고 청산 때 매각가(향후 12개월 EBITDA ÷ 매각 Cap)에서 차감. "
-            "수입 = 매각가 + 근생 분양 + 준공~청산 운영 EBITDA, 5개년 운영수지(관리비·식비−운영비 비율), 평당 보증금×공사비 민감도. "
-            "보증금·관리비·식비·운영비 비율·매각 Cap은 공개 기준이 없어 입력 필요. 공사비는 단가표 '아파트'"),
+            "수입 = 매각가 + 근생 분양 + 준공~청산 운영 EBITDA, 5개년 운영수지(관리비·식비−운영비 비율), 관리비·식비×공사비 민감도(보증금은 이익에 영향 없어 민감도에서 뺌). "
+            "보증금·관리비·식비·운영비 비율·매각 Cap은 공개 기준이 없어 입력 필요. 사업수지를 내려면 공사기간(지상·지하 층수를 넣으면 자동 산정)과 준공→청산 개월 수도 입력 필요, 자기자본·본PF는 나머지가 다 차면 비율(자기자본 5%·LTC 70%)로 자동 산정. 공사비는 단가표 '아파트'"),
     Profile("dev_residential_simple", "development", "주거(분양형 복합, 간이)", "residential_sale", "residential_sale", "ready",
             ("apt_trade",), {"area_label": "전용"}, DEV_NARR, "착공 기준 간이 모델(이전 버전). 비율 가정만으로 빠르게 볼 때"),
     Profile("dev_office_simple", "development", "오피스(개발, 간이)", "office_lease", "", "partial",

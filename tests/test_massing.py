@@ -882,3 +882,24 @@ def test_escape_distances_and_stairs_are_measured_on_the_plan():
     r = json.loads(subprocess.run(["node", "-e", ESCAPE_JS, str(ENGINE)], capture_output=True, text=True, check=True).stdout)
     assert r["out"] == [] and min(r["n"]) > 0
     assert "한 곳뿐" in r["one"] and r["shut"]
+
+
+def test_parcel_outline_with_rounding_kink_is_used():
+    """반올림으로 점이 살짝 되돌아가 선이 꼬인 윤곽도 정사각형으로 바꾸지 않고 정리해 쓴다."""
+    js = """
+const S = require(process.argv[1]);
+const poly = [[0,0],[10,20],[9.98,19.98],[30,20],[30,0]], edges = poly.map((_, i) => ({road: i}));
+const q = S.fromParcel({poly, edges}, 500), bow = S.fromParcel({poly: [[0,0],[20,30],[20,0],[0,25]]}, null);
+const one = S.mergeShape([{poly, edges}]);
+const sq = (x, y, lon) => ({poly: [[x,y],[x+10,y],[x+10,y+10],[x,y+10]], edges: [{},{},{},{}], origin: [127, 37]});
+const ring = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (i !== 1 || j !== 1) ring.push(sq(i*10, j*10));
+const hole = S.mergeShape(ring).why, apart = S.mergeShape([sq(0,0), sq(30,0)]).why, part = S.lotsShape([{address: 'A', shape: sq(0,0)}, {address: 'B', shape: null, shapeNote: '조회 안 됨'}]).why;
+console.log(JSON.stringify({raw: S.crossed(poly), n: q.poly.length, now: S.crossed(q.poly), roads: q.edges.map(e => e.road), bow, one: one.poly.length, hole, apart, part}));
+"""
+    r = subprocess.run(["node", "-e", js, str(SITE)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    d = json.loads(r.stdout)
+    assert d["raw"] and not d["now"] and d["n"] == d["one"] == 4
+    assert d["roads"] == [0, 2, 3, 4]
+    assert d["bow"] is None
+    assert "둘러싸고" in d["hole"] and "붙어 있지 않" in d["apart"] and d["part"].startswith("B의 윤곽") and "조회 안 됨" in d["part"]

@@ -55,7 +55,7 @@
     const roads = rows("land_use_plan").filter(r => r.relation === "접함").map(r => /폭\s*(\d+(?:\.\d+)?)\s*m/.exec(String(r.name || ""))).filter(Boolean).map(m => +m[1]); // 폭은 범위로 오므로 낮은 쪽을 쓴다
     const reg = regionOf(addr) || regionOf(address), seoul = !!reg && reg.sido === "서울", lim = limits(zones.length ? zones : plans, seoul), pr = parcels.filter(r => n(r.price) && n(r.area)), price = pr.length ? Math.round(pr.reduce((s, r) => s + r.price * r.area, 0) / pr.reduce((s, r) => s + +r.area, 0)) : null;
     const ex = rows("existing_buildings").slice().sort((a, b) => (n(b.tot_area) || 0) - (n(a.tot_area) || 0))[0] || null, up = ex && /^\d+/.exec(String(ex.floors || "")), yr = ex && /^(19|20)\d\d/.exec(String(ex.approved || ""));
-    return { address: addr, pnu: /^\d{19}$/.test(String(v("site", "site.pnu"))) ? String(v("site", "site.pnu")) : null, road: v("site", "site.road_address"), region: reg, zoning: zones, plans, area_m2: area, far_pct: lim && lim.far, bcr_pct: lim && lim.bcr, lawFar: lim && lim.lawFar, lawBcr: lim && lim.lawBcr, many: !!(lim && lim.many), zone_rule: seoul && zones.some(z => z.includes("준공업")) ? "seoul-ind" : seoul && zones.some(z => /(중심|일반|근린)상업/.test(z)) ? "seoul-com" : "", lat: n(v("site", "site.lat")), land_price: price, poly: null, shape: p.shape && Array.isArray(p.shape.poly) && p.shape.poly.length > 2 ? p.shape : null,
+    return { address: addr, pnu: /^\d{19}$/.test(String(v("site", "site.pnu"))) ? String(v("site", "site.pnu")) : null, road: v("site", "site.road_address"), region: reg, zoning: zones, plans, area_m2: area, far_pct: lim && lim.far, bcr_pct: lim && lim.bcr, lawFar: lim && lim.lawFar, lawBcr: lim && lim.lawBcr, many: !!(lim && lim.many), zone_rule: seoul && zones.some(z => z.includes("준공업")) ? "seoul-ind" : seoul && zones.some(z => /(중심|일반|근린)상업/.test(z)) ? "seoul-com" : "", lat: n(v("site", "site.lat")), land_price: price, poly: null, shape: p.shape && Array.isArray(p.shape.poly) && p.shape.poly.length > 2 ? p.shape : null, shapeNote: String(p.shape_note || "").slice(0, 120),
       existing: ex ? [{ tot_area: n(ex.tot_area), far_area: n(ex.far_area), floors: ex.floors, approved: ex.approved, use: ex.use }] : [], nearby: rows("nearby_plans").filter(r => /지구단위|정비/.test(r.kind || r.name || "")).slice(0, 6).map(r => ({ name: String(r.name || r.kind), on: /포함/.test(r.where || ""), km: n(r.dist), where: String(r.where || "") })),
       facts: { sido: reg ? reg.sido : null, zones: zones.length ? zones : null, plans: plans.length ? plans : null, site_area_m2: area, station_name: v("location", "location.nearest_station"), station_dist_m: n(v("location", "location.nearest_station_m")), existing_gfa_m2: ex ? n(ex.tot_area) : null, existing_floors: up ? +up[0] : null, existing_year: yr ? +yr[0] : null, land_price_won_m2: price, ...(roads.length ? { road_max_m: Math.max(...roads) } : {}) } };
   }
@@ -83,21 +83,35 @@
   function neighbors(ps) { const r = ps.map(p => p.road).filter(Boolean); return ps.length === 1 && r.length ? `한 부지가 여러 필지로 나뉜 경우가 많습니다. ${r[0]}에 딸린 다른 지번이 있으면 주소 칸에 함께 넣어 주세요.` : ""; }
   /** 둘레가 스스로 엇갈리는가 */
   function crossed(p) { const o = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), n = p.length; for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) { if (i === 0 && j === n - 1) continue; const a = p[i], b = p[i + 1], c = p[j], d = p[(j + 1) % n]; if (o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0) return true; } return false; }
+  /** 반올림 때문에 겹치거나 살짝 되돌아가는 꼭짓점을 정리한다. 바로 정리되지 않으면 조금 더 먼 점까지 합치고, 그래도 선이 엇갈리면 null */
+  function tidy(poly, edges) {
+    for (const d of [0.1, 0.3, 1]) {
+      const p = poly.slice(), e = poly.map((_, i) => (edges || [])[i] || {});
+      for (let i = 0; p.length > 3 && i < p.length;) { const j = (i + 1) % p.length; if (Math.hypot(p[i][0] - p[j][0], p[i][1] - p[j][1]) >= d) { i++; continue; } p.splice(j, 1); e.splice(i, 1); if (j < i) break; } // 짧은 변을 지우고 다음 변의 도로 정보를 남긴다
+      if (p.length > 2 && !crossed(p)) return { poly: p, edges: e };
+    }
+    return null;
+  }
   /** 필지마다 받은 자료를 한 대지로 묶는다 */
   function merge(ds, addrs) {
     const one = ds[0], uniq = a => [...new Set(a)], sum = f => ds.reduce((s, d) => s + (f(d) || 0), 0), seoul = !!one.region && one.region.sido === "서울", area = sum(d => d.area_m2);
     const parcels = ds.map((d, i) => { const z = splitOf(d); return { address: d.address || (addrs || [])[i], pnu: d.pnu || null, area_m2: d.area_m2, price: d.land_price, road: d.road, zone: z.main, others: z.others, share: null }; }), w = weigh(parcels, seoul), priced = ds.filter(d => d.land_price && d.area_m2), pA = priced.reduce((s, d) => s + d.area_m2, 0), price = pA ? Math.round(priced.reduce((s, d) => s + d.land_price * d.area_m2, 0) / pA) : null;
     const ex = []; for (const d of ds) for (const e of d.existing) if (!ex.some(q => q.tot_area === e.tot_area && q.approved === e.approved)) ex.push(e); // 같은 건물이 여러 필지에 걸리면 한 번만
     const near = []; for (const x of ds.flatMap(d => d.nearby)) { const o = near.find(q => q.name === x.name); if (!o) near.push(Object.assign({}, x)); else if (x.on) o.on = true; }
-    const zoning = uniq(ds.flatMap(d => d.zoning)), plans = uniq(ds.flatMap(d => d.plans)), shape = mergeShape(ds.map(d => d.shape)), roads = ds.map(d => d.facts.road_max_m).filter(Boolean), num = k => { const v = ds.map(d => d.facts[k]).filter(x => x != null); return v; }, st = ds.map(d => d.facts).filter(f => f.station_dist_m != null).sort((a, b) => a.station_dist_m - b.station_dist_m)[0] || {};
+    const zoning = uniq(ds.flatMap(d => d.zoning)), plans = uniq(ds.flatMap(d => d.plans)), shape = lotsShape(ds), roads = ds.map(d => d.facts.road_max_m).filter(Boolean), num = k => { const v = ds.map(d => d.facts[k]).filter(x => x != null); return v; }, st = ds.map(d => d.facts).filter(f => f.station_dist_m != null).sort((a, b) => a.station_dist_m - b.station_dist_m)[0] || {};
     const lims = zoning.map(z => limits([z], seoul)).filter(Boolean);
     return Object.assign({}, one, { address: one.address + (ds.length > 1 ? ` 외 ${ds.length - 1}필지` : ""), addresses: ds.map((d, i) => d.address || addrs[i]), parcels, zoning, plans, area_m2: Math.round(area * 10) / 10, far_pct: w ? w.far : one.far_pct, bcr_pct: w ? w.bcr : one.bcr_pct, lawFar: lims.length ? Math.max(...lims.map(l => l.lawFar)) : one.lawFar, lawBcr: lims.length ? Math.max(...lims.map(l => l.lawBcr)) : one.lawBcr, many: parcels.some(p => p.others.length) || zoning.length > 1,
       zone_rule: (ds.find(d => d.zone_rule === "seoul-ind") || ds.find(d => d.zone_rule) || {}).zone_rule || "", land_price: price, existing: ex, nearby: near.sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0) || (a.km || 0) - (b.km || 0)).slice(0, 8), poly: shape.poly || null, edges: shape.edges || null, shapeWhy: shape.why || "",
       facts: Object.assign({}, one.facts, { zones: zoning.length ? zoning : null, plans: plans.length ? plans : null, site_area_m2: Math.round(area * 10) / 10, station_name: st.station_name ?? null, station_dist_m: st.station_dist_m ?? null, existing_gfa_m2: ex.length ? ex.reduce((s, e) => s + (e.tot_area || 0), 0) || null : null, existing_floors: num("existing_floors").length ? Math.max(...num("existing_floors")) : null, existing_year: num("existing_year").length ? Math.min(...num("existing_year")) : null, land_price_won_m2: price }, roads.length ? { road_max_m: Math.max(...roads) } : {}) });
   }
+  /** 필지들의 윤곽을 합친다. 일부만 못 받았으면 어느 필지인지 알린다 */
+  function lotsShape(ds) {
+    const no = ds.filter(d => !d.shape); if (!no.length) return mergeShape(ds.map(d => d.shape)); const note = no.map(d => d.shapeNote).find(Boolean) || "";
+    return { why: no.length < ds.length ? `${no.map(d => d.address).join(", ")}의 윤곽을 받지 못해 합치지 못함${note ? `: ${note}` : ""}` : note };
+  }
   /** 필지 윤곽들(각자 기준점 origin=[경도, 위도]에서 m)을 한 윤곽으로. 맞닿은 변을 지우고 바깥 변만 잇는다 */
   function mergeShape(shapes) {
-    if (!shapes.length || shapes.some(s => !s || !(s.poly || []).length)) return { why: "" }; if (shapes.length === 1) return { poly: shapes[0].poly, edges: shapes[0].edges };
+    if (!shapes.length || shapes.some(s => !s || !(s.poly || []).length)) return { why: "" }; if (shapes.length === 1) return tidy(shapes[0].poly, shapes[0].edges) || { why: "받은 경계선이 서로 엇갈려 쓰지 못함" };
     if (shapes.some(s => !Array.isArray(s.origin))) return { why: "필지 윤곽의 기준점이 없어 합치지 못했습니다" };
     const [lon, lat] = shapes[0].origin, kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540, TOL = 0.6, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), pts = [];
     const snap = p => { let q = pts.find(x => d(x, p) < TOL); if (!q) pts.push(q = p); return q; };
@@ -108,6 +122,8 @@
     });
     const out = segs.filter(s => !segs.some(t => t.a === s.b && t.b === s.a)); if (!out.length) return { why: "필지 윤곽을 합치지 못했습니다" };
     const walk = [out[0]]; while (walk.length <= out.length) { const n = out.filter(s => s.a === walk[walk.length - 1].b); if (n.length !== 1) return { why: "필지가 한 점에서만 닿아 있어 하나의 대지로 합치지 못했습니다" }; if (n[0] === out[0]) break; walk.push(n[0]); }
+    const turn = l => l.reduce((t, s) => t + s.a[0] * s.b[1] - s.b[0] * s.a[1], 0);
+    if (walk.length !== out.length && (turn(walk) < 0 || turn(out.filter(s => !walk.includes(s))) < 0)) return { why: "넣은 필지들이 다른 땅을 둘러싸고 있습니다. 가운데 필지도 함께 넣어 주세요" };
     if (walk.length !== out.length) return { why: "필지가 서로 붙어 있지 않습니다. 사이에 도로나 다른 필지가 있는지 확인해 주세요", apart: true };
     const keep = walk.filter((s, i) => { const q = walk[(i + walk.length - 1) % walk.length], c = (s.a[0] - q.a[0]) * (s.b[1] - q.a[1]) - (s.a[1] - q.a[1]) * (s.b[0] - q.a[0]); return Math.abs(c) / (d(q.a, s.b) || 1) > 0.15 || (+q.e.road || 0) !== (+s.e.road || 0); });
     const poly = keep.map(s => s.a), c = [poly.reduce((s, p) => s + p[0], 0) / poly.length, poly.reduce((s, p) => s + p[1], 0) / poly.length];
@@ -175,12 +191,13 @@
   /** 지적도에서 뽑은 윤곽 → 화면이 쓰는 대지. 크기는 토지대장 면적에 맞춘다. 읽을 수 없으면 null */
   function fromParcel(r, area) {
     if (typeof r === "string") try { r = JSON.parse(r); } catch (e) { return null; }
-    const p = r && r.poly; if (!Array.isArray(p) || p.length < 3 || p.length > 400 || !p.every(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)) || crossed(p)) return null;
+    let p = r && r.poly; if (!Array.isArray(p) || p.length < 3 || p.length > 400 || !p.every(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite))) return null;
+    const t = tidy(p, r.edges); if (!t) return null; p = t.poly;
     const A = Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2); if (!(A > 10) || (area && Math.abs(A / area - 1) > 0.05)) return null;
-    const k = area ? Math.sqrt(area / A) : 1; return { poly: p.map(q => q.map(v => v * k)), edges: p.map((_, i) => { const e = (r.edges || [])[i] || {}, w = Math.min(100, Math.max(0, +e.road || 0)); return { road: w, setback: 1, ...(w && e.guess ? { guess: true } : {}) }; }) };
+    const k = area ? Math.sqrt(area / A) : 1; return { poly: p.map(q => q.map(v => v * k)), edges: p.map((_, i) => { const e = t.edges[i], w = Math.min(100, Math.max(0, +e.road || 0)); return { road: w, setback: 1, ...(w && e.guess ? { guess: true } : {}) }; }) };
   }
   /** 필지 묶음의 이름: PNU 를 차례대로 이은 값 */
   const parcelKey = ps => ps.length && ps.every(p => p.pnu) ? ps.map(p => p.pnu).sort().join("_") : "";
-  const api = { fromParcel, parcelKey, addresses, neighbors, crossed, splitOf, weigh, merge, mergeShape, fromTrace, readMarket, median, PRICE, MAIN, NAME, placeOf, subsOf, defFloors, parse, format, label, uses, limits, regionOf, fromLookup, TOPICS, topicsOf, ask, read };
+  const api = { fromParcel, parcelKey, addresses, neighbors, crossed, tidy, lotsShape, splitOf, weigh, merge, mergeShape, fromTrace, readMarket, median, PRICE, MAIN, NAME, placeOf, subsOf, defFloors, parse, format, label, uses, limits, regionOf, fromLookup, TOPICS, topicsOf, ask, read };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MassingSite = api;
 })(typeof self !== "undefined" ? self : this);

@@ -1,5 +1,5 @@
 {
- "version": "1.5",
+ "version": "1.6",
  "as_of": "2026-12-28",
  "region": "서울 상세, 전국 공통 항목 포함",
  "scope_note": "scope가 nation이면 전국 공통, local이면 서울 밖 특정 시·도, seoul이면 서울에서만 씁니다.",

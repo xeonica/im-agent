@@ -51,8 +51,27 @@
   /** 해당이 확실한(또는 사람 답만 남은) 법·계획 항목의 한도 가운데 가장 엄한 값. 인센티브는 넣지 않는다 */
   function caps(rows) {
     const out = { used: [] }, put = (k, v, i) => { if (typeof v === "number" && isFinite(v) && (out[k] == null || v < out[k])) { out[k] = v; out.used = out.used.filter(u => u.k !== k).concat({ k, v, id: i.id, name: i.name_ko, hold: !!i.hold }); } };
-    for (const i of rows) if ((i.status === "yes" || i.hold) && i.kind !== "incentive" && i.effect) { put("far", i.effect.far_max_pct, i); put("bcr", i.effect.bcr_max_pct, i); put("height", i.effect.height_max_m, i); }
+    for (const i of rows) if ((i.status === "yes" || i.hold) && i.kind !== "incentive" && i.effect) { put("far", i.effect.far_max_pct, i); put("bcr", i.effect.bcr_max_pct, i); put("height", i.effect.height_max_m, i); put("floors", i.effect.floors_max, i); }
     return out;
+  }
+
+  // ── 고시문 원문에서 읽은 부지별 한도 ────────────────────
+  /** 부지의 고시 자료({ zone_name, documents, amendments, items, facts })를 매트릭스 앞에 넣는다.
+   *  고시가 용적률·건폐율을 정했으면 웹에서 찾았거나 조례에서 읽은 같은 값은 쓰지 않는다(계획이 조례보다 높거나 낮게 정할 수 있다). 법규 자료의 용도별 한도는 그대로 둔다 */
+  function withNotice(matrix, n) {
+    if (!n || !(n.items || []).length) return matrix; const own = n.items.map(i => Object.assign({}, i, { notice: true })), has = k => own.some(i => i.kind !== "incentive" && i.effect && i.effect[k] != null), KEY = ["far_max_pct", "bcr_max_pct", "height_max_m", "floors_max"].filter(has);
+    const rest = matrix.items.map(i => { if (i.kind === "incentive" || !(i.web || i.kind === "ordinance" || i.region) || !i.effect || !KEY.some(k => i.effect[k] != null)) return i; const e = Object.assign({}, i.effect); for (const k of KEY) delete e[k]; return Object.assign({}, i, { effect: Object.assign(e, { note: "고시문 원문의 값을 대신 씀" }) }); });
+    return Object.assign({}, matrix, { items: own.concat(rest) });
+  }
+  const signed = p => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0);
+  /** 고시의 건축한계선·공개공지 띠·차량 출입 금지를 대지의 변에 붙인다. 도로가 없는 변은 그대로 */
+  function noticeEdges(poly, edges, items) {
+    const E = (items || []).filter(i => i.kind !== "incentive").map(i => i.effect).filter(Boolean); if (!E.length) return edges; const g = signed(poly) > 0 ? 1 : -1, named = Object.assign({}, ...E.map(x => x.road_sides || {})), wide = Math.max(0, ...Object.values(named), ...edges.map(e => +e.road || 0));
+    return edges.map((e, i) => {
+      const p = poly[i], q = poly[(i + 1) % poly.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, n = [g * (q[1] - p[1]) / l, -g * (q[0] - p[0]) / l], side = { W: n[0] < -0.7, E: n[0] > 0.7, S: n[1] < -0.7, N: n[1] > 0.7 }; const road = Math.max(+e.road || 0, ...Object.keys(named).map(s => side[s] ? named[s] : 0)); let m = +e.setback || 0, noCar = false; if (!road) return e; // 고시가 방향과 폭을 적은 도로는 지적도 추정보다 먼저 쓴다
+      for (const x of E) { const r = (x.building_line_m || []).filter(z => road >= z.road_min_m).sort((a, b) => b.road_min_m - a.road_min_m)[0], o = x.open_space || {}; if (r) m = Math.max(m, r.m); if (side.S) m = Math.max(m, o.south_strip_m || 0); if (side.W) m = Math.max(m, o.west_strip_m || 0); if (x.public_strip_m && road < wide) m = Math.max(m, x.public_strip_m); if ((x.no_car_sides || []).some(s => side[s])) noCar = true; }
+      return Object.assign({}, e, { road, setback: m }, noCar ? { noCar } : {});
+    });
   }
 
   /** 완화 제도를 쓸 때의 용적률 상한(%). far_add_pct 는 조례 용적률에 대한 비율(10 이면 1.1배). 상한을 모르면 null */
@@ -82,15 +101,21 @@
       if (c.mode === "extend_only") { skip(c.note_ko || "증축에만 씀"); continue; }
       const twin = i.web && SAME.find(r => r.test(i.name_ko)), dup = twin && own.find(q => twin.test(q.name_ko)); if (dup) { skip(`'${name(dup)}'과 같은 제도라 법규 자료의 값으로 계산함`); continue; }
       const grades = c.grades || [], grade = grades.length ? grades.find(g => g.pct === (o.grades || {})[i.id]) || grades.find(g => g.pct === c.default_grade_pct) || grades[grades.length - 1] : null, hMax = c.split ? 0 : +(c.height_add_pct ?? e.height_add_pct) || 0;
-      const put = x => parts.push(Object.assign({ id: i.id, scheme: i.id, name: name(i), full: i.name_ko, status: i.status, gives: i.gives_ko || "", asks: i.asks_ko || "", ask: i.status === "ask" ? i.ask_person_ko || "" : "", note: [e.note, c.caution_ko, c.requires_ko].filter(Boolean).join(" "), source: c.source || i.source || null, confidence: i.confidence || "", conflicts: i.conflicts || [], combine: c, grades, grade, hAdd: grade ? Math.min(hMax, grade.pct) : hMax }, x));
+      const put = x => parts.push(Object.assign({ id: i.id, scheme: i.id, name: name(i) + (x.mode === "height" && !x.hTop ? " 높이 완화" : ""), full: i.name_ko, status: i.status, gives: i.gives_ko || "", asks: i.asks_ko || "", ask: i.status === "ask" ? i.ask_person_ko || "" : "", note: [e.note, c.caution_ko, c.requires_ko].filter(Boolean).join(" "), source: c.source || i.source || null, confidence: i.confidence || "", conflicts: i.conflicts || [], combine: c, grades, grade, hAdd: grade ? Math.min(hMax, grade.pct) : hMax }, x));
       const mode = c.mode || (typeof e.far_max_pct === "number" || (e.far_options || []).length ? "ceiling" : "add"), add = grade ? grade.pct : c.far_add_pct ?? e.far_add_pct, f = c.formula || {}, ex = f.example_share_pct;
+      const roads = e.height_max_m_by_road; if (roads || (c.cap_group && c.height_cap_m)) { // 높이만 바꾸는 제도(가로구역별 높이 지침)
+        if (!o.height) { skip("기본 높이 한도가 없어 높이 완화가 필요하지 않음"); continue; }
+        if (roads) { const r = roads.filter(x => (o.road || 0) >= x.road_min_m).sort((a, b) => b.m - a.m)[0], top = r && Math.min(r.m, c.height_max_m || r.m); if (!top) skip(`앞 도로 폭이 ${Math.min(...roads.map(x => x.road_min_m))}m 이상이어야 하는데 지금 넣은 가장 넓은 도로는 ${o.road || 0}m임`); else put({ mode: "height", hTop: top, hAdd: 0, label: `높이 상한 ${top}m(용적률은 그대로)` }); continue; }
+        if (/open-space/.test(i.id)) { const v = o.openPct || 0; if (v > 0) put({ mode: "height", hAdd: v, needOpen: true, label: `대지의 ${r1(v)}%를 비우면 기준높이의 +${r1(v)}%` }); else skip("이 대지의 배치안에는 공개공지로 쓸 만한 자리가 나오지 않음"); continue; }
+        if (hMax) put({ mode: "height", hAdd: hMax, bcr: c.bcr_max_pct || 0, label: `기준높이의 +${hMax}%${c.bcr_max_pct ? `, 건폐율 ${c.bcr_max_pct}% 이하` : ""}` }); else skip(`완화량이 내놓는 넓이로 정해짐(${c.formula || "산식"}). 넓이와 자리를 정해야 해서 조합에서 뺌`); continue;
+      }
       if (mode === "ceiling") {
         const s = incentiveSteps(i, o.zones, o.base); if (!s.length) { skip("이 용도지역에서 받을 수 있는 용적률 값을 찾지 못함"); continue; }
         const up = s.filter(x => x.far > o.base * 1.005); if (!up.length) { skip(`상한 ${Math.round(Math.max(...s.map(x => x.far)))}%가 지금 한도 ${Math.round(o.base)}%보다 높지 않음`); continue; }
         up.forEach((x, k) => put({ id: i.id + (up.length > 1 ? "#" + k : ""), mode, far: x.far, to: x.to || "", label: x.label }));
       } else if (/open-space/.test(i.id)) {
         const duty = o.duty || 0, over = (o.openPct || 0) - duty; if (!(over > 0)) { skip(o.openPct > 0 ? `비울 수 있는 자리가 대지의 ${r1(o.openPct)}%로 의무 면적 ${duty}%를 넘지 않음` : "이 대지의 배치안에는 공개공지로 쓸 만한 자리(폭 9m, 90㎡ 이상)가 나오지 않음"); continue; }
-        const a = Math.min(add || 20, over); put({ mode, add: a, open: a, hAdd: Math.min(hMax || a, a), label: `대지의 ${r1(o.openPct)}%를 비우면 ${duty ? `의무 ${duty}%를 넘는 만큼 ` : ""}+${r1(a)}%` });
+        const a = Math.min(add || 20, over); put({ mode, add: a, open: a, hAdd: o.heightCap ? 0 : Math.min(hMax || a, a), label: `대지의 ${r1(o.openPct)}%를 비우면 ${duty ? `의무 ${duty}%를 넘는 만큼 ` : ""}+${r1(a)}%` });
       } else if (f.per === "site_share_after" && ex) {
         // 땅을 내놓으면 비율은 오르지만 대지가 줄어든다. 내놓을 자리를 정해야 배치를 계산할 수 있다
         const t = ex / 100, up = Math.min(f.max_pct || Infinity, f.factor * t / (1 - t) * 100); skip(`대지의 ${ex}%를 내놓는 예로 계산하면 용적률은 +${r1(up)}%지만 남은 대지가 줄어 연면적은 약 ${r1(((1 + up / 100) * (1 - t) - 1) * 100)}% 늘어남. 내놓을 땅의 자리를 정해야 배치를 계산할 수 있어 조합에서 뺌`);
@@ -100,7 +125,7 @@
       else skip("완화량이 정해져 있지 않거나 내놓는 양에 따라 달라져 계산하지 못함");
     }
     for (let k = parts.length - 1; k >= 0; k--) { const q = (parts[k].combine.requires || []).filter(r => !parts.some(x => x.scheme === r)); if (q.length) { left.push({ id: parts[k].id, name: parts[k].name, why: `${parts[k].combine.requires_ko || "다른 제도와 함께만 씀"} 그 제도를 이 부지에서 계산하지 못해 뺌` }); parts.splice(k, 1); } }
-    parts.sort((a, b) => (a.status === "yes" ? 0 : 1) - (b.status === "yes" ? 0 : 1) || (a.mode === "add" ? 0 : 1) - (b.mode === "add" ? 0 : 1) || (b.add || b.far) - (a.add || a.far));
+    parts.sort((a, b) => (a.status === "yes" ? 0 : 1) - (b.status === "yes" ? 0 : 1) || (a.mode === "add" ? 0 : 1) - (b.mode === "add" ? 0 : 1) || (b.add || b.far || b.hTop || b.hAdd) - (a.add || a.far || a.hTop || a.hAdd));
     for (const p of parts.splice(KEEP)) left.push({ id: p.id, name: p.name, why: `한 번에 ${KEEP}개까지만 조합해 이번 조합에서는 뺌` });
     return { parts, left };
   }
@@ -109,6 +134,8 @@
     if (a.scheme === b.scheme) return { v: "no", why: "같은 제도의 다른 단계", same: true };
     const key = [a.scheme, b.scheme].sort().join(" "), r = ((rules || {}).pairs || []).find(q => q.ids.includes(key)) || {}, why = r.why_ko || "";
     if (r.v === "no" || a.conflicts.includes(b.scheme) || b.conflicts.includes(a.scheme)) return { v: "no", why: why || "함께 쓸 수 없는 제도" };
+    if (a.mode === "height" && b.mode === "height") return a.hTop || b.hTop ? { v: "no", why: why || "기준높이에 더하는 완화와 높이 상한을 새로 정하는 제도라 하나만 고름" } : { v: r.v || (a.combine.cap_group === b.combine.cap_group && a.combine.stack === "yes" ? "yes" : "ask"), why };
+    if (a.mode === "height" || b.mode === "height") return { v: r.v || "ask", why };
     if (a.mode === "ceiling" && b.mode === "ceiling") return r.v === "yes" ? { v: "yes", why } : { v: "no", why: why || "둘 다 용적률 상한을 새로 정하는 사업 방식이라 하나만 고름" };
     if (a.mode !== b.mode) { const [top, add] = a.mode === "ceiling" ? [a, b] : [b, a]; if (!(top.combine.adds_on_top || []).includes(add.scheme)) return { v: "no", why: why || "이 사업의 상한 위에 다른 완화를 더할 수 있다는 조문을 찾지 못해 더하지 않음" }; }
     return { v: r.v || "ask", why };
@@ -130,8 +157,9 @@
       }
       if (!known && zone) far = cut(far, zone, `합산 상한을 정한 규칙을 확인하지 못해 시행령 상한 ${zone}%에서 멈춤`);
       const hs = {}; let h = 0; for (const p of ps) { const g = p.combine.cap_group; if (g && p.combine.cap_pct) hs[g] = { v: ((hs[g] || {}).v || 0) + p.hAdd, cap: p.combine.cap_pct }; else h += p.hAdd; } for (const g of Object.values(hs)) h += Math.min(g.v, g.cap);
-      const open = ps.reduce((s, p) => s + (p.open || 0), 0), rest = adds.reduce((s, x) => s + (x.p.open ? 0 : x.v), 0), on = top ? adds.length : 0;
-      return { far: Math.floor(far * 10 + 1e-6) / 10, height: o.height ? Math.floor(o.height * (100 + h) / 10 + 1e-6) / 10 : 0, hPct: h, open, from, fixed: rest, ceiling: !!top, capped: why.join(" "), over: !!zone && far > zone + 1e-6, zone, review: top && on >= (top.combine.adds_need_review_from || Infinity) ? top.combine.adds_review_ko || "" : "" };
+      const open = ps.reduce((s, p) => s + (p.open || 0), 0), hTop = Math.max(0, ...ps.map(p => p.hTop || 0)), bcr = Math.min(Infinity, ...ps.map(p => p.bcr || Infinity));
+      let height = o.height ? Math.floor(o.height * (100 + h) / 10 + 1e-6) / 10 : 0; if (height && hTop) height = Math.max(height, hTop); else if (height && o.heightCap && height > o.heightCap) { height = Math.max(o.height, o.heightCap); why.push(`높이는 최고높이 ${o.heightCap}m까지`); } const rest = adds.reduce((s, x) => s + (x.p.open ? 0 : x.v), 0), on = top ? adds.length : 0;
+      return { far: Math.floor(far * 10 + 1e-6) / 10, height, hPct: h, bcr: isFinite(bcr) ? bcr : 0, needOpen: ps.some(p => p.needOpen), open, from, fixed: rest, ceiling: !!top, capped: why.join(" "), over: !!zone && far > zone + 1e-6, zone, review: top && on >= (top.combine.adds_need_review_from || Infinity) ? top.combine.adds_review_ko || "" : "" };
     };
     const go = (from, set) => {
       if (set.length) {
@@ -305,6 +333,6 @@
     };
   }
 
-  const api = { pack, test, judge, caps, incentiveFar, incentiveSteps, incentiveParts, incentiveCombos, pairOf, spread, readXlsx, readCsv, extract, fromInputs, FIELDS, valuesOf, compare, selfCheck, develop };
+  const api = { pack, test, judge, caps, withNotice, noticeEdges, incentiveFar, incentiveSteps, incentiveParts, incentiveCombos, pairOf, spread, readXlsx, readCsv, extract, fromInputs, FIELDS, valuesOf, compare, selfCheck, develop };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MassingFlow = api;
 })(typeof self !== "undefined" ? self : this);

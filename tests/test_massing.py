@@ -817,3 +817,31 @@ def test_page_has_base_and_incentive_lists():
     page = ENGINE.with_name("massing.html").read_text(encoding="utf-8")
     for s in ('data-v="inc"', "incentiveCombos", "data-draw", "반영한 인센티브", "인센티브 반영(심의·조건 확인 전)"):
         assert s in page
+
+
+# ── 고시문 원문에서 읽은 부지별 한도 ──
+NOTICE = """const at = (id, effect, x) => Object.assign({ id, name_ko: id, assets: [], when: [], any_of: [], auto: "yes", kind: "plan", effect }, x);
+const N = { items: [at("n-far", { far_max_pct: 350 }), at("n-bcr", { bcr_max_pct: 80, floors_max: 6 }), at("n-line", { building_line_m: [{ road_min_m: 20, m: 3 }, { road_min_m: 0, m: 2 }], open_space: { south_strip_m: 10 }, no_car_sides: ["W"], road_sides: { S: 20 } })] };
+const low = { k: "height", assets: [], when: [], any_of: [], auto: "yes", kind: "incentive" }, C = { mode: "add", cap_group: "h", height_cap_m: 80, stack: "yes" };
+const H = [Object.assign({ id: "h-a", name_ko: "가", effect: { height_add_pct: 15 }, combine: Object.assign({ bcr_max_pct: 40 }, C) }, low), Object.assign({ id: "h-b", name_ko: "나", effect: { height_add_pct: 25 }, combine: C }, low), Object.assign({ id: "h-top", name_ko: "다", effect: { height_max_m_by_road: [{ road_min_m: 35, m: 120 }] }, combine: { mode: "ceiling", height_max_m: 120, stack: "ask" } }, low)];
+"""
+
+
+@needs_node
+def test_site_notice_limits_replace_looked_up_ones():
+    """고시가 정한 용적률·건폐율이 웹·조례 값을 대신하고, 용도별 법 한도는 그대로 남는다. 건축한계선은 변에 붙는다."""
+    r = flow(NOTICE + """const base = { inputs: [], items: [at("web-1", { bcr_max_pct: 70 }, { web: true }), at("law-x", { far_max_pct: 250 }, { kind: "law" })] };
+    const c = F.caps(F.judge(F.withNotice(base, N), ["office"], {})), sq = [[0, 0], [50, 0], [50, 50], [0, 50]];
+    console.log(JSON.stringify({ c, e: F.noticeEdges(sq, [{ road: 0, setback: 1 }, { road: 8, setback: 1 }, { road: 0, setback: 1 }, { road: 25, setback: 1 }], N.items), none: F.withNotice(base, null) === base }))""")
+    assert (r["c"]["bcr"], r["c"]["far"], r["c"]["floors"]) == (80, 250, 6) and r["none"]
+    s, e, n, w = r["e"]
+    assert (s["road"], s["setback"]) == (20, 10) and e["setback"] == 2 and n["setback"] == 1 and w["setback"] == 3 and w["noCar"] and not e.get("noCar")
+
+
+@needs_node
+def test_height_only_incentives():
+    """높이 완화는 용적률을 바꾸지 않고, 합계는 최고높이에서 멈추며, 상한을 새로 정하는 제도와는 더하지 않는다."""
+    r = flow(NOTICE + """const o = { zones: [], base: 800, height: 60, heightCap: 80, road: 40 }, q = F.incentiveParts(F.judge({ inputs: [], items: H }, ["office"], {}), o), c = F.incentiveCombos(q.parts, Object.assign({ zoneMax: 1300, overall: [], rules: {} }, o));
+    console.log(JSON.stringify({ ok: c.ok.map(x => [x.parts.map(p => p.id).sort().join("+"), x.far, x.height, x.bcr, x.stack]), no: c.no.length, far: F.incentiveParts(F.judge({ inputs: [], items: H }, ["office"], {}), Object.assign({}, o, { road: 20 })).left.length }))""")
+    ok = {k: v for k, *v in r["ok"]}
+    assert ok == {"h-a": [800, 69, 40, "one"], "h-b": [800, 75, 0, "one"], "h-top": [800, 120, 0, "one"], "h-a+h-b": [800, 80, 40, "yes"]} and r["no"] == 2 and r["far"] == 1

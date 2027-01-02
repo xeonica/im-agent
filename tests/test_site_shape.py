@@ -111,5 +111,6 @@ def test_broken_outline_does_not_stop_the_lookup(tmp_path, monkeypatch):
 
 
 def test_shape_is_off_unless_asked():
-    """IM 제작은 필지 윤곽을 부르지 않는다."""
-    assert inspect.signature(orchestrator.collect).parameters["shape"].default is False
+    """개발 딜(land_comps)의 규모검토만 필지 윤곽을 부른다. 그 밖의 IM 제작은 부르지 않는다."""
+    p = inspect.signature(orchestrator.collect).parameters
+    assert p["shape"].default is None and p["land_comps"].default is False

@@ -36,13 +36,15 @@ def pf_tranches(deal, p, res, src):
     tdc, rev = res["tdc"], res["revenue"]
     first = lambda arr: next((m for m, v in enumerate(arr) if v > 1e-9), None)  # noqa: E731
     pf_end = comp + 1 if res["senior"] else X
+    done = res.get("pf_repaid_month") or {}
+    early = " · 분양대금으로 중도 상환" if res.get("pf_early_repaid") else ""
     rb = p.get("pf_b_rate_pct") if p.get("pf_b_rate_pct") is not None else p.get("pf_rate_pct")
     items = [("선순위", "브릿지론 선순위", res["bridge_senior"], p.get("bridge_rate_pct"), 0, S, "토지 취득 시 인출 → 착공 때 본PF로 차환"),
              ("후순위", "브릿지론 후순위", res["bridge_sub"], p.get("bridge_rate_pct"), 0, S, "착공 전 부족분, 착공 때 본PF로 차환"),
-             ("선순위", "본PF Tr.A", res["pf_a"], p.get("pf_rate_pct"), first(led["pf_a_in"]), pf_end, "착공 일시 인출"),
-             ("중순위", "본PF Tr.B", res["pf_b_total"], rb, first(led["pf_b_in"]), pf_end, "착공~청산 월별 부족분"),
-             ("후순위", "본PF Tr.C", res.get("pf_c") or 0.0, p.get("pf_c_rate_pct"), first(led["pf_c_in"]), pf_end,
-              "착공 인출, Tr.A·B 다음 상환"),
+             ("선순위", "본PF Tr.A", res["pf_a"], p.get("pf_rate_pct"), first(led["pf_a_in"]), done.get("a", pf_end), "착공 일시 인출" + early),
+             ("중순위", "본PF Tr.B", res["pf_b_total"], rb, first(led["pf_b_in"]), done.get("b", pf_end), "착공~청산 월별 부족분" + early),
+             ("후순위", "본PF Tr.C", res.get("pf_c") or 0.0, p.get("pf_c_rate_pct"), first(led["pf_c_in"]), done.get("c", pf_end),
+              "착공 인출, Tr.A·B 다음 상환" + early),
              ("선순위", "준공 후 선순위", res["senior"], p.get("senior_rate_pct") or p.get("pf_rate_pct"),
               first(led["senior_in"]), X, "준공 때 본PF 차환, 청산 때 상환")]
     # 준공 후 선순위는 준공 때 본PF를 갚고 새로 받는 대출 — 차환 뒤 본PF 잔액이 남으면(선순위보다 앞선 순위가 아니므로)

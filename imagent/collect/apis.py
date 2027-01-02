@@ -28,6 +28,7 @@ RTMS = {
     "nrg_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcNrgTrade/getRTMSDataSvcNrgTrade", "상업업무용 매매"),
     "land_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcLandTrade/getRTMSDataSvcLandTrade", "토지 매매"),
     "sh_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcSHTrade/getRTMSDataSvcSHTrade", "단독/다가구 매매"),
+    "indu_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcInduTrade/getRTMSDataSvcInduTrade", "공장·창고 매매"),
     "silv_trade": ("https://apis.data.go.kr/1613000/RTMSDataSvcSilvTrade/getRTMSDataSvcSilvTrade", "아파트 분양권전매"),
 }
 REB_URL = "https://www.reb.or.kr/r-one/openapi/SttsApiTblData.do"

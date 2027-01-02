@@ -404,3 +404,49 @@
         - {label: 연면적 합, value: '{market.pipeline_gfa_m2:,.0f}㎡'}
         - {label: 공사 중, value: '{market.pipeline_under_construction}건'}
     - - {kind: table, name: supply_pipeline, font: 8}
+- after: [building]
+  slide:
+    id: scale_review
+    type: content
+    title: 규모검토(개략)
+    short: 규모검토
+    only_if: [tables.scale_limits]
+    headline: '지상 {scale.floors}층 · 높이 {scale.height_m}m · 지상 연면적 {scale.gfa_above_m2:,.0f}㎡ · 용적률 {scale.far_pct:,.1f}%(상한 {scale.far_limit_pct:,.1f}%)'
+    footnote: '{scale.limits_note}'
+    heights: [0.4, 1.5, 1.2]
+    rows:
+    - - kind: bullets
+        title: 핵심 요약
+        items:
+        - '계산 기준 {scale.basis} · 규모를 정한 제한 {scale.binding}'
+    - - {kind: table, name: scale_limits, title: 규제별 검토, font: 8}
+    - - {kind: table, name: scale_options, title: 배치 대안 비교, font: 8}
+- after: [scale_review]
+  slide:
+    id: scale_massing
+    type: content
+    title: 배치안과 용도별 면적
+    short: 배치안
+    only_if: [images.massing_3d]
+    headline: '{scale.scheme} · 지상 {scale.floors}층 지하 {scale.floors_below}층 · 연면적 {scale.gfa_total_m2:,.0f}㎡ · 법정 주차 {scale.parking_spaces}대'
+    footnote: '치수 단위 m, F = 지상 층수, 빨간 점선은 건축 가능선(이격). 층고·코어·전용률·지하 면적은 분석 기본값이며 설계안이 아님. 건축사 검토로 확정 필요'
+    heights: [2.5, 1.0]
+    rows:
+    - - {kind: image, label: 3차원 배치, fact: images.massing_3d, contain: true, w: 1.3, caption: '남동쪽 위에서 본 배치'}
+      - {kind: image, label: 배치도, fact: images.massing_site, contain: true, w: 1.0, caption: '배치도'}
+    - - {kind: table, name: scale_uses, title: 용도별 면적, font: 8}
+- after: [scale_massing]
+  slide:
+    id: scale_plans
+    type: content
+    title: 기준층 평면과 단면·입면
+    short: 평면·단면·입면
+    only_if: [images.massing_plan]
+    headline: '건물 높이 {scale.height_m}m · 기준층 {scale.plate_m2:,.0f}㎡ · 건폐율 {scale.bcr_pct:,.1f}%'
+    footnote: '치수 단위 m. 평면의 짙은 칸은 코어·계단, 검은 점은 기둥 자리(간격과 크기는 어림값, 구조계산 전). 구획과 코어 크기, 지하 층고, 창 모양은 그림을 위한 가정. 옥탑과 설비층은 그리지 않음'
+    heights: [2.2, 1.3]
+    rows:
+    - - {kind: image, label: 기준층 평면, fact: images.massing_plan, contain: true, w: 1.1, caption: '기준층 평면(바닥이 가장 큰 동)'}
+      - {kind: image, label: 단면도, fact: images.massing_section, contain: true, w: 1.0, caption: '긴 방향 단면'}
+      - {kind: image, label: 입면도, fact: images.massing_elev, contain: true, w: 1.0, caption: '남쪽 입면'}
+    - - {kind: table, name: scale_checks, title: 인허가·피난에서 챙길 것, font: 8}

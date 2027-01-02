@@ -13,6 +13,7 @@ import json
 import datetime as dt
 import re
 import statistics
+import time
 from pathlib import Path
 
 from ..facts import Fact, Source
@@ -143,8 +144,9 @@ def _dist_m(lon1, lat1, lon2, lat2) -> float:
 def collect(deal, address: str, client: Client | None = None, pnus: list[str] | None = None,
             notice_pdf: str | Path | None = None, notice_source: Source | None = None,
             rtms_kinds=("apt_trade",), rtms_months: int = 12, comps_filter: dict | None = None,
-            land_comps: bool = False, extra_addresses: list[str] | None = None, shape: bool = False,
-            log=print) -> dict:
+            land_comps: bool = False, extra_addresses: list[str] | None = None, shape: bool | None = None,
+            site_only: bool = False, log=print) -> dict:
+    """site_only: 필지(토지특성·토지이용계획·건축물대장·윤곽)와 가까운 역까지만. 지도·인구·실거래·금리·사진·뉴스 등 IM 용 자료는 받지 않는다."""
     c = client or Client(cache_dir=(deal.path.parent / "cache") if deal.path else None)
     status = {}
     deal.add_source(USER_SRC)
@@ -244,6 +246,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     if lon is not None:
         _api(deal, "site.lon", lon, src)
         _api(deal, "site.lat", lat, src)
+    if lon is not None and not site_only:
         try:
             png, msrc = apis.vworld_map(c, lon, lat)
             if deal.path:
@@ -256,7 +259,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
             status["map"] = str(e)
             _note(deal, "images.location_map", e, "위치도")
         _osm_panel(deal, c, lon, lat, status)
-    else:
+    elif lon is None:
         _blank(deal, "site.lon"), _blank(deal, "site.lat")
     _blank(deal, "images.location_map", note="VWORLD_KEY 로 위치도 자동 생성, 또는 사람이 이미지 지정")
     if not pnus and lon is not None:     # 주소 검색에 없는 지번(합필·지번 변경): 좌표가 놓인 지적도 필지로 대신
@@ -281,6 +284,7 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     # 2-1) 주변 지하철역·배후 인구 ---------------------------------------------
     if lon is not None:
         _collect_access(deal, c, lon, lat, status)
+    if lon is not None and not site_only:
         _collect_area_stats(deal, c, lon, lat, status)
 
     # 3) 필지별 토지특성·토지이용계획·건축물 ---------------------------------
@@ -332,6 +336,8 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
         except CollectError as e:
             status["building"] = str(e)
             _note(deal, "tables.existing_buildings", e, "건축물대장")
+        if site_only:
+            continue
         try:
             pm, psrc = apis.building_permits(c, pn)
             if pm:
@@ -358,21 +364,25 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     deal.set_table("land_use_plan", "토지이용계획(용도지역·지구)", [
         {"key": "pnu", "label": "필지"}, {"key": "name", "label": "지역·지구", "w": 3},
         {"key": "relation", "label": "저촉"}], uses)
-    if shape and pnus and lon is not None:                      # 부지 조회(lookup_site)만 켠다. IM 제작에서는 부르지 않음
+    if (land_comps if shape is None else shape) and pnus and lon is not None:       # 개발: 규모검토(일조 사선)용 필지 윤곽
         try:
             from . import site_shape
             site_shape.collect(deal, c, pnus, lon, lat, status)
-        except Exception as e:  # noqa: BLE001 — 부가 자료라 실패해도 나머지 조회는 계속
+        except Exception as e:  # noqa: BLE001 — 부가 자료, 없으면 정사각형 대지로 참고 계산
             status["site_shape"] = str(e)
     _green_to_deal(deal, green, blds)
     _permits_to_deal(deal, permits)
-    from . import pipeline
-    pipeline.build(deal, c, pnus[0] if pnus else None, status)
+    if not site_only:
+        from . import pipeline
+        pipeline.build(deal, c, pnus[0] if pnus else None, status)
     deal.set_table("existing_buildings", "기존 건축물(건축물대장)", [
         {"key": "name", "label": "건물"}, {"key": "use", "label": "주용도"},
         {"key": "tot_area", "label": "연면적(㎡)", "fmt": ",.1f"},
         {"key": "far_area", "label": "용적률산정 연면적(㎡)", "fmt": ",.1f"}, {"key": "floors", "label": "층수"},
         {"key": "approved", "label": "사용승인"}], blds)
+    if site_only:
+        flag_failures(deal, status)
+        return status
     if deal.meta.get("sector") == "op_mixed":          # 복합건물: 층별 용도로 용도별 면적
         from . import floors
         floors.collect(deal, c, pnus, status)
@@ -436,7 +446,12 @@ def collect(deal, address: str, client: Client | None = None, pnus: list[str] | 
     if land_comps:
         lands = []
         if lawd:
-            for ymd in months_back(rtms_months):
+            zone, started = site_zoning(deal)[0], time.monotonic()
+            for n, ymd in enumerate(months_back(max(rtms_months, LAND_MAX_MONTHS if zone else 0))):
+                # 기본 기간 안에 같은 용도지역 거래가 모자라면 더 옛날로 넓힌다(다른 용도지역으로 채우지 않으려고)
+                if n >= rtms_months and (sum(_land_usable(i) and _same_zone(i.get("land_use"), zone) for i in lands) >= LAND_NEAR_MIN
+                                         or time.monotonic() - started > LAND_EXTRA_S):
+                    break
                 try:
                     items, src = apis.rtms(c, "land_trade", lawd, ymd)
                     deal.add_source(src)
@@ -837,14 +852,27 @@ def site_zoning(deal) -> tuple[str, str]:
     return "", ""
 
 
+LAND_MAX_MONTHS = 60     # 분석 기본값(공개 출처 없음) — 같은 용도지역 거래가 모자랄 때 거슬러 올라가는 한도
+LAND_EXTRA_S = 40        # 분석 기본값(공개 출처 없음) — 위 추가 조회에 쓰는 시간 한도(초)
+LAND_ROWS = 60           # 표에 남기는 거래 수
+
+
+def _same_zone(a, b) -> bool:
+    return bool(a and b and (a in b or b in a))
+
+
+def _land_usable(it: dict) -> bool:
+    return (it.get("area_m2") is not None and it.get("amount_10k") is not None and it["area_m2"] >= LAND_MIN_M2
+            and "지분" not in (it.get("share") or ""))
+
+
 def _land_comps_to_deal(deal, lands: list[dict]):
-    """토지 실거래(국토부) → 토지 매입 사례 표 + 같은 용도지역 평당가 중앙값. 지분 거래·해제 거래·소규모 필지는 뺀다."""
+    """토지 실거래(국토부) → 토지 매입 사례 표 + 같은 용도지역 평당가 중앙값. 지분 거래·해제 거래·소규모 필지는 뺀다.
+    대상지 용도지역을 아는데 같은 용도지역 거래가 3건이 안 되면 중앙값을 비운다(임야·농지가 섞여 몇 배씩 틀리는 것을 막음)."""
     site_use, zsrc = site_zoning(deal)
     rows = []
     for it in lands:
-        if it.get("area_m2") is None or it.get("amount_10k") is None or it["area_m2"] < LAND_MIN_M2:
-            continue
-        if "지분" in (it.get("share") or ""):
+        if not _land_usable(it):
             continue
         src = it["src"]
         rows.append({"date": it["date"], "dong": it.get("dong") or "", "jibun": it.get("jibun") or "",
@@ -852,7 +880,9 @@ def _land_comps_to_deal(deal, lands: list[dict]):
                      "area": Fact(it["area_m2"], "㎡", src.id, src.as_of, "api"),
                      "amount": Fact(it["amount_10k"], "만원", src.id, src.as_of, "api")})
     rows.sort(key=lambda r: r["date"], reverse=True)
-    rows = rows[:60]
+    if site_use:                    # 자르기 전에 같은 용도지역을 앞에 둔다(거래가 많은 지역은 최근 며칠치만 남던 문제)
+        rows.sort(key=lambda r: not _same_zone(r["zone"], site_use))
+    rows = rows[:LAND_ROWS]
     for i, r in enumerate(rows):
         r["ppy"] = Fact.model(round(r["amount"].value / (r["area"].value / M2_PER_PY), 0), "만원/평",
                               [f"tables.land_comps[{i}].amount", f"tables.land_comps[{i}].area"], "거래금액 ÷ 토지면적(평)")
@@ -861,10 +891,18 @@ def _land_comps_to_deal(deal, lands: list[dict]):
         {"key": "jimok", "label": "지목"}, {"key": "zone", "label": "용도지역", "w": 1.3},
         {"key": "area", "label": "면적(㎡)", "fmt": ",.1f"}, {"key": "amount", "label": "거래금액(만원)", "fmt": ",.0f"},
         {"key": "ppy", "label": "평당(만원)", "fmt": ",.0f"}], rows)
-    same = [(i, r) for i, r in enumerate(rows) if site_use and r["zone"] and (r["zone"] in site_use or site_use in r["zone"])]
-    use = same if len(same) >= 3 else list(enumerate(rows))
+    same = [(i, r) for i, r in enumerate(rows) if _same_zone(r["zone"], site_use)]
+    use = same if site_use else list(enumerate(rows))
+    if site_use and rows and len(same) < LAND_NEAR_MIN:
+        why = f"대상 용도지역({site_use}) 토지 거래가 {len(same)}건뿐이라 중앙값을 내지 않음(다른 용도지역 거래는 섞지 않음)"
+        deal.set("market.land_comps_count", Fact.model(len(rows), "건", ["tables.land_comps"]))
+        _blank(deal, "market.land_ppy_median", "만원/평", why)
+        _blank(deal, "market.land_basis", None, why)
+        deal.review.append({"path": "market.land_ppy_median", "kind": "토지 실거래 표본",
+                            "reason": why + " — 공장·창고 매매, 감정평가 사례를 함께 볼 것"})
+        return
     basis = (f"같은 용도지역({site_use}{'' if zsrc == '토지특성' else ', ' + zsrc})" if use is same else
-             "전체(같은 용도지역 3건 미만)" if site_use else "전체(대상지 용도지역을 못 읽음)")
+             "전체(대상지 용도지역을 못 읽음)")
     # 거리 대신 법정동: 국토부 토지 실거래에는 좌표가 없어 대상지와 같은 법정동 거래를 먼저 쓴다(3건 이상일 때)
     dong = str(deal.val("site.dong") or "")
     near = [(i, r) for i, r in use if dong and r["dong"] and (r["dong"] in dong or dong in r["dong"])]
@@ -885,10 +923,6 @@ def _land_comps_to_deal(deal, lands: list[dict]):
         deal.set("market.land_area_range", Fact.model(
             f"{min(areas):,.0f}~{max(areas):,.0f}㎡ · 계약 {dates[0]}~{dates[-1]}", None, ["tables.land_comps"]))
         deal.set("market.land_basis", Fact.model(f"{basis} {len(use)}건", None, ["tables.land_comps"]))
-        if use is not same and site_use:      # 같은 용도지역 3건 미만이라 다른 용도지역 거래까지 섞음
-            deal.review.append({"path": "market.land_ppy_median", "kind": "토지 실거래 표본",
-                                "reason": f"대상 용도지역({site_use}) 거래가 {len(same)}건뿐이라 다른 용도지역 거래까지 섞어 "
-                                          f"{len(use)}건 중앙값을 씀 — 용도지역 차이만큼 토지비가 틀릴 수 있음"})
         if len(use) < LAND_SMALL_N:
             deal.review.append({"path": "market.land_ppy_median", "kind": "토지 실거래 표본",
                                 "reason": f"토지비 근거 거래가 {len(use)}건({basis})으로 적음 — 중앙값이 한두 건에 좌우됨, "

@@ -410,6 +410,7 @@ def fill_table(gf, value, report: list, where: str):
             if v is None and i < nh and j >= len(row):
                 continue
             set_text(_cell_tf(tc, tbl).text_frame, v)
+    _align_columns(tbl, len(header or []))
     _auto_widths(gf, tbl, len(header or []))
     marks = value.get("marks") if isinstance(value, dict) else None
     for ri in marks or []:
@@ -417,6 +418,31 @@ def fill_table(gf, value, report: list, where: str):
         if nh <= i < len(grid):
             _emphasize_row(grid[i])
     _fit_height(gf, tbl)
+
+
+_VALUE = re.compile(r"[+\-−▲▼△]?[\d,.]*\d[\d,.]*\s*[^\d\s]{0,4}(\s*/\s*[^\d\s]{1,3})?")
+LONG_CELL = 24      # 이보다 긴 글이 든 열은 왼쪽 맞춤
+
+
+def _align_columns(tbl, nh: int):
+    """본문 열의 맞춤을 값에 맞춘다: 숫자 열은 가운데(레이아웃 14·18번과 같게), 긴 글 열은 왼쪽.
+    전폭 표(17·19번)의 왼쪽 맞춤이 숫자 열에도 적용돼 머리글과 숫자가 어긋나던 문제를 막는다. 첫 열(항목)은 그대로."""
+    grid = _tc_grid(tbl)[nh:]
+    if not grid:
+        return
+    for j in range(1, len(grid[0])):
+        tcs = [row[j] for row in grid if j < len(row) and row[j].get("hMerge") != "1" and row[j].get("vMerge") != "1"]
+        texts = ["".join(t.text or "" for t in tc.iter(qn("a:t"))).strip() for tc in tcs]
+        vals = [x for x in texts if x and x not in (BLANK, "-", "—")]
+        if vals and max(len(x) for x in vals) > LONG_CELL:
+            algn = "l"
+        elif not vals or sum(bool(_VALUE.fullmatch(x)) for x in vals) * 2 > len(vals):
+            algn = "ctr"
+        else:
+            continue
+        for tc in tcs:
+            for p in tc.iter(qn("a:p")):
+                p.get_or_add_pPr().set("algn", algn)
 
 
 def _auto_widths(gf, tbl, nh: int):
@@ -434,6 +460,8 @@ def _auto_widths(gf, tbl, nh: int):
                 continue
             txt = "".join(t.text or "" for t in tc.iter(qn("a:t")))
             longest = max([len(x) for x in txt.split("\n")] + [0])
+            if i < nh:                          # 긴 머리글은 두 줄로 접으면 되므로 본문 이름 열의 폭을 뺏지 않게 절반만 센다
+                longest = max(min(longest, 10), longest / 2)
             lens[j] = max(lens[j], float(longest))
     w = [min(max(x, 4.5), 28.0) for x in lens]
     total = sum(int(c.get("w")) for c in cols)
@@ -547,7 +575,8 @@ def _normalize_body(tbl, nh: int, keep_last: bool):
 
 def _plain_body_text(tbl, nh: int, keep_last: bool):
     """본문 칸의 강조 글자색(accent)을 기본 글자색으로. 늘린 열·행이 모두 주황 글자가 되어
-    밝은 바탕에서 잘 안 읽히던 문제를 막는다(합계 행은 그대로)."""
+    밝은 바탕에서 잘 안 읽히던 문제를 막는다(합계 행은 그대로).
+    강조 열의 굵은 글꼴도 보통 굵기로 — 레이아웃에서 우연히 그 자리였던 열만 굵어지던 문제."""
     trs = tbl._tbl.findall(qn("a:tr"))[nh:]
     if keep_last and len(trs) >= 2:
         trs = trs[:-1]
@@ -562,6 +591,9 @@ def _plain_body_text(tbl, nh: int, keep_last: bool):
                 for rpr in tc.iter(qn(tag)):
                     sf = rpr.find(qn("a:solidFill"))
                     if sf is not None and len(sf) and (sf[0].get("val") or "").startswith("accent"):
+                        for face in rpr:
+                            if (face.get("typeface") or "").endswith(" Bold"):
+                                face.set("typeface", face.get("typeface")[:-len("Bold")] + "Medium")
                         sf[0].tag = qn("a:schemeClr")
                         sf[0].set("val", "tx1")
                         for m in list(sf[0]):

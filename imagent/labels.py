@@ -12,7 +12,7 @@ AREA = {"assumptions": "가정", "model_inputs": "모델 입력", "planning": "�
         "market": "시장", "building": "건축 규모", "revenue": "수입", "cost": "사업비", "returns": "수익률",
         "funding": "자금 조달", "finance": "자금 조달", "narrative": "서술 문장", "estimates": "추정값",
         "leasing": "임대 시장", "rates": "금리", "exit": "매각", "operating": "운영", "tenancy": "임차",
-        "location": "입지", "images": "이미지", "parties": "참여사", "monthly": "월별 원장", "deal": "딜 정보",
+        "location": "입지", "images": "이미지", "parties": "참여사", "monthly": "월별 원장", "deal": "딜 정보", "scale": "규모검토",
         "structure": "투자 구조", "model_flags": "모델 경고", "dd": "실사", "key_sources": "주요 출처",
         "hotel": "호텔 운영", "risk": "리스크", "sens": "민감도", "tables": "표"}
 
@@ -112,6 +112,13 @@ LEAF = {
     "sens.tornado_metric": "토네이도 기준 지표", "sens.tornado_top": "가장 민감한 변수", "sens.tornado_top_swing": "가장 민감한 변수 변동폭",
     "sens.tornado_unit": "토네이도 단위", "site.address_input": "입력 주소", "site.dong": "법정동", "site.jibun_address": "지번 주소",
     "site.lat": "위도", "site.lon": "경도", "site.legal_dong_code": "법정동 코드", "site.pnu": "필지 고유번호", "site.road_address": "도로명 주소",
+    "scale.bcr_limit_pct": "건폐율 상한(%)", "scale.far_limit_pct": "용적률 상한(%)", "scale.far_pct": "규모검토 용적률(%)",
+    "scale.gfa_above_m2": "규모검토 지상 연면적(㎡)", "scale.floors": "규모검토 지상 층수", "scale.height_m": "규모검토 높이(m)",
+    "scale.plate_m2": "기준층 면적(㎡)", "scale.parking_spaces": "법정 주차 대수", "scale.binding": "규모를 정한 제한",
+    "scale.basis": "규모검토 계산 기준", "scale.scheme": "고른 배치안", "scale.limits_note": "규모검토에서 보지 않은 것", "scale.count": "배치안 동 수", "scale.floors_below": "배치안 지하 층수",
+    "scale.bcr_pct": "배치안 건폐율(%)", "scale.gfa_total_m2": "배치안 전체 연면적(㎡)", "images.massing_3d": "3차원 배치 그림", "images.massing_site": "배치도",
+    "images.massing_plan": "기준층 평면", "images.massing_section": "단면도", "images.massing_elev": "입면도", "assumptions.bcr_pct": "적용 건폐율(%)", "assumptions.height_limit_m": "최고높이 입력(m)",
+    "assumptions.floor_height_m": "층고 입력(m)",
     "dd.checked_count": "실사 확인 항목 수", "dd.open_count": "실사 남은 항목 수", "deal.sector": "섹터", "deal.track": "트랙",
     "key_sources.count": "주요 출처 수", "images.comps_map": "사례 지도", "images.location_map": "위치도", "images.plan_map": "주변 개발 지도",
 }

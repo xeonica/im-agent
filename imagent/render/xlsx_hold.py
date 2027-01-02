@@ -16,7 +16,7 @@ from openpyxl.utils import get_column_letter as CL
 
 from ..model import operating_hold as O
 from ..model.rent_roll import ym
-from .xlsx_model import DARK, GOLD, F_BOLD, F_IN, F_NOTE, INFILL, NUM, PCT, Book, _head, _section
+from .xlsx_model import DARK, GOLD, F_BOLD, F_IN, F_NOTE, INFILL, NUM, PCT, Book, PYROUND, _head, _section
 
 C0 = 3          # CashFlow: 0년차(매입) 열(C), 1년차는 D
 AR_CF = 8       # A&R: 현금흐름 블록 시작 열(H)
@@ -30,8 +30,15 @@ INPUTS = [
     ("보유·매각", [("hold_years", True), ("exit_cap_pct", True), ("exit_cost_pct", True)]),
     ("대출", [("ltv_pct", True), ("loan_rate_pct", True), ("loan_fee_pct", True), ("amort_years", False),
             ("io_years", False)]),
+    ("부가세·보수", [("bldg_ratio_pct", False), ("acq_fee_pct", False), ("setup_fee", False), ("trustee_fee_pct", False),
+                ("admin_fee_pct", False), ("sales_fee_pct", False)]),
+    ("재임대 비용", [("ti_ppy", False), ("lc_months", False), ("downtime_months", False), ("renewal_pct", False),
+                ("lease_term_years", False), ("wale_yr", False)]),
     ("목표", [("target_irr_pct", False)]),
 ]
+# 수식으로 옮기지 않은 입력 — 값이 있으면 Results 맨 위에 경고를 띄운다(엑셀 수식과 PPT 값이 달라지므로)
+ENGINE_ONLY = ("refi_year", "refi_ltv_pct", "mezz_ltv_pct", "rate_change_pct", "dscr_covenant", "ltv_covenant_pct",
+               "prepay_fee_pct", "dsra_months", "deposit_reserve_pct", "sales_ppy", "pct_rent_pct")
 
 
 # 복합건물: 엔진에 넣는 건물 전체 값 = 용도별 값의 가중평균(mixed_hold.mix 와 같은 식)
@@ -330,7 +337,26 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
                                             f"*(1+rent_growth_pct/100)^INT(({ref('year', c)}-1)/MAX(1,ROUND(N(rent_step_years),0)))")
         line("mgmt", "관리비 수입", lambda y, c: f"nla_py*mgmt_ppy*12/1E8*occupancy_pct/100*(1+opex_growth_pct/100)^({ref('year', c)}-1)")
     line("other", "기타수입", lambda y, c: f"N(other_income)*(1+rent_growth_pct/100)^({ref('year', c)}-1)")
-    line("egi", "총수입(EGI)", lambda y, c: f"{ref('rent', c)}+{ref('mgmt', c)}+{ref('other', c)}", bold=True)
+    # 재임대(엔진 leasing_costs): 만기 면적 × (1 − 재계약률) × 단가. k = 만기 회차 수(평균 임대 기간마다 반복)
+    def turnover(y, c):
+        Y1, T_ = ref("year", c), "N(lease_term_years)"
+
+        def hits(area, rem):
+            cnt = lambda yy: f"({yy}>={rem})*(INT(({yy}-{rem})/{T_}+1E-9)+1)"     # noqa: E731
+            once = f"SUMPRODUCT({area}*({rem}>0)*({rem}<={Y1})*({rem}>{Y1}-1))"
+            many = f"SUMPRODUCT({area}*({rem}>0)*(({cnt(Y1)}-{cnt('(' + Y1 + '-1)')})>0))"
+            return f"IF({T_}>0,{many},{once})"
+        if leases is not None:
+            return hits("rr_area", "rr_rem")
+        occ_area = "nla_py*occupancy_pct/100"
+        n = f"MAX(1,{PYROUND('(2*wale_yr-1)')})"
+        return (f"IF(N(wale_yr)>0,{hits(f'(ROW($1:$60)<={n})*{occ_area}/{n}', 'ROW($1:$60)')},"
+                f"IF({T_}>0,{occ_area}/MAX({T_},1E-9),0))")
+    mkt = lambda c: f"rent_ppy*(1+rent_growth_pct/100)^INT(({ref('year', c)}-1)/MAX(1,ROUND(N(rent_step_years),0)))"  # noqa: E731
+    line("newa", "새 임차 면적(만기 − 재계약)", lambda y, c: f"({turnover(y, c)})*(1-N(renewal_pct)/100)", unit="평", fmt="#,##0")
+    line("down", "재임대 공실 손실", lambda y, c: f"{ref('newa', c)}*{mkt(c)}*MIN(N(downtime_months),12)/1E8")
+    line("egi", "총수입(EGI)",
+         lambda y, c: f"{ref('rent', c)}-{ref('down', c)}+{ref('mgmt', c)}+{ref('other', c)}", bold=True)
     line("opex", "운영비용", lambda y, c: f"(nla_py*opex_ppy*12/1E8+N(holding_tax)+N(insurance))*(1+opex_growth_pct/100)^({ref('year', c)}-1)")
     line("noi", "NOI", lambda y, c: f"{ref('egi', c)}-{ref('opex', c)}", bold=True)
     if segs:        # 복합건물: 해마다 용도별 NOI 비중으로 가중한 Cap(용도별 NOI ÷ 용도별 Cap 의 합 = NOI ÷ 이 Cap)
@@ -340,9 +366,16 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
             f"((1+rent_growth_pct/100)^INT(({ref('year', c)}-1)/MAX(1,ROUND(N(rent_step_years),0)))*mix_va"
             f"+(1+opex_growth_pct/100)^({ref('year', c)}-1)*mix_vb)*100+exit_cap_pct-cap_base"), unit="%", fmt="0.0000")
     capf = (lambda col: f"{col}{R['cap']}") if segs else (lambda col: "exit_cap_pct")     # noqa: E731
+    line("noix", "매각 평가 NOI(재임대 공실 손실 전)", lambda y, c: f"{ref('noi', c)}+{ref('down', c)}")
     line("capex", "자본적지출", lambda y, c: f"{ref('egi', c)}*capex_pct/100")
-    line("am", "운용보수", lambda y, c: "am_amt")
-    line("cfbd", "대출 전 현금흐름", lambda y, c: f"{ref('noi', c)}-{ref('capex', c)}-{ref('am', c)}", bold=True)
+    line("am", "운용보수 등(연)", lambda y, c: "am_amt")
+    line("tilc", "재임대 비용(TI·LC)",
+         lambda y, c: (f"{ref('newa', c)}*(N(ti_ppy)*(1+opex_growth_pct/100)^({ref('year', c)}-1)"
+                       f"+{mkt(c)}*N(lc_months))/1E8"))
+    line("cfbd", "대출 전 현금흐름",
+         lambda y, c: f"{ref('noi', c)}-{ref('capex', c)}-{ref('am', c)}-{ref('tilc', c)}", bold=True)
+    line("vat_in", "매입 부가세 환급(1년차)", lambda y, c: "vat_amt" if y == 1 else "0")
+    line("ucop", "무차입 운용 현금흐름", lambda y, c: f"{ref('cfbd', c)}+{ref('vat_in', c)}")
     sec("대출")
     rb = row[0]
     line("bal0", "기초 잔액", lambda y, c: "loan_amt" if y == 1 else f"{yc(y - 1)}{rb + 3}")
@@ -363,17 +396,17 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
         line("dep_bal", "보증금 기말 잔액", lambda y, c: "dep_amt")
     line("dep_in", "보증금 증감(받은 보증금 − 돌려준 보증금)",
          lambda y, c: f"{ref('dep_bal', c)}-" + ("dep_amt" if y == 1 else f"{yc(y - 1)}{R['dep_bal']}"))
-    line("eqop", "자기자본 운용 현금흐름", lambda y, c: f"{ref('cfbd', c)}-{ref('ds', c)}+{ref('dep_in', c)}", bold=True)
+    line("eqop", "자기자본 운용 현금흐름", lambda y, c: f"{ref('ucop', c)}-{ref('ds', c)}+{ref('dep_in', c)}", bold=True)
     sec("매각(보유기간 말)")
     line("exit_v", "매각가", lambda y, c: None if y == Y else
-         f"IF({ref('year', c)}=hold_years,{yc(y + 1)}{R['noi']}/({capf(yc(y + 1))}/100),0)")
+         f"IF({ref('year', c)}=hold_years,{yc(y + 1)}{R['noix']}/({capf(yc(y + 1))}/100),0)")
     line("exit_c", "매각비용", lambda y, c: None if y == Y else f"{ref('exit_v', c)}*exit_cost_pct/100")
     line("exit_n", "순매각대금", lambda y, c: None if y == Y else f"{ref('exit_v', c)}-{ref('exit_c', c)}")
     line("payoff", "대출 상환(잔액)", lambda y, c: f"IF({ref('year', c)}=hold_years,{ref('bal1', c)},0)")
     line("dep_out", "보증금 승계(매수자, 기말 잔액)", lambda y, c: f"IF({ref('year', c)}=hold_years,{ref('dep_bal', c)},0)")
     sec("수익률용 현금흐름")
-    line("ucf", "무차입 현금흐름", lambda y, c: f"IF({ref('year', c)}<=hold_years,{ref('cfbd', c)}+N({ref('exit_n', c)}),0)",
-         c0="-(purchase_price+acq_amt)", bold=True)
+    line("ucf", "무차입 현금흐름", lambda y, c: f"IF({ref('year', c)}<=hold_years,{ref('ucop', c)}+N({ref('exit_n', c)}),0)",
+         c0="-basis_amt", bold=True)
     line("lcf", "자기자본(세전 레버드) 현금흐름",
          lambda y, c: (f"IF({ref('year', c)}<=hold_years,{ref('eqop', c)}+N({ref('exit_n', c)})-{ref('payoff', c)}"
                        f"-{ref('dep_out', c)},0)"), c0="-eq_amt", bold=True)
@@ -394,8 +427,12 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
         ("loan_amt", "선순위 대출", "purchase_price*ltv_pct/100"),
         ("fee_amt", "대출 수수료", "loan_amt*loan_fee_pct/100"),
         ("dep_amt", "임대보증금 승계", dep_f),
-        ("am_amt", "운용보수(연)", "purchase_price*N(am_fee_pct)/100"),
-        ("eq_amt", "자기자본", "purchase_price+acq_amt+fee_amt-loan_amt-dep_amt"),
+        ("am_amt", "운용·신탁·사무·판매보수(연)",
+         "purchase_price*(N(am_fee_pct)+N(trustee_fee_pct)+N(admin_fee_pct)+N(sales_fee_pct))/100"),
+        ("vat_amt", "매입 부가세(건물분 10%, 1년차 환급)", "purchase_price*N(bldg_ratio_pct)/100*0.1"),
+        ("acqfee_amt", "매입보수 + 설정·설립비", "purchase_price*N(acq_fee_pct)/100+N(setup_fee)"),
+        ("basis_amt", "총 취득원가(대출 수수료 전)", "purchase_price+acq_amt+acqfee_amt+vat_amt"),
+        ("eq_amt", "자기자본", "basis_amt+fee_amt-loan_amt-dep_amt"),
         ("io_eff", "적용 거치기간(분할상환일 때만)", "IF(N(amort_years)>0,N(io_years),0)"),
         ("pay_amt", "연 원리금(분할상환 구간)",
          "IF(N(amort_years)>0,IF(loan_rate_pct=0,loan_amt/amort_years,"
@@ -423,19 +460,19 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
         rw = 4 + i
         wa.cell(rw, 1, n)
         cap_n = f"INDEX(cf_cap,A{rw}+1)" if segs else "exit_cap_pct"
-        wa.cell(rw, 2, f"=INDEX(cf_noi,A{rw}+1)/({cap_n}/100)").number_format = NUM
+        wa.cell(rw, 2, f"=INDEX(cf_noix,A{rw}+1)/({cap_n}/100)").number_format = NUM
         for j in range(Y + 1):
             lc, uc = AR_CF + j, AR_CF + Y + 2 + j
             if j == 0:
                 wa.cell(rw, lc, "=-eq_amt")
-                wa.cell(rw, uc, "=-(purchase_price+acq_amt)")
+                wa.cell(rw, uc, "=-basis_amt")
             else:
                 cc = yc(j)
-                ex = (f"CashFlow!{yc(j + 1)}{R['noi']}/({('CashFlow!' + capf(yc(j + 1))) if segs else 'exit_cap_pct'}/100)"
+                ex = (f"CashFlow!{yc(j + 1)}{R['noix']}/({('CashFlow!' + capf(yc(j + 1))) if segs else 'exit_cap_pct'}/100)"
                       f"*(1-exit_cost_pct/100)" if j < Y else "0")
                 wa.cell(rw, lc, f"=IF({j}<$A{rw},CashFlow!{cc}{R['eqop']},IF({j}=$A{rw},CashFlow!{cc}{R['eqop']}+{ex}"
                                 f"-CashFlow!{cc}{R['bal1']}-CashFlow!{cc}{R['dep_bal']},0))")
-                wa.cell(rw, uc, f"=IF({j}<$A{rw},CashFlow!{cc}{R['cfbd']},IF({j}=$A{rw},CashFlow!{cc}{R['cfbd']}+{ex},0))")
+                wa.cell(rw, uc, f"=IF({j}<$A{rw},CashFlow!{cc}{R['ucop']},IF({j}=$A{rw},CashFlow!{cc}{R['ucop']}+{ex},0))")
             wa.cell(rw, lc).number_format = wa.cell(rw, uc).number_format = NUM
         L0, L1 = CL(AR_CF), CL(AR_CF + Y)
         U0, U1 = CL(AR_CF + Y + 2), CL(AR_CF + 2 * Y + 2)
@@ -466,8 +503,8 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
     ws["A1"] = f"매입·보유·매각 수지 — {title}".strip(" —")
     ws["A1"].font = Font(bold=True, size=14)
     ws["A2"] = ("모든 값은 Inputs 가정에서 수식으로 계산됩니다. '엔진 값'은 프로그램이 이 파일을 만든 시점의 파이썬 "
-                "계산값이고, 가정을 바꾸면 차이가 생기는 게 정상입니다. 매입 부가세·중순위·변동금리·약정 유보·DSRA·펀드 보수·"
-                "보증금 예치·리파이낸싱·재임대 비용은 엔진에만 있어 넣으면 차이가 납니다.")
+                "계산값이고, 가정을 바꾸면 차이가 생기는 게 정상입니다. 중순위·변동금리·약정 유보·DSRA·중도상환수수료·보증금 예치·"
+                "리파이낸싱·매출 연동 임대료는 엔진에만 있어, 그 값이 있으면 아래에 경고가 나옵니다.")
     ws["A2"].font = F_NOTE
     _head(ws, 3, ["항목", "값", "단위", "엔진 값", "차이"], [36, 16, 8, 14, 12])
     rr = [4]
@@ -499,11 +536,16 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
     ws.cell(rr[0], 2, "=n_missing")
     ws.cell(rr[0], 3, "개")
     rr[0] += 1
+    only = [O.SPEC[k][2].split("(")[0].strip() for k in ENGINE_ONLY if p.get(k)]
+    if only:
+        ws.cell(rr[0], 1, "주의: 엑셀 수식에 없는 입력").font = F_BOLD
+        ws.cell(rr[0], 2, ", ".join(only) + " — 아래 '값'에는 빠져 있으니 '엔진 값'(PPT 와 같음)을 쓰세요").font = Font(bold=True, color="C00000")
+        rr[0] += 1
     rsec("수입")
     out("1년차 총수입(EGI)", first.format("egi"), engine=E.get("egi_y1"))
     out("1년차 NOI", first.format("noi"), engine=E.get("noi_y1"), bold=True, name="o_noi1")
     out("매입 Cap(1년차 NOI ÷ 매입가)", "o_noi1/purchase_price*100", "%", E.get("going_in_cap_pct"), PCT, name="o_gic")
-    out("매각 기준 NOI(보유기간 다음 해)", "INDEX(cf_noi,hold_years+1)", engine=E.get("noi_fwd"), name="o_fwd")
+    out("매각 기준 NOI(보유기간 다음 해)", "INDEX(cf_noix,hold_years+1)", engine=E.get("noi_fwd"), name="o_fwd")
     out("평당 매입가", "purchase_price*1E4/nla_py", "만원/평", E.get("price_ppy"), "#,##0")
     if segs:
         out("용도별 가치 합(1년차 용도별 NOI ÷ 용도별 Cap)", "SUM(seg_val)-(N(holding_tax)+N(insurance))/(cap_base/100)",
@@ -514,6 +556,8 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
     out("매입가", "purchase_price", engine=E.get("price"))
     out("취득부대비용", "acq_amt", engine=E.get("acq"))
     out("선순위 대출", "loan_amt", engine=E.get("loan"))
+    out("매입 부가세(1년차 환급)", "vat_amt", engine=E.get("vat"))
+    out("매입보수 + 설정·설립비", "acqfee_amt", engine=(E["acq_fee"] + E["setup"]) if E else None)
     out("대출 수수료", "fee_amt", engine=E.get("loan_fee"))
     out("임대보증금 승계", "dep_amt", engine=E.get("deposits"))
     out("자기자본", "eq_amt", engine=E.get("equity"), bold=True)
@@ -567,7 +611,7 @@ def add_hold_model(wb, p: dict, res: dict | None, title: str = "", leases: list[
         ws.cell(rr[0], 2, f"={G}{f})")
         rr[0] += 1
     rsec("검산(0 이어야 정상)")
-    out("조달 − 사용(매입 시점)", "(eq_amt+loan_amt+dep_amt)-(purchase_price+acq_amt+fee_amt)", engine=0.0, fmt="0.000000")
+    out("조달 − 사용(매입 시점)", "(eq_amt+loan_amt+dep_amt)-(purchase_price+acq_amt+acqfee_amt+vat_amt+fee_amt)", engine=0.0, fmt="0.000000")
     out("원금 상환 + 매각 시 잔액 − 대출액",
         "SUMPRODUCT((cf_year<=hold_years)*cf_prin)+INDEX(cf_bal1,hold_years)-loan_amt", engine=0.0, fmt="0.000000")
     out("자기자본 CF 합 − (무차입 합 − 수수료 − 이자)",

@@ -1,0 +1,83 @@
+# 자산별 가정 추정에 쓰는 공개 사례·기준. 모든 값은 언론·공시·법령에서 읽은 것이고 우리가 만든 숫자는 없다.
+# 새 사례를 넣을 때: 수전용량(grid_mw)과 IT 용량(it_mw)을 섞지 말 것 — 보도마다 어느 쪽인지 다르다.
+as_of: "2026-12-28"
+land:
+  realization_pct:            # 토지 공시지가 ÷ 시세. 지역·용도별 실제 비율은 다르다
+    value: 65.5
+    text: "토지 공시가격 현실화율 65.5%(전국, 2026·2027년 같은 값)"
+    url: "https://khan.co.kr/article/202612152116005"
+    date: "2026-12-15"
+datacenter:
+  # region: metro = 서울·경기·인천, nonmetro = 그 밖. gfa_m2 = 연면적
+  projects:
+    - {name: "하남 데이터센터", region: metro, gfa_m2: 41919, grid_mw: 40, it_mw: 25.44, url: "https://www.mkif.com/assets/mkif/ko-kr/investor-centre/public-filings-and-reports/2024/ir-release-2407-investment-in-hdc-kor.pdf", date: "2024-07-30"}
+    - {name: "가산 아이윌 데이터센터", region: metro, gfa_m2: 36518, grid_mw: 40, it_mw: 26, url: "https://www.ai-dc.co.kr/data-centers/kt-cloud-gasan-ai", date: "2026-12-21"}
+    - {name: "안산 초지동 데이터센터", region: metro, gfa_m2: 49591, grid_mw: 40, url: "https://www.thefairnews.co.kr/news/articleView.html?idxno=43082"}
+    - {name: "용인 죽전 데이터센터", region: metro, gfa_m2: 99125, grid_mw: 100, it_mw: 64, total_cost_100m: 13000, url: "https://www.fnnews.com/news/202510241008573968", date: "2025-10-24"}
+    - {name: "장성 파인데이터센터 1단계", region: nonmetro, gfa_m2: 24244, site_m2: 32082, grid_mw: 26, it_mw: 16.7, total_cost_100m: 3959, url: "http://news.bizwatch.co.kr/article/real_estate/2025/12/16/0033", date: "2025-12-16"}
+    - {name: "분당 IDC", region: metro, gfa_m2: 8816, grid_mw: 9.75, url: "https://www.newspim.com/news/view/20250710000680", date: "2025-07-10"}
+    - {name: "케이스퀘어 가산", region: metro, grid_mw: 40, it_mw: 26, url: "https://zdnet.co.kr/view/?no=20250926172539", date: "2025-09-26"}
+    - {name: "부천삼정 AI 허브센터", region: metro, grid_mw: 9.8, it_mw: 7, url: "https://www.newsvalue.kr/news/articleView.html?idxno=23739", date: "2026-05-21"}
+    - {name: "군산 AI 데이터센터 1단계", region: nonmetro, it_mw: 60, total_cost_100m: 8700, url: "https://www.hankyung.com/article/202609289614i", date: "2026-09-28"}
+  # stage: closed 체결 · preferred 우선협상 · forward 선매매 약정(준공 뒤 이행)
+  deals:
+    - {name: "하남 데이터센터", region: metro, price_100m: 7340, grid_mw: 40, it_mw: 25.44, stage: closed, date: "2024-07", url: "https://www.mkif.com/assets/mkif/ko-kr/investor-centre/public-filings-and-reports/2024/ir-release-2407-investment-in-hdc-kor.pdf"}
+    - {name: "가산 아이윌 데이터센터", region: metro, price_100m: 7000, grid_mw: 40, it_mw: 26, stage: preferred, date: "2026-12", url: "https://m.sedaily.com/article/20129328", note: "7,000억원 초반 제안, 실사 중"}
+    - {name: "에포크 안양센터", region: metro, price_100m: 8400, grid_mw: 40, it_mw: 26, stage: preferred, date: "2026-01", url: "https://www.etoday.co.kr/news/view/2628188"}
+    - {name: "군산 AI 데이터센터 1단계", region: nonmetro, price_100m: 12700, it_mw: 60, stage: forward, date: "2026-10", url: "https://dealsite.co.kr/articles/169963", note: "2028년 9월 이행 예상. 60MW 는 IT 용량으로 보도됨(증권사 표는 수전용량으로 적음)"}
+    - {name: "분당 IDC", region: metro, price_100m: 315, grid_mw: 9.75, stage: closed, date: "2025-07", url: "https://www.newspim.com/news/view/20250710000680", exclude: "소형 노후 시설이라 신축 단가에서 뺌"}
+    - {name: "SK AX 판교 데이터센터", region: metro, price_100m: 5068, grid_mw: 30, stage: closed, date: "2025-05", url: "https://dealsite.co.kr/articles/142118", exclude: "계열사 사이 거래이고 IT 용량을 확인하지 못해 뺌"}
+  rent_kw_month:
+    value: 250000
+    text: "수도권 평균 상면 임대료 kW당 월 25만원(2025년, CBRE). 비수도권 값은 공개된 것을 찾지 못함"
+    url: "https://research.bit-planet.kr/r/ai-data-center-map-korea-20260917"
+    date: "2026-07-13"
+  build_cost_usd_m_per_mw:
+    low: 8.5
+    base: 10.6
+    high: 13.2
+    text: "한국 데이터센터 건설비 MW당 미화 850만~1,320만 달러, 중간 1,060만 달러(Cushman & Wakefield 2026)"
+    url: "https://www.cushmanwakefield.com/en/singapore/news/apac-dc-market-faces-structural-cost-shift-amid-rising-ai-requirements"
+    date: "2026-04-01"
+  grid_rules:
+    impact_mw: 10
+    impact_text: "10MW 이상 전기를 쓰려는 사업자는 전력계통영향평가 대상(분산에너지법 시행령 제25조, 대상 지역 안)"
+    impact_url: "https://www.law.go.kr/법령/분산에너지활성화특별법시행령"
+    exempt_mw: 50
+    exempt_from: "2027-03-10"
+    exempt_text: "비수도권 AI 데이터센터는 계약전력 50MW 이하면 면제하는 안(2027-03-10 시행 예정, 시행령은 입법예고 단계라 바뀔 수 있음)"
+    exempt_url: "https://www.lawtimes.co.kr/news/articleView.html?idxno=230716"
+    mv_cap_mw: 40
+    mv_text: "40MW 를 넘으면 154kV 로 받아야 하고, 10~40MW 의 22.9kV 공급은 변전소 여유가 있을 때만(한전 기본공급약관 제23조, 2차 자료로 확인)"
+    mv_url: "https://www.aiagentlabs.co.kr/insights/power-track-40mw"
+    notice: {"5": 1, "10": 2, "100": 3, "300": 4}      # MW 이상 → 사용 예정일 몇 년 전까지 요청
+    notice_text: "전기를 많이 쓰려면 5MW 이상 1년, 10MW 이상 2년, 100MW 이상 3년, 300MW 이상 4년 전에 한전에 요청(전기사업법 시행령)"
+    notice_url: "https://www.law.go.kr/법령/전기사업법시행령"
+# 자산마다 사업성 계산에 꼭 필요한 값과, 근거를 어디서 얻는지. how: trades 실거래로 추정 · model 기존 추정기 · evidence 위 사례 · ask 사람이 받아야 함
+needs:
+  datacenter:
+    - {key: capacity_mw, label: "목표 수전용량", unit: MW, how: evidence}
+    - {key: price_per_mw, label: "MW당 매각가", unit: 억원/MW, how: evidence}
+    - {key: grid_reply, label: "전력 공급 가능 용량", unit: MW, how: ask, from: "한전 전기사용예정통지 회신"}
+    - {key: tenant, label: "임차인 또는 선매입 의향", how: ask, from: "임대차 의향서, 선매매 약정"}
+  office:
+    - {key: rent_ppy, label: "임대료", unit: 만원/평/월, how: model}
+    - {key: exit_cap_pct, label: "매각 Cap", unit: "%", how: model}
+    - {key: sale_price_ppy, label: "주변 업무시설 매매 단가", unit: 만원/평, how: trades}
+  housing:
+    - {key: sale_price_ppy, label: "분양 단가(전용)", unit: 만원/평, how: trades}
+    - {key: unit_mix, label: "평형 구성", how: ask, from: "규모검토 배치안"}
+  officetel:
+    - {key: sale_price_ppy, label: "분양 단가(전용)", unit: 만원/평, how: trades}
+    - {key: unit_mix, label: "호실 구성", how: ask, from: "규모검토 배치안"}
+  logistics:
+    - {key: sale_price_ppy, label: "주변 창고 매매 단가", unit: 만원/평, how: trades}
+    - {key: rent_ppy, label: "상온·저온 임대료", unit: 만원/평/월, how: ask, from: "물류 임대차 시장 보고서, 임차 의향서"}
+  hotel:
+    - {key: adr, label: "객실 단가", unit: 원, how: ask, from: "한국호텔업협회 호텔업운영현황, 운영사 제안"}
+    - {key: occupancy, label: "객실 점유율", unit: "%", how: ask, from: "한국호텔업협회 호텔업운영현황, 운영사 제안"}
+  senior:
+    - {key: deposit_ppy, label: "입주 보증금", unit: 만원/평, how: ask, from: "주변 노인복지주택 모집 공고"}
+    - {key: monthly_fee, label: "월 생활비", unit: 만원, how: ask, from: "주변 노인복지주택 모집 공고, 운영사 제안"}
+  retail:
+    - {key: sale_price_ppy, label: "주변 상가 매매 단가", unit: 만원/평, how: trades}

@@ -24,6 +24,7 @@ COMMON = dict([
     A("acq_tax_relief_pct", "%", "취득세 감면율(예: 적격 현물출자·공원부지)"),
     A("land_price_krw_m2", "원/㎡", "토지 공시지가(보유세·부가세 안분용)"),
     A("land_price_growth_pct", "%", "공시지가 연 상승률"),
+    A("bldg_std_price_krw_m2", "원/㎡", "건물 기준시가(㎡당, 분양가 부가세 안분용 — 비우면 기준 엑셀 값 2,419,990원)"),
     A("start_date", None, "토지 취득(사업 시작) 월 YYYY-MM — 보유세 납부월 계산용"),
     A("months_to_start", "개월", "토지 취득 → 착공 개월 수"),
     A("permit_done_month", "개월", "토지 취득 → 인허가 완료 개월 수(없으면 착공월)"),
@@ -54,7 +55,7 @@ COMMON = dict([
     A("eviction_cost", "억원", "명도·이주비(착공 전 균등)"),
     A("demolition_cost", "억원", "철거공사비(기존 건축물 철거, 착공 전 균등)"),
     A("public_contribution_cost", "억원", "공공기여·기부채납 비용(공사기간 균등)"),
-    ("other_dev_cost", (["assumptions.other_dev_cost"], "억원",
+    ("other_dev_cost", (["assumptions.other_dev_cost", "estimates.other_dev_cost"], "억원",
                         "기타 사업비(항목 미상, 공사기간 균등) — 비우면 고시 총지출이 있을 때 그 차액으로 자동 산정")),
     A("bridge_senior", "억원", "브릿지론 선순위(후순위는 부족분으로 자동 산정)"),
     A("bridge_rate_pct", "%", "브릿지론 금리(연)"),
@@ -90,7 +91,7 @@ COMMON = dict([
     A("target_margin_pct", "%", "목표 사업이익률(매출 대비, 최대 토지비 계산용)"),
 ])
 COMMON_OPTIONAL = {"floors_above", "floors_below", "permit_cost", "far_pct", "below_ratio_pct", "gfa_total_m2", "gfa_above_m2", "acq_tax_relief_pct", "land_price_krw_m2",
-                   "land_price_growth_pct", "start_date", "permit_done_month", "contingency_pct", "advisory_cost",
+                   "land_price_growth_pct", "bldg_std_price_krw_m2", "start_date", "permit_done_month", "contingency_pct", "advisory_cost",
                    "amc_fee_pct", "levies", "art_cost", "admin_monthly", "overcrowded_zone", "equity_b", "equity_c",
                    "profit_share_a", "profit_share_b", "profit_share_c", "trust_fee_pct", "bridge_senior",
                    "bridge_rate_pct", "bridge_fee_pct", "pf_b_limit", "pf_b_rate_pct", "pf_c", "pf_c_rate_pct",
@@ -213,7 +214,7 @@ def notice_fit(deal, p, res, kind):
     '고시 총지출 맞춤 감액(모델 추정 초과분)' 줄로 빼서 다시 계산(금융비가 따라 바뀌어 몇 번 반복).
     감액은 표에 별도 줄로 보이고, 어느 분류가 고시 대비 큰지 검토 메모에 남긴다. 사용자가 기타 사업비를 넣었으면 건드리지 않는다."""
     B = deal.val("planning.notice_cost_total_100m")
-    user = not deal.get("assumptions.other_dev_cost").is_blank
+    user = any(not deal.get(f"{g}.other_dev_cost").is_blank for g in ("assumptions", "estimates"))      # 사람이 준 값이거나 근거와 함께 넘어온 추정
     deal.meta["notice_fit"] = None
     if user or not isinstance(B, (int, float)) or res is None:
         deal.set("cost.other_dev_notice", Fact.blank(note="고시 총지출 없음 또는 사용자 입력"))
@@ -365,7 +366,7 @@ def run(deal, name, kind, spec, optional, extra_outputs=(), structure_rows=None,
         {"key": "note", "label": "비고", "w": 2}],
         [{"item": a, "amount": mf(b), "note": {"브릿지론 선순위": "토지 취득 시 인출, 착공 시 본PF로 상환",
                                                "브릿지론 후순위": "토지비·착공 전 비용 부족분(이자 선취 포함)",
-                                               "본PF Tr.A": "착공 시 일시 인출, 청산 시 상환",
+                                               "본PF Tr.A": "착공 시 일시 인출, " + ("분양대금으로 중도 상환" if res and res.get("pf_early_repaid") else "청산 시 상환"),
                                                "본PF Tr.B(부족분 인출)": "착공~청산 사이 월별 부족분",
                                                "본PF Tr.C(후순위)": "착공 시 인출, 청산 때 Tr.A·B 다음 상환",
                                                "시공사 분양불": "공사비 중 분양대금으로 지급하는 몫"}.get(a, "")}

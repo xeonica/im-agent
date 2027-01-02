@@ -161,7 +161,7 @@ def build(res: dict, start: str | None = None) -> dict:
     ]
     cap = [("토지 자산화", sum(land_c)), ("건물 자산화", sum(bldg_c)), ("건설자금이자(자산화)", sum(cap_fin)),
            ("비용 처리", sum(exp_c)), ("이자비용(준공 후)", sum(exp_fin)), ("감가상각비(보유 중)", sum(dep))]
-    # 법인세: 엔진이 세전이익 − PFV 배당소득공제(법인세법 제51조의2)로 낸 값(청산 월). 산정 내역을 그대로 싣는다
+    # 법인세: 엔진이 세전이익 − PFV 배당소득공제(조세특례제한법 제104조의31, 옛 법인세법 제51조의2)로 낸 값(청산 월). 산정 내역을 그대로 싣는다
     pre_tax = sum(ni) + sum(tax)
     td = res.get("tax_detail") or {}
     div = td.get("dividend", 0.0)

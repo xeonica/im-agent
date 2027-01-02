@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import re
 import time
@@ -216,3 +217,73 @@ async def fetch(pathname: str) -> tuple[bytes, str]:
     if inspect.isawaitable(res):
         res = await res
     return res.body, CONTENT_TYPES.get(Path(pathname).suffix, "application/octet-stream")
+
+
+def put_json(name: str, data: dict, folder: Path) -> None:
+    """서버가 다시 쓸 작은 자료(지역 기준 등). Blob 이 있으면 비공개로, 없으면 로컬 폴더에. 내려받기 링크(im/)로는 열리지 않는다."""
+    body = json.dumps(data, ensure_ascii=False).encode()
+    if blob_enabled():
+        from vercel.blob.sync import put_blob
+        put_blob(name, body, access="private", content_type="application/json", allow_overwrite=True, cache_control_max_age=60)
+        return
+    p = Path(folder) / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(body)
+
+
+def get_json(name: str, folder: Path) -> dict | None:
+    if blob_enabled():
+        from vercel.blob import BlobNotFoundError
+        from vercel.blob.sync import get_blob
+        try:
+            return json.loads(get_blob(name, access="private").body)
+        except BlobNotFoundError:
+            return None
+    p = Path(folder) / name
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
+# ------------------------------------------------------------------ 사업 파일: 고칠 때마다 새 판을 남긴다
+def _versions(folder_name: str, folder: Path) -> list[str]:
+    if blob_enabled():
+        from vercel.blob.sync import query_blobs
+        return sorted(b.pathname for b in query_blobs(prefix=folder_name + "/") if b.pathname.endswith(".json"))
+    return sorted(str(p.relative_to(folder).as_posix()) for p in (Path(folder) / folder_name).glob("*.json"))
+
+
+def put_version(folder_name: str, rev: int, data: dict, folder: Path) -> None:
+    """folder_name 아래에 rev 번째 판을 새 파일로 둔다. 같은 판이 이미 있으면 VersionConflict(다른 곳에서 먼저 고친 것)."""
+    name, body = f"{folder_name}/{rev:06d}.json", json.dumps(data, ensure_ascii=False).encode()
+    if blob_enabled():
+        from vercel.blob.sync import put_blob
+        if name in _versions(folder_name, folder):
+            raise VersionConflict(folder_name)
+        put_blob(name, body, access="private", content_type="application/json")      # 덮어쓰기를 허용하지 않아 동시에 저장하면 하나만 남는다
+        return
+    p = Path(folder) / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with p.open("xb") as f:
+            f.write(body)
+    except FileExistsError as e:
+        raise VersionConflict(folder_name) from e
+
+
+def get_latest(folder_name: str, folder: Path) -> dict | None:
+    v = _versions(folder_name, folder)
+    return get_json(v[-1], folder) if v else None
+
+
+def list_folders(root: str, folder: Path) -> list[str]:
+    """root 바로 아래 폴더 이름들."""
+    if blob_enabled():
+        from vercel.blob.sync import query_blobs
+        names = (b.pathname for b in query_blobs(prefix=root + "/"))
+    else:
+        names = (str(p.relative_to(folder).as_posix()) for p in (Path(folder) / root).glob("*/*.json"))
+    return sorted({n.split("/")[1] for n in names if n.count("/") >= 2})
+
+
+class VersionConflict(RuntimeError):
+    def __str__(self):
+        return "다른 곳에서 먼저 고친 사업 파일입니다. 다시 불러온 뒤 고쳐 주세요"

@@ -1,0 +1,7984 @@
+{
+ "version": "1.6",
+ "as_of": "2026-12-28",
+ "region": "서울 상세, 전국 공통 항목 포함",
+ "scope_note": "scope가 nation이면 전국 공통, local이면 서울 밖 특정 시·도, seoul이면 서울에서만 씁니다.",
+ "evaluation": "조건 하나라도 거짓이면 해당 없음, 모두 참이면 해당 가능, 값이 없으면 확인 필요. 거짓이 하나라도 있으면 빠진 값이 있어도 해당 없음입니다. 완화 항목은 기본 용적률을 바꾸지 않고 별도 시나리오로만 씁니다.",
+ "inputs": [
+  {
+   "key": "sido",
+   "label_ko": "시·도",
+   "type": "text",
+   "unit": null,
+   "source": "주소",
+   "auto": "yes"
+  },
+  {
+   "key": "zones",
+   "label_ko": "용도지역",
+   "type": "list",
+   "unit": null,
+   "source": "브이월드 토지이용계획",
+   "auto": "yes"
+  },
+  {
+   "key": "plans",
+   "label_ko": "토지이용계획 이름",
+   "type": "list",
+   "unit": null,
+   "source": "브이월드 토지이용계획",
+   "auto": "yes"
+  },
+  {
+   "key": "site_area_m2",
+   "label_ko": "대지면적",
+   "type": "number",
+   "unit": "㎡",
+   "source": "토지대장",
+   "auto": "yes"
+  },
+  {
+   "key": "station_dist_m",
+   "label_ko": "가장 가까운 역 승강장까지 거리",
+   "type": "number",
+   "unit": "m",
+   "source": "지도 자료",
+   "auto": "partial"
+  },
+  {
+   "key": "road_max_m",
+   "label_ko": "접한 도로 중 가장 넓은 폭",
+   "type": "number",
+   "unit": "m",
+   "source": "연속지적도에서 계산",
+   "auto": "partial"
+  },
+  {
+   "key": "existing_age_years",
+   "label_ko": "기존 건물이 사용승인 후 지난 햇수",
+   "type": "number",
+   "unit": "년",
+   "source": "건축물대장 승인일에서 계산(현재 연도 − existing_year)",
+   "auto": "yes"
+  },
+  {
+   "key": "mode",
+   "label_ko": "신축 또는 증축",
+   "type": "text",
+   "unit": null,
+   "source": "시나리오",
+   "auto": "yes"
+  },
+  {
+   "key": "gfa_m2",
+   "label_ko": "연면적(지상·지하 합계)",
+   "type": "number",
+   "unit": "㎡",
+   "source": "시나리오",
+   "auto": "yes"
+  },
+  {
+   "key": "floors",
+   "label_ko": "지상 층수",
+   "type": "number",
+   "unit": "층",
+   "source": "시나리오",
+   "auto": "yes"
+  },
+  {
+   "key": "height_m",
+   "label_ko": "건물 높이",
+   "type": "number",
+   "unit": "m",
+   "source": "시나리오",
+   "auto": "yes"
+  },
+  {
+   "key": "units",
+   "label_ko": "세대·호실 수",
+   "type": "number",
+   "unit": "세대",
+   "source": "시나리오",
+   "auto": "yes"
+  },
+  {
+   "key": "mw",
+   "label_ko": "수전 용량",
+   "type": "number",
+   "unit": "MW",
+   "source": "시나리오",
+   "auto": "partial"
+  },
+  {
+   "key": "floors_total",
+   "label_ko": "지하층을 더한 층수",
+   "type": "number",
+   "unit": "층",
+   "source": "시나리오",
+   "auto": "yes"
+  },
+  {
+   "key": "zeb_planned",
+   "label_ko": "제로에너지건축물 인증을 받을 계획인가요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "gseed_planned",
+   "label_ko": "녹색건축 인증을 받을 계획인가요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "basement_floors",
+   "label_ko": "지하 층수",
+   "type": "number",
+   "unit": "층",
+   "source": "시나리오",
+   "auto": "yes"
+  },
+  {
+   "key": "excavation_depth_m",
+   "label_ko": "최대 굴착 깊이",
+   "type": "number",
+   "unit": "m",
+   "source": "지하 층수와 층고로 추정 가능",
+   "auto": "partial"
+  },
+  {
+   "key": "for_sale",
+   "label_ko": "분양을 목적으로 하나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "ibs_planned",
+   "label_ko": "지능형건축물 인증을 받을 계획인가요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "longlife_planned",
+   "label_ko": "장수명주택 인증(양호 등급 이상)을 받을 계획인가요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "building_permit_route",
+   "label_ko": "주택법 사업계획승인이 아니라 건축허가나 소규모주택정비로 진행하나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "plan_allowable_ok",
+   "label_ko": "지구단위계획에 허용 용적률(기준의 1.1배) 항목이 있나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "고시문 확인",
+   "auto": "no"
+  },
+  {
+   "key": "factory_ratio_pct",
+   "label_ko": "공장비율(2008-01-31 기준)",
+   "type": "number",
+   "unit": "%",
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "yhs_road_age_ok",
+   "label_ko": "역세권 활성화사업의 도로·노후도 요건을 갖췄나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "growth_frontage_ok",
+   "label_ko": "성장잠재권의 도로 접함 요건을 갖췄나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "all_rental",
+   "label_ko": "전 세대를 임대주택으로 운영하나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "station_center_or_transfer",
+   "label_ko": "도심·광역·지역중심 안의 역이거나 2개 노선 이상 환승역인가요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "old20_ratio_pct",
+   "label_ko": "준공 후 20년 넘은 건물이 전체 건물 수에서 차지하는 비율",
+   "type": "number",
+   "unit": "%",
+   "source": "건축물대장 승인일로 계산(건물이 한 동이면 0 또는 100)",
+   "auto": "partial"
+  },
+  {
+   "key": "growth_hub_ok",
+   "label_ko": "도시 중심지역이거나 2개 노선 이상이 만나는 역에서 500m 이내인가요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "urban_complex_road_ok",
+   "label_ko": "2면 이상이 폭 6m 이상 도로에, 그중 한 면은 8m 이상 도로에 접하나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "local_rule_checked",
+   "label_ko": "이 지역 조례의 해당 조문을 확인했나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "지역 조사",
+   "auto": "partial"
+  },
+  {
+   "key": "jeonse_age_ok",
+   "label_ko": "20년 넘은 건물이 대상지 건물 수의 절반 이상인가요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "accept_plan_change",
+   "label_ko": "지구단위계획을 바꾸고 공공기여를 하는 안을 검토하나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "idle_or_relocation_site",
+   "label_ko": "유휴부지 또는 대규모 시설 이전적지인가요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "senior_plan_listed",
+   "label_ko": "시니어주택 인센티브 156개 구역에 들어 있나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "new_subway_entrance",
+   "label_ko": "지하철 출입구나 환기구를 새로 설치해 기부하나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "donate_welfare",
+   "label_ko": "사회복지시설을 지어 기부하나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "tourist_hotel",
+   "label_ko": "관광숙박시설로 등록하나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "rental_years",
+   "label_ko": "임대주택 의무 운영 기간",
+   "type": "number",
+   "unit": "년",
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "small_redev_ok",
+   "label_ko": "소규모재개발의 노후도·도로 요건을 갖췄나요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  },
+  {
+   "key": "landuse_change_project",
+   "label_ko": "개발부담금 대상 개발사업인가요?",
+   "type": "bool",
+   "unit": null,
+   "source": "사람 확인",
+   "auto": "no"
+  }
+ ],
+ "not_covered": [
+  {
+   "name_ko": "서울시 도시·건축 디자인 혁신사업",
+   "why_ko": "용적률 완화가 있다고 보도됐지만 요건을 원문으로 확인하지 못했습니다."
+  },
+  {
+   "name_ko": "재개발·재건축, 모아주택, 재정비촉진사업",
+   "why_ko": "여러 필지와 조합이 필요한 사업이라 단일 필지 검토에서 뺐습니다."
+  },
+  {
+   "name_ko": "특별건축구역, 결합건축, 건축협정",
+   "why_ko": "심의로 정해지는 완화라 수치 규칙으로 만들지 않았습니다."
+  },
+  {
+   "name_ko": "서울시 도시계획 조례 시행규칙과 지구단위계획 수립기준",
+   "why_ko": "기준·허용용적률의 세부 표를 읽지 못했습니다."
+  },
+  {
+   "name_ko": "재해영향평가, 문화유산 현상변경, 광역교통시설부담금",
+   "why_ko": "대상 규모를 원문으로 확인하지 못했습니다."
+  },
+  {
+   "name_ko": "서울·경기 밖의 지역별 역세권 개발 제도",
+   "why_ko": "부산은 역세권 활성화사업이 있고 인천은 2026-11-27 조례 제정안이 위원회를 통과했지만 원문을 읽지 못했습니다."
+  }
+ ],
+ "other_regions": [
+  {
+   "need_ko": "그 시·군의 도시계획 조례",
+   "use_ko": "건폐율, 용적률, 용도지역별 금지 용도, 공동주택·오피스텔 제한"
+  },
+  {
+   "need_ko": "그 시·군의 건축 조례",
+   "use_ko": "조경, 공개공지, 대지 안의 공지, 동간거리, 건축위원회 심의 대상"
+  },
+  {
+   "need_ko": "그 시·군의 주차장 조례",
+   "use_ko": "용도별 주차 대수와 데이터센터 항목 유무"
+  },
+  {
+   "need_ko": "그 시·군의 지구단위계획 고시문과 수립지침",
+   "use_ko": "필지별 용적률, 높이, 인센티브. 서울 도시공간포털 같은 필지별 수치 자료가 있는지는 확인하지 못했습니다."
+  },
+  {
+   "need_ko": "시·도의 환경영향평가 조례와 역세권 개발 지침",
+   "use_ko": "환경영향평가 대상 규모와 지역별 용적률 완화 제도"
+  }
+ ],
+ "items": [
+  {
+   "id": "far-semi-industrial-residential",
+   "kind": "law",
+   "name_ko": "준공업지역 주거계열 용적률 한도",
+   "assets": [
+    "housing",
+    "officetel",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "zones",
+     "op": "contains",
+     "value": "준공업지역"
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_max_pct": 250,
+    "note": "공공시설 제공 시 400%까지. 별도 완화 항목 참고"
+   },
+   "gives_ko": "공동주택, 노인복지주택, 오피스텔은 다른 용도와 함께 지어도 250% 이하입니다.",
+   "asks_ko": null,
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제50조제2호가목",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "far-semi-industrial-general",
+   "kind": "law",
+   "name_ko": "준공업지역 일반 용적률 한도",
+   "assets": [
+    "office",
+    "datacenter",
+    "retail"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "zones",
+     "op": "contains",
+     "value": "준공업지역"
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_max_pct": 400,
+    "note": null
+   },
+   "gives_ko": "주거계열이 아닌 건축물은 400% 이하입니다. 지구단위계획 값이 있으면 그 값이 우선합니다.",
+   "asks_ko": null,
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제48조제13호",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "bcr-semi-industrial",
+   "kind": "law",
+   "name_ko": "준공업지역 건폐율 한도",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "zones",
+     "op": "contains",
+     "value": "준공업지역"
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "bcr_max_pct": 60,
+    "note": null
+   },
+   "gives_ko": "건폐율은 60% 이하입니다.",
+   "asks_ko": null,
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제44조",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "use-ban-hotel-semi-industrial",
+   "kind": "law",
+   "name_ko": "준공업지역 숙박시설 금지",
+   "assets": [
+    "hotel"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "zones",
+     "op": "contains",
+     "value": "준공업지역"
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "ban": true,
+    "note": null
+   },
+   "gives_ko": null,
+   "asks_ko": "숙박시설을 지을 수 없습니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "별표 12 제4호",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "use-housing-semi-industrial",
+   "kind": "law",
+   "name_ko": "준공업지역 공동주택 허용 조건",
+   "assets": [
+    "housing"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "zones",
+     "op": "contains",
+     "value": "준공업지역"
+    },
+    {
+     "input": "factory_ratio_pct",
+     "op": "<",
+     "value": 10
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": "공장비율이 10% 미만이면 공동주택을 지을 수 있습니다. 10% 이상이면 3,000㎡ 이상 사업구역에서 산업시설을 함께 확보해야 합니다.",
+   "asks_ko": "사업구역 3,000㎡ 이상 아파트는 지구단위계획을 세워야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "사업구역 안의 공장비율이 2008-01-31 기준으로 10% 미만인가요? 공장, 창고, 정비공장, 지목이 공장용지인 땅을 포함합니다.",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "별표 12 제1호, 별표 17",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "plan-district",
+   "kind": "plan",
+   "name_ko": "지구단위계획 값 우선 확인",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "plans",
+     "op": "contains",
+     "value": "지구단위계획구역"
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": "고시문의 용적률, 건폐율, 높이, 건축선, 불허용도, 차량출입 금지구간이 조례보다 먼저 적용됩니다.",
+   "asks_ko": "고시문을 찾아 필지에 적용되는 획지 값을 대조해야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 필지의 지구단위계획 용적률, 건폐율, 높이를 고시문에서 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "국토의 계획 및 이용에 관한 법률 시행령",
+    "article": "제46조",
+    "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률시행령",
+    "effective": "2026-12-03",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "plan-district-required-apartment",
+   "kind": "plan",
+   "name_ko": "아파트 지구단위계획 의무",
+   "assets": [
+    "housing"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "zones",
+     "op": "contains",
+     "value": "준공업지역"
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 3000
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": "지구단위계획을 세우지 않으면 아파트를 지을 수 없습니다.",
+   "asks_ko": "지구단위계획 수립 또는 변경 기간을 일정에 넣어야 합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "별표 12 제1호라목",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "inc-yeoksegwon-activation",
+   "kind": "incentive",
+   "name_ko": "역세권 활성화사업",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "retail",
+    "hotel",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "station_dist_m",
+     "op": "<=",
+     "value": 350
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 1500
+    },
+    {
+     "input": "site_area_m2",
+     "op": "<=",
+     "value": 10000
+    },
+    {
+     "input": "yhs_road_age_ok",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "제2종일반주거지역"
+     },
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 250
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "제3종일반주거지역"
+     },
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 250
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준주거지역"
+     },
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 250
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "근린상업지역"
+     },
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 250
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "일반상업지역"
+     },
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 250
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "제2종일반주거지역"
+     },
+     {
+      "input": "station_center_or_transfer",
+      "op": "==",
+      "value": true
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "제3종일반주거지역"
+     },
+     {
+      "input": "station_center_or_transfer",
+      "op": "==",
+      "value": true
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준주거지역"
+     },
+     {
+      "input": "station_center_or_transfer",
+      "op": "==",
+      "value": true
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "근린상업지역"
+     },
+     {
+      "input": "station_center_or_transfer",
+      "op": "==",
+      "value": true
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "일반상업지역"
+     },
+     {
+      "input": "station_center_or_transfer",
+      "op": "==",
+      "value": true
+     }
+    ]
+   ],
+   "effect": {
+    "far_max_pct": null,
+    "give_pct": 50,
+    "far_options": [
+     {
+      "from": "제2종일반주거지역",
+      "to": "준주거지역",
+      "far_base_pct": 200,
+      "far_max_pct": 400,
+      "give_pct_of_site": 25
+     },
+     {
+      "from": "제3종일반주거지역",
+      "to": "준주거지역",
+      "far_base_pct": 250,
+      "far_max_pct": 400,
+      "give_pct_of_site": 19
+     },
+     {
+      "from": "제2종일반주거지역",
+      "to": "근린상업지역",
+      "far_base_pct": 200,
+      "far_max_pct": 600,
+      "give_pct_of_site": 33
+     },
+     {
+      "from": "제3종일반주거지역",
+      "to": "근린상업지역",
+      "far_base_pct": 250,
+      "far_max_pct": 600,
+      "give_pct_of_site": 29
+     },
+     {
+      "from": "준주거지역",
+      "to": "근린상업지역",
+      "far_base_pct": 400,
+      "far_max_pct": 600,
+      "give_pct_of_site": 17
+     },
+     {
+      "from": "제2종일반주거지역",
+      "to": "일반상업지역",
+      "far_base_pct": 200,
+      "far_max_pct": 800,
+      "give_pct_of_site": 38
+     },
+     {
+      "from": "제3종일반주거지역",
+      "to": "일반상업지역",
+      "far_base_pct": 250,
+      "far_max_pct": 800,
+      "give_pct_of_site": 34
+     },
+     {
+      "from": "준주거지역",
+      "to": "일반상업지역",
+      "far_base_pct": 400,
+      "far_max_pct": 800,
+      "give_pct_of_site": 25
+     },
+     {
+      "from": "근린상업지역",
+      "to": "일반상업지역",
+      "far_base_pct": 600,
+      "far_max_pct": 800,
+      "give_pct_of_site": 13
+     }
+    ],
+    "note": "give_pct는 늘어난 용적률에 대한 비율, give_pct_of_site는 부지면적 대비 최소 비율입니다. 서울도심은 근린상업 500%, 일반상업 600%입니다. 어느 용도지역까지 올라가는지는 중심지 체계와 위원회 심의로 정해집니다."
+   },
+   "gives_ko": "용도지역을 원칙적으로 2단계, 요건을 갖추면 최대 4단계까지 올립니다. 상한용적률은 준주거 400%, 근린상업 600%, 일반상업 800%입니다.",
+   "asks_ko": "늘어난 용적률의 50%를 땅 면적으로 환산해 공공기여합니다. 변경 폭에 따라 부지의 10~38% 이상입니다. 공시지가가 낮은 자치구나 노인복지주택·관광숙박을 용적률의 30% 이상 넣으면 줄어듭니다.",
+   "auto": "partial",
+   "ask_person_ko": "2면 이상이 폭 4m 이상 도로에, 그중 한 면은 폭 8m 이상 도로에 접하고 사업유형별 노후도 기준을 갖췄나요?",
+   "conflicts": [
+    "inc-longterm-jeonse",
+    "inc-safe-housing",
+    "inc-pre-negotiation"
+   ],
+   "source": {
+    "title": "서울특별시 역세권 활성화사업 운영기준(2026-04-30)",
+    "article": "1-3-1, 2-1-2~2-1-4, 3-1-2, 3-2-1, 4-1-1",
+    "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+    "effective": "2026-04-30",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "조례 제2조, 제5조",
+      "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2038355"
+     }
+    ]
+   },
+   "confidence": "official_guide",
+   "combine": {
+    "mode": "ceiling",
+    "height_note_ko": "지구단위계획 수립기준으로 나온 최고높이를 심의에서 20% 안에서 더하거나 뺄 수 있습니다.",
+    "source": {
+     "title": "서울특별시 역세권 활성화사업 운영기준",
+     "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+     "article": "3-2-2",
+     "page": "11~12쪽",
+     "effective": "2026-04-30",
+     "checked": "2027-01-02"
+    },
+    "height_source": {
+     "title": "서울특별시 역세권 활성화사업 운영기준",
+     "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+     "article": "3-3-6",
+     "page": "13쪽",
+     "effective": "2026-04-30",
+     "checked": "2027-01-02"
+    },
+    "stack_source": {
+     "inc-green-zeb": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-open-space": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-senior-plan-1-1": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     }
+    },
+    "adds_on_top": [
+     "inc-green-zeb",
+     "inc-green-gseed",
+     "inc-open-space",
+     "inc-hotel"
+    ],
+    "adds_need_review_from": 2,
+    "adds_review_ko": "두 개 이상을 겹치면 서울시 지원 자문단의 인정이 필요합니다."
+   }
+  },
+  {
+   "id": "inc-growth-corridor",
+   "kind": "incentive",
+   "name_ko": "성장잠재권 활성화사업",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "retail",
+    "hotel",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "station_dist_m",
+     "op": ">",
+     "value": 350
+    },
+    {
+     "input": "road_max_m",
+     "op": ">=",
+     "value": 35
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 1500
+    },
+    {
+     "input": "site_area_m2",
+     "op": "<=",
+     "value": 10000
+    },
+    {
+     "input": "growth_frontage_ok",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "제2종일반주거지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "제3종일반주거지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준주거지역"
+     }
+    ]
+   ],
+   "effect": {
+    "far_max_pct": 800,
+    "give_pct": 34,
+    "note": "제3종일반주거에서 일반상업으로 올릴 때의 상한. 지구단위계획 방식은 5,000㎡ 이하만 됩니다."
+   },
+   "gives_ko": "역세권 밖 간선도로변에서 용도지역을 최대 2단계, 위원회 인정 시 3단계 올릴 수 있습니다.",
+   "asks_ko": "용도지역 변경 폭에 따라 부지의 10~34% 이상을 공공기여합니다. 지상 1층에는 비주거시설을 넣어야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "6m 이상 도로에 2면 이상 접하고, 대지 둘레의 8분의 1 이상이 35m 이상 도로에 접하나요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 성장잠재권 활성화사업 운영기준",
+    "article": "2-1-4, 3-1-1, 3-2-1, 4-1-1",
+    "url": "https://files-scs.pstatic.net/2026/06/10/1QacIFcdGa/서울특별시 성장잠재권 활성화사업 운영기준(2026.5.28.).pdf",
+    "effective": "2026-05-28",
+    "checked": "2026-12-28"
+   },
+   "confidence": "official_guide",
+   "combine": {
+    "mode": "ceiling"
+   }
+  },
+  {
+   "id": "inc-safe-housing",
+   "kind": "incentive",
+   "name_ko": "안심주택(청년·신혼부부·어르신)",
+   "assets": [
+    "housing",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "station_dist_m",
+     "op": "<=",
+     "value": 350
+    },
+    {
+     "input": "all_rental",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준공업지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "일반상업지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "근린상업지역"
+     }
+    ]
+   ],
+   "effect": {
+    "far_max_pct": 400,
+    "give_pct": 50,
+    "note": "400%는 준공업지역 값(제12조제4항). 다른 용도지역 한도는 확인하지 못했습니다. give_pct는 제7조제2항의 비율입니다. 오피스텔은 제외됩니다. 간선도로 50m 이내와 병원·보건소 350m 이내도 대상이지만 이 규칙에는 넣지 않았습니다."
+   },
+   "gives_ko": "준공업지역에서도 공동주택 용적률을 400%까지 완화할 수 있습니다. 비주거 비율 기준도 적용하지 않을 수 있습니다.",
+   "asks_ko": "전체를 임대주택으로 공급하고, 늘어난 용적률의 일부는 공공임대로 시에 공급합니다. 250m를 넘고 350m 이내이면 통합심의위원회 심의가 필요합니다.",
+   "auto": "partial",
+   "ask_person_ko": "전 세대를 임대주택으로 운영할 계획인가요?",
+   "conflicts": [
+    "inc-yeoksegwon-activation",
+    "inc-longterm-jeonse"
+   ],
+   "source": {
+    "title": "서울특별시 안심주택 공급 지원에 관한 조례",
+    "article": "제2조, 제5조, 제7조, 제12조",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2099973",
+    "effective": "2026-01-05",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "ceiling",
+    "source": {
+     "title": "서울특별시 안심주택 공급 지원에 관한 조례",
+     "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2099973",
+     "article": "제12조",
+     "page": null,
+     "effective": "2026-01-05",
+     "checked": "2027-01-02"
+    }
+   }
+  },
+  {
+   "id": "inc-longterm-jeonse",
+   "kind": "incentive",
+   "name_ko": "역세권 장기전세주택",
+   "assets": [
+    "housing"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "station_dist_m",
+     "op": "<=",
+     "value": 500
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 3000
+    },
+    {
+     "input": "site_area_m2",
+     "op": "<=",
+     "value": 20000
+    },
+    {
+     "input": "units",
+     "op": ">=",
+     "value": 100
+    },
+    {
+     "input": "jeonse_age_ok",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "제2종일반주거지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "제3종일반주거지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준주거지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준공업지역"
+     },
+     {
+      "input": "factory_ratio_pct",
+      "op": "<",
+      "value": 10
+     }
+    ]
+   ],
+   "effect": {
+    "far_max_pct": null,
+    "give_pct": 50,
+    "far_options": [
+     {
+      "from": "준공업지역",
+      "to": "준공업지역",
+      "far_base_pct": 250,
+      "far_max_pct": 400,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "제3종일반주거지역",
+      "to": "준주거지역",
+      "far_base_pct": 250,
+      "far_max_pct": 500,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "제2종일반주거지역",
+      "to": "준주거지역",
+      "far_base_pct": 200,
+      "far_max_pct": 500,
+      "give_pct_of_site": null
+     }
+    ],
+    "note": "give_pct는 늘어난 용적률에 대한 비율이며 장기전세주택으로 공급합니다. far_options는 지구단위계획 방식의 1차 역세권 값입니다. 700%는 중심지 역세권에서 필수요건을 갖춘 경우입니다. 특별계획구역은 2,400㎡부터, 위원회 인정 시 30,000㎡까지 됩니다. 폭 20m 이상 간선도로 교차지 200m 이내도 대상입니다."
+   },
+   "gives_ko": "용적률을 준공업지역 400%, 1차 역세권(350m)의 준주거 변경 시 500~700%, 2차 역세권(350~500m)은 300~500%까지 완화합니다.",
+   "asks_ko": "늘어난 용적률의 2분의 1 이상을 장기전세주택으로 공급합니다.",
+   "auto": "partial",
+   "ask_person_ko": "사용검사 후 20년 넘은 건물이 대상지 건물 수의 절반 이상인가요?(재개발 방식은 30년 이상 60%)",
+   "conflicts": [
+    "inc-yeoksegwon-activation",
+    "inc-safe-housing"
+   ],
+   "source": {
+    "title": "역세권 장기전세주택 건립 운영기준(2026-03-06)",
+    "article": "1-3-2, 2-1-2, 2-1-4, 3-1-1, 3-1-2",
+    "url": "https://news.seoul.go.kr/citybuild/files/2012/02/6a2f548ac14f59.48318866.pdf",
+    "effective": "2026-03-06",
+    "checked": "2026-12-28",
+    "also": []
+   },
+   "confidence": "official_guide",
+   "combine": {
+    "mode": "ceiling",
+    "source": {
+     "title": "역세권 장기전세주택 건립 운영기준",
+     "url": "https://news.seoul.go.kr/citybuild/files/2012/02/6a2f548ac14f59.48318866.pdf",
+     "article": "별표 1",
+     "page": "16쪽",
+     "effective": "2026-03-06",
+     "checked": "2027-01-02"
+    },
+    "height_note_ko": "높이는 지구단위계획 수립기준을 따르고 위원회가 인정하면 완화됩니다(20쪽). 1차 역세권 준주거는 용적률 400% 이상일 때 채광 이격거리와 동간거리를 1.2~2배 완화하며 특별건축구역 지정이 필요합니다.",
+    "stack_source": {
+     "inc-green-gseed": {
+      "title": "역세권 장기전세주택 건립 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2012/02/6a2f548ac14f59.48318866.pdf",
+      "article": "별표 1",
+      "page": "16쪽",
+      "effective": "2026-03-06",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "역세권 장기전세주택 건립 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2012/02/6a2f548ac14f59.48318866.pdf",
+      "article": "별표 1",
+      "page": "16쪽",
+      "effective": "2026-03-06",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "역세권 장기전세주택 건립 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2012/02/6a2f548ac14f59.48318866.pdf",
+      "article": "별표 1",
+      "page": "16쪽",
+      "effective": "2026-03-06",
+      "checked": "2027-01-02"
+     }
+    }
+   }
+  },
+  {
+   "id": "inc-semi-industrial-public",
+   "kind": "incentive",
+   "name_ko": "준공업지역 공공시설 제공 완화",
+   "assets": [
+    "housing",
+    "officetel",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "zones",
+     "op": "contains",
+     "value": "준공업지역"
+    },
+    {
+     "input": "accept_plan_change",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_base_pct": 250,
+    "far_max_pct": 400,
+    "give_pct": null,
+    "note": "제공 비율은 조례에 없고 시장이 정합니다."
+   },
+   "gives_ko": "지구단위계획으로 공공시설을 제공하면 주거계열도 400%까지 올릴 수 있습니다.",
+   "asks_ko": "공공시설 부지 또는 시설을 제공하고 지구단위계획을 세우거나 바꿔야 합니다. 제공량은 시와 협의해 정합니다.",
+   "auto": "partial",
+   "ask_person_ko": "지구단위계획을 바꾸고 공공시설을 제공하는 안을 검토하나요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제50조제2호가목 단서",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "ceiling",
+    "source": {
+     "title": "서울특별시 도시계획 조례",
+     "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+     "article": "제50조, 제51조",
+     "page": null,
+     "effective": "2026-07-13",
+     "checked": "2027-01-02"
+    },
+    "stack_source": {
+     "inc-semi-industrial-rental": {
+      "title": "서울특별시 도시계획 조례",
+      "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+      "article": "제50조, 제51조",
+      "page": null,
+      "effective": "2026-07-13",
+      "checked": "2027-01-02"
+     }
+    }
+   }
+  },
+  {
+   "id": "inc-semi-industrial-rental",
+   "kind": "incentive",
+   "name_ko": "준공업지역 공공임대 추가 공급",
+   "assets": [
+    "housing"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "zones",
+     "op": "contains",
+     "value": "준공업지역"
+    },
+    {
+     "input": "accept_plan_change",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_base_pct": 250,
+    "far_max_pct": 400,
+    "give_pct": 50,
+    "note": "give_pct는 늘어난 용적률에 대한 비율입니다. 공공시설 제공(가목 단서)에 더하는 경우입니다."
+   },
+   "gives_ko": "공공임대주택을 추가로 지으면 400% 범위에서 완화됩니다.",
+   "asks_ko": "늘어난 용적률의 50%를 공공임대로 공급합니다. 땅은 기부채납하고 건물은 시가 표준건축비로 매입합니다.",
+   "auto": "partial",
+   "ask_person_ko": "지구단위계획을 바꾸고 공공임대주택을 추가로 공급하는 안을 검토하나요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제50조제2호나목, 별표 17 제5호",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "ceiling",
+    "source": {
+     "title": "서울특별시 도시계획 조례",
+     "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+     "article": "제50조, 제51조",
+     "page": null,
+     "effective": "2026-07-13",
+     "checked": "2027-01-02"
+    },
+    "requires_ko": "공공시설 제공으로 올리는 방식에 더해 씁니다.",
+    "requires": [
+     "inc-semi-industrial-public"
+    ],
+    "stack_source": {
+     "inc-semi-industrial-public": {
+      "title": "서울특별시 도시계획 조례",
+      "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+      "article": "제50조, 제51조",
+      "page": null,
+      "effective": "2026-07-13",
+      "checked": "2027-01-02"
+     }
+    }
+   }
+  },
+  {
+   "id": "inc-industrial-mixed-10",
+   "kind": "incentive",
+   "name_ko": "산업복합건물(공장비율 10% 이상)",
+   "assets": [
+    "housing",
+    "officetel",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "zones",
+     "op": "contains",
+     "value": "준공업지역"
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 3000
+    },
+    {
+     "input": "factory_ratio_pct",
+     "op": ">=",
+     "value": 10
+    },
+    {
+     "input": "factory_ratio_pct",
+     "op": "<",
+     "value": 20
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_base_pct": 250,
+    "far_max_pct": 265,
+    "note": "산업시설은 공장, 연구소, 일반업무시설 등입니다. 공장비율은 2008-01-31 기준입니다."
+   },
+   "gives_ko": "산업시설과 주거를 한 건물에 지으면 265%까지 받습니다.",
+   "asks_ko": "지상 연면적의 10% 이상을 산업시설로 채웁니다.",
+   "auto": "partial",
+   "ask_person_ko": "사업구역 안의 공장비율(2008-01-31 기준)은 몇 %인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제50조제2호라목, 별표 17 제4호",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "ceiling",
+    "source": {
+     "title": "서울특별시 도시계획 조례",
+     "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+     "article": "제50조, 제51조",
+     "page": null,
+     "effective": "2026-07-13",
+     "checked": "2027-01-02"
+    }
+   }
+  },
+  {
+   "id": "inc-industrial-mixed-20",
+   "kind": "incentive",
+   "name_ko": "산업복합건물(공장비율 20% 이상)",
+   "assets": [
+    "housing",
+    "officetel",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "zones",
+     "op": "contains",
+     "value": "준공업지역"
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 3000
+    },
+    {
+     "input": "factory_ratio_pct",
+     "op": ">=",
+     "value": 20
+    },
+    {
+     "input": "factory_ratio_pct",
+     "op": "<",
+     "value": 30
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_base_pct": 250,
+    "far_max_pct": 280,
+    "note": "산업시설은 공장, 연구소, 일반업무시설 등입니다. 공장비율은 2008-01-31 기준입니다."
+   },
+   "gives_ko": "산업시설과 주거를 한 건물에 지으면 280%까지 받습니다.",
+   "asks_ko": "지상 연면적의 20% 이상을 산업시설로 채웁니다.",
+   "auto": "partial",
+   "ask_person_ko": "사업구역 안의 공장비율(2008-01-31 기준)은 몇 %인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제50조제2호라목, 별표 17 제4호",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "ceiling",
+    "source": {
+     "title": "서울특별시 도시계획 조례",
+     "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+     "article": "제50조, 제51조",
+     "page": null,
+     "effective": "2026-07-13",
+     "checked": "2027-01-02"
+    }
+   }
+  },
+  {
+   "id": "inc-industrial-mixed-30",
+   "kind": "incentive",
+   "name_ko": "산업복합건물(공장비율 30% 이상)",
+   "assets": [
+    "housing",
+    "officetel",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "zones",
+     "op": "contains",
+     "value": "준공업지역"
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 3000
+    },
+    {
+     "input": "factory_ratio_pct",
+     "op": ">=",
+     "value": 30
+    },
+    {
+     "input": "factory_ratio_pct",
+     "op": "<",
+     "value": 40
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_base_pct": 250,
+    "far_max_pct": 295,
+    "note": "산업시설은 공장, 연구소, 일반업무시설 등입니다. 공장비율은 2008-01-31 기준입니다."
+   },
+   "gives_ko": "산업시설과 주거를 한 건물에 지으면 295%까지 받습니다.",
+   "asks_ko": "지상 연면적의 30% 이상을 산업시설로 채웁니다.",
+   "auto": "partial",
+   "ask_person_ko": "사업구역 안의 공장비율(2008-01-31 기준)은 몇 %인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제50조제2호라목, 별표 17 제4호",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "ceiling",
+    "source": {
+     "title": "서울특별시 도시계획 조례",
+     "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+     "article": "제50조, 제51조",
+     "page": null,
+     "effective": "2026-07-13",
+     "checked": "2027-01-02"
+    }
+   }
+  },
+  {
+   "id": "inc-industrial-mixed-40",
+   "kind": "incentive",
+   "name_ko": "산업복합건물(공장비율 40% 이상)",
+   "assets": [
+    "housing",
+    "officetel",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "zones",
+     "op": "contains",
+     "value": "준공업지역"
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 3000
+    },
+    {
+     "input": "factory_ratio_pct",
+     "op": ">=",
+     "value": 40
+    },
+    {
+     "input": "factory_ratio_pct",
+     "op": "<",
+     "value": 50
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_base_pct": 250,
+    "far_max_pct": 310,
+    "note": "산업시설은 공장, 연구소, 일반업무시설 등입니다. 공장비율은 2008-01-31 기준입니다."
+   },
+   "gives_ko": "산업시설과 주거를 한 건물에 지으면 310%까지 받습니다.",
+   "asks_ko": "지상 연면적의 40% 이상을 산업시설로 채웁니다.",
+   "auto": "partial",
+   "ask_person_ko": "사업구역 안의 공장비율(2008-01-31 기준)은 몇 %인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제50조제2호라목, 별표 17 제4호",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "ceiling",
+    "source": {
+     "title": "서울특별시 도시계획 조례",
+     "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+     "article": "제50조, 제51조",
+     "page": null,
+     "effective": "2026-07-13",
+     "checked": "2027-01-02"
+    }
+   }
+  },
+  {
+   "id": "inc-industrial-mixed-50",
+   "kind": "incentive",
+   "name_ko": "산업복합건물(공장비율 50% 이상)",
+   "assets": [
+    "housing",
+    "officetel",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "zones",
+     "op": "contains",
+     "value": "준공업지역"
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 3000
+    },
+    {
+     "input": "factory_ratio_pct",
+     "op": ">=",
+     "value": 50
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_base_pct": 250,
+    "far_max_pct": 325,
+    "note": "산업시설은 공장, 연구소, 일반업무시설 등입니다. 공장비율은 2008-01-31 기준입니다."
+   },
+   "gives_ko": "산업시설과 주거를 한 건물에 지으면 325%까지 받습니다.",
+   "asks_ko": "지상 연면적의 50% 이상을 산업시설로 채웁니다.",
+   "auto": "partial",
+   "ask_person_ko": "사업구역 안의 공장비율(2008-01-31 기준)은 몇 %인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제50조제2호라목, 별표 17 제4호",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "ceiling",
+    "source": {
+     "title": "서울특별시 도시계획 조례",
+     "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+     "article": "제50조, 제51조",
+     "page": null,
+     "effective": "2026-07-13",
+     "checked": "2027-01-02"
+    }
+   }
+  },
+  {
+   "id": "inc-pre-negotiation",
+   "kind": "incentive",
+   "name_ko": "도시계획변경 사전협상",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 5000
+    },
+    {
+     "input": "idle_or_relocation_site",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_max_pct": null,
+    "give_pct": 60,
+    "note": "give_pct는 늘어난 용적률에 대한 비율이며 토지가치 상승분을 넘지 않습니다. 면적 5,000㎡는 도시계획 조례 제17조제4항입니다. 준공업지역의 공공기여율은 안내에 없습니다."
+   },
+   "gives_ko": "대규모 유휴부지나 시설 이전적지에서 용도지역 변경까지 포함해 개발계획을 협상할 수 있습니다.",
+   "asks_ko": "늘어난 용적률의 60%에 해당하는 토지가치를 공공기여합니다. 상업지역 상향 기준으로 부지의 30~48% 안팎입니다.",
+   "auto": "partial",
+   "ask_person_ko": "영업을 끝냈거나 이전할 예정인 대규모 시설 부지, 또는 오래 비어 있던 땅인가요?",
+   "conflicts": [
+    "inc-yeoksegwon-activation"
+   ],
+   "source": {
+    "title": "서울특별시 도시계획변경 사전협상 운영에 관한 조례",
+    "article": "제2조, 제9조",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2054505",
+    "effective": "2025-07-14",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "서울시 사전협상 제도 개요",
+      "url": "https://news.seoul.go.kr/citybuild/city-planning"
+     }
+    ]
+   },
+   "confidence": "official_guide",
+   "combine": {
+    "mode": "ceiling"
+   }
+  },
+  {
+   "id": "inc-senior-plan-1-1",
+   "kind": "incentive",
+   "name_ko": "서울형 시니어주택 용적률 1.1배",
+   "assets": [
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "plans",
+     "op": "contains",
+     "value": "지구단위계획구역"
+    },
+    {
+     "input": "senior_plan_listed",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_add_pct": 10,
+    "note": "기준 용적률 대비 비율입니다. 고시에 이름이 있는 154개 지구단위계획구역에서만 됩니다."
+   },
+   "gives_ko": "지구단위계획을 바꾸지 않고 조례 용적률의 1.1배까지 받습니다.",
+   "asks_ko": "어르신 친화형 계획기준(지원시설, 무장애, 교류공간 등)을 설계에 적용합니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 부지의 지구단위계획구역이 고시 제2026-487호의 154개 구역에 들어 있나요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시고시 제2026-487호",
+    "article": null,
+    "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644967",
+    "effective": "2026-08-27",
+    "checked": "2027-01-02",
+    "page": "1~2쪽"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "far_add_pct": 10,
+    "source": {
+     "title": "서울특별시고시 제2026-487호",
+     "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644967",
+     "article": null,
+     "page": "1~2쪽",
+     "effective": "2026-08-27",
+     "checked": "2027-01-02"
+    },
+    "caution_ko": "고시에 이름이 있는 154개 지구단위계획구역에서만 됩니다. 허용 용적률 인센티브(기준의 1.1배 이하) 안에 들어가는 항목입니다.",
+    "cap_group": "allowable",
+    "cap_pct": 10,
+    "stack_source": {
+     "inc-open-space": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "6쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     }
+    }
+   }
+  },
+  {
+   "id": "inc-open-space",
+   "kind": "incentive",
+   "name_ko": "공개공지 설치 완화",
+   "assets": [
+    "office",
+    "retail",
+    "hotel",
+    "officetel"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "gfa_m2",
+     "op": ">=",
+     "value": 5000
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_add_pct": 20,
+    "note": "상한이며 실제 값은 공개공지 면적으로 계산합니다. 지구단위계획구역에서는 의무 면적을 넘는 부분의 절반만 반영합니다(국토계획법 시행령 제46조제3항)."
+   },
+   "gives_ko": "공개공지 비율만큼 용적률과 높이를 최대 1.2배까지 완화합니다. 서울은 1+(공개공지÷대지)로 계산합니다.",
+   "asks_ko": "대지의 10% 이내에서 조례로 정한 공개공지를 만들어야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "공개공지를 의무 면적보다 넓게 계획하나요?",
+   "conflicts": [],
+   "source": {
+    "title": "건축법 시행령",
+    "article": "제27조의2",
+    "url": "https://www.law.go.kr/법령/건축법시행령",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "서울특별시 건축 조례 제26조",
+      "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171799"
+     }
+    ]
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "far_add_pct": 20,
+    "height_add_pct": 20,
+    "cap_group": "other_law",
+    "formula": {
+     "base": "ordinance_far",
+     "per": "extra_open_share",
+     "factor": 1,
+     "max_pct": 20,
+     "example_share_pct": 5,
+     "note_ko": "의무 면적(서울은 대지의 10%)을 넘는 부분만 셉니다. 서울 지구단위계획구역 고시가 의무 면적을 완화 대상에서 뺍니다. 예: 대지의 5%를 더 내놓으면 조례 용적률의 5%."
+    },
+    "source": {
+     "title": "건축법 시행령",
+     "url": "https://www.law.go.kr/법령/건축법시행령",
+     "article": "제27조의2제4항",
+     "page": null,
+     "effective": "2026-11-12",
+     "checked": "2027-01-02"
+    },
+    "stack_source": {
+     "inc-senior-plan-1-1": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "6쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "6쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     }
+    },
+    "with_ceiling": [
+     "inc-yeoksegwon-activation"
+    ]
+   }
+  },
+  {
+   "id": "inc-public-land",
+   "kind": "incentive",
+   "name_ko": "지구단위계획 공공시설 부지 제공 완화",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "plans",
+     "op": "contains",
+     "value": "지구단위계획구역"
+    },
+    {
+     "input": "accept_plan_change",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_max_pct": null,
+    "note": "용적률은 원래 한도의 200%, 건폐율은 150%를 넘지 못합니다. 적용 조항이 겹치면 구청 확인이 필요합니다."
+   },
+   "gives_ko": "제공한 땅의 비율만큼 건폐율, 용적률, 높이를 올립니다. 서울 용적률 산식은 (1+1.3α)×조례 용적률입니다.",
+   "asks_ko": "도로, 공원 같은 공공시설 부지나 시설을 제공합니다. α는 제공 면적÷제공 후 대지면적입니다.",
+   "auto": "partial",
+   "ask_person_ko": "지구단위계획을 바꾸고 공공시설 부지를 제공하는 안을 검토하나요?",
+   "conflicts": [],
+   "source": {
+    "title": "국토의 계획 및 이용에 관한 법률 시행령",
+    "article": "제46조제1항, 제10항",
+    "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률시행령",
+    "effective": "2026-12-03",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "서울특별시 도시계획 조례 제51조제1항제4호(산식)",
+      "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501"
+     }
+    ]
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "formula": {
+     "base": "ordinance_far",
+     "per": "site_share_after",
+     "factor": 1.3,
+     "max_pct": 100,
+     "example_share_pct": 10,
+     "note_ko": "서울 산식: 허용 용적률 × (1 + 1.3 × 가중치 × 제공 면적 ÷ 제공 뒤 대지면적). 가중치는 1로 봤습니다. 서울 밖은 시행령의 1.5배 산식 안에서 지역이 정합니다. 대지가 제공한 만큼 줄어듭니다."
+    },
+    "height_formula": {
+     "per": "site_share_before",
+     "factor": 1,
+     "note_ko": "가로구역별 최고높이 × (1 + 제공 면적 ÷ 원래 대지면적)"
+    },
+    "bcr_formula": {
+     "per": "site_share_before",
+     "factor": 1,
+     "max_pct": 50
+    },
+    "source": {
+     "title": "국토의 계획 및 이용에 관한 법률 시행령",
+     "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률시행령",
+     "article": "제46조제1항·제10항",
+     "page": null,
+     "effective": "2026-12-03",
+     "checked": "2027-01-02"
+    },
+    "stack_source": {
+     "inc-senior-plan-1-1": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-open-space": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "6쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     }
+    }
+   }
+  },
+  {
+   "id": "inc-subway-entrance",
+   "kind": "incentive",
+   "name_ko": "지하철 출입구 설치 완화",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "station_dist_m",
+     "op": "<=",
+     "value": 350
+    },
+    {
+     "input": "new_subway_entrance",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_max_pct": null,
+    "note": "대지 설치: 용적률×(출입구 면적÷대지면적). 건물 설치: 용적률×(출입구 연면적÷건물 연면적). 350m는 조례 값이 아니라 질문을 띄우는 기준입니다."
+   },
+   "gives_ko": "출입구나 환기구를 대지나 건물 안에 설치해 기부하면 차지한 면적 비율만큼 용적률을 완화합니다.",
+   "asks_ko": "도시계획시설로 결정하고 기부채납하거나 구분지상권을 설정합니다. 위원회 심의나 지구단위계획이 필요합니다.",
+   "auto": "partial",
+   "ask_person_ko": "지하철 출입구나 환기구를 새로 대지 안에 설치해 기부하나요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제51조제2항제1호라목",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "formula": {
+     "base": "ordinance_far",
+     "per": "entrance_area_share",
+     "factor": 1,
+     "max_pct": null,
+     "cap_zone_max": true,
+     "example_share_pct": 1,
+     "note_ko": "용적률 × 출입구 면적 ÷ 대지면적. 시행령의 용도지역 최대 용적률을 넘지 못합니다."
+    },
+    "source": {
+     "title": "서울특별시 도시계획 조례",
+     "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+     "article": "제50조, 제51조",
+     "page": null,
+     "effective": "2026-07-13",
+     "checked": "2027-01-02"
+    },
+    "stack_source": {
+     "inc-senior-plan-1-1": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-open-space": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "6쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     }
+    }
+   }
+  },
+  {
+   "id": "inc-welfare-donation",
+   "kind": "incentive",
+   "name_ko": "사회복지시설 기부 완화",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "donate_welfare",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_add_pct": 20,
+    "note": "조례 용적률 대비 상한입니다."
+   },
+   "gives_ko": "기부하는 시설 연면적의 2배까지 더 지을 수 있습니다. 조례 용적률의 120%가 한도입니다.",
+   "asks_ko": "사회복지시설을 지어 기부합니다.",
+   "auto": "no",
+   "ask_person_ko": "사회복지시설을 지어 기부하는 안을 검토하나요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제51조제1항제6호",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "far_add_pct": 20,
+    "cap_zone_max": true,
+    "formula": {
+     "base": "gfa",
+     "per": "donated_gfa",
+     "factor": 2,
+     "max_pct": 20,
+     "note_ko": "기부하는 시설 연면적의 2배까지 더 짓습니다."
+    },
+    "source": {
+     "title": "서울특별시 도시계획 조례",
+     "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+     "article": "제50조, 제51조",
+     "page": null,
+     "effective": "2026-07-13",
+     "checked": "2027-01-02"
+    },
+    "stack_source": {
+     "inc-senior-plan-1-1": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-open-space": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     }
+    }
+   }
+  },
+  {
+   "id": "inc-hotel",
+   "kind": "incentive",
+   "name_ko": "관광숙박시설 완화",
+   "assets": [
+    "hotel"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "tourist_hotel",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "상업지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준주거지역"
+     }
+    ]
+   ],
+   "effect": {
+    "far_add_pct": 30,
+    "note": "준주거지역은 20입니다. 유효기간이 있는 규정이라 적용 시점을 확인해야 합니다."
+   },
+   "gives_ko": "상업지역은 용도지역 용적률의 130%까지, 준주거지역은 120%까지 완화합니다.",
+   "asks_ko": "지구단위계획 고시나 시 도시계획위원회 심의가 필요합니다.",
+   "auto": "partial",
+   "ask_person_ko": "관광진흥법에 따른 관광호텔, 가족호텔, 호스텔 등으로 등록할 계획인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제51조제2항제1호다목·사목",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "far_add_pct": 30,
+    "source": {
+     "title": "서울특별시 도시계획 조례",
+     "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+     "article": "제50조, 제51조",
+     "page": null,
+     "effective": "2026-07-13",
+     "checked": "2027-01-02"
+    },
+    "caution_ko": "상업지역 30% 완화는 2029년 1월 4일까지 허가를 신청해야 합니다. 준주거지역은 20%입니다.",
+    "stack_source": {
+     "inc-senior-plan-1-1": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-open-space": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     }
+    },
+    "with_ceiling": [
+     "inc-yeoksegwon-activation"
+    ]
+   }
+  },
+  {
+   "id": "inc-rental-term",
+   "kind": "incentive",
+   "name_ko": "장기 임대주택 추가 용적률",
+   "assets": [
+    "housing"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "rental_years",
+     "op": ">=",
+     "value": 5
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "전용주거지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "일반주거지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준주거지역"
+     }
+    ]
+   ],
+   "effect": {
+    "far_add_pct": 20,
+    "note": "조례 용적률 대비 비율이며 20년 이상일 때의 값입니다. 전용·일반주거지역과 준주거지역에만 적용됩니다."
+   },
+   "gives_ko": "임대기간이 20년 이상이면 20%, 10년 이상 15%, 5년 이상 10%를 조례 용적률에 더합니다.",
+   "asks_ko": "해당 기간 동안 임대주택으로 운영합니다.",
+   "auto": "partial",
+   "ask_person_ko": "임대주택으로 의무 운영할 기간은 몇 년인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제51조제1항제1호",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "far_add_pct": 20,
+    "source": {
+     "title": "서울특별시 도시계획 조례",
+     "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+     "article": "제50조, 제51조",
+     "page": null,
+     "effective": "2026-07-13",
+     "checked": "2027-01-02"
+    },
+    "grades": [
+     {
+      "ko": "20년 이상",
+      "pct": 20
+     },
+     {
+      "ko": "10년 이상",
+      "pct": 15
+     },
+     {
+      "ko": "5년 이상",
+      "pct": 10
+     }
+    ],
+    "default_grade_pct": 10,
+    "stack_source": {
+     "inc-senior-plan-1-1": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-open-space": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "8쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-longterm-jeonse": {
+      "title": "역세권 장기전세주택 건립 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2012/02/6a2f548ac14f59.48318866.pdf",
+      "article": "별표 1",
+      "page": "16쪽",
+      "effective": "2026-03-06",
+      "checked": "2027-01-02"
+     }
+    }
+   }
+  },
+  {
+   "id": "inc-small-redevelopment",
+   "kind": "incentive",
+   "name_ko": "소규모재개발",
+   "assets": [
+    "housing"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 1500
+    },
+    {
+     "input": "site_area_m2",
+     "op": "<=",
+     "value": 5000
+    },
+    {
+     "input": "small_redev_ok",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준공업지역"
+     }
+    ],
+    [
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 350
+     }
+    ]
+   ],
+   "effect": {
+    "far_max_pct": null,
+    "note": "용적률 한도는 확인하지 못했습니다."
+   },
+   "gives_ko": "역세권이나 준공업지역의 작은 노후지를 간소한 절차로 개발할 수 있습니다.",
+   "asks_ko": "노후·불량 건축물이 60% 이상이고 너비 8m와 4m 이상 도로에 접해야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "노후·불량 건축물이 60% 이상이고 너비 8m 이상과 4m 이상 도로에 접하나요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울도시공간포털 사업 안내",
+    "article": null,
+    "url": "https://urban.seoul.go.kr/view/html/PMNU1100000001?bsnsCd=BZ201",
+    "effective": "2026-12-28 조회",
+    "checked": "2026-12-28"
+   },
+   "confidence": "official_guide",
+   "combine": {
+    "mode": "ceiling"
+   }
+  },
+  {
+   "id": "inc-remodel",
+   "kind": "incentive",
+   "name_ko": "15년 이상 건물 리모델링 완화",
+   "assets": [
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "mode",
+     "op": "==",
+     "value": "extend"
+    },
+    {
+     "input": "existing_age_years",
+     "op": ">=",
+     "value": 15
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_max_pct": null,
+    "gfa_add_pct_of_existing": 20,
+    "note": "기존 연면적 대비 증축 상한. 활성화 구역은 30. 공동주택은 상한이 없고 심의에서 정하며, 사업계획승인 대상은 세대수 증가가 15% 이내입니다. 용적률 완화 폭도 심의에서 정합니다."
+   },
+   "gives_ko": "건축위원회 심의를 거쳐 건폐율, 용적률, 높이, 조경, 공개공지, 대지 안의 공지 기준을 완화받을 수 있습니다.",
+   "asks_ko": "공동주택이 아니면 증축은 기존 연면적의 20% 안에서, 리모델링 활성화 구역은 30% 안에서 심의로 정합니다. 구조 안전 확인이 필요합니다.",
+   "auto": "partial",
+   "ask_person_ko": "리모델링 활성화 구역 안인가요? 맞으면 증축 상한이 30%입니다.",
+   "conflicts": [],
+   "source": {
+    "title": "건축법 시행령",
+    "article": "제6조제1항제6호나목, 제2항제2호",
+    "url": "https://www.law.go.kr/법령/건축법시행령",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "건축법 시행규칙 제2조의5(증축 규모, 2026-02-27 시행)",
+      "url": "https://www.law.go.kr/법령/건축법시행규칙"
+     }
+    ]
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "extend_only",
+    "note_ko": "증축에만 씁니다. 신축 조합에는 넣지 않습니다."
+   }
+  },
+  {
+   "id": "permit-traffic-office",
+   "kind": "review",
+   "name_ko": "교통영향평가",
+   "assets": [
+    "office"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "gfa_m2",
+     "op": ">=",
+     "value": 25000
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "일반업무시설 연면적 25,000㎡ 이상이면 교통영향평가를 받아야 합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "도시교통정비 촉진법 시행령 별표 1",
+    "article": "별표 1",
+    "url": "https://law.go.kr/LSW/flDownload.do?gubun=&flSeq=147339019&bylClsCd=110201",
+    "effective": "2024-02-06",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-traffic-housing",
+   "kind": "review",
+   "name_ko": "교통영향평가",
+   "assets": [
+    "housing"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "gfa_m2",
+     "op": ">=",
+     "value": 60000
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "공동주택 연면적 60,000㎡ 이상이면 교통영향평가를 받아야 합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "도시교통정비 촉진법 시행령 별표 1",
+    "article": "별표 1",
+    "url": "https://law.go.kr/LSW/flDownload.do?gubun=&flSeq=147339019&bylClsCd=110201",
+    "effective": "2024-02-06",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-traffic-hotel",
+   "kind": "review",
+   "name_ko": "교통영향평가",
+   "assets": [
+    "hotel"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "gfa_m2",
+     "op": ">=",
+     "value": 40000
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "숙박시설 연면적 40,000㎡ 이상이면 교통영향평가를 받아야 합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "도시교통정비 촉진법 시행령 별표 1",
+    "article": "별표 1",
+    "url": "https://law.go.kr/LSW/flDownload.do?gubun=&flSeq=147339019&bylClsCd=110201",
+    "effective": "2024-02-06",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-traffic-datacenter",
+   "kind": "review",
+   "name_ko": "교통영향평가",
+   "assets": [
+    "datacenter"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "gfa_m2",
+     "op": ">=",
+     "value": 43000
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "방송통신시설 연면적 43,000㎡ 이상이면 교통영향평가를 받아야 합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "도시교통정비 촉진법 시행령 별표 1",
+    "article": "별표 1",
+    "url": "https://law.go.kr/LSW/flDownload.do?gubun=&flSeq=147339019&bylClsCd=110201",
+    "effective": "2024-02-06",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-traffic-retail",
+   "kind": "review",
+   "name_ko": "교통영향평가",
+   "assets": [
+    "retail"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "gfa_m2",
+     "op": ">=",
+     "value": 11000
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "상점 연면적 11,000㎡ 이상이면 교통영향평가를 받아야 합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "도시교통정비 촉진법 시행령 별표 1",
+    "article": "별표 1",
+    "url": "https://law.go.kr/LSW/flDownload.do?gubun=&flSeq=147339019&bylClsCd=110201",
+    "effective": "2024-02-06",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-eia-seoul",
+   "kind": "review",
+   "name_ko": "서울시 환경영향평가",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "gfa_m2",
+     "op": ">=",
+     "value": 100000
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "연면적 10만㎡ 이상이면 환경영향평가 대상입니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "이투데이, 2019-01-03",
+    "article": null,
+    "url": "https://www.etoday.co.kr/news/view/1706886",
+    "effective": "2019-01-03",
+    "checked": "2026-12-28"
+   },
+   "confidence": "press"
+  },
+  {
+   "id": "permit-housing-approval",
+   "kind": "permit",
+   "name_ko": "주택건설 사업계획승인",
+   "assets": [
+    "housing"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "units",
+     "op": ">=",
+     "value": 30
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "30세대 이상이면 건축허가가 아니라 주택법 사업계획승인을 받습니다. 요건을 갖춘 단지형 연립·다세대주택은 50세대부터입니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "주택법 시행령",
+    "article": "제27조",
+    "url": "https://www.law.go.kr/법령/주택법시행령",
+    "effective": "2026-11-24",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-city-review",
+   "kind": "review",
+   "name_ko": "서울시 건축위원회 심의",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "gfa_m2",
+      "op": ">=",
+      "value": 100000
+     }
+    ],
+    [
+     {
+      "input": "floors",
+      "op": ">=",
+      "value": 21
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "연면적 10만㎡ 이상 또는 21층 이상인 다중이용·분양 건축물 등은 시 건축위원회 심의를 받습니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 건축 조례",
+    "article": "제7조제1항제1호",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171799",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-gu-review",
+   "kind": "review",
+   "name_ko": "자치구 건축위원회 심의(분양)",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "for_sale",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "gfa_m2",
+      "op": ">=",
+      "value": 3000
+     }
+    ],
+    [
+     {
+      "input": "units",
+      "op": ">=",
+      "value": 50
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "분양하는 건축물은 연면적 3,000㎡, 공동주택 30세대, 오피스텔 50실 중 하나를 넘으면 구 심의를 받습니다. 시 심의 대상은 제외됩니다. 이 규칙은 연면적 3,000㎡와 50세대·실로 봅니다.",
+   "auto": "partial",
+   "ask_person_ko": "분양을 목적으로 하나요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 건축 조례",
+    "article": "제7조제1항제2호다목",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171799",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-excavation-review",
+   "kind": "review",
+   "name_ko": "굴토 심의",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "basement_floors",
+      "op": ">=",
+      "value": 2
+     }
+    ],
+    [
+     {
+      "input": "excavation_depth_m",
+      "op": ">=",
+      "value": 10
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "깊이 10m 이상 또는 지하 2층 이상을 파면 건축위원회에서 굴토 심의를 받습니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 건축 조례",
+    "article": "제7조제1항제1호사목",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171799",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-underground-full",
+   "kind": "review",
+   "name_ko": "지하안전평가",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "excavation_depth_m",
+     "op": ">=",
+     "value": 20
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "굴착 깊이가 20m 이상이면 지하안전평가를 받습니다.",
+   "auto": "partial",
+   "ask_person_ko": "최대 굴착 깊이는 몇 m인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "지하안전관리에 관한 특별법 시행령",
+    "article": "제13조",
+    "url": "https://www.law.go.kr/법령/지하안전관리에관한특별법시행령",
+    "effective": "2026-12-28 조회본",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-underground-small",
+   "kind": "review",
+   "name_ko": "소규모 지하안전평가",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "excavation_depth_m",
+     "op": ">=",
+     "value": 10
+    },
+    {
+     "input": "excavation_depth_m",
+     "op": "<",
+     "value": 20
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "굴착 깊이가 10m 이상 20m 미만이면 소규모 지하안전평가를 받습니다.",
+   "auto": "partial",
+   "ask_person_ko": "최대 굴착 깊이는 몇 m인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "지하안전관리에 관한 특별법 시행령",
+    "article": "제23조",
+    "url": "https://www.law.go.kr/법령/지하안전관리에관한특별법시행령",
+    "effective": "2026-12-28 조회본",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "levy-overcrowding-office",
+   "kind": "permit",
+   "name_ko": "과밀부담금",
+   "assets": [
+    "office"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "gfa_m2",
+     "op": ">=",
+     "value": 25000
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "연면적 25,000㎡ 이상이면 과밀부담금이 붙습니다. 2026년 표준건축비는 2,392,000원/㎡이고 산식에 5%와 10% 계수를 씁니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울시 과밀부담금 안내(2013년)",
+    "article": null,
+    "url": "https://news.seoul.go.kr/citybuild/archives/14667",
+    "effective": "2013",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "국토교통부고시 제2026-25호(표준건축비)",
+      "url": "https://law.go.kr/LSW/flDownload.do?flSeq=160919061"
+     }
+    ]
+   },
+   "confidence": "official_guide"
+  },
+  {
+   "id": "levy-overcrowding-retail",
+   "kind": "permit",
+   "name_ko": "과밀부담금",
+   "assets": [
+    "retail"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "gfa_m2",
+     "op": ">=",
+     "value": 15000
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "연면적 15,000㎡ 이상이면 과밀부담금이 붙습니다. 2026년 표준건축비는 2,392,000원/㎡이고 산식에 5%와 10% 계수를 씁니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울시 과밀부담금 안내(2013년)",
+    "article": null,
+    "url": "https://news.seoul.go.kr/citybuild/archives/14667",
+    "effective": "2013",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "국토교통부고시 제2026-25호(표준건축비)",
+      "url": "https://law.go.kr/LSW/flDownload.do?flSeq=160919061"
+     }
+    ]
+   },
+   "confidence": "official_guide"
+  },
+  {
+   "id": "levy-art",
+   "kind": "permit",
+   "name_ko": "미술작품 설치",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "gfa_m2",
+     "op": ">=",
+     "value": 10000
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "주차장과 기계실 등을 뺀 연면적이 1만㎡ 이상이면 건축비의 일정 비율로 미술작품을 설치합니다. 증축은 늘어난 부분만 셉니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "문화예술진흥법 시행령",
+    "article": "제12조",
+    "url": "https://www.law.go.kr/법령/문화예술진흥법시행령",
+    "effective": "2026-03-24",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "levy-development-gain",
+   "kind": "permit",
+   "name_ko": "개발부담금",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 660
+    },
+    {
+     "input": "landuse_change_project",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "특별시·광역시 도시지역에서 660㎡ 이상 인가받은 대상 개발사업이면 개발부담금을 검토합니다.",
+   "auto": "partial",
+   "ask_person_ko": "지목 변경이나 택지개발처럼 별표 1에 해당하는 개발사업인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "개발이익 환수에 관한 법률 시행령",
+    "article": "제4조",
+    "url": "https://www.law.go.kr/법령/개발이익환수에관한법률시행령",
+    "effective": "2026-12-28 조회본",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-power-grid",
+   "kind": "review",
+   "name_ko": "전력계통영향평가",
+   "assets": [
+    "datacenter"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "mw",
+     "op": ">=",
+     "value": 10
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "사용전력 10MW 이상이면 전력계통영향평가를 통과해야 합니다. 통과 점수는 70점이고 수도권 데이터센터는 75점입니다. 비수도권은 5점을 더해 줍니다. 기술 평가에서 떨어지면 점수와 상관없이 통과하지 못합니다.",
+   "auto": "partial",
+   "ask_person_ko": "필요한 수전 용량은 몇 MW인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "분산에너지 활성화 특별법 시행령",
+    "article": "제25조",
+    "url": "https://www.law.go.kr/법령/분산에너지활성화특별법시행령",
+    "effective": "2026-12-16",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "점수와 절차: 법무법인 세종 뉴스레터(2026-11-20, 고시 제2026-284호 해설)",
+      "url": "https://www.shinkim.com/kor/media/newsletter/3607"
+     }
+    ]
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "site-school-zone",
+   "kind": "review",
+   "name_ko": "교육환경보호구역",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "plans",
+     "op": "contains",
+     "value": "교육환경보호구역"
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "학교 경계에서 200m 안입니다. 출입문 50m 안은 절대보호구역입니다. 금지 시설은 못 짓거나 교육지원청 심의를 받아야 합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "교육환경 보호에 관한 법률",
+    "article": "제8조, 제9조",
+    "url": "https://www.law.go.kr/법령/교육환경보호에관한법률",
+    "effective": "2026-12-16",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "site-military-height",
+   "kind": "review",
+   "name_ko": "군 협의 높이",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "plans",
+     "op": "contains",
+     "value": "대공방어협조구역"
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "지반, 건축물, 옥탑을 더한 해발 높이가 기준을 넘으면 관할 부대와 협의해야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "토지이음에 적힌 협의 높이(해발 m)는 얼마인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "토지이음 필지별 안내",
+    "article": null,
+    "url": "https://www.eum.go.kr",
+    "effective": "2026-12-28 조회",
+    "checked": "2026-12-28"
+   },
+   "confidence": "official_guide"
+  },
+  {
+   "id": "site-street-height",
+   "kind": "law",
+   "name_ko": "가로구역별 최고높이",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "plans",
+     "op": "contains",
+     "value": "가로구역별 최고높이"
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "가로구역별 높이 한도가 있습니다. 지구단위계획에 높이가 있으면 그 값이 우선합니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 가로구역의 최고높이는 몇 m인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울시 높이 기준 안내",
+    "article": null,
+    "url": "https://news.seoul.go.kr/citybuild/archives/524246",
+    "effective": "2026-12-28 조회",
+    "checked": "2026-12-28"
+   },
+   "confidence": "official_guide"
+  },
+  {
+   "id": "law-evac-elevator",
+   "kind": "law",
+   "name_ko": "비상용 승강기",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "height_m",
+     "op": ">",
+     "value": 31
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "높이 31m를 넘으면 비상용 승강기가 필요합니다. 바닥면적 1,500㎡까지 1대, 넘으면 3,000㎡마다 1대를 더합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "건축법 시행령",
+    "article": "제90조",
+    "url": "https://www.law.go.kr/법령/건축법시행령",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "law-special-stair",
+   "kind": "law",
+   "name_ko": "특별피난계단",
+   "assets": [
+    "officetel",
+    "office",
+    "datacenter",
+    "retail",
+    "hotel",
+    "senior",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "floors",
+     "op": ">=",
+     "value": 11
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "11층 이상은 직통계단을 특별피난계단으로 만들어야 합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "건축법 시행령",
+    "article": "제35조",
+    "url": "https://www.law.go.kr/법령/건축법시행령",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "law-special-stair-apt",
+   "kind": "law",
+   "name_ko": "특별피난계단(공동주택)",
+   "assets": [
+    "housing"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "floors",
+     "op": ">=",
+     "value": 16
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "공동주택은 16층 이상부터 특별피난계단이 필요합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "건축법 시행령",
+    "article": "제35조",
+    "url": "https://www.law.go.kr/법령/건축법시행령",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "law-landscape",
+   "kind": "law",
+   "name_ko": "조경",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "gfa_m2",
+     "op": ">=",
+     "value": 2000
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "연면적 2,000㎡ 이상이면 대지의 15% 이상을 조경으로 둡니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 건축 조례",
+    "article": "제24조",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171799",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "law-open-space",
+   "kind": "law",
+   "name_ko": "공개공지 의무",
+   "assets": [
+    "office",
+    "retail",
+    "hotel",
+    "officetel"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "gfa_m2",
+     "op": ">=",
+     "value": 5000
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "해당 용도가 5,000㎡ 이상이면 대지의 10%를 공개공지로 둡니다. 최소 90㎡, 폭 9m, 2개소 이내입니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 건축 조례",
+    "article": "제26조",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171799",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "law-apt-setback",
+   "kind": "law",
+   "name_ko": "아파트 띄우기와 동간거리",
+   "assets": [
+    "housing"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "floors",
+     "op": ">=",
+     "value": 5
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "건축선과 옆 대지에서 각각 3m 이상 띄웁니다. 창 있는 벽끼리의 동간거리는 높이의 0.5배 이상입니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 건축 조례",
+    "article": "제35조, 별표 4",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171799",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "law-north-light",
+   "kind": "law",
+   "name_ko": "정북 일조",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "전용주거지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "일반주거지역"
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "전용·일반주거지역은 정북 경계에서 높이 10m까지 1.5m, 17m까지 5m, 넘는 부분은 높이의 2분의 1을 띄웁니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 건축 조례",
+    "article": "제35조",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171799",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "parking-office",
+   "kind": "law",
+   "name_ko": "주차 대수(일반업무시설)",
+   "assets": [
+    "office"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "parking_m2_per_space": 100,
+    "note": null
+   },
+   "gives_ko": null,
+   "asks_ko": "일반업무시설은 시설면적 100㎡마다 1대입니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 주차장 설치 및 관리 조례",
+    "article": "별표 2",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171833",
+    "effective": "2026-10-01",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "parking-retail",
+   "kind": "law",
+   "name_ko": "주차 대수(판매시설)",
+   "assets": [
+    "retail"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "parking_m2_per_space": 100,
+    "note": null
+   },
+   "gives_ko": null,
+   "asks_ko": "판매시설은 시설면적 100㎡마다 1대입니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 주차장 설치 및 관리 조례",
+    "article": "별표 2",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171833",
+    "effective": "2026-10-01",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "parking-hotel",
+   "kind": "law",
+   "name_ko": "주차 대수(숙박시설)",
+   "assets": [
+    "hotel"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "parking_m2_per_space": 134,
+    "note": null
+   },
+   "gives_ko": null,
+   "asks_ko": "숙박시설은 시설면적 134㎡마다 1대입니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 주차장 설치 및 관리 조례",
+    "article": "별표 2",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171833",
+    "effective": "2026-10-01",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "parking-datacenter",
+   "kind": "law",
+   "name_ko": "주차 대수(데이터센터)",
+   "assets": [
+    "datacenter"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "parking_m2_per_space": 400,
+    "note": null
+   },
+   "gives_ko": null,
+   "asks_ko": "데이터센터는 시설면적 400㎡마다 1대입니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 주차장 설치 및 관리 조례",
+    "article": "별표 2",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171833",
+    "effective": "2026-10-01",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "parking-residential",
+   "kind": "law",
+   "name_ko": "주차 대수(주거)",
+   "assets": [
+    "housing",
+    "officetel"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "주택건설기준 제27조를 따르되 전용 30㎡ 이하 0.5대, 60㎡ 이하 0.8대, 그 밖은 세대당 1대 이상입니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 주차장 설치 및 관리 조례",
+    "article": "별표 2",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2171833",
+    "effective": "2026-10-01",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "senior-units",
+   "kind": "law",
+   "name_ko": "노인복지주택 기본 요건",
+   "assets": [
+    "senior"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "30세대 이상, 침실 20㎡ 이상이어야 하고 식당, 체력단련실, 의료·간호사실 같은 필수 시설을 넣어야 합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "노인복지법 시행규칙 별표 2",
+    "article": null,
+    "url": "https://www.law.go.kr/LSW//flDownload.do?gubun=&flSeq=131248375&bylClsCd=110201",
+    "effective": "2019-09-27 개정본",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "ext-structure",
+   "kind": "review",
+   "name_ko": "증축 구조 안전 확인",
+   "assets": [
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "mode",
+     "op": "==",
+     "value": "extend"
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "기존 건물과 증축 후 건물 전체의 구조 안전과 내진을 구조기술사가 확인해야 합니다.",
+   "auto": "no",
+   "ask_person_ko": "구조기술사가 기존 건물의 내력과 내진을 검토했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "건축법 시행령",
+    "article": "제32조, 제91조의3",
+    "url": "https://www.law.go.kr/법령/건축법시행령",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-safety-impact",
+   "kind": "review",
+   "name_ko": "건축물 안전영향평가",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [
+    [
+     {
+      "input": "gfa_m2",
+      "op": ">=",
+      "value": 100000
+     },
+     {
+      "input": "floors",
+      "op": ">=",
+      "value": 16
+     }
+    ],
+    [
+     {
+      "input": "floors",
+      "op": ">=",
+      "value": 50
+     }
+    ],
+    [
+     {
+      "input": "height_m",
+      "op": ">=",
+      "value": 200
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "50층 이상 또는 높이 200m 이상이거나, 한 동 연면적 10만㎡ 이상이면서 16층 이상이면 건축허가 전에 받습니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "건축법 시행령",
+    "article": "제10조의3",
+    "url": "https://www.law.go.kr/법령/건축법시행령",
+    "effective": "2026-11-12",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-fire-performance-apt",
+   "kind": "review",
+   "name_ko": "소방 성능위주설계(아파트)",
+   "assets": [
+    "housing"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "mode",
+     "op": "==",
+     "value": "new"
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "floors",
+      "op": ">=",
+      "value": 50
+     }
+    ],
+    [
+     {
+      "input": "height_m",
+      "op": ">=",
+      "value": 200
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "지상 50층 이상 또는 높이 200m 이상인 신축 아파트가 대상입니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "소방시설 설치 및 관리에 관한 법률 시행령",
+    "article": "제9조",
+    "url": "https://www.law.go.kr/법령/소방시설설치및관리에관한법률시행령",
+    "effective": "2026-10-02",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-fire-performance",
+   "kind": "review",
+   "name_ko": "소방 성능위주설계",
+   "assets": [
+    "officetel",
+    "office",
+    "datacenter",
+    "retail",
+    "hotel",
+    "senior"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "mode",
+     "op": "==",
+     "value": "new"
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "gfa_m2",
+      "op": ">=",
+      "value": 200000
+     }
+    ],
+    [
+     {
+      "input": "floors_total",
+      "op": ">=",
+      "value": 30
+     }
+    ],
+    [
+     {
+      "input": "height_m",
+      "op": ">=",
+      "value": 120
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "연면적 20만㎡ 이상, 지하층을 더해 30층 이상, 높이 120m 이상 중 하나면 대상입니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "소방시설 설치 및 관리에 관한 법률 시행령",
+    "article": "제9조",
+    "url": "https://www.law.go.kr/법령/소방시설설치및관리에관한법률시행령",
+    "effective": "2026-10-02",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-school-environment",
+   "kind": "review",
+   "name_ko": "교육환경평가",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "plans",
+     "op": "contains",
+     "value": "교육환경보호구역"
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "gfa_m2",
+      "op": ">=",
+      "value": 100000
+     }
+    ],
+    [
+     {
+      "input": "floors",
+      "op": ">=",
+      "value": 21
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "교육환경보호구역에서 21층 이상 또는 연면적 10만㎡ 이상을 지으면 교육감 승인을 받습니다. 지방건축위원회 심의를 거친 건물이 빠지는지는 교육지원청에 확인합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "교육환경 보호에 관한 법률",
+    "article": "제6조제1항제5호",
+    "url": "https://www.law.go.kr/법령/교육환경보호에관한법률",
+    "effective": "2026-12-16",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "건축법 시행령 제8조제1항(규모)",
+      "url": "https://www.law.go.kr/법령/건축법시행령"
+     }
+    ]
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-zeb",
+   "kind": "permit",
+   "name_ko": "제로에너지건축물 설계 의무",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "retail",
+    "hotel",
+    "senior"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "mode",
+     "op": "==",
+     "value": "new"
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "gfa_m2",
+      "op": ">=",
+      "value": 1000
+     }
+    ],
+    [
+     {
+      "input": "units",
+      "op": ">=",
+      "value": 30
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "민간 건축물은 1,000㎡ 이상, 공동주택은 30세대 이상이면 5등급 수준으로 설계합니다. 용도별 예외는 확인하지 못했습니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "제로에너지건축물 통합 인증시스템 로드맵",
+    "article": "ZEB 로드맵",
+    "url": "https://zeb.energy.or.kr/BC/BC02/BC02_02_001.do",
+    "effective": "2025",
+    "checked": "2026-12-28"
+   },
+   "confidence": "official_guide"
+  },
+  {
+   "id": "levy-school-site",
+   "kind": "permit",
+   "name_ko": "학교용지부담금",
+   "assets": [
+    "housing"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "units",
+     "op": ">=",
+     "value": 300
+    },
+    {
+     "input": "for_sale",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "300세대 이상을 분양하면 분양가격의 0.4%를 부담합니다. 취학 인구가 줄어든 지역은 면제될 수 있습니다.",
+   "auto": "partial",
+   "ask_person_ko": "분양을 목적으로 하나요?",
+   "conflicts": [],
+   "source": {
+    "title": "김·장 법률사무소, 학교용지부담금 조정·완화",
+    "article": null,
+    "url": "https://www.kimchang.com/ko/insights/detail.kc?sch_section=4&idx=30822",
+    "effective": "2024-11-28 국회 통과, 공포 6개월 후 시행",
+    "checked": "2026-12-28"
+   },
+   "confidence": "press"
+  },
+  {
+   "id": "inc-green-zeb",
+   "kind": "incentive",
+   "name_ko": "제로에너지건축물 인증 완화",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "zeb_planned",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_add_pct": 15,
+    "note": "1등급일 때의 상한입니다. 5등급은 11입니다. 녹색건축 인증과 합쳐 15까지입니다."
+   },
+   "gives_ko": "인증 등급에 따라 용적률과 높이를 11%(5등급)에서 15%(1등급)까지 완화합니다.",
+   "asks_ko": "등급에 맞는 설비와 공사비가 더 듭니다. 건축위원회 심의를 거치고 예비인증을 받아야 합니다. 이미 의무인 등급은 서울 지구단위계획구역에서 완화 대상이 아닙니다.",
+   "auto": "partial",
+   "ask_person_ko": "제로에너지건축물 인증을 받을 계획인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "건축물의 에너지절약설계기준(고시 제2026-360호)",
+    "article": "제17조, 별표 9",
+    "url": "https://www.law.go.kr/행정규칙/건축물의에너지절약설계기준",
+    "effective": "2026-07-08",
+    "checked": "2027-01-02"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "far_add_pct": 15,
+    "height_add_pct": 15,
+    "cap_group": "green",
+    "cap_pct": 15,
+    "grades": [
+     {
+      "ko": "1등급 이상",
+      "pct": 15
+     },
+     {
+      "ko": "2등급",
+      "pct": 14
+     },
+     {
+      "ko": "3등급",
+      "pct": 13
+     },
+     {
+      "ko": "4등급",
+      "pct": 12
+     },
+     {
+      "ko": "5등급",
+      "pct": 11
+     }
+    ],
+    "default_grade_pct": 11,
+    "source": {
+     "title": "건축물의 에너지절약설계기준 별표 9",
+     "url": "https://www.law.go.kr/행정규칙/건축물의에너지절약설계기준",
+     "article": "별표 9, 제17조",
+     "page": null,
+     "effective": "2026-07-08(고시 제2026-360호)",
+     "checked": "2027-01-02"
+    },
+    "caution_ko": "서울 지구단위계획구역에서는 법이나 시 기준으로 이미 의무인 등급은 완화 대상이 아닙니다. 의무 등급을 넘는지 먼저 확인합니다.",
+    "stack_source": {
+     "inc-senior-plan-1-1": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-open-space": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "건축물의 에너지절약설계기준 별표 9",
+      "url": "https://www.law.go.kr/행정규칙/건축물의에너지절약설계기준",
+      "article": "별표 9, 제17조",
+      "page": null,
+      "effective": "2026-07-08(고시 제2026-360호)",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "6쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-longterm-jeonse": {
+      "title": "역세권 장기전세주택 건립 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2012/02/6a2f548ac14f59.48318866.pdf",
+      "article": "별표 1",
+      "page": "16쪽",
+      "effective": "2026-03-06",
+      "checked": "2027-01-02"
+     }
+    },
+    "with_ceiling": [
+     "inc-yeoksegwon-activation"
+    ]
+   }
+  },
+  {
+   "id": "inc-green-gseed",
+   "kind": "incentive",
+   "name_ko": "녹색건축 인증 완화",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "gseed_planned",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_add_pct": 6,
+    "note": "최우수일 때의 상한입니다. 우수는 3입니다."
+   },
+   "gives_ko": "녹색건축 인증 최우수는 6%, 우수는 3%까지 용적률과 높이를 완화합니다.",
+   "asks_ko": "등급에 맞는 설계와 공사비가 더 듭니다. 건축위원회 심의를 거치고 예비인증을 받아야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "녹색건축 인증을 받을 계획인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "건축물의 에너지절약설계기준(고시 제2026-360호)",
+    "article": "제17조, 별표 9",
+    "url": "https://www.law.go.kr/행정규칙/건축물의에너지절약설계기준",
+    "effective": "2026-07-08",
+    "checked": "2027-01-02"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "far_add_pct": 6,
+    "height_add_pct": 6,
+    "cap_group": "green",
+    "cap_pct": 15,
+    "grades": [
+     {
+      "ko": "최우수",
+      "pct": 6
+     },
+     {
+      "ko": "우수",
+      "pct": 3
+     }
+    ],
+    "default_grade_pct": 3,
+    "source": {
+     "title": "건축물의 에너지절약설계기준 별표 9",
+     "url": "https://www.law.go.kr/행정규칙/건축물의에너지절약설계기준",
+     "article": "별표 9, 제17조",
+     "page": null,
+     "effective": "2026-07-08(고시 제2026-360호)",
+     "checked": "2027-01-02"
+    },
+    "caution_ko": "시 기준으로 이미 의무인 등급은 완화 대상이 아닙니다.",
+    "stack_source": {
+     "inc-senior-plan-1-1": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-open-space": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "건축물의 에너지절약설계기준 별표 9",
+      "url": "https://www.law.go.kr/행정규칙/건축물의에너지절약설계기준",
+      "article": "별표 9, 제17조",
+      "page": null,
+      "effective": "2026-07-08(고시 제2026-360호)",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "6쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     },
+     "inc-longterm-jeonse": {
+      "title": "역세권 장기전세주택 건립 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2012/02/6a2f548ac14f59.48318866.pdf",
+      "article": "별표 1",
+      "page": "16쪽",
+      "effective": "2026-03-06",
+      "checked": "2027-01-02"
+     }
+    },
+    "with_ceiling": [
+     "inc-yeoksegwon-activation"
+    ]
+   }
+  },
+  {
+   "id": "site-land-transaction",
+   "kind": "permit",
+   "name_ko": "토지거래허가구역",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "plans",
+     "op": "contains",
+     "value": "토지거래계약에관한허가구역"
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "일정 면적을 넘는 토지를 사고팔 때 구청 허가가 필요합니다. 허가 대상 용도와 면적은 구역마다 달라 공고문을 확인해야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 거래가 토지거래허가 대상인지 구청에 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "토지이음 필지별 안내",
+    "article": null,
+    "url": "https://www.eum.go.kr",
+    "effective": "2026-12-28 조회",
+    "checked": "2026-12-28"
+   },
+   "confidence": "unconfirmed"
+  },
+  {
+   "id": "inc-urban-complex-housing-seoul",
+   "kind": "incentive",
+   "name_ko": "도심 복합개발(주거중심형)",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "retail",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 20000
+    },
+    {
+     "input": "site_area_m2",
+     "op": "<=",
+     "value": 60000
+    },
+    {
+     "input": "station_dist_m",
+     "op": "<=",
+     "value": 500
+    },
+    {
+     "input": "old20_ratio_pct",
+     "op": ">=",
+     "value": 60
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_max_pct": null,
+    "give_pct": 50,
+    "far_options": [
+     {
+      "from": "제1종일반주거지역",
+      "to": "제1종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 240,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "제2종일반주거지역",
+      "to": "제2종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 300,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "제3종일반주거지역",
+      "to": "제3종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 360,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "준주거지역",
+      "to": "준주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 700,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "준공업지역",
+      "to": "준공업지역",
+      "far_base_pct": null,
+      "far_max_pct": 400,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "근린상업지역",
+      "to": "근린상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 900,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "일반상업지역",
+      "to": "일반상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 1300,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "중심상업지역",
+      "to": "중심상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 1500,
+      "give_pct_of_site": null
+     }
+    ],
+    "note": "far_max_pct는 법이 허용하는 최대치입니다. 실제 값은 복합개발계획 심의로 정해집니다. far_base_pct가 null이면 그 지역 조례 용적률을 씁니다. 서울은 준공업지역이면 전체가 역세권이고 공장비율이 10% 미만이어야 합니다. 2026-10-23 보도 기준으로 세부 운영기준이 나오지 않았습니다."
+   },
+   "gives_ko": "법정 최대 용적률까지, 주거지역은 그 1.2배, 준주거지역은 1.4배까지 완화합니다. 5만㎡ 미만이면 공원·녹지 확보 의무도 없습니다.",
+   "asks_ko": "늘어난 용적률의 50%만큼 국민주택규모 주택을 지어 공공에 공급합니다. 전체 연면적의 절반 이상이 주택이어야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "20년 넘은 건물이 전체 건물 수의 몇 %인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도심 복합개발 지원에 관한 조례",
+    "article": "제5조",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2099889",
+    "effective": "2026-01-05",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "법 제38조, 시행령 제2조·제27조·제28조",
+      "url": "https://www.law.go.kr/법령/도심복합개발지원에관한법률시행령"
+     }
+    ]
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "ceiling"
+   }
+  },
+  {
+   "id": "inc-urban-complex-growth-seoul",
+   "kind": "incentive",
+   "name_ko": "도심 복합개발(성장거점형)",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "retail",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 5000
+    },
+    {
+     "input": "growth_hub_ok",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_max_pct": null,
+    "give_pct": 50,
+    "far_options": [
+     {
+      "from": "제1종일반주거지역",
+      "to": "제1종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 240,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "제2종일반주거지역",
+      "to": "제2종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 300,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "제3종일반주거지역",
+      "to": "제3종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 360,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "준주거지역",
+      "to": "준주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 700,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "준공업지역",
+      "to": "준공업지역",
+      "far_base_pct": null,
+      "far_max_pct": 400,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "근린상업지역",
+      "to": "근린상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 900,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "일반상업지역",
+      "to": "일반상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 1300,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "중심상업지역",
+      "to": "중심상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 1500,
+      "give_pct_of_site": null
+     }
+    ],
+    "note": "far_max_pct는 법이 허용하는 최대치입니다. 실제 값은 복합개발계획 심의로 정해집니다. far_base_pct가 null이면 그 지역 조례 용적률을 씁니다. 제안할 수 있는 용도지역은 시행규칙으로 정하며 읽지 못했습니다."
+   },
+   "gives_ko": "법정 최대 용적률까지, 주거지역은 그 1.2배, 준주거지역은 1.4배까지 완화합니다. 5만㎡ 미만이면 공원·녹지 확보 의무도 없습니다.",
+   "asks_ko": "주택을 지으면 늘어난 용적률의 50%를 국민주택규모 주택으로 공급합니다.",
+   "auto": "no",
+   "ask_person_ko": "생활권 중심지역이면서 폭 20m 이상 도로에 접하거나, 2개 노선 이상이 만나는 역에서 500m 이내인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도심 복합개발 지원에 관한 조례",
+    "article": "제4조",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2099889",
+    "effective": "2026-01-05",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "법 제38조, 시행령 제2조·제27조·제28조",
+      "url": "https://www.law.go.kr/법령/도심복합개발지원에관한법률시행령"
+     }
+    ]
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "ceiling"
+   }
+  },
+  {
+   "id": "inc-urban-complex-housing-gyeonggi",
+   "kind": "incentive",
+   "name_ko": "도심 복합개발(주거중심형)",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "retail",
+    "senior"
+   ],
+   "scope": "local",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "경기"
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 5000
+    },
+    {
+     "input": "old20_ratio_pct",
+     "op": ">=",
+     "value": 40
+    },
+    {
+     "input": "urban_complex_road_ok",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 500
+     },
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "제1종일반주거지역"
+     }
+    ],
+    [
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 500
+     },
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "제2종일반주거지역"
+     }
+    ],
+    [
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 500
+     },
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "제3종일반주거지역"
+     }
+    ],
+    [
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 500
+     },
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준주거지역"
+     }
+    ],
+    [
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 500
+     },
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준공업지역"
+     }
+    ],
+    [
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 500
+     },
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "일반상업지역"
+     }
+    ],
+    [
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 500
+     },
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "중심상업지역"
+     }
+    ],
+    [
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 500
+     },
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "근린상업지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준공업지역"
+     }
+    ]
+   ],
+   "effect": {
+    "far_max_pct": null,
+    "give_pct": 50,
+    "far_options": [
+     {
+      "from": "제1종일반주거지역",
+      "to": "제1종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 240,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "제2종일반주거지역",
+      "to": "제2종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 300,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "제3종일반주거지역",
+      "to": "제3종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 360,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "준주거지역",
+      "to": "준주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 700,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "준공업지역",
+      "to": "준공업지역",
+      "far_base_pct": null,
+      "far_max_pct": 400,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "근린상업지역",
+      "to": "근린상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 900,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "일반상업지역",
+      "to": "일반상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 1300,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "중심상업지역",
+      "to": "중심상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 1500,
+      "give_pct_of_site": null
+     }
+    ],
+    "note": "far_max_pct는 법이 허용하는 최대치입니다. 실제 값은 복합개발계획 심의로 정해집니다. far_base_pct가 null이면 그 지역 조례 용적률을 씁니다. 경기도는 30~50% 범위입니다. 보수적으로 50%를 넣었습니다. 인구 50만 이상 시는 자체 조례가 있을 수 있습니다."
+   },
+   "gives_ko": "법정 최대 용적률까지, 주거지역은 그 1.2배, 준주거지역은 1.4배까지 완화합니다. 5만㎡ 미만이면 공원·녹지 확보 의무도 없습니다.",
+   "asks_ko": "늘어난 용적률의 30~50%만큼 국민주택규모 주택을 지어 공공에 공급합니다. 전체 연면적의 절반 이상이 주택이어야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "2면 이상이 폭 6m 이상 도로에, 그중 한 면은 8m 이상 도로에 접하나요?",
+   "conflicts": [],
+   "source": {
+    "title": "경기도 도심 복합개발 지원에 관한 조례",
+    "article": "제4조",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2059425",
+    "effective": "2025-07-18",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "법 제38조, 시행령 제2조·제27조·제28조",
+      "url": "https://www.law.go.kr/법령/도심복합개발지원에관한법률시행령"
+     }
+    ]
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "ceiling"
+   }
+  },
+  {
+   "id": "inc-urban-complex-growth-gyeonggi",
+   "kind": "incentive",
+   "name_ko": "도심 복합개발(성장거점형)",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "retail",
+    "senior"
+   ],
+   "scope": "local",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "경기"
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 5000
+    },
+    {
+     "input": "road_max_m",
+     "op": ">=",
+     "value": 20
+    },
+    {
+     "input": "growth_hub_ok",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준주거지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준공업지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "일반상업지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "중심상업지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "근린상업지역"
+     }
+    ]
+   ],
+   "effect": {
+    "far_max_pct": null,
+    "give_pct": 50,
+    "far_options": [
+     {
+      "from": "제1종일반주거지역",
+      "to": "제1종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 240,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "제2종일반주거지역",
+      "to": "제2종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 300,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "제3종일반주거지역",
+      "to": "제3종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 360,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "준주거지역",
+      "to": "준주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 700,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "준공업지역",
+      "to": "준공업지역",
+      "far_base_pct": null,
+      "far_max_pct": 400,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "근린상업지역",
+      "to": "근린상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 900,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "일반상업지역",
+      "to": "일반상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 1300,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "중심상업지역",
+      "to": "중심상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 1500,
+      "give_pct_of_site": null
+     }
+    ],
+    "note": "far_max_pct는 법이 허용하는 최대치입니다. 실제 값은 복합개발계획 심의로 정해집니다. far_base_pct가 null이면 그 지역 조례 용적률을 씁니다. 인구 50만 이상 시는 자체 조례가 있을 수 있습니다."
+   },
+   "gives_ko": "법정 최대 용적률까지, 주거지역은 그 1.2배, 준주거지역은 1.4배까지 완화합니다. 5만㎡ 미만이면 공원·녹지 확보 의무도 없습니다.",
+   "asks_ko": "주택을 지으면 늘어난 용적률의 50%를 국민주택규모 주택으로 공급합니다.",
+   "auto": "no",
+   "ask_person_ko": "도시기본계획의 도심·부도심·생활권 중심이거나, 2개 노선 이상이 만나는 역에서 500m 이내인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "경기도 도심 복합개발 지원에 관한 조례",
+    "article": "제3조",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2059425",
+    "effective": "2025-07-18",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "법 제38조, 시행령 제2조·제27조·제28조",
+      "url": "https://www.law.go.kr/법령/도심복합개발지원에관한법률시행령"
+     }
+    ]
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "ceiling"
+   }
+  },
+  {
+   "id": "inc-urban-complex-other",
+   "kind": "incentive",
+   "name_ko": "도심 복합개발",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "retail",
+    "senior"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "sido",
+     "op": "not_in",
+     "value": [
+      "서울",
+      "경기"
+     ]
+    },
+    {
+     "input": "site_area_m2",
+     "op": ">=",
+     "value": 5000
+    },
+    {
+     "input": "local_rule_checked",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "station_dist_m",
+      "op": "<=",
+      "value": 500
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "준공업지역"
+     }
+    ],
+    [
+     {
+      "input": "growth_hub_ok",
+      "op": "==",
+      "value": true
+     }
+    ]
+   ],
+   "effect": {
+    "far_max_pct": null,
+    "give_pct": 50,
+    "far_options": [
+     {
+      "from": "제1종일반주거지역",
+      "to": "제1종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 240,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "제2종일반주거지역",
+      "to": "제2종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 300,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "제3종일반주거지역",
+      "to": "제3종일반주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 360,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "준주거지역",
+      "to": "준주거지역",
+      "far_base_pct": null,
+      "far_max_pct": 700,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "준공업지역",
+      "to": "준공업지역",
+      "far_base_pct": null,
+      "far_max_pct": 400,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "근린상업지역",
+      "to": "근린상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 900,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "일반상업지역",
+      "to": "일반상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 1300,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "중심상업지역",
+      "to": "중심상업지역",
+      "far_base_pct": null,
+      "far_max_pct": 1500,
+      "give_pct_of_site": null
+     }
+    ],
+    "note": "far_max_pct는 법이 허용하는 최대치입니다. 실제 값은 복합개발계획 심의로 정해집니다. far_base_pct가 null이면 그 지역 조례 용적률을 씁니다. 노후도 40% 이상, 용도지역과 도로 요건은 시·도 조례로 정합니다."
+   },
+   "gives_ko": "법정 최대 용적률까지, 주거지역은 그 1.2배, 준주거지역은 1.4배까지 완화합니다. 5만㎡ 미만이면 공원·녹지 확보 의무도 없습니다.",
+   "asks_ko": "늘어난 용적률의 30~50%만큼 국민주택규모 주택을 공공에 공급합니다. 비율은 시·도 조례로 정합니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 시·도의 도심 복합개발 조례에서 용도지역, 노후도, 도로 요건을 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "도심 복합개발 지원에 관한 법률 시행령",
+    "article": "제2조, 제27조, 제28조",
+    "url": "https://www.law.go.kr/법령/도심복합개발지원에관한법률시행령",
+    "effective": "2026-07-01",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "ceiling"
+   }
+  },
+  {
+   "id": "inc-rental-term-other",
+   "kind": "incentive",
+   "name_ko": "장기 임대주택 추가 용적률",
+   "assets": [
+    "housing"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "sido",
+     "op": "!=",
+     "value": "서울"
+    },
+    {
+     "input": "rental_years",
+     "op": ">=",
+     "value": 8
+    },
+    {
+     "input": "local_rule_checked",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_max_pct": null,
+    "note": "비율은 그 지역 도시계획 조례에 있습니다."
+   },
+   "gives_ko": "임대의무기간 8년 이상 임대주택은 용도지역 최대 용적률의 1.2배 안에서 조례가 정한 비율까지 완화합니다. 주거지역과 준주거지역만 해당합니다.",
+   "asks_ko": "정해진 기간 임대해야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 지역 도시계획 조례에 임대주택 완화 비율이 있는지 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "국토의 계획 및 이용에 관한 법률 시행령",
+    "article": "제85조제3항제1호",
+    "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률시행령",
+    "effective": "2026-12-03",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "source": {
+     "title": "국토의 계획 및 이용에 관한 법률 시행령",
+     "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률시행령",
+     "article": "제85조제3항제1호",
+     "page": null,
+     "effective": "2026-12-03",
+     "checked": "2027-01-02"
+    },
+    "stack_source": {
+     "inc-senior-plan-1-1": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-open-space": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     }
+    }
+   }
+  },
+  {
+   "id": "site-industrial-plan-limits",
+   "kind": "plan",
+   "name_ko": "산업단지계획·지구단위계획의 한도",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "일반산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "국가산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "도시첨단산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "농공단지"
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "용적률, 건폐율, 조경, 건축선을 단지의 계획 고시에서 따로 정합니다. 조례보다 건폐율이 높거나 조경 비율이 더 큰 경우가 있어 조례 값만으로 확정하지 않습니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 산업단지의 가장 최근 계획 고시에서 이 획지의 용적률, 건폐율, 허용용도를 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "토지이음 고시정보",
+    "article": null,
+    "url": "http://www.eum.go.kr/web/gs/gv/gvGosiList.jsp",
+    "effective": "2026-12-28 조회",
+    "checked": "2026-12-28"
+   },
+   "confidence": "official_guide"
+  },
+  {
+   "id": "site-industrial-tenant",
+   "kind": "law",
+   "name_ko": "산업단지 입주 업종과 건물 용도",
+   "assets": [
+    "office",
+    "datacenter",
+    "retail",
+    "hotel",
+    "senior",
+    "housing",
+    "officetel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "일반산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "국가산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "도시첨단산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "농공단지"
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "단지의 관리기본계획과 계획 고시에 적힌 업종만 입주할 수 있고, 산업시설용지·지원시설용지 구분에 따라 지을 수 있는 건물이 다릅니다. 업종이 되더라도 건물 용도가 허용되는지 따로 확인합니다.",
+   "auto": "no",
+   "ask_person_ko": "관리기관에서 이 업종과 건물 용도가 가능하다고 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "산업집적활성화 및 공장설립에 관한 법률",
+    "article": "제33조, 제38조",
+    "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률",
+    "effective": "2026-09-18",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "site-industrial-datacenter",
+   "kind": "law",
+   "name_ko": "산업단지 데이터센터 입주 업종",
+   "assets": [
+    "datacenter"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "일반산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "국가산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "도시첨단산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "농공단지"
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "자료처리·호스팅업은 산업단지에 들어갈 수 있는 정보통신산업에 포함됩니다. 다만 단지마다 입주 업종을 따로 정하고, 방송통신시설 건물을 허용하는지도 확인해야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 단지의 입주 업종에 정보통신업이 있고, 허용 용도에 방송통신시설이 들어가나요?",
+   "conflicts": [],
+   "source": {
+    "title": "산업집적활성화 및 공장설립에 관한 법률 시행령",
+    "article": "제6조제3항",
+    "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률시행령",
+    "effective": "2026-12-03",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-industrial-contract",
+   "kind": "permit",
+   "name_ko": "산업단지 입주계약",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "일반산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "국가산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "도시첨단산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "농공단지"
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "사업을 시작하기 전에 관리기관과 입주계약을 맺습니다. 제조업이 아니어도 맺어야 합니다.",
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "산업집적활성화 및 공장설립에 관한 법률",
+    "article": "제38조",
+    "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률",
+    "effective": "2026-09-18",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-industrial-lease",
+   "kind": "permit",
+   "name_ko": "산업단지 임대 제한",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "일반산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "국가산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "도시첨단산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "농공단지"
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "임대사업을 하려면 공장설립 완료신고나 사업개시 신고를 마친 뒤 임대사업용 입주계약을 5년 이상으로 맺습니다. 임차인도 각자 입주계약을 맺습니다.",
+   "auto": "partial",
+   "ask_person_ko": "지은 뒤 임대할 계획인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "산업집적활성화 및 공장설립에 관한 법률",
+    "article": "제38조의2",
+    "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률",
+    "effective": "2026-09-18",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "시행령 제48조의3, 제48조의4",
+      "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률시행령"
+     }
+    ]
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "permit-industrial-resale",
+   "kind": "permit",
+   "name_ko": "산업단지 매각 제한",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [],
+   "any_of": [
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "일반산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "국가산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "도시첨단산업단지"
+     }
+    ],
+    [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "농공단지"
+     }
+    ]
+   ],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "분양받은 산업용지와 공장은 완료신고나 사업개시 신고 전, 또는 신고 후 5년 안에는 자유롭게 팔 수 없고 관리기관을 거쳐 넘깁니다. 상속, 합병, 입주계약을 맺은 신탁업자에 대한 신탁 등은 예외입니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 토지가 관리기관에서 분양받은 산업용지인가요? 준공 뒤 5년 안에 팔 계획인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "산업집적활성화 및 공장설립에 관한 법률",
+    "article": "제39조제1항, 제2항",
+    "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률",
+    "effective": "2026-09-18",
+    "checked": "2026-12-28",
+    "also": [
+     {
+      "title": "시행령 제49조제1항, 제7항(5년)",
+      "url": "https://www.law.go.kr/법령/산업집적활성화및공장설립에관한법률시행령"
+     }
+    ]
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "site-industrial-renewal",
+   "kind": "plan",
+   "name_ko": "산업단지 재생사업지구",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "plans",
+     "op": "contains",
+     "value": "재생사업지구"
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "재생사업계획 고시가 땅 용도, 획지, 용적률, 기반시설을 정합니다. 변경 고시가 자주 나오므로 가장 최근 것을 씁니다.",
+   "auto": "partial",
+   "ask_person_ko": "가장 최근 재생사업 변경 고시를 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "산업입지 및 개발에 관한 법률",
+    "article": "제39조의2, 제39조의7",
+    "url": "https://www.law.go.kr/법령/산업입지및개발에관한법률",
+    "effective": "2026-12-28 조회",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "site-landscape-control",
+   "kind": "review",
+   "name_ko": "중점경관관리구역",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "senior",
+    "retail",
+    "hotel",
+    "extension"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "plans",
+     "op": "contains",
+     "value": "중점경관관리구역"
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "그 지역 경관 조례가 정한 규모를 넘으면 건축허가 전에 경관 심의를 받습니다. 규모는 지역마다 다릅니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 지역 경관 조례에서 심의 대상 규모를 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "경관법",
+    "article": "제28조",
+    "url": "https://www.law.go.kr/법령/경관법",
+    "effective": "2026-12-28 조회",
+    "checked": "2026-12-28"
+   },
+   "confidence": "unconfirmed"
+  },
+  {
+   "id": "permit-power-supply-notice",
+   "kind": "permit",
+   "name_ko": "대용량 전기 사용 예정 통지",
+   "assets": [
+    "datacenter"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "mw",
+     "op": ">=",
+     "value": 5
+    }
+   ],
+   "any_of": [],
+   "effect": null,
+   "gives_ko": null,
+   "asks_ko": "전기를 쓰기 시작하기 전에 미리 알려야 합니다. 5~10MW는 1년, 10~100MW는 2년, 100~300MW는 3년, 300MW 이상은 4년 전입니다. 전기 품질이나 공급 신뢰도를 지킬 수 없으면 공급을 거절당할 수 있습니다.",
+   "auto": "partial",
+   "ask_person_ko": "한국전력에서 이 부지 근처 변전소의 여유 용량을 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "전기사업법 시행령",
+    "article": "제5조의5",
+    "url": "https://www.law.go.kr/법령/전기사업법시행령",
+    "effective": "2026-12-16",
+    "checked": "2026-12-28"
+   },
+   "confidence": "law"
+  },
+  {
+   "id": "inc-intelligent",
+   "kind": "incentive",
+   "name_ko": "지능형건축물 인증 완화",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "retail",
+    "hotel",
+    "senior"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "ibs_planned",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_add_pct": 15,
+    "note": "1등급일 때의 상한입니다. 허가권자가 정합니다."
+   },
+   "gives_ko": "등급에 따라 용적률과 높이를 6~15%까지 완화하고 조경 면적도 줄여 줍니다(1등급 15%, 2등급 12%, 3등급 9%, 4등급 6%).",
+   "asks_ko": "인증 설비와 공사비가 더 듭니다. 완화율은 용적률, 조경, 높이에 나누어 써야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "지능형건축물 인증을 받을 계획인가요?",
+   "conflicts": [],
+   "source": {
+    "title": "건축법",
+    "article": "제65조의2제6항",
+    "url": "https://www.law.go.kr/법령/건축법",
+    "effective": "2027-02-12 시행본",
+    "checked": "2027-01-02",
+    "also": [
+     {
+      "title": "지능형건축물 인증기준 별표 7(고시 제2020-1028호)",
+      "url": "https://www.law.go.kr/행정규칙/지능형건축물인증기준"
+     }
+    ]
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "far_add_pct": 15,
+    "height_add_pct": 15,
+    "cap_group": "other_law",
+    "grades": [
+     {
+      "ko": "1등급",
+      "pct": 15
+     },
+     {
+      "ko": "2등급",
+      "pct": 12
+     },
+     {
+      "ko": "3등급",
+      "pct": 9
+     },
+     {
+      "ko": "4등급",
+      "pct": 6
+     }
+    ],
+    "default_grade_pct": 6,
+    "source": {
+     "title": "지능형건축물 인증기준 별표 7",
+     "url": "https://www.law.go.kr/행정규칙/지능형건축물인증기준",
+     "article": "별표 7",
+     "page": null,
+     "effective": "2020-12-10(고시 제2020-1028호)",
+     "checked": "2027-01-02"
+    },
+    "split": true,
+    "caution_ko": "완화율 하나를 용적률, 높이, 조경에 나누어 씁니다. 용적률과 높이를 둘 다 15%씩 올리는 것이 아닙니다.",
+    "stack_source": {
+     "inc-senior-plan-1-1": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-open-space": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     }
+    }
+   }
+  },
+  {
+   "id": "inc-longlife",
+   "kind": "incentive",
+   "name_ko": "장수명주택 인증 완화",
+   "assets": [
+    "housing"
+   ],
+   "scope": "nation",
+   "when": [
+    {
+     "input": "longlife_planned",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_add_pct": 15,
+    "note": "조례가 정할 수 있는 상한입니다. 지역 조례의 실제 비율은 확인해야 합니다."
+   },
+   "gives_ko": "용적률과 건폐율을 조례 값의 1.15배 안에서 완화합니다. 법정 최대치를 넘을 수는 없습니다.",
+   "asks_ko": "수리와 구조 변경이 쉬운 구조로 짓고 인증을 받습니다. 완화율은 그 지역 조례에 있어야 합니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 지역 조례에 장수명주택 완화 비율이 있는지 확인했나요?",
+   "conflicts": [],
+   "source": {
+    "title": "주택건설기준 등에 관한 규정",
+    "article": "제65조의2제5항",
+    "url": "https://www.law.go.kr/법령/주택건설기준등에관한규정",
+    "effective": "2026-05-06",
+    "checked": "2027-01-02"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "far_add_pct": 15,
+    "cap_group": "other_law",
+    "cap_zone_max": true,
+    "source": {
+     "title": "주택건설기준 등에 관한 규정",
+     "url": "https://www.law.go.kr/법령/주택건설기준등에관한규정",
+     "article": "제65조의2제5항",
+     "page": null,
+     "effective": "2026-05-06",
+     "checked": "2027-01-02"
+    },
+    "caution_ko": "지역 조례에 정한 비율이 있어야 합니다. 법정 최대 용적률을 넘을 수 없습니다.",
+    "stack_source": {
+     "inc-senior-plan-1-1": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-open-space": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     }
+    }
+   }
+  },
+  {
+   "id": "inc-seoul-temp-residential",
+   "kind": "incentive",
+   "name_ko": "제2·3종일반주거지역 한시 완화",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "retail",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "building_permit_route",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "제2종일반주거지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "제3종일반주거지역"
+     }
+    ]
+   ],
+   "effect": {
+    "far_max_pct": null,
+    "far_options": [
+     {
+      "from": "제2종일반주거지역",
+      "to": "제2종일반주거지역",
+      "far_base_pct": 200,
+      "far_max_pct": 250,
+      "give_pct_of_site": null
+     },
+     {
+      "from": "제3종일반주거지역",
+      "to": "제3종일반주거지역",
+      "far_base_pct": 250,
+      "far_max_pct": 300,
+      "give_pct_of_site": null
+     }
+    ],
+    "note": "세부 운영기준은 시장이 따로 정하며 읽지 못했습니다. 지구단위계획구역은 계획에 반영돼 있어야 합니다."
+   },
+   "gives_ko": "제2종은 250%, 제3종은 300%까지 지을 수 있습니다. 조례 용적률보다 50%포인트 높습니다.",
+   "asks_ko": "2028년 5월 18일까지 건축허가나 소규모주택정비 사업시행인가를 신청해야 합니다. 주택법 사업계획승인 대상은 조문에 없습니다.",
+   "auto": "partial",
+   "ask_person_ko": "주택법 사업계획승인이 아니라 건축허가나 소규모주택정비로 진행하나요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제51조제2항제9호, 부칙(2025-05-19) 제2조",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2027-01-02"
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "add_points_pct": 50,
+    "cap_zone_max": true,
+    "source": {
+     "title": "서울특별시고시 제2026-522호",
+     "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+     "article": null,
+     "page": "7쪽",
+     "effective": "2026-09-17",
+     "checked": "2027-01-02"
+    },
+    "caution_ko": "조례 용적률에 50%포인트를 더하되 법정 최대(제2종 250%, 제3종 300%)까지입니다. 2028년 5월 18일까지 허가를 신청해야 합니다.",
+    "stack_source": {
+     "inc-senior-plan-1-1": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-open-space": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-plan-allowable": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "7쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     }
+    }
+   }
+  },
+  {
+   "id": "inc-seoul-plan-allowable",
+   "kind": "incentive",
+   "name_ko": "지구단위계획 허용 용적률 인센티브",
+   "assets": [
+    "housing",
+    "officetel",
+    "office",
+    "datacenter",
+    "retail",
+    "hotel",
+    "senior"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    },
+    {
+     "input": "plans",
+     "op": "contains",
+     "value": "지구단위계획구역"
+    },
+    {
+     "input": "plan_allowable_ok",
+     "op": "==",
+     "value": true
+    }
+   ],
+   "any_of": [],
+   "effect": {
+    "far_add_pct": 10,
+    "note": "기준 용적률 대비 상한입니다. 구역마다 고시가 따로 있어 이 구역이 바뀌었는지 확인해야 합니다."
+   },
+   "gives_ko": "계획이 정한 항목을 갖추면 기준 용적률의 1.1배까지 받습니다. 예: 지열 등 신재생에너지 5%, 저영향개발 5%, 입체녹지 5%, 공공보행통로 3%, 유니버설디자인 3~5%.",
+   "asks_ko": "항목별 설치 기준을 지켜야 합니다. 법으로 이미 의무인 것은 세지 않습니다. 특별계획구역은 세부개발계획을 세우거나 바꿀 때 적용합니다.",
+   "auto": "partial",
+   "ask_person_ko": "이 구역의 고시에 기준의 1.1배까지 주는 허용 용적률 항목이 있나요?",
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시고시 제2026-522호",
+    "article": null,
+    "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+    "effective": "2026-09-17",
+    "checked": "2027-01-02",
+    "page": "2~4쪽",
+    "also": [
+     {
+      "title": "서울특별시고시 제2025-474호(57개 구역, 2025-08-28)",
+      "url": "https://urban.seoul.go.kr/UpisArchive/DATA/PM/pdf/11000NTC202506290001/%EC%84%9C%EC%9A%B8%ED%8A%B9%EB%B3%84%EC%8B%9C_%EC%A0%9C2025-474%ED%98%B8_%EA%B3%A0%EC%8B%9C.pdf"
+     }
+    ]
+   },
+   "confidence": "law",
+   "combine": {
+    "mode": "add",
+    "far_add_pct": 10,
+    "cap_group": "allowable",
+    "cap_pct": 10,
+    "source": {
+     "title": "서울특별시고시 제2026-522호",
+     "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+     "article": null,
+     "page": "2~4쪽",
+     "effective": "2026-09-17",
+     "checked": "2027-01-02"
+    },
+    "stack_source": {
+     "inc-senior-plan-1-1": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "6쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-open-space": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-public-land": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-subway-entrance": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-welfare-donation": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-hotel": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "8쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-zeb": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "6쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-green-gseed": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "6쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-rental-term-other": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-intelligent": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-longlife": {
+      "title": "국토의 계획 및 이용에 관한 법률",
+      "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+      "article": "제78조제7항",
+      "page": null,
+      "effective": "2026-12-17",
+      "checked": "2027-01-02"
+     },
+     "inc-seoul-temp-residential": {
+      "title": "서울특별시고시 제2026-522호",
+      "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+      "article": null,
+      "page": "7쪽",
+      "effective": "2026-09-17",
+      "checked": "2027-01-02"
+     },
+     "inc-yeoksegwon-activation": {
+      "title": "서울특별시 역세권 활성화사업 운영기준",
+      "url": "https://news.seoul.go.kr/citybuild/files/2025/02/69fa83df33e027.74106580.pdf",
+      "article": "3-2-2",
+      "page": "11~12쪽",
+      "effective": "2026-04-30",
+      "checked": "2027-01-02"
+     }
+    }
+   }
+  },
+  {
+   "id": "far-commercial-mixed-housing",
+   "kind": "law",
+   "name_ko": "상업지역 주거복합의 주거 용적률과 용도 비율",
+   "assets": [
+    "housing"
+   ],
+   "scope": "seoul",
+   "when": [
+    {
+     "input": "sido",
+     "op": "==",
+     "value": "서울"
+    }
+   ],
+   "any_of": [
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "일반상업지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "근린상업지역"
+     }
+    ],
+    [
+     {
+      "input": "zones",
+      "op": "contains",
+      "value": "중심상업지역"
+     }
+    ]
+   ],
+   "effect": {
+    "note": "주거 부분 400%까지. 임대주택 추가 확보 시 600%(서울도심 일반상업·근린상업은 500%)까지"
+   },
+   "gives_ko": "공동주택만은 지을 수 없고, 주거 아닌 용도를 연면적의 10% 이상 섞어야 합니다. 오피스텔 같은 준주택은 이 10%에 들지 않습니다. 전체 용적률은 용도지역 한도까지이지만 주거 부분은 400% 이하입니다.",
+   "asks_ko": null,
+   "auto": "yes",
+   "ask_person_ko": null,
+   "conflicts": [],
+   "source": {
+    "title": "서울특별시 도시계획 조례",
+    "article": "제50조제1호, 별표 16",
+    "url": "https://www.law.go.kr/LSW/ordinInfoR.do?ordinSeq=2149501",
+    "effective": "2026-07-13",
+    "checked": "2026-12-29"
+   },
+   "confidence": "law"
+  }
+ ],
+ "combine": {
+  "overall": [
+   {
+    "id": "outside-plan",
+    "when": [
+     {
+      "input": "plans",
+      "op": "not_contains",
+      "value": "지구단위계획구역"
+     }
+    ],
+    "cap_pct_of_zone_max": 120,
+    "applies_to": "all",
+    "text_ko": "지구단위계획구역 밖에서는 완화를 모두 합쳐도 법정 최대 용적률의 120%까지입니다.",
+    "source": {
+     "title": "국토의 계획 및 이용에 관한 법률",
+     "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+     "article": "제78조제7항",
+     "page": null,
+     "effective": "2026-12-17",
+     "checked": "2027-01-02"
+    }
+   },
+   {
+    "id": "seoul-plan-other-law",
+    "when": [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "지구단위계획구역"
+     },
+     {
+      "input": "sido",
+      "op": "==",
+      "value": "서울"
+     }
+    ],
+    "cap_pct_of_zone_max": 120,
+    "applies_to": [
+     "inc-open-space",
+     "inc-green-zeb",
+     "inc-green-gseed",
+     "inc-intelligent",
+     "inc-longlife"
+    ],
+    "text_ko": "서울 지구단위계획구역에서 공개공지, 녹색건축 같은 다른 법률의 완화를 겹치면 법정 최대 용적률의 1.2배까지입니다. 5개 구역을 바꾼 고시에서 읽었고, 구역마다 계획에 이 내용이 들어 있는지 확인해야 합니다.",
+    "source": {
+     "title": "서울특별시고시 제2026-522호",
+     "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+     "article": null,
+     "page": "6쪽",
+     "effective": "2026-09-17",
+     "checked": "2027-01-02"
+    }
+   },
+   {
+    "id": "seoul-plan-public",
+    "when": [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "지구단위계획구역"
+     },
+     {
+      "input": "sido",
+      "op": "==",
+      "value": "서울"
+     }
+    ],
+    "cap_pct_of_ordinance": 200,
+    "applies_to": [
+     "inc-public-land"
+    ],
+    "text_ko": "공공시설을 제공해 올리는 경우도 조례 용적률의 2배를 넘지 못합니다.",
+    "source": {
+     "title": "서울특별시고시 제2026-522호",
+     "url": "http://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=644532",
+     "article": null,
+     "page": "2쪽",
+     "effective": "2026-09-17",
+     "checked": "2027-01-02"
+    }
+   },
+   {
+    "id": "plan-nation",
+    "when": [
+     {
+      "input": "plans",
+      "op": "contains",
+      "value": "지구단위계획구역"
+     }
+    ],
+    "cap_pct_of_ordinance": 200,
+    "applies_to": [
+     "inc-public-land",
+     "inc-open-space"
+    ],
+    "text_ko": "지구단위계획 완화(시행령 제46조제1항~제4항, 제7항)는 해당 용적률의 200%까지이고, 실제 범위는 그 구역의 계획이 정합니다. 계획에 없으면 쓸 수 없습니다.",
+    "source": {
+     "title": "국토의 계획 및 이용에 관한 법률 시행령",
+     "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률시행령",
+     "article": "제46조제1항·제10항",
+     "page": null,
+     "effective": "2026-12-03",
+     "checked": "2027-01-02"
+    }
+   }
+  ],
+  "review_over_zone_max": {
+   "text_ko": "겹친 결과가 법정 최대 용적률을 넘으면 건축위원회와 도시계획위원회의 공동 심의에서 기반시설이 충분하다고 인정받아야 합니다.",
+   "source": {
+    "title": "국토의 계획 및 이용에 관한 법률",
+    "url": "https://www.law.go.kr/법령/국토의계획및이용에관한법률",
+    "article": "제78조제7항",
+    "page": null,
+    "effective": "2026-12-17",
+    "checked": "2027-01-02"
+   }
+  },
+  "height": {
+   "text_ko": "높이 완화는 가로구역별 최고높이에만 적용합니다. 정북 일조 높이, 군 협의 높이, 고도지구는 이 비율로 올릴 수 없습니다. 높이 완화를 겹치려면 건축위원회 심의가 필요합니다. 지구단위계획에 높이가 있으면 계획 변경이 필요한지 확인합니다.",
+   "source": {
+    "title": "건축법",
+    "url": "https://www.law.go.kr/법령/건축법",
+    "article": "제60조제4항",
+    "page": null,
+    "effective": "2027-02-12 시행본에서 읽음",
+    "checked": "2027-01-02"
+   }
+  },
+  "pairs": [
+   {
+    "v": "yes",
+    "why_ko": "법이 용적률 완화 규정끼리 겹쳐 쓰는 것을 허용합니다. 합산 상한 안에서만 되고 허가권자가 정합니다.",
+    "ids": [
+     "inc-open-space inc-senior-plan-1-1",
+     "inc-open-space inc-welfare-donation",
+     "inc-open-space inc-rental-term",
+     "inc-open-space inc-rental-term-other",
+     "inc-open-space inc-seoul-plan-allowable",
+     "inc-green-zeb inc-senior-plan-1-1",
+     "inc-green-zeb inc-open-space",
+     "inc-green-zeb inc-public-land",
+     "inc-green-zeb inc-subway-entrance",
+     "inc-green-zeb inc-welfare-donation",
+     "inc-green-zeb inc-hotel",
+     "inc-green-zeb inc-rental-term",
+     "inc-green-zeb inc-rental-term-other",
+     "inc-green-zeb inc-intelligent",
+     "inc-green-zeb inc-longlife",
+     "inc-green-gseed inc-senior-plan-1-1",
+     "inc-green-gseed inc-open-space",
+     "inc-green-gseed inc-public-land",
+     "inc-green-gseed inc-subway-entrance",
+     "inc-green-gseed inc-welfare-donation",
+     "inc-green-gseed inc-hotel",
+     "inc-green-gseed inc-rental-term",
+     "inc-green-gseed inc-rental-term-other",
+     "inc-green-gseed inc-intelligent",
+     "inc-green-gseed inc-longlife",
+     "inc-rental-term inc-senior-plan-1-1",
+     "inc-rental-term inc-subway-entrance",
+     "inc-rental-term inc-welfare-donation",
+     "inc-rental-term-other inc-senior-plan-1-1",
+     "inc-rental-term-other inc-subway-entrance",
+     "inc-rental-term-other inc-welfare-donation",
+     "inc-rental-term-other inc-seoul-plan-allowable",
+     "inc-public-land inc-senior-plan-1-1",
+     "inc-public-land inc-subway-entrance",
+     "inc-public-land inc-rental-term",
+     "inc-public-land inc-rental-term-other",
+     "inc-public-land inc-seoul-plan-allowable",
+     "inc-subway-entrance inc-welfare-donation",
+     "inc-hotel inc-open-space",
+     "inc-hotel inc-public-land",
+     "inc-hotel inc-subway-entrance",
+     "inc-hotel inc-welfare-donation",
+     "inc-hotel inc-intelligent",
+     "inc-hotel inc-seoul-plan-allowable",
+     "inc-senior-plan-1-1 inc-subway-entrance",
+     "inc-senior-plan-1-1 inc-welfare-donation",
+     "inc-intelligent inc-senior-plan-1-1",
+     "inc-intelligent inc-open-space",
+     "inc-intelligent inc-public-land",
+     "inc-intelligent inc-subway-entrance",
+     "inc-intelligent inc-welfare-donation",
+     "inc-intelligent inc-rental-term",
+     "inc-intelligent inc-rental-term-other",
+     "inc-intelligent inc-longlife",
+     "inc-intelligent inc-seoul-plan-allowable",
+     "inc-longlife inc-senior-plan-1-1",
+     "inc-longlife inc-open-space",
+     "inc-longlife inc-public-land",
+     "inc-longlife inc-subway-entrance",
+     "inc-longlife inc-welfare-donation",
+     "inc-longlife inc-rental-term",
+     "inc-longlife inc-rental-term-other",
+     "inc-longlife inc-seoul-plan-allowable",
+     "inc-seoul-plan-allowable inc-subway-entrance",
+     "inc-seoul-plan-allowable inc-welfare-donation"
+    ]
+   },
+   {
+    "v": "ask",
+    "why_ko": "같은 땅을 공개공지와 공공시설 부지로 두 번 셀 수 없습니다. 서로 다른 땅이면 겹쳐 쓸 수 있습니다.",
+    "ids": [
+     "inc-open-space inc-public-land"
+    ]
+   },
+   {
+    "v": "ask",
+    "why_ko": "서울은 출입구 면적을 공개공지로도 인정합니다. 한 면적을 두 번 셀 수 없습니다.",
+    "ids": [
+     "inc-open-space inc-subway-entrance"
+    ]
+   },
+   {
+    "v": "ask",
+    "why_ko": "한시 완화와 다른 완화를 함께 쓰는 세부 운영기준을 확인하지 못했습니다.",
+    "ids": [
+     "inc-open-space inc-seoul-temp-residential",
+     "inc-green-zeb inc-seoul-temp-residential",
+     "inc-green-gseed inc-seoul-temp-residential",
+     "inc-rental-term inc-seoul-temp-residential",
+     "inc-rental-term-other inc-seoul-temp-residential",
+     "inc-public-land inc-seoul-temp-residential",
+     "inc-senior-plan-1-1 inc-seoul-temp-residential",
+     "inc-intelligent inc-seoul-temp-residential",
+     "inc-longlife inc-seoul-temp-residential",
+     "inc-seoul-temp-residential inc-subway-entrance",
+     "inc-seoul-temp-residential inc-welfare-donation"
+    ]
+   },
+   {
+    "v": "yes",
+    "why_ko": "운영기준이 상한 용적률에 더할 수 있다고 정합니다. 의무 면적(대지의 10%)은 뺍니다.",
+    "ids": [
+     "inc-open-space inc-yeoksegwon-activation"
+    ]
+   },
+   {
+    "v": "yes",
+    "why_ko": "허용 용적률 위에 다른 법률의 완화를 더합니다. 같은 설비를 두 번 세지 못합니다.",
+    "ids": [
+     "inc-green-zeb inc-seoul-plan-allowable",
+     "inc-green-gseed inc-seoul-plan-allowable"
+    ]
+   },
+   {
+    "v": "yes",
+    "why_ko": "운영기준이 상한 용적률에 더할 수 있다고 정합니다. 의무 등급을 넘게 받아야 하고, 제로에너지 인증을 먼저 검토합니다.",
+    "ids": [
+     "inc-green-zeb inc-yeoksegwon-activation"
+    ]
+   },
+   {
+    "v": "ask",
+    "why_ko": "녹색건축과 장수명주택 상향은 500%를 넘기기 위한 항목(30%p)으로 이미 들어 있습니다. 그 위에 따로 더하는 조문은 없습니다.",
+    "ids": [
+     "inc-green-zeb inc-longterm-jeonse",
+     "inc-green-gseed inc-longterm-jeonse"
+    ]
+   },
+   {
+    "v": "yes",
+    "why_ko": "녹색건축법의 완화는 두 인증을 합쳐 15%까지입니다.",
+    "ids": [
+     "inc-green-gseed inc-green-zeb"
+    ]
+   },
+   {
+    "v": "yes",
+    "why_ko": "운영기준이 상한 용적률에 더할 수 있다고 정합니다. 의무 등급을 넘게 받아야 합니다.",
+    "ids": [
+     "inc-green-gseed inc-yeoksegwon-activation"
+    ]
+   },
+   {
+    "v": "no",
+    "why_ko": "서울용과 서울 밖 규정이라 함께 나올 수 없습니다.",
+    "ids": [
+     "inc-rental-term inc-rental-term-other"
+    ]
+   },
+   {
+    "v": "yes",
+    "why_ko": "고시가 허용 용적률에 임대주택 완화를 더하는 예를 듭니다(제3종 275% + 50% = 325%).",
+    "ids": [
+     "inc-rental-term inc-seoul-plan-allowable"
+    ]
+   },
+   {
+    "v": "ask",
+    "why_ko": "운영기준이 상한에 더할 수 있다고 적은 항목(창의 디자인, 관광숙박, 녹색건축, 공개공지)에 없습니다.",
+    "ids": [
+     "inc-rental-term inc-yeoksegwon-activation",
+     "inc-rental-term-other inc-yeoksegwon-activation",
+     "inc-public-land inc-yeoksegwon-activation",
+     "inc-subway-entrance inc-yeoksegwon-activation",
+     "inc-welfare-donation inc-yeoksegwon-activation",
+     "inc-senior-plan-1-1 inc-yeoksegwon-activation",
+     "inc-intelligent inc-yeoksegwon-activation",
+     "inc-longlife inc-yeoksegwon-activation",
+     "inc-seoul-plan-allowable inc-yeoksegwon-activation",
+     "inc-seoul-temp-residential inc-yeoksegwon-activation"
+    ]
+   },
+   {
+    "v": "ask",
+    "why_ko": "같은 기부 시설을 두 규정으로 두 번 셀 수 없습니다.",
+    "ids": [
+     "inc-public-land inc-welfare-donation"
+    ]
+   },
+   {
+    "v": "no",
+    "why_ko": "호텔과 임대주택·시니어주택은 완화 대상 용도가 다릅니다. 복합이면 용도별 적용을 구청에 확인합니다.",
+    "ids": [
+     "inc-hotel inc-senior-plan-1-1",
+     "inc-hotel inc-rental-term",
+     "inc-hotel inc-rental-term-other"
+    ]
+   },
+   {
+    "v": "no",
+    "why_ko": "장수명주택은 주택에만 씁니다.",
+    "ids": [
+     "inc-hotel inc-longlife"
+    ]
+   },
+   {
+    "v": "no",
+    "why_ko": "적용되는 용도지역이 다릅니다.",
+    "ids": [
+     "inc-hotel inc-seoul-temp-residential"
+    ]
+   },
+   {
+    "v": "yes",
+    "why_ko": "운영기준이 상한 용적률의 1.3배까지 더할 수 있다고 정합니다. 2029년 1월 4일까지 허가를 신청해야 합니다.",
+    "ids": [
+     "inc-hotel inc-yeoksegwon-activation"
+    ]
+   },
+   {
+    "v": "yes",
+    "why_ko": "둘 다 허용 용적률 안의 항목이라 합쳐서 기준의 10%까지입니다.",
+    "ids": [
+     "inc-senior-plan-1-1 inc-seoul-plan-allowable"
+    ]
+   },
+   {
+    "v": "no",
+    "why_ko": "늘어난 용적률의 절반을 장기전세로 내놓는 사업이라 민간 임대 완화와 겹쳐 셀 수 없습니다.",
+    "ids": [
+     "inc-longterm-jeonse inc-rental-term"
+    ]
+   },
+   {
+    "v": "yes",
+    "why_ko": "공공시설 제공에 공공임대를 더하는 방식입니다. 합쳐서 400%까지입니다.",
+    "ids": [
+     "inc-semi-industrial-public inc-semi-industrial-rental"
+    ]
+   },
+   {
+    "v": "yes",
+    "why_ko": "고시가 함께 쓰는 예를 듭니다. 합쳐도 법정 최대 용적률까지입니다.",
+    "ids": [
+     "inc-seoul-plan-allowable inc-seoul-temp-residential"
+    ]
+   }
+  ]
+ }
+}

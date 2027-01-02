@@ -31,6 +31,7 @@ SPEC.update(dict([
     R.A("middle_count", "회", "중도금 회차 수"),
     R.A("middle_months", "개월", "중도금 회차별 납부 월(분양 시작 후 개월, 쉼표 구분 — 비우면 균등 간격)"),
     R.A("contractor_deferred_pct", "%", "공사비 중 시공사 분양불 비율"),
+    R.A("pf_sweep_pct", "%", "분양대금 중 본PF 중도 상환 비율(시공사 분양불을 뺀 입금액 대비, 매월 상환 — 비우면 청산 때 일시 상환)"),
     R.A("ad_pct", "%", "광고선전비 ÷ 분양수입"),
     R.A("agency_pct", "%", "분양대행 수수료 ÷ 공동주택 분양수입"),
     R.A("mh_cost", "억원", "모델하우스 임차·건설·운영 합계"),
@@ -40,7 +41,7 @@ SPEC.update(dict([
     R.A("balcony_rev", "억원", "발코니 확장 매출(VAT 차감 후, 잔금 월 일괄)"),
 ]))
 OPTIONAL = R.COMMON_OPTIONAL | {"resi_sale_rev", "units_large", "area_large_m2", "price_large_ppy", "comm_area_py", "comm_price_ppy",
-                                "comm_sale_start_month", "comm_sale_months", "middle_count", "middle_months", "contractor_deferred_pct",
+                                "comm_sale_start_month", "comm_sale_months", "middle_count", "middle_months", "contractor_deferred_pct", "pf_sweep_pct",
                                 "ad_pct", "agency_pct", "mh_cost", "mid_loan_rate_pct", "unsold_discount_pct",
                                 "other_sale_rev", "rental_sale_rev", "move_in_cost", "balcony_rev"}
 EXTRA = [("resi_rev", "revenue.resi", "억원", 2), ("comm_rev", "revenue.comm", "억원", 2),

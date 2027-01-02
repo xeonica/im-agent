@@ -20,6 +20,7 @@
   - 착공: 본PF Tr.A 인출 → 브릿지 상환. 이후 월별 부족분은 Tr.B 인출(한도 입력 시 한도까지, 넘으면 자금 부족으로 기록)
   - 주택: 시공사 분양불 — 공사비 중 일정 비율은 분양대금으로 먼저 지급(엑셀 '시공사 공사비 충당')
   - 오피스: 준공 시 선순위(Senior) 대출로 본PF 차환(선택)
+  - 분양대금 중도 상환(선택, 주택): 매월 분양대금(분양불 제외)의 pf_sweep_pct% 를 그달 남은 현금 안에서 Tr.A → B → C 순으로 상환
   - 청산: 대출 만기 일시 상환 → 법인세(세전이익 − PFV 배당소득공제) → 자기자본 원금 → 시행이익 배분(출자자별 이익배분 비율)
 금액 억원, 면적 ㎡·평, 단가 만원/평, 요율 %
 """
@@ -448,12 +449,14 @@ def compute(p: dict, kind: str) -> dict:
             a = line("제세공과금", lab_); a[comp if when_ == "comp" else m_lb] += p[nm_]
     if kind == "housing":
         school = (rv["resi_rev"] * krtax.RATES["school_levy"]
-                  if (p.get("units_small") or 0) + (p.get("units_large") or 0) >= 100 and not p.get("officetel") else 0.0)
+                  if krtax.school_levy_applies((p.get("units_small") or 0) + (p.get("units_large") or 0),
+                                               bool(p.get("officetel")), p.get("area_large_m2")) else 0.0)
         a = line("제세공과금", "학교용지부담금")
         tot_in = sum(rv["resi_inflow"]) or 1
         for m in range(T):
             a[m] = school * rv["resi_inflow"][m] / tot_in
-    # 토지 보유세: 6/1 기준, 재산세 9월 · 종부세 12월 납부. 착공 전 별도합산(종부세 포함), 인허가 후 분리과세
+    # 토지 보유세: 6/1 기준, 재산세 9월 · 종부세 12월 납부. 인허가 전 별도합산(종부세 포함).
+    # 인허가 후 분리과세(종부세 없음)는 주택건설사업 토지만(지방세법 시행령 제102조) — 오피스·데이터센터·오피스텔 등은 계속 별도합산
     a_prop = line("제세공과금", "토지 재산세")
     a_crt = line("제세공과금", "토지 종부세")
     if land_price and p.get("start_date"):
@@ -464,14 +467,14 @@ def compute(p: dict, kind: str) -> dict:
                 continue
             yrs = m / 12
             val_mil = p["site_area_m2"] * land_price * (1 + growth) ** yrs / 1e6
-            separate = m >= P
+            separate = m >= P and kind == "housing" and not p.get("officetel")
             a_prop[min(m + 3, T - 1)] += krtax.land_property_tax(val_mil, separate) / MIL
             if not separate:
                 a_crt[min(m + 6, T - 1)] += krtax.land_comprehensive_tax(val_mil) / MIL
     else:
         notes.append("토지 보유세는 공시지가·사업 시작월(start_date)이 있어야 계산 — 빈칸이라 0으로 둠")
-    # 보존등기(건물 취득세): 준공 시 공사비+설계비 기준
-    bldg_base = constr + cont + design
+    # 보존등기(건물 취득세): 준공 시 공사비(예비비·물가상승분 포함)+설계비 기준
+    bldg_base = constr + cont + sum(rows["공사비|공사비 물가상승분"]) + design
     if kind == "housing":
         resi_area = ((p.get("units_small") or 0) * (p.get("area_small_m2") or 0)
                      + (p.get("units_large") or 0) * (p.get("area_large_m2") or 0))
@@ -582,6 +585,9 @@ def compute(p: dict, kind: str) -> dict:
 
     cash = 0.0
     bal_a = bal_b = bal_s = bal_c = 0.0
+    b_drawn = 0.0                                             # Tr.B 누적 인출 — 갚은 만큼 한도가 되살아나지 않음
+    sweep = min(max((p.get("pf_sweep_pct") or 0) / 100, 0.0), 1.0) if kind == "housing" else 0.0
+    pf_repaid = {}                                            # 트랜치별 완납 월(중도 상환으로 청산 전에 다 갚은 경우)
     paid_contractor = 0.0
     sales_cum = 0.0
     shortfall, peak_short = 0.0, 0.0
@@ -621,10 +627,22 @@ def compute(p: dict, kind: str) -> dict:
         sales_cum += inflow
         int_a, int_b, int_s, int_c = bal_a * r_a, bal_b * r_b, bal_s * r_s, bal_c * r_c
         led["int_a"][m], led["int_b"][m], led["int_s"][m], led["int_c"][m] = int_a, int_b, int_s, int_c
-        # Tr.B 미인출수수료(선택): 착공~준공 매월 (한도 − 전월 말 잔액) × 연 요율/12 — 샘플 '미인출수수료' 구조
-        und = max(b_limit - bal_b, 0.0) * r_und if r_und and S <= m <= comp else 0.0
+        # Tr.B 미인출수수료(선택): 착공~준공 매월 (한도 − 전월까지 인출 누계) × 연 요율/12 — 샘플 '미인출수수료' 구조
+        und = max(b_limit - b_drawn, 0.0) * r_und if r_und and S <= m <= comp else 0.0
         led["undrawn"][m] = und
         cash += inflow + op - pay_contr - (c_m - relief_m) - int_a - int_b - int_s - int_c - und
+        # 분양대금 중도 상환(선택): 그달 사업비·이자를 내고 남은 현금 안에서만
+        if sweep and S <= m < X and inflow > 0 and cash > 0:
+            rep = min(cash, sweep * (inflow - pay_contr), bal_a + bal_b + bal_c)
+            rep_a = min(rep, bal_a)
+            rep_b = min(rep - rep_a, bal_b)
+            rep_c = rep - rep_a - rep_b
+            for nm_, bal_, r_ in (("a", bal_a, rep_a), ("b", bal_b, rep_b), ("c", bal_c, rep_c)):
+                if r_ > 0 and bal_ - r_ < 1e-9:
+                    pf_repaid[nm_] = m
+            bal_a, bal_b, bal_c = bal_a - rep_a, bal_b - rep_b, bal_c - rep_c
+            cash -= rep
+            led["pf_out"][m] += rep
         # 오피스 준공 시 선순위 차환
         if senior_amt and m == comp + 1:
             cash += senior_amt
@@ -647,9 +665,11 @@ def compute(p: dict, kind: str) -> dict:
         if cash < -1e-12:
             need = -cash
             if S <= m < X and senior_amt == 0 or (S <= m <= comp):
-                room = need if b_limit is None else max(b_limit - bal_b, 0.0)
+                room = need if b_limit is None else max(b_limit - b_drawn, 0.0)
                 draw = min(need, room)
                 bal_b += draw
+                b_drawn += draw
+                pf_repaid.pop("b", None)
                 led["pf_b_in"][m] += draw
                 cash += draw
                 need -= draw
@@ -661,6 +681,9 @@ def compute(p: dict, kind: str) -> dict:
         led["cash_end"][m] = cash
         min_cash = min(min_cash, cash)
 
+    pf_early = sum(led["pf_out"][:X]) if sweep else 0.0
+    if sweep and shortfall:
+        notes.append(f"분양대금 {sweep * 100:g}%로 본PF를 중도 상환하는 조건에서 추가 출자 {shortfall:,.1f}억원이 필요 — 상환 비율이나 Tr.B 한도 확인")
     finance_cost = (trust + bridge_int + pf_fee + sum(led["int_a"]) + sum(led["int_b"]) + sum(led["int_s"])
                     + sum(led["int_c"]) + sum(led["undrawn"]))
     tic = tic_ex_fin + finance_cost
@@ -762,6 +785,7 @@ def compute(p: dict, kind: str) -> dict:
         "equity_irr_pct": None if eq_irr is None else eq_irr * 100,
         "equity_multiple": eq_out / eq_in if eq_in else None,
         "equity": E, "bridge_senior": sb, "bridge_sub": sub, "bridge_int": bridge_int, "pf_a": A, "pf_c": C, "pf_fee": pf_fee,
+        "pf_early_repaid": pf_early, "pf_repaid_month": pf_repaid,
         "pf_b_max": sum(led["pf_b_in"]), "undrawn_fee": sum(led["undrawn"]),
         # 대출금 BEP 분양률: 본PF(Tr.A·B·C) 전액을 분양대금으로 갚으려면 필요한 분양률(100% 분양 매출 대비) — 샘플 '대출금 BEP'
         "loan_bep_pct": ((A + C + sum(led["pf_b_in"])) / rv["revenue_full"] * 100) if rv.get("revenue_full") else None,

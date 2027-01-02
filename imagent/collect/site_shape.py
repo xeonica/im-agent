@@ -1,6 +1,6 @@
-"""대상 필지의 윤곽과 접한 공공용지(브이월드 연속지적도) — 부지 조회(lookup_site)용.
+"""대상 필지와 북쪽 이웃의 윤곽(브이월드 연속지적도) — 규모검토(estimate/scale_review.py)의 일조 사선 계산용.
 
-대상 필지 윤곽을 모두 찾았을 때만 deal.meta["site_shape"] 에 남긴다. 못 찾으면 까닭만 status 에 남긴다.
+대상 필지 윤곽을 모두 찾았을 때만 deal.meta["site_shape"] 에 남긴다. 못 찾으면 규모검토는 정사각형 대지로 참고 계산만 한다.
 """
 from __future__ import annotations
 
@@ -76,6 +76,21 @@ def _road_width(a, b, n, lands) -> float:
             w = min([w] + [x for x in side if x])
         got.append(w)
     return sorted(got)[1]
+
+
+def joined_outline(shape) -> dict:
+    """필지가 여럿이면 필지마다 윤곽을 만든 뒤 화면과 같은 함수(massing_site.js mergeShape)로 합친다. 떨어져 있으면 ValueError."""
+    if len(shape["rings"]) == 1:
+        return local_outline(shape)
+    from .. import massing_js
+    one = [local_outline({**shape, "rings": [r]}) for r in shape["rings"]]
+    try:
+        got = massing_js.call("sitesMerge", {"shapes": one})
+    except massing_js.MassingUnavailable as e:
+        raise ValueError(str(e)) from e
+    if not got.get("poly"):
+        raise ValueError(got.get("why") or "필지 윤곽을 합치지 못했습니다")
+    return {"poly": got["poly"], "edges": got["edges"], "lat": one[0]["lat"]}
 
 
 def local_outline(shape, tol: float = 0.3) -> dict:

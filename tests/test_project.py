@@ -425,6 +425,21 @@ def test_senior_guesses_are_marked_and_person_wins():
     assert "exit_cap_pct" not in a and any("Cap" in m for m in x["feas"]["missing"])
 
 
+def test_incentive_limits_stay_on_the_scheme():
+    """인센티브안을 저장해도 부지의 기본 한도는 그대로이고, IM 에는 심의 전 값이라는 말과 함께 간다."""
+    rec, x = _screen_case("오피스텔", {"officetel": {"price": 3500, "by": "person"}}, 18)
+    row = {k: x[k] for k in ("metrics", "parking", "checks", "wings", "forms", "region", "geom") if k in x}
+    inc = {"far": {"value": 720, "source": "인센티브 반영(심의·조건 확인 전): 공개공지, 녹색건축", "base": 600}, "bcr": {"value": 60, "source": "조례"}}
+    saved = P.choose(rec["id"], drawn=row, limits_=inc)
+    assert saved["limits"]["far"]["value"] == 600 and any(n["key"] == "chosen.incentive" and "기본 600%" in n["why"] for n in P.needs(saved))
+    g = P.im_inputs(saved)[1]
+    assert g["limits"]["far"]["value"] == 720 and "심의" in g["limits"]["far"]["source"] and g["limits"]["far"]["status"] == "estimate" and "공공에 내놓는" in g["notes"][0]
+    plain = P.choose(rec["id"], drawn=row, limits_={"bcr": inc["bcr"]})
+    assert P.im_inputs(plain)[1]["limits"]["far"]["value"] == 600 and not any(n["key"] == "chosen.incentive" for n in P.needs(plain))
+    new = P.save_screen("서울특별시 가상구 시험동 9-19", "오피스텔", row, site={"area_m2": 2400}, limits_=inc)
+    assert new["limits"]["far"]["value"] == 600 and P.scheme(new)["incentive"]["far"]["value"] == 720
+
+
 def test_mixed_building_cost_is_weighted():
     """섞은 개발의 공사비는 건물 전체를 오피스로 보지 않고 자산별 단가를 면적으로 가중한다. 단가는 화면과 같다."""
     import re

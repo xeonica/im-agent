@@ -359,6 +359,8 @@ def needs(rec) -> list[dict]:
             out.append({"key": f"{g}.{k}", "label": names[g, k].split(" [")[0].split(" {")[0], "state": "없음", "why": "조사하거나 값을 받아야 함" + (". 없으면 높이 제한 없이 계산" if k == "height" else ". 없으면 면적만 맞춘 정사각형으로 계산" if k == "poly" else "")})
         elif f["status"] != "confirmed":
             out.append({"key": f"{g}.{k}", "label": names[g, k].split(" [")[0].split(" {")[0], "state": "확인 필요", "why": f"{f['source']}. " + (f.get("note") or "원문과 대조하기 전")})
+    if rec.get("chosen"):
+        out += [{"key": "chosen.incentive", "label": "인센티브 적용 여부", "state": "확인 필요", "why": n} for n in _incentive_note(rec, scheme(rec))]
     sm = (rec.get("land") or {}).get("summary") or {}
     if not rec["inputs"].get("land_cost") and not (sm.get("total_100m") or {}).get("base"):
         out.append({"key": "inputs.land_cost", "label": "토지비", "state": "없음", "why": "매매사례나 공시지가를 받지 못함"})
@@ -459,9 +461,10 @@ def scheme(rec, sid: str | None = None) -> dict:
     raise ProjectError(f"배치안이 없습니다: {sid}" if sid else "아직 고른 배치안이 없습니다. 먼저 배치안을 계산해 주세요")
 
 
-def choose(pid: str, sid: str | None = None, drawn: dict | None = None, base_rev: int | None = None, prices: dict | None = None) -> dict:
+def choose(pid: str, sid: str | None = None, drawn: dict | None = None, base_rev: int | None = None, prices: dict | None = None, limits_: dict | None = None) -> dict:
     """안을 고른다. drawn 은 화면에서 옮기거나 새로 계산한 안(MassingFlow.pack 모양)으로, 새 안으로 더해 고른다.
-    prices 는 화면의 단가(save_screen 과 같은 모양). 숫자가 그대로인 자산은 전에 적은 출처를 지킨다."""
+    prices 는 화면의 단가(save_screen 과 같은 모양). 숫자가 그대로인 자산은 전에 적은 출처를 지킨다.
+    limits_ 에서는 그 안에만 걸리는 인센티브 한도만 받는다."""
     rec = load(pid)
     base = rec["rev"] if base_rev is None else base_rev
     old, new = rec.get("prices") or {}, _prices(prices)
@@ -470,7 +473,7 @@ def choose(pid: str, sid: str | None = None, drawn: dict | None = None, base_rev
             r.update({k: old[a][k] for k in ("by", "source", "url")})
     rec["prices"] = {**old, **new}
     if drawn is not None:
-        x = _clean(drawn)
+        x = {**_clean(drawn), **_incentive(limits_)}
         if x["metrics"]["use"] != rec["plan"]["tower"]:
             raise ProjectError("화면의 자산유형이 사업 파일과 다릅니다. 사업 파일의 자산유형을 먼저 바꿔 주세요")
         if not rec["rounds"]:
@@ -488,12 +491,34 @@ def choose(pid: str, sid: str | None = None, drawn: dict | None = None, base_rev
     return save(rec, f"{x['id']}안 선택, 사업수지 다시 계산", base)
 
 
+INCENTIVE = "인센티브 반영"      # 화면(massing.html imArgs)이 인센티브안의 한도 출처에 붙이는 머리말
+
+
+def _incentive(limits_) -> dict:
+    """화면의 인센티브안이 쓴 한도. 심의 전 값이라 부지의 한도와 섞지 않는다."""
+    out = {}
+    for k in ("far", "height"):
+        f = (limits_ or {}).get(k)
+        if isinstance(f, dict) and f.get("value") and str(f.get("source") or "").startswith(INCENTIVE):
+            out[k] = {"value": _number(k, f["value"]), "source": str(f["source"])[:200], "status": "estimate"}
+    return {"incentive": out} if out else {}
+
+
+def _incentive_note(rec, x) -> list[str]:
+    q = x.get("incentive")
+    if not q:
+        return []
+    f = next(iter(q.values()))
+    now = ", ".join(f"{n} {q[k]['value']:g}{u}" + (f"(기본 {val(rec, 'limits', k):g}{u})" if val(rec, "limits", k) else "") for k, n, u in (("far", "용적률", "%"), ("height", "높이", "m")) if k in q)
+    return [f"{x['id']}안은 인센티브를 모두 받는 것으로 본 안임. {now}. {f['source']}. 공공에 내놓는 땅과 시설은 대지면적과 사업비에서 빼지 않아 이익이 실제보다 높게 나올 수 있음"]
+
+
 def save_screen(address: str, uses, scheme_: dict, site: dict | None = None, limits_: dict | None = None, others: list[dict] | None = None, name: str | None = None, extra_addresses: list[str] | None = None,
                 prices: dict | None = None, land_100m: float | None = None) -> dict:
     """규모검토 화면의 부지·한도·지금 안을 한 번에 담는다. 사업 파일이 없으면 만든다.
     화면 값은 조회·웹 조사로 찾은 것이라 '확인 필요'로 남고, 앞서 사람이 확인한 값은 덮지 않는다. others 는 견줄 안 [{label, metrics}].
     prices 는 {자산: {price, cap, occ, build, by: web|person, source, url}} 이고 senior 는 운영 입력(CARE)과 화면의 추정(guess)도 담는다, land_100m 은 사람이 화면에 넣은 토지비(억원)."""
-    x = _clean(scheme_)                                    # 잘못된 자료면 파일을 만들기 전에 멈춘다
+    x = {**_clean(scheme_), **_incentive(limits_)}         # 잘못된 자료면 파일을 만들기 전에 멈춘다
     rest = [{"label": str(o.get("label") or "다른 안")[:40], "rank": i + 2, "metrics": _numbers(o.get("metrics"))} for i, o in enumerate((others or [])[:6])]
     rec, _ = open_project(address, uses, name, extra_addresses)
     base = rec["rev"]
@@ -509,6 +534,10 @@ def save_screen(address: str, uses, scheme_: dict, site: dict | None = None, lim
     for k, f in (limits_ or {}).items():
         v = f.get("value") if isinstance(f, dict) else f
         if k not in LIMIT_KEYS or not v:
+            continue
+        if k in (x.get("incentive") or {}):                # 부지의 한도는 기본 한도로 둔다. 인센티브 한도는 그 안에만 붙는다
+            if val(rec, "limits", k) is None and f.get("base"):
+                _put(rec, "limits", k, _number(k, f["base"]), "규모검토 화면의 기본안 한도", note="화면에서 넣은 값. 원문 대조 전")
             continue
         src, url = (str(f.get("source") or "")[:120], str(f.get("url") or "")) if isinstance(f, dict) else ("", "")
         if _put(rec, "limits", k, _number(k, v), src or "규모검토 화면", "found" if src else "estimate", note="화면에서 넣은 값. 원문 대조 전" + (f" {url[:300]}" if url.startswith("https://") else "")) and src:
@@ -814,7 +843,7 @@ def im_inputs(rec) -> tuple[dict, dict]:
     others = sorted((s for s in rd["schemes"] if s is not x), key=lambda s: -((s["feas"] or {}).get("margin_pct") if (s["feas"] or {}).get("margin_pct") is not None else -1e9))[:4]
     row = lambda s: {"id": s["id"], "label": s["label"], "metrics": s["metrics"], "feas": {k: (s["feas"] or {}).get(k) for k in ("profit", "margin_pct", "equity_irr_pct")}}  # noqa: E731
     return a, {"id": x["id"], "by": rec["chosen"]["by"], "uses": rec["plan"]["label"], "metrics": x["metrics"], "parking": x["parking"], "checks": [_power(c, a) for c in x["checks"]], "geom": x["geom"], "options": [row(x)] + [row(s) for s in others],
-               "limits": {k: {**(rec["limits"].get(k) or {}), "value": rd["limits"].get(k)} for k in ("far", "bcr", "height", "floors")}, "notes": rd["notes"] + ((x.get("feas") or {}).get("left_out") or []), "guess": guess, "split": rec["plan"]["split"], "podium": rec["plan"]["podium"],
+               "limits": {k: {**(rec["limits"].get(k) or {}), "value": rd["limits"].get(k), **((x.get("incentive") or {}).get(k) or {})} for k in ("far", "bcr", "height", "floors")}, "notes": _incentive_note(rec, x) + rd["notes"] + ((x.get("feas") or {}).get("left_out") or []), "guess": guess, "split": rec["plan"]["split"], "podium": rec["plan"]["podium"],
                "asks": [r["name"] for r in rec["rules"] if r["status"] == "ask" and r["kind"] != "incentive"]}
 
 

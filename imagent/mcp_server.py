@@ -933,7 +933,7 @@ async def massing_project_route(request):
         elif act == "open":
             rec = project_mod.load(b.get("id"))
         elif act == "save":
-            rec = project_mod.choose(b.get("id"), drawn=b.get("scheme"), base_rev=b.get("rev"), prices=b.get("prices"))
+            rec = project_mod.choose(b.get("id"), drawn=b.get("scheme"), base_rev=b.get("rev"), prices=b.get("prices"), limits_=b.get("limits"))
         else:
             raise ValueError(f"모르는 동작입니다: {act}")
         lim = project_mod.limits(rec, project_mod.judge(rec))

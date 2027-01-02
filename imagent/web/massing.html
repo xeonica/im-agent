@@ -1090,7 +1090,7 @@ function applySite(d) {
 function imArgs() {
   const S = res.S, d = st.look || {}, known = !/정사각형|예시/.test(st.note || ""), lim = {}, web = ((st.web || {}).items || []).filter(i => i.kind !== "incentive" && i.source);
   for (const [k, key] of [["far", "far_max_pct"], ["bcr", "bcr_max_pct"], ["height", "height_max_m"]]) {
-    const v = S.law[k]; if (!v) continue; if (S.inc && k !== "bcr") { lim[k] = { value: v, source: `인센티브 반영(심의·조건 확인 전): ${S.inc.parts.map(p => p.name).join(", ")}`.slice(0, 200), url: "" }; continue; } const hit = web.find(i => i.effect && i.effect[key] === v), cap = (st.capped || []).find(c => c.k === k && c.v === v);
+    const v = S.law[k]; if (!v) continue; if (S.inc && k !== "bcr") { lim[k] = { value: v, source: `인센티브 반영(심의·조건 확인 전): ${S.inc.parts.map(p => p.name).join(", ")}`.slice(0, 200), url: "", base: k === "far" ? S.inc.base : S.inc.baseHeight }; continue; } const hit = web.find(i => i.effect && i.effect[key] === v), cap = (st.capped || []).find(c => c.k === k && c.v === v);
     lim[k] = { value: v, source: hit ? hit.source.title : cap ? cap.name || "검토 매트릭스" : "", url: hit ? hit.source.url : "" };
   }
   const seen = new Set([cur.count + cur.form]), others = res.options.filter(o => { const k = o.count + o.form; return o !== cur && !seen.has(k) && seen.add(k); }).slice(0, 4).map(o => ({ label: `${o.count === 1 ? "단일동" : o.count + "개 동"} ${FORM[o.form]}`, metrics: F.pack(M, S, o).metrics }));
@@ -1142,7 +1142,7 @@ if (SERVER) {
     pj = { id: r.id, rev: r.project.rev }; say(`${r.chosen.id}안으로 IM을 만들었습니다.${r.needs.length ? ` 확인이 필요한 값: ${r.needs.map(n => n.label).join(", ")}.` : ""}${(r.chosen.missing || []).length ? ` 사업수지에 아직 없는 값: ${r.chosen.missing.join(", ")}.` : ""}`);
   });
   $("projSave").onclick = work($("projSave"), async () => {
-    if (!cur) return say("먼저 배치를 계산해 주세요."); const S = res.S; const p = await api({ action: "save", id: pj.id, rev: pj.rev, scheme: F.pack(M, S, cur), prices: imArgs().prices }); pj.rev = p.rev;
+    if (!cur) return say("먼저 배치를 계산해 주세요."); const S = res.S; const a = imArgs(), p = await api({ action: "save", id: pj.id, rev: pj.rev, scheme: F.pack(M, S, cur), prices: a.prices, limits: a.limits }); pj.rev = p.rev;
     say(`${p.chosen.id}안으로 저장했습니다. ` + (p.chosen.margin_pct != null ? `이익률 ${nf(p.chosen.margin_pct, 1)}%. ` : p.chosen.missing.length ? `사업수지에 필요한 값: ${p.chosen.missing.join(", ")}. ` : "") + `IM: ${p.im.state}.`);
   });
 }

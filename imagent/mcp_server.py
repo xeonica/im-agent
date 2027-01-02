@@ -289,18 +289,25 @@ def compare_deals(deals: list[dict], name: str | None = None, collect: bool = Tr
 @server.tool()
 def lookup_site(address: str) -> dict:
     """주소 하나로 대상지 공개자료만 모은다(PPT 없음): 지번·PNU·좌표, 토지특성·이용계획, 기존 건물,
-    주변 지하철역, 행정동 인구·가구·사업체, 금리. 키가 없는 항목은 빈칸과 이유로 돌려준다."""
+    필지 윤곽과 접한 도로 폭(shape, 단위 m. 못 받으면 null 과 shape_note), 주변 지하철역, 행정동 인구·가구·사업체, 금리. 키가 없는 항목은 빈칸과 이유로 돌려준다."""
     from .collect.orchestrator import collect
     folder = WORK / f"site-{_slug(address)}-{dt.datetime.now():%Y%m%d%H%M%S}"
     folder.mkdir(parents=True, exist_ok=True)
     d = Deal({"meta": {"deal_id": "lookup"}}, path=folder / "deal.json")
-    st = collect(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None)
+    st = collect(d, address, client=Client(cache_dir=WORK / "cache"), rtms_kinds=(), log=None, shape=True)
+    shape, why = None, str(st.get("site_shape") or "지적도 조회 안 됨")
+    if d.meta.get("site_shape"):
+        from .collect.site_shape import local_outline
+        try:
+            shape = local_outline(d.meta["site_shape"])
+        except Exception as e:  # noqa: BLE001 — 부가 자료라 윤곽을 못 만들어도 조회 결과는 돌려준다
+            why = str(e) or "필지 윤곽을 만들지 못함"
     tables = {n: {"title": t["title"], "rows": [{k: (v.value if hasattr(v, "value") else v) for k, v in r.items()}
                                                for r in t["rows"]][:20]}
               for n, t in d.tables.items() if t.get("rows")}
     return {"status": {k: ("ok" if str(v).startswith("ok") else str(v)) for k, v in st.items()},
             "site": _fact_list(d, "site."), "location": _fact_list(d, "location."),
-            "market": _fact_list(d, "market."), "tables": tables, "data_filters": _data_filters(d),
+            "shape": shape, **({} if shape else {"shape_note": why}), "market": _fact_list(d, "market."), "tables": tables, "data_filters": _data_filters(d),
             "review": [f"{r.get('path', '')}: {r.get('reason', '')}" for r in d.review]}
 
 

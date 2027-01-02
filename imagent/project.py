@@ -464,9 +464,11 @@ def choose(pid: str, sid: str | None = None, drawn: dict | None = None, base_rev
     prices 는 화면의 단가(save_screen 과 같은 모양). 숫자가 그대로인 자산은 전에 적은 출처를 지킨다."""
     rec = load(pid)
     base = rec["rev"] if base_rev is None else base_rev
-    num = lambda r: {k: v for k, v in (r or {}).items() if k not in ("by", "source", "url")}  # noqa: E731
-    old = rec.get("prices") or {}
-    rec["prices"] = {**old, **{a: r for a, r in _prices(prices).items() if num(r) != num(old.get(a))}}
+    old, new = rec.get("prices") or {}, _prices(prices)
+    for a, r in new.items():
+        if a in old and all(r.get(k) == old[a].get(k) for k in ("price", "cap", "occ", "build")):
+            r.update({k: old[a][k] for k in ("by", "source", "url")})
+    rec["prices"] = {**old, **new}
     if drawn is not None:
         x = _clean(drawn)
         if x["metrics"]["use"] != rec["plan"]["tower"]:
@@ -490,7 +492,7 @@ def save_screen(address: str, uses, scheme_: dict, site: dict | None = None, lim
                 prices: dict | None = None, land_100m: float | None = None) -> dict:
     """규모검토 화면의 부지·한도·지금 안을 한 번에 담는다. 사업 파일이 없으면 만든다.
     화면 값은 조회·웹 조사로 찾은 것이라 '확인 필요'로 남고, 앞서 사람이 확인한 값은 덮지 않는다. others 는 견줄 안 [{label, metrics}].
-    prices 는 {자산: {price, cap, occ, build, by: web|person, source, url}} 이고 senior 는 운영 입력(CARE)도 담는다, land_100m 은 사람이 화면에 넣은 토지비(억원)."""
+    prices 는 {자산: {price, cap, occ, build, by: web|person, source, url}} 이고 senior 는 운영 입력(CARE)과 화면의 추정(guess)도 담는다, land_100m 은 사람이 화면에 넣은 토지비(억원)."""
     x = _clean(scheme_)                                    # 잘못된 자료면 파일을 만들기 전에 멈춘다
     rest = [{"label": str(o.get("label") or "다른 안")[:40], "rank": i + 2, "metrics": _numbers(o.get("metrics"))} for i, o in enumerate((others or [])[:6])]
     rec, _ = open_project(address, uses, name, extra_addresses)
@@ -599,7 +601,10 @@ def _screen_prices(rec, m: dict, by: str) -> dict:
     plan, out = rec["plan"], {}
     spec = MODELS[sectors.get(plan["sector"]).model].SPEC
     for a, q in (rec.get("prices") or {}).items():
-        if a == "senior" == plan["main"] and by == "person" and any(k in q for k in CARE):       # 보증금이 웹 시세여도 운영 입력은 사람 값이다
+        if a == "senior" == plan["main"] and by == "web":
+            out.update({k: {"value": g["value"], "note": f"추정 — 확인 필요. {g['source']}, 범위 {g['low']:g}~{g['high']:g} {g['url']}".strip(), "source": "evidence"}
+                        for k, g in (q.get("guess") or {}).items() if k in spec})
+        if a == "senior" == plan["main"] and by == "person":       # 보증금이 웹 시세여도 운영 입력은 사람 값이다
             out.update({k: {"value": q[k], "note": "규모검토 화면에서 넣은 운영 가정", "source": "person"} for k in CARE if k in q and k in spec})
         if q["by"] != by:
             continue
@@ -624,6 +629,19 @@ def _screen_prices(rec, m: dict, by: str) -> dict:
     return out
 
 
+def _guess(g) -> dict:
+    """화면이 공개 자료로 추정한 시니어 운영 값. 운영비 비율과 매각 Cap 은 국내 공개 자료가 없어 받지 않는다."""
+    out = {}
+    for k in ("mgmt_fee_month", "meal_fee_month", "move_in_pct"):
+        q = g.get(k) if isinstance(g, dict) else None
+        if isinstance(q, dict) and q.get("value") is not None:
+            v = _number(k, q["value"], 0, CARE[k])
+            url = str(q.get("url") or "")
+            out[k] = {"value": v, **{n: _number(k, q[n], 0, CARE[k]) if q.get(n) else v for n in ("low", "high")},
+                      "source": str(q.get("source") or "공개 자료")[:200], "url": url[:300] if url.startswith("https://") else ""}
+    return out
+
+
 def _prices(p) -> dict:
     out = {}
     for a, q in (p or {}).items():
@@ -633,6 +651,8 @@ def _prices(p) -> dict:
         if a == "senior":
             row.update({k: 0.0 if k != "exit_cap_pct" and q[k] in (0, "0") else _number(k, q[k], 0, top)      # 매각 Cap 말고는 0도 뜻이 있는 값
                         for k, top in CARE.items() if q.get(k) not in (None, "")})
+            if _guess(q.get("guess")):
+                row["guess"] = _guess(q["guess"])
         if row:
             url = str(q.get("url") or "")
             out[a] = {**row, "by": "person" if q.get("by") == "person" else "web", "source": str(q.get("source") or "규모검토 화면의 단가")[:200], "url": url[:300] if url.startswith("https://") else ""}

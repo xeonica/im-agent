@@ -380,7 +380,7 @@ console.log(JSON.stringify({ s: F.pack(M, r.S, o), f: M.feas(r.S, o, { land: 800
     out = subprocess.run(["node", "-e", js, str(Path(P.__file__).parent / "web"), json.dumps({"spec": s, "asset": asset, "row": row})], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     got = json.loads(out.stdout)
-    rec = P.save_screen(addr, rec["plan"]["uses"], got["s"], prices={asset: {**row, "by": "person"}}, land_100m=800)
+    rec = P.save_screen(addr, rec["plan"]["uses"], got["s"], prices={asset: {**row, "by": "person", "guess": got["f"]["rev"][0].get("guess")}}, land_100m=800)
     f = P.scheme(rec)["feas"]
     assert not f["missing"]
     assert got["f"]["total"] == pytest.approx(f["revenue"], rel=0.02) and got["f"]["cost"] == pytest.approx(f["tdc"], rel=0.08)
@@ -411,7 +411,18 @@ def test_saving_from_screen_keeps_prices_and_sources():
     same = P.choose(rec["id"], drawn=drawn, prices={"senior": {"price": 3000, "by": "person"}})
     assert same["prices"]["senior"]["by"] == "web" and P.choose(rec["id"], drawn=drawn)["prices"] == same["prices"]
     new = P.choose(rec["id"], drawn=drawn, prices={"senior": {"price": 3000, "by": "person", **CARE}})
+    assert new["prices"]["senior"]["by"] == "web"                             # 운영 값만 바꿨으니 보증금 출처는 그대로
     assert new["prices"]["senior"]["exit_cap_pct"] == 5 and not P.scheme(new)["feas"]["missing"]
+
+
+def test_senior_guesses_are_marked_and_person_wins():
+    """화면의 추정은 '추정'으로 들어가고 사람이 넣은 값이 우선이다. 근거가 없는 운영비 비율과 매각 Cap 추정은 받지 않는다."""
+    g = {k: {"value": v, "low": v - 1, "high": v + 1, "source": "공개 요금", "url": "https://example.com"} for k, v in {"mgmt_fee_month": 170, "meal_fee_month": 57, "move_in_pct": 91.9, "exit_cap_pct": 5}.items()}
+    rec, x = _screen_case("시니어하우징", {"senior": {"price": 3000, "by": "web", "source": "웹", "mgmt_fee_month": 200, "guess": g}}, 17)
+    a = x["feas"]["inputs"]
+    assert (a["mgmt_fee_month"]["value"], a["mgmt_fee_month"]["source"]) == (200, "person")
+    assert a["move_in_pct"]["value"] == 91.9 and "추정" in a["meal_fee_month"]["note"] and a["meal_fee_month"]["source"] == "evidence"
+    assert "exit_cap_pct" not in a and any("Cap" in m for m in x["feas"]["missing"])
 
 
 def test_mixed_building_cost_is_weighted():

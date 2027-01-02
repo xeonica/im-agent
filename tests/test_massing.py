@@ -743,3 +743,25 @@ def test_senior_guess_shows_sources_and_leaves_unknown_blank():
     assert r["guess"]["amount"] > 0 and set(r["guess"]["used"]) == {"mgmt_fee_month", "meal_fee_month", "move_in_pct"}
     assert r["own"]["used"] == ["meal_fee_month"] and r["own"]["price"] > r["guess"]["price"]
     assert not any("관리비 " in m or "식비" == m[-2:] for m in r["none"]) and len([m for m in r["none"] if "시니어" in m]) == 4
+
+
+def test_incentive_combos_never_offer_a_pair_that_cannot_stack():
+    """인센티브 조합: 자료가 막은 짝은 만들지 않고, 모르는 짝은 '확인 필요'로 남기며, 상한에서 멈춘다."""
+    r = node("""const F = require(%s), it = (id, effect, more) => Object.assign({ id, scheme: id, name_ko: id, full: id, status: "ask", kind: "incentive", effect, source: {}, conflicts: [] }, more);
+      const rows = [it("a", { far_add_pct: 30 }), it("b", { far_add_pct: 20, height_add_pct: 15 }, { conflicts: ["a"] }), it("c", { far_add_pct: 10 }), it("d", { far_add_pct: 50 }, { status: "no", why: "해당 없음" })];
+      const p = F.incentiveParts(rows, { zones: ["일반상업지역"], base: 800, openPct: 0 }), q = F.incentiveCombos(p.parts, { base: 800, height: 100, capFar: 1000, capWhy: "상한" });
+      const pick = F.spread([1,2,3,4,5,6,7,8].map(i => ({ id: i, count: i %% 3 + 1, form: i %% 2 ? "bar" : "ell", base: { type: i %% 2 ? "full" : "court" }, farPct: 700 + i, score: 9 - i })), 5);
+      console.log(JSON.stringify({ parts: p.parts.map(x => x.id), left: p.left.map(x => x.id), ok: q.ok.map(c => [c.key, c.far, c.height, c.stack, !!c.capped]), no: q.no.map(x => [x.a.id, x.b.id, x.why]), pick: pick.map(o => o.id) }))""" % json.dumps(str(FLOW)))
+    ok = {k: v for k, *v in r["ok"]}
+    assert r["parts"] == ["a", "b", "c"] and r["left"] == ["d"]
+    assert "a+b" not in ok and "a+b+c" not in ok and len(r["no"]) == 1 and r["no"][0][2]
+    assert ok["a"] == [1000, 100, "one", False] or ok["a"] == [1000, 100, "one", True]
+    assert ok["a+c"][0] == 1000 and ok["a+c"][3] and ok["a+c"][2] == "ask"
+    assert ok["b+c"][:2] == [1000, 115]
+    assert len(r["pick"]) == 5 == len(set(r["pick"])) and r["pick"][0] == 1
+
+
+def test_page_has_base_and_incentive_lists():
+    page = ENGINE.with_name("massing.html").read_text(encoding="utf-8")
+    for s in ('data-v="inc"', "incentiveCombos", "data-draw", "반영한 인센티브", "인센티브 반영(심의·조건 확인 전)"):
+        assert s in page

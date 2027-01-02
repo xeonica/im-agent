@@ -26,7 +26,7 @@
   /** 조건을 우리말로. bare 면 조건만, 아니면 지금 값도 붙인다 */
   function say(matrix, c, facts, bare) {
     const d = (matrix.inputs || []).find(q => q.key === c.input) || {}, un = d.unit || "", num = v => typeof v === "number" ? v.toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + un : v === true ? "예" : v === false ? "아니오" : v === "new" ? "신축" : v === "extend" ? "증축" : [].concat(v).join(", "), v = num(c.value);
-    const t = { "==": v, "!=": `${v} 아님`, ">=": `${v} 이상`, ">": `${v} 초과`, "<=": `${v} 이하`, "<": `${v} 미만`, contains: v, in: v }[c.op] || `${c.op} ${v}`;
+    const t = { "==": v, "!=": `${v} 아님`, ">=": `${v} 이상`, ">": `${v} 초과`, "<=": `${v} 이하`, "<": `${v} 미만`, contains: v, in: v, not_in: `${v} 밖` }[c.op] || `${c.op} ${v}`;
     return `${d.label_ko || c.input} ${t}` + (bare ? "" : `이어야 하는데 ${num(facts[c.input])}`);
   }
   const person = (matrix, k) => (((matrix.inputs || []).find(q => q.key === k)) || {}).auto === "no";
@@ -66,6 +66,66 @@
     const o = ((i.effect || {}).far_options || []).filter(x => [].concat(zones || []).some(z => String(z).replace(/\s/g, "").includes(x.from)));
     if (o.length) return o.map(x => ({ far: x.far_max_pct, label: (x.from === x.to ? "" : x.to + "으로 올려 ") + `용적률 ${x.far_max_pct}%` + (x.give_pct_of_site ? `, 땅의 ${x.give_pct_of_site}% 제공` : "") }));
     const f = incentiveFar(i, base); return f ? [{ far: f, label: `용적률 ${Math.round(f)}%` }] : [];
+  }
+
+  // ── 인센티브 조합 ─────────────────────────────────────
+  const SAME = [/공개\s*공지/, /제로\s*에너지/, /녹색\s*건축/, /장기\s*전세/, /역세권\s*활성화/, /안심\s*주택/, /관광\s*숙박/, /지하철/, /사회복지/]; // 웹에서 찾은 제도가 법규 자료의 제도와 같은지 이름으로 본다
+  const KEEP = 10; // 한 번에 조합할 제도 수의 상한(1,023가지)
+  /** 판정된 완화 제도 → 계산에 넣을 수 있는 요소. o: { zones, base 기본 용적률, openPct 공개공지로 비울 수 있는 대지 비율 }.
+   *  mode ceiling = 용적률 상한을 새로 정하는 제도, add = 기본 용적률에 비율을 더하는 제도. 계산하지 못하는 제도는 left 에 까닭과 함께 담는다 */
+  function incentiveParts(rows, o) {
+    const parts = [], left = [], inc = rows.filter(i => i.kind === "incentive"), own = inc.filter(i => !i.web), name = i => String(i.name_ko).replace(/\s*\([^)]*\)/g, "").trim();
+    for (const i of inc) {
+      const c = i.combine || {}, e = i.effect || {}, skip = why => left.push({ id: i.id, name: i.name_ko, why, no: i.status === "no" });
+      if (i.status === "no") { skip((i.failed || []).join(", ") || "해당 없음"); continue; }
+      const twin = i.web && SAME.find(r => r.test(i.name_ko)), dup = twin && own.find(q => twin.test(q.name_ko)); if (dup) { skip(`'${name(dup)}'과 같은 제도라 법규 자료의 값으로 계산함`); continue; }
+      const put = x => parts.push(Object.assign({ id: i.id, scheme: i.id, name: name(i), full: i.name_ko, status: i.status, gives: i.gives_ko || "", asks: i.asks_ko || "", ask: i.status === "ask" ? i.ask_person_ko || "" : "", note: e.note || "", source: i.source || null, confidence: i.confidence || "", conflicts: i.conflicts || [], combine: c, hAdd: +(c.height_add_pct ?? e.height_add_pct) || 0, give: e.give_pct || null }, x));
+      const mode = c.mode || (typeof e.far_max_pct === "number" || (e.far_options || []).length ? "ceiling" : "add"), add = c.far_add_pct ?? e.far_add_pct;
+      if (mode === "ceiling") {
+        const s = incentiveSteps(i, o.zones, o.base); if (!s.length) { skip("이 용도지역에서 받을 수 있는 용적률 값을 찾지 못함"); continue; }
+        const up = s.filter(x => x.far > o.base * 1.005); if (!up.length) { skip(`상한 ${Math.round(Math.max(...s.map(x => x.far)))}%가 지금 한도 ${Math.round(o.base)}%보다 높지 않음`); continue; }
+        up.forEach((x, k) => put({ id: i.id + (up.length > 1 ? "#" + k : ""), mode, far: x.far, label: x.label }));
+      } else if (/open-space/.test(i.id)) {
+        if (!(o.openPct > 0)) { skip("이 대지의 배치안에는 공개공지로 쓸 만한 자리(폭 9m, 90㎡ 이상)가 나오지 않음"); continue; }
+        const a = Math.min(add || 20, o.openPct); put({ mode, add: a, open: a, hAdd: Math.min(c.height_add_pct ?? a, a), label: `대지의 ${o.openPct.toFixed(1)}%를 공개공지로 비워 +${a.toFixed(1)}%` });
+      } else if (typeof add === "number" && add > 0) put({ mode, add, label: `기본 용적률의 +${add}%` });
+      else skip("완화량이 정해져 있지 않거나 내놓는 양에 따라 달라져 계산하지 못함");
+    }
+    parts.sort((a, b) => (a.status === "yes" ? 0 : 1) - (b.status === "yes" ? 0 : 1) || (a.mode === "add" ? 0 : 1) - (b.mode === "add" ? 0 : 1) || (b.add || b.far) - (a.add || a.far));
+    for (const p of parts.splice(KEEP)) left.push({ id: p.id, name: p.name, why: `한 번에 ${KEEP}개까지만 조합해 이번 조합에서는 뺌` });
+    return { parts, left };
+  }
+  /** 두 제도를 함께 쓸 수 있나: yes 자료로 확인 / ask 확인 필요 / no 함께 못 씀 */
+  function pairOf(a, b) {
+    const at = (x, y) => (x.combine.stack || {})[y.scheme], why = (a.combine.stack_why || {})[b.scheme] || (b.combine.stack_why || {})[a.scheme] || "", s = [at(a, b), at(b, a)];
+    if (a.scheme === b.scheme) return { v: "no", why: "같은 제도의 다른 단계", same: true };
+    if (s.includes("no") || a.conflicts.includes(b.scheme) || b.conflicts.includes(a.scheme)) return { v: "no", why: why || "함께 쓸 수 없는 제도" };
+    if (a.mode === "ceiling" && b.mode === "ceiling") return { v: "no", why: why || "둘 다 용적률 상한을 새로 정하는 제도라 하나만 고름" };
+    if (a.mode !== b.mode) { const add = a.mode === "add" ? a : b; if (!add.combine.with_ceiling) return { v: "no", why: why || "상한을 새로 정하는 제도 위에 더할 수 있다는 근거를 찾지 못해 더하지 않음" }; }
+    return { v: s.includes("ask") ? "ask" : s.includes("yes") ? "yes" : "ask", why };
+  }
+  /** 가능한 조합 모두. o: { base, height, capFar 더하는 완화의 전체 상한, capWhy }. ok: [{ key, parts, n, far, height, stack, capped }], no: 함께 못 쓰는 두 제도 */
+  function incentiveCombos(parts, o) {
+    const ok = [], no = [], P = parts.map((a, i) => parts.map((b, j) => i < j ? pairOf(a, b) : null));
+    P.forEach((r, i) => r.forEach((q, j) => { if (q && q.v === "no" && !q.same) no.push({ a: parts[i], b: parts[j], why: q.why }); }));
+    const go = (from, set) => {
+      if (set.length) {
+        const ps = set.map(i => parts[i]), top = ps.find(p => p.mode === "ceiling"), sum = k => ps.reduce((s, p) => s + (p[k] || 0), 0), groups = {};
+        let add = 0; for (const p of ps) if (p.add) { const g = p.combine.cap_group; if (g) { const q = groups[g] || (groups[g] = { v: 0, cap: Infinity }); q.v += p.add; if (p.combine.cap_pct) q.cap = Math.min(q.cap, p.combine.cap_pct); } else add += p.add; }
+        let capped = ""; for (const g of Object.values(groups)) { if (g.v > g.cap) capped = `같은 묶음의 완화는 합해서 ${g.cap}%까지`; add += Math.min(g.v, g.cap); }
+        let far = (top ? top.far : o.base) + o.base * add / 100; if (add && o.capFar && far > o.capFar) { far = Math.max(top ? top.far : o.base, o.capFar); capped = o.capWhy || `전체 상한 ${o.capFar}%`; }
+        const qs = set.flatMap((i, a) => set.slice(a + 1).map(j => P[i][j].v));
+        ok.push({ key: ps.map(p => p.id).join("+"), parts: ps, n: ps.length, far: Math.floor(far * 10 + 1e-6) / 10, height: o.height ? Math.floor(o.height * (100 + sum("hAdd")) / 10 + 1e-6) / 10 : 0, open: sum("open"), fixed: (add - Math.min(add, sum("open"))), ceiling: !!top, stack: !qs.length ? "one" : qs.every(v => v === "yes") ? "yes" : "ask", sure: ps.every(p => p.status === "yes"), capped });
+      }
+      for (let i = from; i < parts.length; i++) if (set.every(j => P[j][i].v !== "no")) go(i + 1, [...set, i]);
+    };
+    go(0, []); ok.sort((a, b) => a.n - b.n || (a.sure ? 0 : 1) - (b.sure ? 0 : 1) || b.far - a.far); return { ok, no };
+  }
+  /** 순위를 지키면서 저층부 모양·동수·형식·층수가 서로 다른 안을 n 개까지 고른다 */
+  function spread(options, n) {
+    const out = [], kinds = [o => [(o.base || {}).type, o.count, o.form].join(), o => [(o.base || {}).type, o.count, o.form, o.floors].join(), o => o];
+    for (const k of kinds) for (const o of options) { if (out.length >= n) return out; if (!out.includes(o) && !out.some(x => k(x) === k(o))) out.push(o); }
+    return out;
   }
 
   // ── 파일 읽기: xlsx(압축 풀기는 브라우저·node 기본 기능), csv ─────────
@@ -224,6 +284,6 @@
     };
   }
 
-  const api = { pack, test, judge, caps, incentiveFar, incentiveSteps, readXlsx, readCsv, extract, fromInputs, FIELDS, valuesOf, compare, selfCheck, develop };
+  const api = { pack, test, judge, caps, incentiveFar, incentiveSteps, incentiveParts, incentiveCombos, pairOf, spread, readXlsx, readCsv, extract, fromInputs, FIELDS, valuesOf, compare, selfCheck, develop };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MassingFlow = api;
 })(typeof self !== "undefined" ? self : this);
